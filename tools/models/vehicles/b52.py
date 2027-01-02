@@ -14,7 +14,7 @@ ENGINES = [(20.7, 7.6, 20.8), (39.9, -4.1, 9)]                          # of eac
 
 GILT = [rgb(50, 43, 23), rgb(97, 84, 46), rgb(140, 122, 70), rgb(190, 171, 106), rgb(236, 221, 162)]          # its polished bronze, from what lies in the dark to what shines
 
-BANDS = ((0, .96), (.12, .9), (.26, .5), (.44, .27), (.66, .3), (.84, .66), (.98, .76), (1.12, .6), (1.36, .2), (1.7, .2), (2.1, .6), (2.6, .7), (3.15, .64))          # `polish`, with the ground in its belly as a third soft light
+BANDS = ((0, .96), (.12, .9), (.26, .5), (.44, .27), (.66, .3), (.84, .66), (.98, .76), (1.12, .6), (1.36, .2), (1.7, .2), (2.1, .76), (2.6, .88), (3.15, .82))          # `polish`, with the ground in its belly as a third soft light
 
 def metal(c, light=.79):
     """Warm metal of what is small or looks down: dark at its flanks, a broad soft light above."""
@@ -22,7 +22,7 @@ def metal(c, light=.79):
 
 def tube(c):
     """The tube of polished bronze: a long light along its back, a second one on each flank and a dull one along its belly. To the nose it grows paler little by little, with no line where that begins."""
-    turn = np.arctan2(c.y, c.z - np.interp(c.x, (34, 40.5, 47), (4.7, 4.5, 3.9))); ahead = step(14, 46, c.x) ** 1.3; polish(c, turn, c.x, GILT, bands=BANDS, lift=.2 * ahead * step(1.9, .8, np.abs(turn))); pale = mix(mix(np.broadcast_to(STRAW * 1.1, c.col.shape), STRAW * .82, step(.45, 1.2, np.abs(turn))), mix(GILT[1], GILT[2], step(1.7, 2.4, np.abs(turn))), step(1.2, 2., np.abs(turn))); c.lay((.45 + .5 * step(39, 43.5, c.x)) * step(27, 45.5, c.x + 9 * (cloud(np.c_[c.x * .1, turn * 2.2, 0 * turn], 1, 8, 3) - .5)), pale); c.rough = c.all * SHEEN; return turn
+    turn = np.arctan2(c.y, c.z - np.interp(c.x, (34, 40.5, 47), (4.7, 4.5, 3.9))); ahead = step(14, 46, c.x) ** 1.3; polish(c, turn, c.x, GILT, bands=BANDS, lift=.2 * ahead * step(1.9, .8, np.abs(turn))); pale = mix(mix(np.broadcast_to(STRAW * 1.1, c.col.shape), STRAW * .82, step(.45, 1.2, np.abs(turn))), mix(GILT[1], GILT[2] * 1.3, step(1.7, 2.4, np.abs(turn))), step(1.2, 2., np.abs(turn))); c.lay((.45 + .5 * step(39, 43.5, c.x)) * step(27, 45.5, c.x + 9 * (cloud(np.c_[c.x * .1, turn * 2.2, 0 * turn], 1, 8, 3) - .5)), pale); c.rough = c.all * SHEEN; return turn
 
 def make(hurt=False, wreck=False):
     v = Flown(metal, under=.5); v.look['side'] = .66; v.without = ['HOUSECOLOR01', 'DOOR01', 'DOOR02']
@@ -72,7 +72,7 @@ def wings(v, hurt, wreck):
         chevrons(c, c.a - 5.6, c.b - 14.2, 7.6, 1.15, PALE * .92)
     def belly(c):
         """The wing from below, as one sees it in a film and when it banks: the plates of its back, and the soot of its engines."""
-        plate(wing, c, 1.1, (6, 54), (21.5, 38.5), (14.2, 30.5, 46), .85); c.lay(.5 * np.max([np.exp(-((np.abs(c.b) - y) / 2.6) ** 2) * step(x + 2, x - 6, c.x) for y, x, _ in ENGINES], 0), UMBER * .7); chevrons(c, c.a - 4.6, c.b - 13, 7.2, 1.15, PALE * .9)
+        plate(wing, c, 1.1, (6, 54), (21.5, 38.5), (14.2, 30.5, 46), 1.25); c.lay(.4 * np.max([np.exp(-((np.abs(c.b) - y) / 2.6) ** 2) * step(x + 2, x - 6, c.x) for y, x, _ in ENGINES], 0), UMBER * .7); chevrons(c, c.a - 4.6, c.b - 13, 7.2, 1.15, PALE * 1.1)
     def spread(w, skin, lower, pair=None):
         """Both wings. pair: the left one and the right one when they are no longer alike, each a `Ripped` if its end is gone."""
         for q, M in zip(pair, (None, FLIP)) if pair else ((w, [np.eye(4), FLIP]),):
@@ -90,7 +90,7 @@ def wings(v, hurt, wreck):
         stands = Ripped(FIN, [(0, 14.9), (.2, 15.4), (.36, 13), (.5, 9.4), (.6, 10.6), (.74, 13.4), (1, 11.8)], .2); upto = 14.2
     fins = stands.sheets
     for sh in fins[:2]: sh.normal = unit(sh.normal * V(.3, .3, 1) + V(.3, .55, 0))          # it stands upright, and would be a dark spike beside wings that lie in the sun: its light is that of a plate that leans back a little
-    spread(wing, winged, belly, hit); spread(tail, lambda c: plate(tail, c, 0, (3.6, 17), light=.88), lambda c: plate(tail, c, 0, (3.6, 17), light=.8), tailhit); v.add(fins[:2], scorched(stands, upright, 1.6) if stands.cuts else upright, fin((0, 0, 8.9)))
+    spread(wing, winged, belly, hit); spread(tail, lambda c: plate(tail, c, 0, (3.6, 17), light=.88), lambda c: plate(tail, c, 0, (3.6, 17), light=1.2), tailhit); v.add(fins[:2], scorched(stands, upright, 1.6) if stands.cuts else upright, fin((0, 0, 8.9)))
     if fins[2:]: v.add(fins[2:], end_of(stands), fin((0, 0, 8.9)))
     # Its front edge, broad and bare, turned up to the sun from its root to its tip: that is what one sees of a fin from ahead
     y = np.array([.2, 4, 8, 12, upto]); x, wide = np.interp(y, *np.array(FIN)[:, :2].T), np.interp(y, (0, 16), (1.05, .5)); bar = lambda c: (c.lay(c.all, rgb(232, 217, 168)), c.lay(.3 * step(.5, .62, cloud(c.P * V(1, 1, .4), .5, 6, 2)), STRAW), setattr(c, 'rough', c.all * .4))
