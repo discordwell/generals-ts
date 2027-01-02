@@ -13,7 +13,7 @@
 //
 //   { "matches": { "one": { "map": "Meridian", "seed": 7, "cash": 10000, "slots": "CH,-1,-1,-1,0:CM,-1,-1,-1,1", "colours": ["2a5fd0", "c8281e"] } },
 //     "cuts": [{ "name": "a", "match": "one", "from": 36000, "seconds": 7, "warm": 8, "camera": [{ "at": 0, "x": 1200, "y": 3400, "high": 1, "turn": 0 }, { "at": 7, "x": 1400, "y": 3500, "high": 1.5, "turn": 15 }] }] }
-//   "show": [1.5, 5] takes only these seconds of a cut that is shot already. A cut may also be { "name": "m", "clip": "map.mp4", "from": 3, "seconds": 5, "speed": 15 }: a film that is there already, such as the map of a war by tools/warmap.ts.
+//   "show": [1.5, 5] takes only these seconds of a cut that is shot already, and "volume": 0.6 makes its sound softer. A cut may also be { "name": "m", "clip": "map.mp4", "from": 3, "seconds": 5, "speed": 15 }: a film that is there already, such as the map of a war by tools/warmap.ts.
 //
 // The slots are those of src/browser/page/skirmish.ts; colours, one for each team, need not be said. Where somebody has played beside the computers, MATCH.game beside FILM.json has what the page kept of it (RustLogic.history). `from` is a step of the match, 30 a second. `warm` are the seconds that the page plays before it: what smokes and lies around then comes from there. The camera: tools/film/way.ts.
 
@@ -43,6 +43,8 @@ interface Cut {
   name: string; match: string; from: number; seconds: number; warm?: number; camera: Point[]
   /** Only so much of it is in the film, from this second to that one. */
   show?: [from: number, to: number]
+  /** How loud it is: 1, or less where it is so near that it drowns what comes before */
+  volume?: number
 }
 /** Something that is a film already, such as the map of a war (tools/warmap.ts): from this second of it on, so many times as fast. It has no sound but that of what follows, which is heard before it is seen. */
 interface Clip { name: string; clip: string; from: number; seconds: number; speed?: number }
@@ -346,7 +348,7 @@ function soundOf(cuts: readonly (Cut | Clip)[]): Float32Array {
       }) } }))
       const sound = mix(heard, ahead + shown.long + OVER), from = Math.round((begins - ahead) * RATE), count = Math.min(sound.length, all.length - 2 * from) / 2, last = sound.length / 2
       for (let i = 0; i < count; i++) {
-        const open = Math.min(1, i / ((ahead || OVER) * RATE), (last - i) / (OVER * RATE))
+        const open = Math.min(1, i / ((ahead || OVER) * RATE), (last - i) / (OVER * RATE)) * (cut.volume ?? 1)
         all[2 * (from + i)]! += sound[2 * i]! * open
         all[2 * (from + i) + 1]! += sound[2 * i + 1]! * open
       }

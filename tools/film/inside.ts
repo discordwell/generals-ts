@@ -193,14 +193,16 @@ export function beginPictures({ enhance }: { enhance: number }): void {
           OffscreenCanvas.prototype.transferToImageBitmap = own
         }
         const work = (): void => (player.device as import('../../src/browser/d3d8.ts').Device).lendCard(() => { for (let i = 0; i < 100 && larger(); i++) player.larger!.work() })
-        // What a picture shows for the first time it asks for, and only the next one has it. Of what the crate waits for it takes a little in with each picture.
+        // What a picture shows for the first time it asks for, and only the next one has it. Of what the crate waits for it takes a little in with each picture: so it is drawn again also while something else has not come yet.
+        const AGAIN = 3000
         for (const end = performance.now() + 1000 * patience; ;) {
           show()
-          if ((waiting() === 0 && !larger()) || performance.now() > end) break
+          const now = performance.now()
+          if ((waiting() === 0 && !larger()) || now > end) break
           do {
             if (larger()) work()
             await sleep(5)
-          } while ((wanted().length > 0 || larger()) && performance.now() < end)
+          } while ((wanted().length > 0 || larger()) && performance.now() < Math.min(now + AGAIN, end))
         }
         const answer = await fetch(address, { method: 'POST', body: bytes! })
         if (!answer.ok) throw new Error(`${address}: ${answer.status}`)
