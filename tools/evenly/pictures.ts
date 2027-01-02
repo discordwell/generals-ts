@@ -63,7 +63,9 @@ function watch({ FRAME }: { FRAME: number }): void {
       ways[went < -0.02 * should ? 4 : went < 0.05 * should ? 3 : went < 0.6 * should ? 1 : went > 1.4 * should ? 2 : 0]++
     }
     for (const id of places.keys()) if (!last.has(id)) places.delete(id)
-    const view = sight ?? player.view
+    // In a script's flight, or behind somebody, nobody tells of each of its moves: then it goes from tape to tape.
+    const { before: old } = player as unknown as { before: { f: Float32Array; view: number } | null }, to = player.view, from = old?.view ? old.f.subarray(old.view, old.view + 16) : to
+    const view = sight ?? (to && from && to.map((k, i) => from[i]! + (k - from[i]!) * Math.min(1, phase)))
     // The place of the camera: minus what it moves, turned back
     const at = (k: number): number => view ? -(view[12]! * view[k]! + view[13]! * view[k + 1]! + view[14]! * view[k + 2]!) : 0
     seen.push({ at: now, moment: turns.before + phase * (turns.at - turns.before), camera: [at(0), at(4), at(8)], enhance: player.enhance, turns: it.even.turns, took, card: it.times.card.at(-1) ?? 0, ways })
