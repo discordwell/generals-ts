@@ -219,6 +219,35 @@ async function withLine(files: Record<string, Uint8Array>, play: (asked: string[
     console.warn = before[3]
   }
 }
+// What was gone before its pictures were unpacked kept one of three turns, and after three of them no other model of ours came until the game was over.
+test('models whose things are gone from the map before their pictures are unpacked keep nobody waiting, and come when there is such a thing again', async () => {
+  const before = [globalThis.fetch, globalThis.self, globalThis.createImageBitmap] as const, taken: number[] = []
+  let open = 0
+  Object.assign(globalThis, {
+    self: { location: { href: 'http://localhost/picture.js' } }, fetch: async () => new Response(file({ hasPicture: true }) as Uint8Array<ArrayBuffer>),
+    createImageBitmap: async () => (open++, { width: 64, height: 64, close() { open-- } }),
+  })
+  try {
+    const models = new OwnModels(new CardCount(new IdleCard(true).gl).gl, [0]), drawing = { setOwn: (number: number) => taken.push(number) > 0, addTexture() {} } as unknown as Drawing
+    const settle = async (isThere: (number: number) => boolean): Promise<void> => {
+      for (let i = 0; i < 20; i++) {
+        models.look(drawing, null, isThere)
+        await new Promise(resolve => setTimeout(resolve, 1))
+      }
+    }
+    for (let number = 0; number < 5; number++) models.want(number, { address: `${number}.glb`, men: null, ...theirs })
+    models.look(drawing, null, number => number < 3)
+    await settle(() => false)
+    assert.deepEqual([taken, open], [[], 3])
+    await settle(number => number >= 3)
+    assert.deepEqual([taken.sort(), open, models.waiting], [[3, 4], 0, 0])
+    await settle(() => true)
+    assert.deepEqual([taken.sort(), open, models.waiting], [[0, 1, 2, 3, 4], 0, 0])
+  } finally {
+    Object.assign(globalThis, { fetch: before[0], self: before[1], createImageBitmap: before[2] })
+  }
+})
+
 const sumOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
 test('a picture that lies beside twelve houses is fetched once and on the card once, and goes with the last of them', async () => {

@@ -46,6 +46,7 @@ class Picture {
   private coming: Promise<void> | null = null
 
   constructor(bytes: Uint8Array<ArrayBuffer>, type: string) { this.source = new Blob([bytes], { type }) }
+  get isComing(): boolean { return this.coming !== null }
   /** Once, whoever asks. */
   unpack(): Promise<void> { return (this.coming ??= this.make().finally(() => (this.coming = null))) }
   private async make(): Promise<void> {
@@ -139,6 +140,7 @@ export class OwnModels {
     this.seenAt = isSeen ? Math.min(this.seenAt, performance.now()) : Infinity
     if (isBetter && this.away) return this.comeBack(drawing, beside?.pack ?? null)
     for (const picture of this.pictures()) if (picture.packed) this.change(picture, drawing)
+    const asked = new Set<Ready>()
     for (const one of [...this.wishes]) {
       const { number, wish } = one
       if (!isBetter && !wish.isAlways) continue
@@ -151,6 +153,7 @@ export class OwnModels {
       try {
         if (!one.words) {
           if (!this.isUnpacked(ready, wish.address)) {
+            asked.add(ready)
             this.queued++
             continue
           }
@@ -185,7 +188,17 @@ export class OwnModels {
         console.warn(`${wish.address} is not shown: ${(error as Error).message}`)
       }
     }
+    if (this.queued > 0) this.makeRoom(asked)
     return false
+  }
+
+  /** Others wait for their turn, and nobody on the map has these any more: they are unpacked again when somebody has. */
+  private makeRoom(asked: ReadonlySet<Ready>): void {
+    for (const ready of this.unpacked) if (!asked.has(ready) && !ready.pictures.some(({ isComing }) => isComing)) {
+      this.unpacked.delete(ready)
+      const others = new Set([...this.unpacked].flatMap(({ pictures }) => pictures))
+      for (const picture of ready.pictures) if (!others.has(picture)) picture.drop()
+    }
   }
 
   /** Whether all its pictures are on the card or can go there. Those that are not are unpacked when it is their turn. */
