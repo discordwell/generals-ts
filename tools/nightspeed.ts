@@ -6,6 +6,7 @@
 //   strikes   200 superweapons fired in one frame, over two armies of 300
 //   laptop    8 armies at war on Meridian, from minute 10 to 20, on two slow processors, the same as `tools/laptop.ts --slow`: a laptop of 2018, or --of 0.18 for an older one. It gets slow half a minute before it is measured
 //   armies    64 armies, from minute 5 to 15
+//   mission   --mission usa/mission05: a mission that nobody plays, from its second minute on, on the same laptop. What its scripts hold up counts as lost: --beats says when
 //   late      64 armies most of an hour later: --from FILE, a state that `rust/x run line again "$(node tools/nightspeed.ts FOLDER --settings-of late)" steps=90000 state=FILE` has written
 //
 // --profile 10: what the page's worker does for so many seconds before that. --called: the page calls for each frame, as where there is one thread.
@@ -32,7 +33,7 @@ declare const rust: import('../src/rust/logic.ts').RustLogic
 
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
   only: { type: 'string', default: 'hackers,strikes,laptop,armies' }, threads: { type: 'string', default: '4' }, seconds: { type: 'string' }, enhance: { type: 'string' }, note: { type: 'string' }, out: { type: 'string', default: '.audit' }, from: { type: 'string' }, size: { type: 'string', default: '1440x900' },
-  'settings-of': { type: 'string' }, hackers: { type: 'string', default: '10000' }, army: { type: 'string', default: '1000' }, called: { type: 'boolean', default: false }, profile: { type: 'string' }, of: { type: 'string', default: String(LAPTOP) }, beats: { type: 'boolean', default: false },
+  'settings-of': { type: 'string' }, hackers: { type: 'string', default: '10000' }, army: { type: 'string', default: '1000' }, called: { type: 'boolean', default: false }, profile: { type: 'string' }, of: { type: 'string', default: String(LAPTOP) }, beats: { type: 'boolean', default: false }, mission: { type: 'string', default: 'usa/mission05' },
 } })
 if (!folder) throw new Error('usage: node tools/nightspeed.ts FOLDER [options], see the head of this file')
 mkdirSync(values.out, { recursive: true })
@@ -141,6 +142,23 @@ const SCENES: Record<string, Scene> = {
     await game.evaluate(reveal)
     await game.until(10 * 1800 - 900)
     await followFight(game)
+  } },
+  mission: { threads: '', isSlow: true, seconds: 120, open: { asked: { cores: '4', engine: 'rust' }, width: 1366, height: 768, words: ['-noshellmap', '-quickstart'] }, async prepare(game) {
+    while (!(await game.evaluate<boolean>("typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)"))) await sleep(500)
+    await sleep(3000)
+    const [campaign, name] = values.mission.split('/')
+    await game.evaluate(`void (() => {
+      const { G, GameMessage_Type } = Engine, all = G.TheCampaignManager
+      all.setCampaignAndMission('${campaign}', '${name}')
+      all.setGameDifficulty(1)
+      all.setRankPoints(0)
+      G.TheShell.hideShell()
+      G.TheWritableGlobalData.m_pendingFile = all.getCurrentMap()
+      const order = G.TheMessageStream.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)
+      for (const number of [Engine.GAME_SINGLE_PLAYER, 1, 0, 30]) order.appendIntegerArgument(number)
+      Engine.InitRandom(0)
+    })()`)
+    await game.until(60 * 30)
   } },
   armies: { seconds: 600, open: { asked: { armies: '64', seed: '1', map: 'Meridian' } }, prepare: game => game.until(5 * 1800) },
   late: { seconds: 600, open: { asked: { armies: '64', seed: '1', map: 'Meridian' } }, async prepare(game) {

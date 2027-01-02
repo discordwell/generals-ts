@@ -188,7 +188,7 @@ And where the clock still is slowed for want of time:
 | Where | When | |
 |---|---|---|
 | The page, alone | The rules are more than a second late: what is beyond that is dropped (`desk.rs`, `framepacer.ts`) | A single step that takes longer than a second |
-| The page, without shared memory, in a mission or a recording | Rules and picture together need more time than there is, with one picture in 250 ms | The picture has given way by then |
+| The page, without shared memory, in a mission or a recording | Rules and picture together need more time than there is, with one picture in 250 ms | The picture has given way by then. Three missions that nobody played, minutes 2 and 3, on an emulated laptop of 2018: full speed, and the page at work for a third to a half of its time (`tools/nightspeed.ts --only mission`) |
 | The page, alone | Nobody sees it: the browser says that it is hidden, or has asked for no picture in three seconds (`isUnseen` in `src/browser/sparing.ts`) | The game stands still, as it always has |
 | The machine that plays for a room | It is more than 250 ms late (`BEHIND` in `rust/host/src/play.rs`), though the game has 30 steps by then: with 64 strong armies, from minute 14 on | [hosted.md](hosted.md) |
 
