@@ -80,6 +80,16 @@ One pair of machines plays one match at a time. A relay that has a large evening
 
 **Two to eight:** the room of such a relay has the choice **Anti-maphack**, and a line under it: "The host runs the game and sends you only what you can see." Where the program runs on the computer of the host who plays (`MACHINES` names an address of this computer), the line is "The host plays too and could see everything." Where there is no machine nobody sees the choice.
 
+**What it costs each player is some 70 ms.** From the button of the mouse to the first picture in which his unit has moved, without the way to the relay and back (2 January 2027; two real pages and the machine on one rented worker that had other work too, 17 to 19 clicks by each player):
+
+| Who works the match out | Middle | 95 of 100 |
+|---|---|---|
+| Each page, with the engine in Rust | 12 to 14 ms | 19 to 38 |
+| A program beside the relay | 81 to 82 | 106 to 131 |
+| The page of one of the two | 71 to 81 | 117 to 118 |
+
+With the engine in TypeScript the usual way takes some 65 ms ([multiplayer.md](multiplayer.md#from-the-click-to-the-picture)). There a frame with an order in it is closed at once; here the answer comes with the next letter, of which there are 30 a second for up to sixteen people and 15 for more, and is shown in its turn. The click itself is answered at once either way.
+
 ## Who is who
 
 - **The relay** keeps the room as in any game: who sits where, armies, colours, teams, map, chat. At the start it makes a ticket for everybody, 16 random bytes, and tells a machine what to play: the line of settings as in the head of a recording, and the tickets (`src/net/machines.ts`).

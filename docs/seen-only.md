@@ -199,7 +199,7 @@ What turns out wrong in the last two is put right over a tenth of a second. Unit
 **With the letters** is taken. It is a frame younger than behind and moves nearly as evenly, over any line. Ahead is nearer to the truth on a straight way, but on a film of the places one sees a unit run on past each corner and each stop and be pulled back, the farther the longer the line. And everything else that comes, a shot, a hit, a sound, a death, is as
 old as the letter: with units ahead of it shots would hit where nobody stands any more. So there is one clock for all.
 
-From a click to the first picture in which the unit moves it takes what it takes today over the same line, some 190 ms at 125 ms there and back, when the host stands beside the relay, and the way between the two and back more when it does not. The click itself is answered at once.
+From a click to the first picture in which the unit moves it takes what it takes over the same line with the engine in TypeScript, some 190 ms at 125 ms there and back (with that in Rust the usual way is [some 70 ms sooner](hosted.md#which-rooms-have-it)), when the host stands beside the relay, and the way between the two and back more when it does not. The click itself is answered at once.
 
 ## Who hosts, and what the room says
 
