@@ -123,9 +123,9 @@ class Tree:
         for i in range(k - 1):
             for j in range(sides): a, b = i * (sides + 1) + j, (i + 1) * (sides + 1) + j; T += [(a, a + 1, b), (b, a + 1, b + 1)]
         self.add(P, N, uv, C, T)
-    def sheet(self, middle, out, up, wide, high, part, bend, light, shade, flip=False):
-        """A bent sheet, two triangles: two of its corners hang back by `bend`. `light` and `shade` say for a place which way its leaves look and what colour they have."""
-        out = unit(out); right = unit(np.cross(up, out)); up = np.cross(out, right); S = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)]) * .5; back = np.array([(1, 0, 1, 0), (0, 1, 0, 1)][flip]) * -bend + bend / 2
+    def sheet(self, middle, out, up, wide, high, part, bend, light, shade, flip=False, taper=0):
+        """A bent sheet, two triangles: two of its corners hang back by `bend`. `light` and `shade` say for a place which way its leaves look and what colour they have. `taper`: so much narrower it is below, and so is its part of the picture."""
+        out = unit(out); right = unit(np.cross(up, out)); up = np.cross(out, right); S = np.array([(taper - 1, -1), (1 - taper, -1), (1, 1), (-1, 1)]) * .5; back = np.array([(1, 0, 1, 0), (0, 1, 0, 1)][flip]) * -bend + bend / 2
         P = np.asarray(middle, float) + S[:, :1] * wide * right + S[:, 1:] * high * up + back[:, None] * out
         self.add(P, [light(p) for p in P], self.page.uv(part, (.5 - S[:, 0]) if flip else (.5 + S[:, 0]), .5 + S[:, 1]), [shade(p) for p in P], [(0, 1, 3), (1, 2, 3)] if flip == 0 else [(0, 1, 2), (0, 2, 3)])
     def strip(self, path, side, wide, part, light, shade, flip=False, droop=0, share=None):

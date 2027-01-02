@@ -6,7 +6,7 @@
 # A family is one picture of 512 points: a function below that paints a Page. A further kind of a family is a line in ALL: its colours, its measures and the number of its crown.
 import time
 from trees_kit import *
-from trees_leafy import LEAF_TREES, broadleaf, crowns, leafy
+from trees_leafy import LEAF_TREES, broadleaf, crowns, leafy, weepers
 from trees_needle import CONIFERS, pines, spruces
 
 def palms():
@@ -30,7 +30,7 @@ def palm(page, seed, size=1., leaves='green', high=54.5, long=17.4, upper=6, low
     for j in range(0 if is_burnt else hanging): a = 2 * math.pi * (j + r.uniform(-.2, .2)) / hanging; d = np.array([math.cos(a), math.sin(a), 0]); off = r.uniform(.8, 1.3) * flared; tall = r.uniform(10, 13.5); t.sheet(top + d * (1 + tall * .5 * off) - (0, 0, 1.2 + tall * .5), d + (0, 0, off), (d[0] * -off, d[1] * -off, 1), 6.2, tall, 'beard', 0, light, ones, flip=j % 2)
     t.P = [p * size for p in t.P]; return t
 
-GOLD = [(1, .90, .31), (1, .86, .29), (.97, .92, .32)]      # one for each bough in turn; the picture has redder and greener leaves among them
+GOLD = [(1, .82, .28), (1, .70, .25), (1, .92, .30), (1, .62, .23), (1, .84, .28)]      # one for each bough in turn, gold, orange and rust, for near by people know this tree as red as it is golden; the picture has redder and greener leaves among them
 
 class Kind:
     """`make` takes the page, the number of the crown and, for the form for afar, how large its sheets are. `covers`: so many points the game's own covers from where one plays; ours never covers more. `is_bare`: it has no leaves. `says`: what stands in the file beside the mesh"""
@@ -39,9 +39,9 @@ class Kind:
 def tall_palm(seed, covers, size=1., **more): return Kind('trees-palm', seed, covers, lambda page, seed, far=None: palm(page, seed, size, **more), middle=(-3 * size, 0, 32 * size), without=['BRANCHES'])
 def fan_palm(seed, covers, size): return tall_palm(seed, covers, size, leaves='gold', upper=5, lower=4, long=17., flared=.42)
 
-FAMILIES = {'trees-leaf': broadleaf, 'trees-crown': crowns, 'trees-fir': spruces, 'trees-palm': palms, 'trees-pine': pines}
+FAMILIES = {'trees-leaf': broadleaf, 'trees-crown': crowns, 'trees-hang': weepers, 'trees-fir': spruces, 'trees-palm': palms, 'trees-pine': pines}
 ALL = {
-    'ptdogwod03': Kind('trees-leaf', 31, 6170, leafy(GOLD), hue=(.03, .06, .08), loose=.5, afar=2.3),
+    'ptdogwod03': Kind('trees-leaf', 31, 6170, leafy(GOLD, upper=.9, deep=.52), hue=(.03, .06, .08), loose=.5, afar=2.3),
     'ptpalm01': tall_palm(4, 3700), 'ptpalm02': tall_palm(7, 3700), 'ptpalm04': fan_palm(34, 2250, .765), 'ptpalm03': fan_palm(50, 2110, .755),
     'ptpalm01_b': tall_palm(4, 2180, leaves='burnt'), 'ptpalm03_b': tall_palm(4, 1240, size=.755, leaves='burnt'),
 }
@@ -59,7 +59,7 @@ def main(words):
         if kind.family not in pages: pages[kind.family] = FAMILIES[kind.family](); save(pages[kind.family], os.path.join(folder, kind.family + '.webp'))
         page = pages[kind.family]; near = kind.make(page, kind.seed); page.fitted = None
         if 'without' not in kind.says: page.fit(near.mesh(), kind.middle, *((16, .12) if kind.is_bare else ()))
-        far = None if 'without' in kind.says else afar(lambda sheet, k: kind.make(page, kind.seed, sheet, k), near, kind.middle, kind.light, is_matched=name in LEAF_TREES); path = os.path.join(folder, name + '.glb')
+        far = None if 'without' in kind.says else afar(lambda sheet, k: kind.make(page, kind.seed, sheet, k), near, kind.middle, kind.light, is_matched=name in LEAF_TREES or kind.family == 'trees-leaf'); path = os.path.join(folder, name + '.glb')
         write(path, near.mesh(), far and far.mesh(), page, kind.family + '.webp', **kind.says); print(f'{name}: {os.path.getsize(path)} bytes, {time.time() - begun:.1f} s'); say('near by', near.mesh(), kind, 3.4)
         if far: say('for afar', far.mesh(), kind, 1.5)
 
