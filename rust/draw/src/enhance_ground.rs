@@ -521,7 +521,7 @@ impl Own {
     pub fn dust(&self, number: u32) -> Option<Dust> {
         let class = self.class(number)?;
         let (much, lumps, pale, hangs) = match class.kind()? {
-            Kind::Sand | Kind::Dunes => (1.2, 0.8, 0.3, 1.0),
+            Kind::Sand | Kind::Dunes => (1.45, 0.8, 0.3, 1.0),
             Kind::Earth => (1.0, 1.0, 0.2, 0.75),
             Kind::Gravel => (0.8, 0.6, 0.3, 0.4),
             Kind::Grass | Kind::Litter => (0.85, 0.6, 0.15, 0.0),
