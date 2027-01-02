@@ -1,7 +1,7 @@
 # The congress hall at the harbour (cmoceancen): walls of glass on a terrace of stone, and over them roofs like the wings of a bird that settles on the water, one shell over the other.
 from houses.city_wreck import *
 
-SHELL, SEAM, TERRACE, MULLION = rgb(168, 149, 139), rgb(132, 118, 108), rgb(178, 172, 160), rgb(150, 156, 162)
+SHELL, SEAM, TERRACE, MULLION, BRONZE, SEA = rgb(160, 149, 145), rgb(120, 104, 96), rgb(214, 206, 202), rgb(206, 214, 210), rgb(84, 88, 80), (rgb(44, 104, 116), rgb(138, 206, 208))
 
 def smooth(points, n):
     """More places along a row of points, on a soft line through them"""
@@ -24,7 +24,7 @@ def finer(sheet, hold):
     return (at, no, flat), tri, hold(at)
 def cmoceancen(state):
     hurt, ruin, gone = state != 'whole', state in ('ruin', 'rubble'), state == 'rubble'
-    b = house('cmoceancen', state, plaster(TERRACE), dict(whole={}, damaged=dict(bright=1.06, dusty=.35), ruin=dict(bright=1.12, dusty=.35), rubble=dict(bright=1.12, dusty=.3))[state], 1024, hidden=['CLEARGLASS'], keep=FORT + BAGS + ['HOUSECOLOR05', 'HOUSECOLOR06', 'HOUSECOLOR07', 'BARRICADE03', 'MESH02', 'MESH03'] if not ruin else []); b.replaces = ['cmoceancen' + k for k in dict(whole=('', '_g'), damaged=('_d', '_gd'), ruin=('_e',), rubble=('_r',))[state]]
+    b = house('cmoceancen', state, plaster(TERRACE), dict(whole={}, damaged=dict(bright=1.34, dusty=.35), ruin=dict(bright=1.44, dusty=.35), rubble=dict(bright=1.26, dusty=.3))[state], 1024, hidden=['CLEARGLASS'], keep=FORT + BAGS + ['HOUSECOLOR05', 'HOUSECOLOR06', 'HOUSECOLOR07', 'BARRICADE03', 'MESH02', 'MESH03'] if not ruin else []); b.replaces = ['cmoceancen' + k for k in dict(whole=('', '_g'), damaged=('_d', '_gd'), ruin=('_e',), rubble=('_r',))[state]]
     balls = dict(whole=[], damaged=[(30, -96, 102, 15), (92, 40, 86, 14), (-40, 100, 110, 11)], ruin=[(24, -98, 96, 17), (30, 104, 108, 13)], rubble=[(22, -92, 32, 22), (28, 104, 34, 21), (-66, 14, 24, 17), (88, 44, 24, 18)])[state]
     tears = dict(whole=[], damaged=[(-44, -14, -52, 2.6, 6), (26, 50, 92, 2.2, -5)], ruin=[(-50, -6, -40, 5.5, 9), (-42, 4, 72, 5, -8), (4, 52, 30, 4.6, 7), (-58, -28, 120, 4, 6), (58, 92, -8, 3.6, 8), (-92, -60, 60, 4.2, -7), (60, 92, 76, 3.4, 5), (-46, -18, -112, 3, 5)], rubble=[(-50, -6, -40, 7, 9), (-42, 4, 72, 7, -8), (4, 52, 30, 6, 7), (-58, -28, 120, 5, 6), (58, 92, -8, 5, 8), (-92, -60, 70, 5, -7)])[state]       # where the sheets have split: from x to x, at y, so far open, aslant by so much
     b.soot = ([(x, y, z, r * 1.45) for x, y, z, r in balls] if not ruin or gone else []) + dict(whole=[], damaged=[(54, -104, 50, 17), (36, -124, 20, 14), (100, 60, 40, 16)], ruin=[(50, -108, 50, 26), (-40, -116, 46, 18), (70, -40, 40, 20), (-68, -20, 44, 18), (100, 60, 40, 22), (-100, 70, 44, 22), (-92, 104, 50, 18), (70, 134, 50, 20), (-40, 148, 54, 18), (30, -140, 10, 20), (80, 10, 8, 18), (-80, 20, 8, 16)], rubble=[(0, 0, 10, 60), (0, -110, 10, 44), (0, 110, 10, 50), (70, 40, 10, 40), (-70, 40, 10, 40)])[state]
@@ -44,26 +44,31 @@ def cmoceancen(state):
         for x0, x1, y, w, by in tears: t = (P[:, 0] - x0) / (x1 - x0); u = np.abs(P[:, 1] - y - by * (t - .5) * 2); far = np.minimum(far, np.maximum(u - w * np.sin(np.pi * np.clip(t, 0, 1)) ** .7 * (.55 + .9 * men.noise(np.c_[P[:, 0], P[:, 0] * 0, P[:, 0] * 0], .31, int(x0 + 99))), -np.minimum(t, 1 - t) * (x1 - x0)))
         return far
     def metal_(c): c.lies -= .85; c.lay(c.all, SHELL, .55); blotch(c, 1.05, .9, .022, 4); c.lay(.16 * step(.5, .75, cloud(c.P * V(.5, 2, 1), .02, 9, 3)), rgb(96, 84, 78)); joints(c, (8.4, c.y, 0), dark=.24, wide=.4); c.lay(.5 * band(-1.6, 1.6, np.abs(c.x) - 62 + np.abs(c.y - 90) * .12, .3) * (c.z > 96) * (c.y > 20), SHELL * 1.22); c.lay(.5 * step(.9, .3, c.edge), SEAM)
-    def metal_(c, clean=metal_):
+    def sheen(c, front=False, plain_=metal_):
+        """Bronze that the sea wind has turned: cream and rose on the ridge, green grey down the flanks, drawn along in veils. Along the lower edge of the large shell lies a row of dark windows, each a diamond"""
+        plain_(c); steep = 1 - np.abs(c.N[:, 2]); veil = cloud(c.P * V(.16, 1, .16), .09, 27, 3); half = np.interp(c.y, *np.array([(-180, .5), (-173, 29), (-162, 42), (-148, 52), (-130, 60), (-111, 65), (-70, 57), (-26, 49), (0, 38), (24, 27), (45, 12), (60, .5)], float).T); far = half - np.abs(c.x); k = step(.3, .85, 1 - far / half + .9 * (veil - .5)) if front else .7 * step(.5, 1.05, steep * 1.1 + .9 * (veil - .5) + .1 * step(104, 62, c.z)); c.col = mix(c.col, BRONZE * (.8 + .5 * veil)[:, None], .8 * k); c.lay(.3 * step(.55, .7, cloud(c.P * V(.1, 1, .1), .2, 29, 3)) * k, rgb(178, 180, 166)); c.lay(.56 * step(.5, .68, cloud(c.P * V(.4, 1, .4), .026, 33, 4)), rgb(92, 74, 78))
+        if front: k = step(1.06, .94, np.abs((c.y + 300) % 13 - 6.5) / 5. + np.abs(far - 5.5) / 2.6) * band(-172, -92, c.y, 1.) * (np.abs(c.x) > 12); c.lay(k, rgb(34, 38, 46)); c.rough = c.rough * (1 - .5 * k); c.glow = c.glow + OFFICE * (.5 * k * (not hurt))[:, None]
+    def metal_(c, front=False, clean=sheen):
         """Hit, each sheet has another tone, soot is drawn along the sheets from where it burns, and what is torn has a bright edge"""
-        clean(c)
+        clean(c, front)
         if not hurt: return
         far, no, much = hold(c.P), np.floor((c.y + 4.2) / 8.4), 1. if ruin else .5; lot = men.noise(np.c_[no, no * 0, np.sign(c.x) * (np.abs(c.x) > 60)] * 1., 1.37, 8); c.col = c.col * (1 - much * .16 * lot)[:, None]; run = cloud(c.P * V(.16, 1, .16), .15, 21, 3); wide = cloud(c.P * V(.5, 1, .5), .02, 23, 4); k = .2 * run + .92 * wide + .17 * np.exp(-np.maximum(far, 0) / 13) + .05 * (lot - .5)
         c.col = c.col * (1 - .34 * much * step(.44, .62, k))[:, None]; c.lay(.84 * much * step(.51, .71, k), COAL * 1.6); c.lay(.85 * step(.95, .35, far) * step(.35, .6, cloud(c.P, .5, 3, 2) + .2), rgb(206, 192, 178)); c.lies -= 1
-    def shell(net, fascia=2.6, drop=()):
+    def shell(net, fascia=2.6, front=False):
         P = fall(net); sheet = sheet_up(P)[0]; r, c = P.shape[:2]
         if balls or tears: (at, no, flat), tri = parted(*finer(sheet, hold)); sheet = Sheet(at, no, flat, tri[hold(at[tri].mean(1)) > 0], sheet.edge)                      # cut along the torn line, and not from corner to corner of the net
-        b.add([sheet], metal_, fine=.62); rim_ = []
+        b.add([sheet], lambda c: metal_(c, front), fine=.62); rim_ = []
+        if gone: b.add(sheet_up(fall(net[::2, ::2]) * (.985, .985, 1) - (0, 0, 4)), lambda c: (c.lay(c.all, COAL * .8), np.subtract(c.lies, 2, out=c.lies)), fine=.1)                         # the hall beneath it is pressed together and burnt out: what one sees through the holes is black, and not the sand
         for line in (P[:, 0], P[:, -1], P[0], P[-1]):
             d = np.gradient(line, axis=0); out = unit(np.cross(d, (0, 0, 1.)) + 1e-9); out = out * np.where(((line - P.mean((0, 1))) * out).sum(1, keepdims=True) < 0, -1, 1); at = np.stack([line + (0, 0, .15), line - (0, 0, fascia)]); s = grid(at, np.stack([out, out]))
             if balls: mid = s.at[s.tri].mean(1); s.tri = s.tri[hold(mid) > 0]
             len(s.tri) and rim_.append(s)
         b.add(rim_, lambda c: (c.lay(c.all, SHELL * .9, .6), c.lay(.5 * step(.6, .2, c.edge), SEAM)), fine=.4)
-    n = 1 if not hurt else 1.7 if not ruin else 2. if gone else 2.2; nets = [f(round(r * n), round(k * n), *m) for f, r, k, *m in ((wing_shell, 15, 5, 1), (wing_shell, 15, 5, -1), (dome_shell, 10, 11), (front_shell, 16, 11))]; [shell(q) for q in nets]
+    n = 1 if not hurt else 1.5 if not ruin else 1.45 if gone else 1.65; nets = [f(round(r * n), round(k * n), *m) for f, r, k, *m in ((wing_shell, 15, 5, 1), (wing_shell, 15, 5, -1), (dome_shell, 10, 11), (front_shell, 16, 11))]; [shell(q, front=q is nets[-1]) for q in nets]
     side_ = wing_shell(13, 2, 1)[:, 0]; well = np.stack([side_ - (0, 0, 1.5), side_ * (0, 1, 1) + (0, 0, 2.5), side_ * (-1, 1, 1) - (0, 0, 1.5)], 1); b.add(sheet_up(fall(well)), lambda c: (metal_(c), np.multiply(c.col, .8 if not hurt else .22, out=c.col)), fine=.3) if not gone else None      # the trough between the shells
     # Walls of glass, each as high as the roof above it
     def panes(base, high, lit):
-        def paint(c): a = np.abs((c.t + 200) % 8.2 - 4.1); w = np.abs((c.z - base) % 9.4 - 4.7); on = step(4.05 - .35, 4.05 - .55, a) * step(4.65 - .3, 4.65 - .5, w) * (np.abs(c.N[:, 2]) < .5); metal(MULLION)(c); who = men.noise(np.c_[np.floor((c.t + 200) / 8.2), np.floor((c.z - base) / 9.4), np.round(c.N[:, 0] * 3)] * 1., 1.37, 4); pane_(c, on, np.clip(mirrored(c.t, c.z - base, high, 5) * .8 + .1 + .14 * (who - .5), 0, 1)); hole = on * (who < (.0 if not hurt else .22 if not ruin else .6)); c.lay(hole, rgb(26, 26, 28)); c.glow = c.glow + OFFICE * (on * (1 - hole) * (who > 1 - lit) * .6)[:, None]
+        def paint(c): a = np.abs((c.t + 200) % 8.2 - 4.1); w = np.abs((c.z - base) % 3.1 - 1.55); line = np.maximum(step(3.8, 3.98, a), .8 * step(1.22, 1.4, w)); on = (1 - line) * (np.abs(c.N[:, 2]) < .5); metal(MULLION)(c); who = men.noise(np.c_[np.floor((c.t + 200) / 8.2), np.floor((c.z - base) / 9.4), np.round(c.N[:, 0] * 3)] * 1., 1.37, 4); pane_(c, on, np.clip(mirrored(c.t, c.z - base, high, 5) * .8 + .1 + .14 * (who - .5), 0, 1)); light = np.clip(mirrored(c.t, c.z - base, high, 5) * .9 + .12 + .3 * (who - .5), 0, 1); c.lay(.92 * on, mix(*SEA, light)); hole = on * (who < (.0 if not hurt else .22 if not ruin else .6)); c.lay(hole, rgb(26, 26, 28)); c.glow = c.glow + OFFICE * (on * (1 - hole) * (who > 1 - lit) * .6)[:, None]
         return paint
     lit = .34 if not hurt else .15 if not ruin else 0; sides = [((-8, -147), (8, -147), 108, 108), ((8, -147), (52, -108), 108, 72), ((52, -108), (67, -85), 70, 68), ((67, -85), (67, 27), 68, 82), ((67, 27), (101, 98), 84, 74), ((101, 98), (57, 149), 74, 84), ((57, 149), (0, 149), 84, 106)]
     for (x0, y0), (x1, y1), h0, h1 in sides:
@@ -73,11 +78,13 @@ def cmoceancen(state):
             else: up = [(long, q), (0, p)]
             M = np.eye(4); d = (e - a) / long; M[:3, :3] = np.stack([V(*d, 0), V(0, 0, 1), V(d[1], -d[0], 0)], 1); M[:3, 3] = (*a, 0); b.add([panel(M, [(0, 10), (long, 10), *up])], panes(12, 70, lit), fine=.42)
     # Terraces round them, with posts
-    deck = [(-80, 32), (-80, -53), (-62, -113), (-14, -158), (14, -158), (62, -113), (80, -53), (80, 32), (72, 60), (64, 148), (-64, 148), (-72, 60)]; cuts = Blast([], [(x, y, r * 1.1, 5, 60) for x, y, _, r in balls if ruin]); stone = lambda c: (plaster(TERRACE, 5)(c), joints(c, (15, c.t, 0), dark=.14, wide=.3))
+    deck = [(-80, 32), (-80, -53), (-62, -113), (-14, -158), (14, -158), (62, -113), (80, -53), (80, 32), (72, 60), (64, 148), (-64, 148), (-72, 60)]; cuts = Blast([], [(x, y, r * 1.1, 5, 60) for x, y, _, r in balls if ruin]); stone = lambda c: (plaster(TERRACE, 5)(c), joints(c, (15, c.t, 0), dark=.14, wide=.3), np.subtract(c.lies, .8, out=c.lies))               # no sand lies on them, or they would be as orange as the desert
     b.walls(deck, (-3, 12.5), 2, [], [(x, y, r, 3) for x, y, _, r in balls if ruin and math.hypot(x, y) > 60], paint=lambda c: (stone(c), c.lay(band(3, 9.5, c.z, .1) * (np.abs((c.t + 200) % 15 - 7.5) < 5.4) * (np.abs(c.N[:, 2]) < .5) * .9, rgb(52, 60, 68)), c.__dict__.update(glow=c.glow + OFFICE * (band(3, 9.5, c.z, .1) * (np.abs((c.t + 200) % 15 - 7.5) < 5.4) * .5 * (not hurt))[:, None])), low=11, fine=.42)
     b.floor(deck, 12.3, (lambda c: (stone(c), joints(c, (15, c.s, 0), dark=.12, wide=.3))) if not gone else crumbled(rgb(74, 68, 62), 7, .6), fine=.2)
     ring = [(x * (.985 if abs(y) < 100 else 1), y * .97) for x, y in deck]; band_(b, ring, [(-9, 0), (0, 0), (0, 4), (-9, 4)], stone, [21, 34] if not gone else [], cuts, fine=.36)
     if not gone: b.rods([((x * .96, y * .95, 12), (x * .96, y * .95, 38)) for p, e in zip(ring, ring[1:] + ring[:1]) for x, y in [(p[0] + (e[0] - p[0]) * t, p[1] + (e[1] - p[1]) * t) for t in (0, .5)]], .9, TERRACE, 5)
+    if gone:                                                             # beams that stuck in the roof now lie on it or stand out of it
+        g = dice(11); [girder(b, (x, y, z), (x + l * math.cos(a), y + l * math.sin(a), z + up), 2.4, 2., lambda c: (metal(rgb(112, 98, 90))(c), c.lay(.5 * step(.5, .64, cloud(c.P, .2, 5, 3)), COAL * 1.6), np.subtract(c.lies, 2, out=c.lies))) for x, y, z, l, a, up in ((-28, -60, 33, 30, .4, 3), (14, 20, 36, 34, 2.2, 5), (38, 70, 34, 26, 1.1, 15), (-50, 90, 32, 30, -.5, 4), (30, -20, 33, 24, 3.6, 17), (-12, 112, 36, 32, 2.8, 5), (70, 20, 30, 24, .2, 13), (-74, 30, 30, 28, 1.9, 4), (4, -104, 32, 26, 1.4, 14), (54, 120, 34, 28, -1.2, 5), (-36, 30, 36, 20, 4.4, 15))]
     b.box((-26, 26), (-172, -156), (-2, 4), stone, w=.4, fine=.4); b.steps((0, -180, 0), (0, -171, 4), 48, 4, stone, fine=.4)
     if hurt and not (ruin and not gone): b.floor([(x * .8, y * .86) for x, y in deck], 40 if not gone else 13, crumbled(rgb(92, 84, 76), 5, .5) if gone else rgb(46, 42, 40), fine=.14 if not gone else .4)
     if hurt and not gone:                                                # inside: a floor from wall to wall, the ribs on which the sheets lay, and what has fallen down between them

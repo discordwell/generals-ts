@@ -11,7 +11,7 @@ def char(c, fires=(), much=1., seed=7, low=0., drift=V(0, 0, 1.)):
     for x, y, z, r in fires: q = c.P - V(x, y, z); k = np.maximum(q @ drift, 0) * ~flat; far = np.minimum(far, np.linalg.norm(q - .6 * k[:, None] * drift, axis=1) / r)
     if low: far = np.minimum(far, np.where(flat, 9, c.z / low + .35))
     wild = far + 1.1 * (broad - .5) + .9 * (run - .5); heart, veil = much * step(.95, .62, wild), much * step(1.6, .8, wild); fine = cloud(c.P, .8, seed + 2, 2)
-    c.col = c.col * (1 - .46 * veil[:, None]); c.lay(.9 * heart, COAL * (.8 + 1.1 * fine)[:, None]); c.lay(.5 * heart * step(.66, .76, cloud(c.P, .5, seed + 9, 2)), rgb(112, 104, 96)); c.glow = c.glow * (1 - step(.25, .6, veil))[:, None]; c.lies -= 1.2 * step(.05, .5, veil); return heart
+    c.col = c.col * (1 - .46 * veil[:, None]); c.lay(.9 * heart, COAL * (.8 + 1.1 * fine)[:, None]); c.lay(.5 * heart * step(.66, .76, cloud(c.P, .5, seed + 9, 2)), rgb(112, 104, 96)); c.glow = c.glow * (1 - step(.25, .6, veil))[:, None]; c.lies -= 1.2 * step(.0, .95, veil); return heart
 def sooty(coat, fires=(), much=1., low=0., seed=7, size=1.): return lambda c: (coat(c), char(c, [(x, y, z, r * size) for x, y, z, r in fires], much, seed, low))
 def pocked(c, part=.3, seed=3, gap=5.2, least=2.5):
     """Holes of shots and splinters in a wall: small, black, with a pale broken edge, where they like"""
@@ -20,6 +20,13 @@ def pocked(c, part=.3, seed=3, gap=5.2, least=2.5):
 def crumbled(tone, seed=5, much=.35):
     """What a broken piece of wall or floor looks like: pale where it has broken, dusty, black on one side of it"""
     def paint(c): c.lay(c.all, tone, .95); blotch(c, 1.18, .72, .16, seed, .8); crack, who = splinters(c, 3.4, seed, .22); c.col = c.col * (1 - .42 * crack * (np.abs(c.N[:, 2]) > .5) + .22 * (who - .5))[:, None]; c.lay(.55 * step(.5, .1, c.edge) * (c.N[:, 2] > -.2), np.minimum(tone * 1.25 + .08, 1)); c.lay(much * step(.5, .64, cloud(c.P, .13, seed + 4, 3)), COAL * 1.5); c.lies -= 1.6
+    return paint
+
+
+def slab_(tone, seed=5):
+    """A large piece of a floor or a roof that has come down: cracks that run straight, burns with a hard edge, its thickness darker than its upper side, a narrow pale line where it has broken"""
+    def paint(c):
+        up = np.abs(c.N[:, 2]) > .45; c.lay(c.all, tone * .82, .95); crack, who = splinters(c, 6.5, seed, .22); c.col = c.col * (1 - up * (.6 * crack - .26 * (who - .5)) - .34 * ~up)[:, None]; blotch(c, 1.12, .76, .2, seed, .7); c.lay(.5 * up * step(.5, .2, c.edge), np.minimum(tone * 1.25 + .05, 1)); burn = cloud(c.P, .1, seed + 4, 3) + .12 * (cloud(c.P, .8, seed + 6, 2) - .5); c.lay(.5 * step(.47, .53, burn), rgb(74, 60, 52)); c.lay(.85 * step(.53, .59, burn), COAL * 1.3); c.lies -= 1.6
     return paint
 
 
@@ -57,7 +64,7 @@ def cracked(plan, n, seed=1, rough=.55, gap=.25):
 def plate(b, q, z, thick, paint, tilt=(0, 0), fine=.7, at=None):
     """A broken floor with the outline q at the height z, tipped by these degrees about X and Y round its middle (or round `at`)"""
     m = V(*(q.mean(0) if at is None else at)); o = q - m; M = put((*m, z), turned(('x', tilt[0]), ('y', tilt[1]))); under = put((0, 0, -thick)); b.add([panel(np.eye(4), o), panel(under, o, back=True), rim(np.eye(4), o, thick)], paint, M, fine=fine)
-def mound(b, at, r, high, paint, seed=1, rows=6, cols=15, fine=.8):
+def mound(b, at, r, high, paint, seed=1, rows=5, cols=13, fine=.8):
     """What a heap rests on: the same as `heap`, but each of its faces is flat and looks its own way, and its foot is ragged. Out: f(x, y), how high it is there."""
     g = dice(seed); rx, ry = np.broadcast_to(r, 2); t = (np.arange(cols) + g.uniform(-.25, .25, cols)) * 2 * np.pi / cols; foot = g.uniform(.72, 1.12, cols); k = np.linspace(1, 0, rows); net = np.array([[(at[0] + math.cos(a + .3 * i) * q * rx * f * w, at[1] + math.sin(a + .3 * i) * q * ry * f * w, at[2] + high * (1 - q) ** .8 * h - (.8 if i == 0 else 0)) for a, f, w, h in zip(t, foot, g.uniform(.86, 1.14, cols), g.uniform(.62, 1.3, cols))] for i, q in enumerate(k)]); net[-1] = net[-1].mean(0)
     T = np.array([(net[i, j], net[i, (j + 1) % cols], net[i + 1, j if (i + j) % 2 else (j + 1) % cols]) for i in range(rows - 1) for j in range(cols)] + [(net[i + 1, j], net[i + 1, (j + 1) % cols], net[i, (j + 1) % cols if (i + j) % 2 else j]) for i in range(rows - 2) for j in range(cols)]); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n = unit(n * np.where(n[:, 2:] < 0, -1, 1) + 1e-9)
@@ -72,17 +79,20 @@ def pile(b, at, r, high, n=(7, 22, 40), tones=(rgb(150, 148, 150), rgb(112, 108,
             M = put((x, y, up(x, y) + (.18 if k else .25) * s * abs(math.sin(tip)) + .3), R @ turned(('x', g.uniform(-9, 9)), ('z', g.uniform(0, 360)))); M[:3, :3] *= V(s, s * g.uniform(.5, .95), 1 if k == 0 else max(.6, s * .24)); groups[i % len(groups)].append(M)
         for i, q in enumerate(groups):
             if not q: continue
-            c = (7, 5, 4)[k]; a = (np.arange(c) + g.uniform(-.32, .32, c)) * 2 * np.pi / c; o = np.c_[np.cos(a), np.sin(a)] * .58 * g.uniform(.62, 1.1, c)[:, None]; h = thick / 2 * (1 if k == 0 else 1.2); b.add(solid([np.c_[o * w, np.full(c, z)] for z, w in ((-h, .93), (h, 1))], 0) if k < 2 else [panel(put((0, 0, h)), o), rim(put((0, 0, h)), o, 2 * h)], crumbled(tones[(i + k) % len(tones)], seed + i + 5 * k), q, fine=(.8, 1, 1.4)[k])
+            if k == 0:                                                   # a piece of floor: straight sides, one end broken off, with the iron that was in it
+                o = flatly([(-.5, -.36), (.38, -.4), (.52, -.16), (.36, -.02), (.47, .3), (-.46, .38)]) + g.uniform(-.05, .05, (6, 2)); h = thick * .8; iron = [sh for y in (-.24, .06, .26) for w in [g.uniform(.1, .24)] for sh in solid([[(x, y + e, z) for e, z in ((-.012, -.3), (.012, -.3), (0, .2))] for x in (.3, .5 + w)], 0)]
+                b.add([panel(put((0, 0, h)), o), rim(put((0, 0, h)), o, 2 * h), panel(put((0, 0, -h)), o, back=True)], slab_(tones[i % len(tones)], seed + i), q, fine=.9); b.add(iron, rgb(92, 58, 42), q, fine=.2); continue
+            c = (7, 5, 4)[k] if k == 2 else 4 + i % 2; a = (np.arange(c) + g.uniform(-.32, .32, c)) * 2 * np.pi / c; o = np.c_[np.cos(a), np.sin(a)] * .58 * g.uniform(.62, 1.1, c)[:, None]; h = thick / 2 * (1 if k == 0 else 1.2); b.add([panel(put((0, 0, h)), o), rim(put((0, 0, h)), o, 2 * h)], crumbled(tones[(i + k) % len(tones)], seed + i + 5 * k), q, fine=(.8, 1, 1.4)[k])
     return up
 
 # ---------------------------------------------------------------- what still stands
-def skeleton(b, plan, z0, floor, high, bay, paint, sill=.16, head=.84, pier=1.3, thick=1.1, seed=1, lean=4., pieces=2, inside=None, sides=None, fine=.75, spikes=.5):
+def skeleton(b, plan, z0, floor, high, bay, paint, sill=.16, head=.84, pier=1.3, thick=1.1, seed=1, lean=4., pieces=2, inside=None, sides=None, fine=.75, spikes=.5, jump=.55):
     """What still stands of the outer walls of a house: torn off at heights that change from pier to pier, with the real holes of its windows, through which one sees; each piece leans its own way. high: f(x, y) -> how high it stands there. spikes: how often a pier stands up alone; else it has broken off where the wall beside it has, at a window's sill."""
     q = flatly(plan); g = dice(seed)
     for i in range(len(q)) if sides is None else sides:
         a, e = q[i], q[(i + 1) % len(q)]; long = np.linalg.norm(e - a); d = (e - a) / long; n = max(1, round(long / bay)); w = long / n; cuts = sorted(g.choice(np.arange(1, n), min(pieces - 1, n - 1), replace=False).tolist()) if n > 1 and pieces > 1 else []
         for k0, k1 in zip([0, *cuts], [*cuts, n]):
-            L, N, hole, top = (k1 - k0) * w, k1 - k0, [], []; h = [max(.8, high(*(a + d * k * w)) - z0 + g.uniform(-.55, .55) * floor) for k in range(k0, k1 + 1)]; h = [h[k - 1] + g.uniform(-.5, .5) if k and g.uniform() < .5 else v for k, v in enumerate(h)]; h = [v if g.uniform() < spikes else max(.8, (math.floor(v / floor) + sill) * floor + g.uniform(-.1, .9)) for v in h]; p = pier / 2 * np.where(np.isin(np.arange(k0, k1 + 1), (0, n)), 1.9, 1)
+            L, N, hole, top = (k1 - k0) * w, k1 - k0, [], []; h = [max(.8, high(*(a + d * k * w)) - z0 + g.uniform(-jump, jump) * floor) for k in range(k0, k1 + 1)]; h = [h[k - 1] + g.uniform(-.5, .5) if k and g.uniform() < .5 else v for k, v in enumerate(h)]; h = [v if g.uniform() < spikes else max(.8, (math.floor(v / floor) + sill) * floor + g.uniform(-.1, .9)) for v in h]; p = pier / 2 * np.where(np.isin(np.arange(k0, k1 + 1), (0, n)), 1.9, 1)
             for k in range(N + 1):
                 x0, x1 = max(0, k * w - p[k]), min(L, k * w + p[k]); s = g.uniform(-.9, .9); top += [(x0, h[k] - s), (x0 + (x1 - x0) * g.uniform(.3, .7), h[k] + g.uniform(-.7, .3)), (x1, h[k] + s)]
                 if k == N: break
@@ -101,12 +111,14 @@ def fallen_floors(b, plan, levels, high, paint, seed=1, n=6, tip=(4, 20), thick=
             m = q.mean(0)
             if high(*m) < z - 3 or g.uniform() < missing * (.4 + k / max(1, len(levels) - 1)): continue
             a = g.uniform(tip[0], tip[0] + (tip[1] - tip[0]) * (k + 1) / len(levels)); way = unit(V(*mid) - m + g.normal(0, 7, 2)); far = np.max((q - m) @ -way); plate(b, q, z - math.sin(math.radians(a)) * far * .9 - g.uniform(0, 1), thick, paint, (-way[1] * a, way[0] * a), fine)
-def fallen_roof(b, plan, n, z, paint, edge, seed=1, tip=(3, 9), high=2.6, wide=1.8, thick=1.2, mid=(0, 0), missing=(), fine=.5):
-    """The roof, which has come down in one piece and broken in n: each plate keeps the parapet that runs along its outer side, and tips inwards to what has given way below it"""
+def fallen_roof(b, plan, n, z, paint, edge, seed=1, tip=(3, 9), high=2.6, wide=1.8, thick=1.2, mid=(0, 0), missing=(), fine=.5, heap=None, rough=.7):
+    """The roof, which has come down in one piece and broken in n: each plate keeps the parapet that runs along its outer side, and tips inwards to what has given way below it. heap: f(x, y), a heap on which the plates lie"""
     g = dice(seed); q = flatly(plan); d = np.roll(q, -1, 0) - q; long = np.linalg.norm(d, axis=1); u = d / long[:, None]
-    for k, cell in enumerate(cracked(plan, n, seed, .7, .12)):
+    for k, cell in enumerate(cracked(plan, n, seed, rough, .12 if heap is None else .4)):
         if k in missing: continue
-        m = cell.mean(0); a = g.uniform(*tip); way = unit(V(*mid) - m + g.normal(0, 6, 2)); far = np.max((cell - m) @ -way); M = put((*m, z - math.sin(math.radians(a)) * far * .8 + g.uniform(-.8, .8)), turned(('x', -way[1] * a), ('y', way[0] * a))); o = cell - m; b.add([panel(np.eye(4), o), rim(np.eye(4), o, thick), panel(put((0, 0, -thick)), o, back=True)], paint, M, fine=fine)
+        m = cell.mean(0); a = g.uniform(*tip); way = unit(V(*mid) - m + g.normal(0, 6, 2)); far = np.max((cell - m) @ -way); M = put((*m, z - math.sin(math.radians(a)) * far * .8 + g.uniform(-.8, .8)), turned(('x', -way[1] * a), ('y', way[0] * a))); o = cell - m
+        if heap is not None: dx, dy = ((heap(m[0] + 9 * e, m[1] + 9 * f) - heap(m[0] - 9 * e, m[1] - 9 * f)) / 18 for e, f in ((1, 0), (0, 1))); M = put((*m, heap(*m) + z + g.uniform(0, 1.6)), turned(('x', math.degrees(math.atan(dy)) + g.uniform(-6, 6)), ('y', -math.degrees(math.atan(dx)) + g.uniform(-6, 6))))
+        b.add([panel(np.eye(4), o), rim(np.eye(4), o, thick), panel(put((0, 0, -thick)), o, back=True)], paint, M, fine=fine)
         for p, e, l in zip(q, u, long):
             out = V(e[1], -e[0]); on = np.abs((cell - p) @ out) < .9
             if on.sum() < 2: continue

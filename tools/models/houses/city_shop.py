@@ -1,5 +1,5 @@
 # The old corner shop of an American town (cbcnvstr01): three storeys of brown plaster with two pale cornices, striped awnings over the shop windows, a plain board on the edge of the roof, where a ventilator turns.
-from houses.city_parts import *
+from houses.city_open import *
 
 def awning(b, a, e, out, high, low, colour, hang=1., torn=0.):
     """A striped awning over a shop window, along the wall from a to e; out: how far it stands out; torn: 0 to 1, so far its one end has come down."""
@@ -11,13 +11,16 @@ def awning(b, a, e, out, high, low, colour, hang=1., torn=0.):
     if not torn: b.rods([((*(a + (e - a) * t + n * (out - .2)), low - .1), (*(a + (e - a) * t), low - 2.6)) for t in (.02, .98)], .14, IRON, 4)
 
 def cbcnvstr01(state):
-    hurt, ruin, gone = state != 'whole', state in ('ruin', 'rubble'), state == 'rubble'; WALL, PALE, FOOT, ROOF, WINE, OCHRE = rgb(156, 140, 120), rgb(204, 194, 172), rgb(116, 102, 88), rgb(122, 100, 74), rgb(124, 48, 52), rgb(142, 108, 62)
-    b = house('cbcnvstr01', state, plaster(WALL), dict(whole=dict(bright=1.05), damaged=dict(bright=1.04, dusty=.45), ruin=dict(bright=.8, dusty=.6), rubble=dict(bright=.94, dusty=.6))[state], 512, hidden=['DAMAGE BITS03', 'DAMAGE BITS04', 'DEBRIS01', 'OBJECT03', 'ASEUROCONV', 'SEUROCONV', 'AGUTTER 02', 'ARAIN GUTTER', 'GUTTER 02', 'GUTTER 03', 'RAIN GUTTER'] + ['ASPIN', 'ASPIN VENT', 'SPIN', 'SPIN VENT'] * ruin, keep=FORT + BAGS if state in ('whole', 'damaged') else [])
+    if state == 'rubble': return fallen_shop()
+    hurt, ruin = state != 'whole', state == 'ruin'; WALL, PALE, FOOT, ROOF, WINE, OCHRE = rgb(156, 140, 120), rgb(204, 194, 172), rgb(116, 102, 88), rgb(122, 100, 74), rgb(124, 48, 52), rgb(142, 108, 62)
+    b = house('cbcnvstr01', state, plaster(WALL), dict(whole=dict(bright=1.05), damaged=dict(bright=1.62, dusty=.3), ruin=dict(bright=1.88, dusty=.35))[state], 512, hidden=['DAMAGE BITS03', 'DAMAGE BITS04', 'DEBRIS01', 'OBJECT03', 'ASEUROCONV', 'SEUROCONV', 'AGUTTER 02', 'ARAIN GUTTER', 'GUTTER 02', 'GUTTER 03', 'RAIN GUTTER'] + ['ASPIN', 'ASPIN VENT', 'SPIN', 'SPIN VENT'] * ruin, keep=FORT + BAGS if state in ('whole', 'damaged') else [])
     x0, x1, y0, y1, top, H = -20.9, 24.7, -21.3, 24.3, 57.1, 45.6; plan = box(x0, x1, y0, y1)
-    bites = dict(whole=[], damaged=[(x1, y0, 15, 38), (x0, y1, 8, 48)], ruin=[(x1, y0, 31, 15), (x0, y1, 19, 32), (x0, -2, 9, 44)], rubble=[(x1, y0, 40, 2), (x0, y1, 26, 7), (x0, -8, 13, 12), (6, y1, 12, 9)])[state]; up = top if not gone else 30.
-    b.soot = dict(whole=[], damaged=[(x1 - 2, y0 + 2, 50, 15), (x1, y0 + 10, 36, 11), (8, y0, 40, 12), (12, -10, 57, 12), (-9, y0, 26, 9), (x1, 10, 24, 9), (2, 12, 57, 6), (x1 + 5, y0, 0, 10), (-8, y0 - 6, 1, 9)],
-                  ruin=[(18, -14, 48, 22), (4, y0, 36, 16), (x1, 8, 34, 17), (0, 0, 57, 11), (-16, 18, 50, 15), (-10, y0, 24, 13), (x0, 2, 44, 14), (x1, 16, 14, 13), (x1 + 5, -14, 0, 16), (8, y0 - 7, 0, 15), (6, y1, 34, 14), (x0, -14, 20, 12)], rubble=[(0, 0, 8, 24), (14, -12, 4, 20), (-14, 12, 14, 15), (-14, -14, 16, 13), (16, 16, 18, 14)])[state]
-    blast = Blast([], [(x, y, r, low, top) for x, y, r, low in bites])
+    # Hit, the front corner of its attic has gone and the roof sags there; in ruins one looks into the upper storeys on that side, and the whole roof has come down with the walls' upper edge
+    F = 14.6; cuts = dict(whole={}, damaged={3: corner_cut(1, 12, 9, .8)}, ruin={2: corner_cut(1, 15, 12.5, .95), 3: corner_cut(1, 25, 20, .9)})[state]; w = Opened(plan, (2, top), F, cuts, None, 5); up = top; since = b.now()
+    b.soot = dict(whole=[], damaged=[(x1 - 2, y0 + 2, 50, 13), (x1, 9, 36, 10), (x1, -9, 22, 8), (-10, y0, 40, 10), (10, y0, 24, 9), (-8, y0, 8, 8), (-10, 10, 57, 9), (8, -6, 57, 10), (x0, 2, 42, 11), (x0, 14, 20, 9), (x0, -12, 8, 8), (-4, y1, 40, 11), (14, y1, 24, 9), (x1, 20, 8, 9), (x1 + 4, -12, 0, 9), (-6, y0 - 6, 0, 9)],
+                  ruin=[(x1, 9, 40, 14), (x1, -8, 22, 12), (x1, 18, 20, 11), (x1, -12, 4, 11), (-9, y0, 42, 14), (8, y0, 24, 13), (-14, y0, 20, 11), (4, y0, 5, 11), (x0, 8, 42, 14), (x0, -10, 28, 13), (x0, 12, 10, 11), (-8, y1, 42, 14), (12, y1, 28, 13), (-2, y1, 8, 11), (-10, 12, 57, 12), (4, 8, 57, 9), (-12, -12, 57, 10), (16, 16, 57, 8), (x1 + 5, -14, 0, 13), (6, y0 - 7, 0, 13), (x0 - 4, 6, 0, 11)])[state]
+    if hurt: b.burn = lambda coat, fires: sooty(coat if not ruin else aged(coat, .82, .5), fires, 1., 3 if not ruin else 6, size=.8)
+    blast = Hollow((x1, y0), dict(whole={}, damaged={-9: None, 46: (12, 9)}, ruin={-9: None, 31: (16, 13.5), 45: (26, 21)})[state])
     b.strips = [(box(-23.2, 26.8, -23.9, 26.7), 56.7, [(x, y, r + 3) for x, y, r in blast.at(56)])]
     # Walls: shop windows and doors below, on two floors wide windows with narrow ones beside them, above small square vents
     lit = lambda i, n: (i * 3 + n * 5) % 7 < 4
@@ -26,35 +29,65 @@ def cbcnvstr01(state):
             part = np.where(u < 2.9, 0, np.where(u > 9.5, 2, 1)); w = np.where(part == 1, 5.2, 2.); a = np.where(part == 0, u - .5, np.where(part == 1, u - 3.6, u - 9.9)); glass(c, np.clip(a, 0, w), v - .4, 5.2, 8.4, (1, 2), on, rgb(255, 214, 104)); frame = np.minimum(np.minimum(a, w - a), np.minimum(v - .4, 8.8 - v)); k = step(.12, -.05, frame); c.lay(k, PALE * .84); c.glow = c.glow * (1 - k)[:, None]; c.lies += k * .3
         return fill
     fills = {on: triple(on) for on in (True, False)}; wide = lambda side, at, low, on: opening(side, at, 12.4, low, low + 9.2, deep=.7, fill=fills[on], frame=.5)
-    holes = [wide(i, at, low, lit(i, n * 2 + m) and not ruin) for i in range(4) for n, low in enumerate((20.2, 33.8)) for m, at in enumerate((12, 33.6))]
+    holes = [wide(i, at, low, lit(i, n * 2 + m) and not hurt) for i in range(4) for n, low in enumerate((20.2, 33.8)) for m, at in enumerate((12, 33.6))]
     vents = [opening(i, at, 2.4, 50.4, 53, deep=.5, frame=.4) for i in range(4) for at in (6.5, 11.6, 16.7, 29, 34.1, 39.2)]
     shop = [window(0, 12.4, 12.6, 1.8, 10.2, (3, 1), not ruin, frame=.6), window(0, 33.3, 12.6, 1.8, 10.2, (3, 1), not ruin, frame=.6), door(0, 22.8, 5, .2, 9.6, rgb(108, 66, 46)), window(1, 9.5, 9, 3.4, 9.8, (3, 1), False, frame=.6), door(1, 23, 6.4, .2, 9.8, rgb(120, 72, 46), 'double'), window(1, 36, 9, 3.4, 9.8, (3, 1), not ruin, frame=.6), door(2, 30, 8.4, .2, 9.4, rgb(110, 104, 96), 'roller'), window(2, 12, 5, 4, 9.4, (2, 1), False, frame=.6), window(3, 22.8, 12, 1.8, 10.2, (3, 1), not ruin, frame=.6), door(3, 7, 5, .2, 9.4, rgb(96, 72, 56))]
     def coat(c):
         plaster(WALL, 4)(c); c.lay(step(12.4, 11.8, c.z), FOOT); mid = (x0 + x1) / 2, (y0 + y1) / 2; off = np.where(np.abs(c.N[:, 0]) > .5, np.abs(c.y - mid[1]), np.abs(c.x - mid[0])); pil = np.maximum(band(-2, 2.1, off, .1), band(19.2, 24, off, .1)) * band(16, 47, c.z, .1); c.col = c.col * (1 + .1 * pil)[:, None]; c.col = c.col * (1 - .28 * (np.exp(-((off - 2.1) / .25) ** 2) + np.exp(-((off - 19.1) / .25) ** 2)) * band(16, 47, c.z, .1))[:, None]; streaks(c, 46.4, .34, rgb(84, 70, 54), 9); streaks(c, 11, .25, rgb(70, 60, 48), 5, 8); c.lay(.35 * step(.52, .7, cloud(c.P, .08, 12, 3)) * (c.z > 48), rgb(118, 100, 80))
     b.slab(box(x0 - .6, x1 + .6, y0 - .6, y1 + .6), .3, 3, concrete(rgb(150, 142, 128), (8, 8)), fine=.4)
-    b.walls(plan, (.2, up), 1.2, shop + [q for q in holes + (vents if not gone else []) if q.high < up - 1], bites, paint=coat, inside=rgb(92, 78, 64), trim=PALE * .84, low=top - 1 if not hurt else None, fine=.72)
+    if hurt: shop, holes = ([smashed(q, k, .5 if not ruin else 1) for k, q in enumerate(part)] for part in (shop, holes))
+    worn = lambda c: (coat(c), pocked(c, .35 if not ruin else .7), c.lay((.4 if not ruin else .62) * step(.5, .66, cloud(c.P * V(1, 1, .3), .14, 33, 3)), COAL * 1.7)) if hurt else coat(c); (walls_open if hurt else lambda b, w, *a, **k: b.walls(*a, **k))(b, w, plan, (.2, up), 1.2, shop + holes + vents, paint=worn, inside=rgb(64, 56, 48), trim=PALE * .84 if not hurt else PALE * (.62 if not ruin else .4), low=top - 1 if not hurt else None, fine=.72)
+    if hurt: blown(b, plan, [(0, 9, 34, (5, 4)), (1, 33, 30, (6, 5)), (1, 20, 50, (3.4, 2.6)), (3, 22, 36, (6, 5)), (2, 30, 22, (5, 4.4))] if not ruin else [(0, 8, 40, (5.6, 5)), (0, 24, 23, (6, 5)), (1, 33, 38, (7, 6)), (1, 16, 22, (6, 4.6)), (3, 30, 40, (7, 6)), (3, 12, 24, (6, 5)), (2, 32, 36, (7, 6)), (2, 14, 20, (5, 4))], WALL * .9)
     edge = lambda c: (plaster(PALE, 6)(c), c.lay(.3 * step(.55, .7, cloud(c.P * V(1, 1, .2), .2, 4, 2)) * (np.abs(c.N[:, 2]) < .5), rgb(140, 120, 94)))
-    for prof, h in (([(0, 0), (1.5, .9), (1.5, 5), (0, 5)], 11.3), ([(0, 0), (1.4, .7), (2.9, 1.9), (2.9, 3.1), (0, 3.1)], 45)): band_(b, plan, prof, edge, [h] if h < up else [], blast, mid=2, fine=.75)
-    plates(b, box(x0 + 1, x1 - 1, y0 + 1, y1 - 1), [h for h in (16, 31) if h < up and not gone], blast, concrete(rgb(116, 100, 84), None), fine=.45) if hurt else None
-    if not gone:
-        falls = [(x, y, r, 50) for x, y, r in blast.at(56.5)]; worn = gravel(ROOF, (15, 11)); hole = dict(whole=[], damaged=[ragged(9, -7, (5.4, 4), 4, 15)], ruin=[ragged(2, 9, (8, 6), 6, 15)])[state]
-        b.roof(plan, 57, 1.1, .8, 1.7, falls, hole, lambda c: (worn(c), c.lay(.4 * step(.5, .66, cloud(c.P, .06, 8, 3)), ROOF * .68), c.lay(.3 * step(.58, .7, cloud(c.P, .09, 18, 3)), rgb(168, 146, 112))), edge, 1.2, fine=.85)
-        b.floor(bitten(box(x0 + 1.5, x1 - 1.5, y0 + 1.5, y1 - 1.5), [(x, y, r * 1.1) for x, y, r in blast.at(47)]), 47.5, rgb(42, 36, 32), fine=.25) if hole else None
-        board = lambda c: (planks(rgb(92, 66, 52), 2.4)(c), c.lay(.8 * step(.55, .4, c.edge), rgb(150, 128, 98))); a0, a1 = (-15.2, 19) if not hurt else (-15.2, 4)
-        if ruin: b.box((-7, 7), (-.9, .9), (-.2, 4.6), board, at=[put((-4, -27, .6), turned(('x', 72), ('z', 12)))], w=.2)
-        else: b.box((a0, a1), (y0 + .1, y0 + 1.5), (56.8, 62), board, w=.2); b.rods([((x, y0 + 1.6, 60.6), (x, y0 + 5, 56.2)) for x in np.linspace(a0 + 2, a1 - 2, 4)], .2, IRON, 4)
+    edge_ = lambda c: (edge(c), hurt and (pocked(c, .5), c.lay((.5 if not ruin else .72) * step(.5, .64, cloud(c.P * V(1, 1, .5), .15, 43, 3)), COAL * 1.6)))
+    for prof, h in (([(0, 0), (1.5, .9), (1.5, 5), (0, 5)], 11.3), ([(0, 0), (1.4, .7), (2.9, 1.9), (2.9, 3.1), (0, 3.1)], 45)): band_(b, plan, prof, edge_, [h], blast, mid=2, fine=.75)
+    if hurt: storeys(b, w, (2, 3) if ruin else (3,), rgb(140, 124, 106), 1.5, (0, 2), 6, (rgb(156, 128, 92), rgb(112, 122, 112), rgb(150, 138, 116), rgb(138, 92, 72)), .9, seed=7, leaning={3: (9, .4)} if ruin else {}); hanging(b, w, [(3, .3, 58), (2, .7, 46)] if ruin else [(3, .6, 62)], rgb(140, 124, 106), 4); iron_ends(b, w, cuts)
+    if True:
+        felt = gravel(ROOF, (15, 11)); hole = dict(whole=[], damaged=[ragged(-9, 9, (4.4, 3.4), 4, 13)], ruin=[ragged(-7, 8, (7, 5), 6, 15), ragged(12, 14, (3.6, 3), 9, 11)])[state]
+        top_ = (lambda *a, **k: b.roof(*a, **k)) if not hurt else lambda plan, z, rim_, high, skirt, falls, hole, paint, edge, thick, **k: roof_open(b, w, 3, plan, z, rim_ + .25, high, skirt, hole, paint, edge, thick, **k)
+        top_(plan, 57, 1.1, .8, 1.7, [], hole, lambda c: (felt(c), c.lay(.4 * step(.5, .66, cloud(c.P, .06, 8, 3)), ROOF * .68), c.lay(.3 * step(.58, .7, cloud(c.P, .09, 18, 3)), rgb(168, 146, 112)), hurt and c.lay((.5 if not ruin else .75) * step(.52, .66, cloud(c.P, .09, 28, 3)), COAL * 1.5)), edge_, 1.2, fine=.85)
+        board = lambda c: (planks(rgb(92, 66, 52), 2.4)(c), c.lay(.8 * step(.55, .4, c.edge), rgb(150, 128, 98))); a0, a1 = (-15.2, 19) 
+        if hurt: [b.box((-l / 2, l / 2), (-.7, .7), (-2.6, 2.6), lambda c: (board(c), c.lay(.6 * step(.45, .6, cloud(c.P, .2, 7, 3)), COAL * 1.5)), at=[put(at, turned(('z', tz), ('x', tx), ('y', ty)))], w=.2) for l, at, tx, ty, tz in (((17, (-9, y0 + 3.6, 59.2), 52, 9, 24),) if not ruin else ((21, (-9, y0 - 2.4, 30), 8, 34, 0), (9, (14, y0 - 6, 1.2), 80, 2, 24)))]                                     # the board has come off: hit, it lies on the edge of the roof, in ruins it hangs before the wall
+        if not hurt: b.box((a0, a1), (y0 + .1, y0 + 1.5), (56.8, 62), board, w=.2); b.rods([((x, y0 + 1.6, 60.6), (x, y0 + 5, 56.2)) for x in np.linspace(a0 + 2, a1 - 2, 4)], .2, IRON, 4)
         grey = metal(rgb(120, 120, 122)); machine(b, (11.4, 7.6, 57), (14, 6.2, 5.2), 2, 0, grey, 2.4) if not ruin else None; b.bar((11, -9.3, 57), (11, 4.6, 57), [(-1.8, -.2), (1.8, -.2), (1.8, 3.6), (-1.8, 3.6)], lambda c: (grey(c), joints(c, (3.4, c.a, 0), dark=.3, wide=.2)), .2) if not hurt else None
         b.round([(-.4, 2.3), (2.6, 1.9), (2.9, 1.9), (2.9, 0)], put((-7.9, -10.8, 57), UP), grey, 12, w=.1, fine=.8) if not ruin else None
         for x in (x0 - .9, x1 + .8): b.bar((x, y0 + .2, 54.5), (x, y1 - .2, 54.5), [(-.8, 0), (.8, 0), (.8, 1.6), (-.8, 1.6)], metal(rgb(134, 122, 104), rust=.3), .2, fine=.5) if not hurt or x < 0 and not ruin else None
         for x, y in ((x0 - .8, y1 - 2), (x1 + .7, y1 - 2)): b.pipe([(x, y, 55), (x, y, 1)], .5, metal(rgb(128, 116, 98), rust=.3), 6, False) if x > 0 or not hurt else None
-    # Awnings, the plate that hangs out on the right, a lamp over the back door
-    if not gone:
-        awning(b, (-17.2, y0), (.2, y0), 7.7, 16.2, 12.4, OCHRE, torn=0 if not ruin else .7); awning(b, (3.8, y0), (21.2, y0), 7.7, 16.2, 12.4, WINE, torn=.8 if hurt else 0) if not ruin else None; awning(b, (x0, 9.1), (x0, -6.2), 7.6, 16.2, 12.4, WINE, torn=.6 if ruin else 0)
-        if not ruin: b.box((x1 + 1, 31.2), (1.2, 1.8), (18, 23.1), lambda c: (c.lay(c.all, rgb(150, 126, 92), .7), c.lay(step(.7, .5, c.edge), rgb(84, 62, 48))), w=.1); b.rod((x1, 1.5, 23.6), (31, 1.5, 23.6), .22, IRON)
-    if state == 'damaged': rubble(b, (x1 + 4, y0 + 1, .1), (8, 7), 2.2, 22, WALL, (1.1, 3), 2); b.bent([(x1 - 6, y0 + .6, 44), (x1 - .6, y0 + 8, 46)], 3, 4)
-    if state == 'ruin': rubble(b, (x1, y0 + 3, .1), (13, 14), 5, 40, WALL, (1.2, 3.8), 3, 3); rubble(b, (x0 - 1, y1 - 2, .1), (6, 7), 2.4, 14, WALL, (1.1, 3), 6); b.bent([(x1 - 14, y0 + .6, 34), (x1 - .6, 2, 30), (x0 + 6, y1 - .6, 42)], 3, 4)
-    if gone: rubble(b, (3, 0, .1), (23, 22), 10, 54, WALL, (1.4, 4.4), 3, 8); rubble(b, (x1 + 1, y0 + 2, .1), (10, 14), 4, 24, WALL, (1.2, 3.4), 5, 2); awning(b, (-16, -29), (-2, -27), 5, 2.4, .8, WINE, .2, .01)
-    hull_ = box(x0 + .5, x1 - .5, y0 + .5, y1 - .5); b.casts(hull_ if not ruin else bitten(hull_, [(x1, y0, 20)]), (-1, top - .6 if not gone else 12)); gone or [b.casts(box(*q), (13, 14.5)) for q in ((-17, .2, -28.6, -21), (3.8, 21, -28.6, -21))[:2 if not ruin else 1]]
+    # Awnings, the plate that hangs out on the right. Hit, one awning hangs by its end and two lie on the pavement
+    if ruin: fold = folded([(x0 - 3, y0 - 3, 5), (x1 + 3, y0 - 3, 9), (x1 + 3, y1 + 3, 2), (x0 - 3, y1 + 3, 7), (0, 3, 11)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]); sag(b, since, fold, 20, 57)
+    elif hurt: fold = folded([(x0 - 3, y0 - 3, 1), (x1 + 3, y0 - 3, 4.6), (x1 + 3, y1 + 3, .4), (x0 - 3, y1 + 3, 0)], [(0, 1, 2), (0, 2, 3)]); sag(b, since, fold, 34, 57); b.strips = [(*q[:3], lowered(fold, .98)) for q in b.strips]
+    if not hurt: awning(b, (-17.2, y0), (.2, y0), 7.7, 16.2, 12.4, OCHRE); awning(b, (3.8, y0), (21.2, y0), 7.7, 16.2, 12.4, WINE); awning(b, (x0, 9.1), (x0, -6.2), 7.6, 16.2, 12.4, WINE)
+    else:
+        rusty = metal(rgb(104, 70, 50), rust=.5)
+        if not ruin: cloth(b, [(-17, y0 - .3, 16), (-3, y0 - 2.4, 5.4), (-6, y0 - 9.6, 2), (-18, y0 - 7.6, 10.5)], OCHRE, fold=.9, sag=-1.4, dirt=.3, seed=2); b.rods([((-17, y0, 15.8), (-3, y0 - 2, 5.2)), ((-17, y0, 12), (-18, y0 - 7.4, 10.4)), ((-3, y0 - 2, 5.2), (-5.8, y0 - 9.4, 1.8))], .2, rusty, 4)
+        else: cloth(b, [(-17, y0 - 2, .8), (-3, y0 - 3.4, .8), (-5, y0 - 9.4, .5), (-17.6, y0 - 8.4, .5)], OCHRE, torn=1, dirt=.7, seed=2)
+        cloth(b, [(4, y0 - 2.6, 1.2), (19, y0 - 5.4, .7), (17, y0 - 11.4, .5), (2.6, y0 - 9, .6)], WINE, torn=ruin, dirt=.35 if not ruin else .8, seed=3); cloth(b, [(x0 - 1.2, 8, 9 if not ruin else 2), (x0 - 3, -5, .8), (x0 - 9, -4, .6), (x0 - 8, 8.6, 3 if not ruin else .6)], WINE, torn=ruin, dirt=.4 if not ruin else .8, seed=5); b.rods([((2, y0 - 4, .8), (20, y0 - 7.6, 1.5)), ((x0 - 2, 9, 9 if not ruin else 1.4), (x0 - 7, -6, .7))], .22, rusty, 4)
+    if not ruin: b.box((x1 + 1, 31.2), (1.2, 1.8), (18, 23.1), lambda c: (c.lay(c.all, rgb(150, 126, 92), .7), c.lay(step(.7, .5, c.edge), rgb(84, 62, 48))), w=.1, at=None if not hurt else [put((x1, 1.5, 23.6), turned(('x', 0), ('y', 24))) @ put((-x1, -1.5, -23.6))]); b.rod((x1, 1.5, 23.6), (31, 1.5, 23.6 if not hurt else 20.8), .22, IRON)
+    tones = (WALL * 1.1, PALE * .8, COAL * 2, WALL * .6)
+    if state == 'damaged': strewn(b, plan, 60, tones, (.5, 9), .5, (.9, 2.4), 4, clumps=7); pile(b, (x1 + 3, y0 - 1, .1), (7, 6), 2, (1, 7, 10), tones, ((3.6, 5.4), (2, 3.4), (1, 1.9)), 2); pile(b, (x0 - 4, 14, .1), (4, 6), 1.4, (0, 5, 7), tones, ((3, 5), (1.7, 3), (1, 1.7)), 5)
+    if ruin: strewn(b, plan, 60, tones, (.5, 11), .5, (1, 2.8), 4, clumps=8); pile(b, (x1 + 1, y0 - 2, .1), (11, 9), 4.6, (3, 12, 13), tones, ((4.6, 8), (2.4, 4.2), (1.1, 2.2)), 2); pile(b, (x0 - 4, 10, .1), (6, 10), 2.6, (1, 8, 9), tones, ((4, 6), (2, 3.6), (1, 2)), 5); pile(b, (2, y1 + 4, .1), (12, 5), 2.4, (1, 8, 9), tones, ((4, 6), (2, 3.6), (1, 2)), 6)
+    hull_ = box(x0 + .5, x1 - .5, y0 + .5, y1 - .5); b.casts(hull_, (-1, top - .6)) if not ruin else shades(b, w); b.casts(hull_, (-1, 3)) if ruin else None; hurt or [b.casts(box(*q), (13, 14.5)) for q in ((-17, .2, -28.6, -21), (3.8, 21, -28.6, -21))]
+    if hurt: b.sink((len(b.pieces), 0), fold, *((20, 57) if ruin else (34, 57)))                                                    # its shadow sinks with it, or it would lie on its own roof
     return b
+def smashed(q, k, share):
+    """The same window or door after a blast: black, splinters of glass in its frame, a board or a rag in some; those that no blast has reached stay"""
+    if (k * .618) % 1 > share: return q
+    def fill(c, u, v):
+        c.lay(c.all, rgb(20, 17, 16)); edge = np.minimum(np.minimum(u, q.wide - u), np.minimum(v, q.high - q.low - v)); glass_ = step(.34, .3, edge / min(q.wide, 7) + .5 * (cloud(c.P, .8, k + 3, 2) - .5)) * step(.5, .55, cloud(c.P, .3, k + 5, 2)); c.lay(.6 * glass_, rgb(82, 88, 92)); c.lay(.5 * step(.25, .12, v / (q.high - q.low) - .3 * (cloud(c.P, .5, k + 7, 2) - .5)), rgb(74, 60, 48)); c.lies -= 1.5
+    return q._replace(fill=fill)
+def fallen_shop():
+    """What is left of it: behind two storeys of charred walls with their window holes, in front the ground floor up to its ledge, between them the floor of the upper storey, which hangs down into brown earth and broken stone"""
+    WALL, PALE, WINE, OCHRE, EARTH = rgb(124, 110, 94), rgb(160, 148, 128), rgb(124, 48, 52), rgb(142, 108, 62), rgb(150, 106, 62); b = house('cbcnvstr01', 'rubble', plaster(WALL), dict(bright=1.52, dusty=.2), 640, hidden=['DAMAGE BITS03', 'DAMAGE BITS04', 'DEBRIS01', 'OBJECT03', 'ASEUROCONV', 'SEUROCONV', 'AGUTTER 02', 'ARAIN GUTTER', 'GUTTER 02', 'GUTTER 03', 'RAIN GUTTER', 'ASPIN', 'ASPIN VENT', 'SPIN', 'SPIN VENT'])
+    x0, x1, y0, y1 = -20.9, 24.7, -21.3, 24.3; plan = box(x0, x1, y0, y1); b.soot = [(x0, 14, 26, 14), (x0, -6, 10, 12), (-4, y1, 24, 14), (16, y1, 12, 12), (x1, 10, 8, 11), (x1, -12, 6, 11), (8, y0, 7, 12), (-12, y0, 8, 11), (4, 6, 15, 10), (-8, -8, 15, 9), (14, -6, 13, 8), (x1 + 6, -8, 0, 9), (0, y0 - 8, 0, 10), (x0 - 6, 8, 0, 9)]; b.burn = lambda coat, fires: sooty(coat, fires, 1., 7, size=.95)
+    wall = lambda c: (plaster(WALL * .8, 4)(c), c.lay(step(12.4, 11.8, c.z), rgb(84, 74, 64)), blotch(c, 1.3, .6, .14, 6, .8), c.lay(.72 * step(.42, .6, cloud(c.P * V(1, 1, .3), .15, 12, 3)), COAL * 1.3), c.lay(.45 * step(.5, .1, c.edge), PALE), pocked(c, .6)); ledge_ = lambda c: (plaster(PALE, 6)(c), c.lay(.8 * step(.44, .6, cloud(c.P, .14, 9, 3)), COAL * 1.5), c.lay(.8 * step(2.5, .4, np.minimum(np.abs(c.a), np.abs(c.a - 30))), COAL * 1.5)); tones = (WALL * 1.2, EARTH * .9, rgb(96, 82, 66), COAL * 2, EARTH * 1.1)
+    b.slab(box(x0 - .6, x1 + .6, y0 - .6, y1 + .6), .3, 3, crumbled(rgb(70, 62, 54), 4, .6), fine=.4)
+    skeleton(b, plan, .2, 14.8, heights([(x0, y1, 33.5), (x0, 8, 32.5), (x0, -6, 24), (x0, y0, 15.5), (-4, y1, 33), (12, y1, 32), (x1, y1, 24), (x1, 8, 15.6), (x1, y0, 13.5), (8, y0, 15), (-10, y0, 15.4)], 9, 4), 11.4, wall, .3, .8, 5.2, 1.5, 6, 2.5, 2, rgb(50, 44, 40), fine=.72, spikes=.6, jump=.1)
+    for a, e in (((x0 - 1, y0 - 1, 13.4), (6, y0 - 1.4, 12.6)), ((9, y0 - 1, 12.4), (x1 + 1, y0 - 1.6, 9)), ((x1 + 1, y0 + 4, 9.6), (x1 + .8, y1 + .5, 13.8)), ((x0 - 1, y1, 14), (x0 - 1, -4, 13.6)), ((-16, y1 + .8, 13.7), (x1, y1 + .8, 13.7))): b.bar(a, e, [(-1.1, -2.2), (1.1, -2.2), (1.1, 2.4), (-1.1, 2.4)], ledge_, .2, fine=.7)
+    boards = lambda c: (plaster(rgb(140, 124, 102), 5)(c), blotch(c, 1.15, .7, .12, 5, .8), c.lay(.9 * step(.52, .66, cloud(c.P, .11, 19, 3)), COAL * 1.4), c.lay(.5 * step(1.2, .2, c.edge), rgb(176, 160, 136)))
+    for q, z, tx, ty in (([(-19, -19.6), (-2, -19.6), (1, -12), (-3, -5), (-6, 1), (-19, 2)], 14.6, -3, 7), ([(0, -19.6), (23, -19.6), (23, -9), (15, -7), (11, -10), (4, -8)], 12.6, -13, -4), ([(23, -7), (23, 22.6), (13, 22.6), (10, 15), (14, 8), (12, 0)], 13.4, 3, -14), ([(-19, 4), (-9, 5), (-5, 11), (-8, 22.6), (-19, 22.6)], 14.4, 9, 12), ([(-4, 14), (4, 12), (10, 17), (10, 22.6), (-5, 22.6)], 12.4, 20, 3)): plate(b, cracked(q, 1, int(z * 7), .7, 0)[0], z, 1.7, boards, (tx, ty), .6)
+    g = dice(4); b.bent([(1, -12, 12), (-5, -3, 12), (12, -8, 9), (12, 4, 9), (-8, 8, 11), (4, 13, 9)], 4, 4.4); earth = lambda k, *a: pile(b, *a[:3], a[3], tones, ((4.6, 8), (2.4, 4.4), (1.1, 2.4)), k, 32, EARTH); earth(3, (3, 1, .2), (16, 15), 12.5, (3, 16, 18)); earth(4, (x1 - 3, y0 - 3, .1), (14, 9), 5.4, (2, 12, 12)); earth(6, (x0 - 3, -6, .1), (7, 14), 4.4, (2, 9, 10)); earth(8, (x1 + 4, 10, .1), (6, 12), 3.6, (1, 8, 9)); earth(9, (0, y1 + 3, .1), (16, 5), 3, (1, 8, 9))
+    timber = lambda c: (planks(rgb(74, 56, 44), 1.2)(c), c.lay(.7 * step(.45, .6, cloud(c.P, .25, 7, 3)), COAL * 1.4)); [b.bar(a, e, [(-.8, -.8), (.8, -.8), (.8, .8), (-.8, .8)], timber, .15, fine=.8) for a, e in (((-15, y0 - 4, 9), (-1, y0 - 10, 1)), ((2, y0 - 7, 1.2), (19, y0 - 11, 1)), ((-12, 2, 14), (6, 12, 22)), ((0, -6, 12), (-10, 8, 20)), ((x1 + 2, -4, 1), (x1 + 8, 12, 2.4)))]
+    cloth(b, [(-20, y0 - .6, 13), (-9, y0 - 2.6, 9), (-10, y0 - 9, 2), (-22, y0 - 7, 5.4)], OCHRE, torn=1, dirt=.5, seed=2); cloth(b, [(2, y0 - 5, 2.4), (15, y0 - 7.6, 1.6), (13, y0 - 13, .6), (1, y0 - 11, .6)], WINE, torn=1, dirt=.55, seed=3); b.rod((17, 17, 2), (18, 16, 27), .9, rgb(58, 52, 50), 5)
+    strewn(b, plan, 70, tones, (1, 12), .5, (1, 2.7), 5, clumps=8); b.casts(box(x0, x1, y0, y1), (-1, 12)); b.casts(box(x0, x0 + 3, -4, y1), (12, 30)); b.casts(box(x0, 14, y1 - 3, y1), (12, 31)); return b
 
 def make(name, state='whole'): return finished(cbcnvstr01, state)

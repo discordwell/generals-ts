@@ -131,8 +131,10 @@ def skin(b, w, paint, thick=.8, inside=None, pairs=True, only=None, **k_):
         long, high, back = w.o.long[i], w.z[1] - w.z[0], (i + len(w.plan) // 2) % len(w.plan)
         if w.whole(i):
             twin = pairs and w.whole(back) and back > i and abs(w.o.long[back] - long) < .01; done.add(back) if twin else None; b.add([panel(np.eye(4), box(0, long, 0, high))], paint, [w.frame(k, w.z[0]) for k in ((i, back) if twin else (i,))], **k_); continue
-        u, H = w.o.columns(i, 0, 0); loops = w.torn(i); edge = np.r_[[(0, 0), (long, 0)], np.c_[u, H - w.z[0]][::-1]]; M = [w.frame(i, w.z[0])]
-        b.add([panel(np.eye(4), edge, loops)], paint, M, **k_); b.add([rim(np.eye(4), l, thick, False) for l in loops] + [grid(np.stack([np.c_[u, H - w.z[0], u * 0 - t] for t in (0, thick)]), np.broadcast_to(V(0, 1., 0), (2, len(u), 3)))], rgb(168, 160, 148), M, fine=.6); b.add([panel(put((0, 0, -thick)), edge, loops, True)], inside if inside is not None else rgb(74, 68, 60), M, fine=.5)
+        loops, M = w.torn(i), [w.frame(i, w.z[0])]
+        if hasattr(w, 'edge'): edge, more = w.edge(i); loops += more; lip = [rim(np.eye(4), edge, thick)]                                     # torn off storey by storey (city_open.py)
+        else: u, H = w.o.columns(i, 0, 0); edge = np.r_[[(0, 0), (long, 0)], np.c_[u, H - w.z[0]][::-1]]; lip = [grid(np.stack([np.c_[u, H - w.z[0], u * 0 - t] for t in (0, thick)]), np.broadcast_to(V(0, 1., 0), (2, len(u), 3)))]
+        b.add([panel(np.eye(4), edge, loops)], paint, M, **k_); b.add([rim(np.eye(4), l, thick, False) for l in loops] + lip, rgb(168, 160, 148), M, fine=.6); b.add([panel(put((0, 0, -thick)), edge, loops, True)], inside if inside is not None else rgb(74, 68, 60), M, fine=.5)
 def decks(b, w, levels, inner=1., thick=.9, core=None, paint=None, under=.0, hollow=None, few=False):
     """The floors that one sees where a tower is broken, and the shaft of its lifts."""
     coat = paint or concrete(rgb(112, 110, 110), None); p = inset(np.c_[w.plan, 0 * w.plan[:, :1]], V(0, 0, 1), inner, False)[:, :2]
@@ -222,11 +224,14 @@ def ribbon(u_of, wall, bay, low, high, lit=.4, seed=1, bar=.35, pier=None, side=
     return paint
 
 def held(b):
-    """A house that is hit and has soldiers in it: a file of its own, since the plates in the army's colour that the game lays round it would hang in the air where its corner is gone. b.strips: (outline, height, what is gone there)."""
+    """A house that is hit and has soldiers in it: a file of its own, since the plates in the army's colour that the game lays round it would hang in the air where its corner is gone. b.strips: (outline, height, what is gone there, and where the roof has sunk: f(x, y), by how much)."""
     b.replaces = [n for n in b.replaces if n.endswith('g') or n.endswith('gd')]; b.keep = [k for k in b.keep if k not in ('HOUSECOLOR', 'HOUSECOLOR01')]
-    for plan, z, cuts in b.strips:
+    for plan, z, cuts, *down in b.strips:
         torn = runs(plan, cuts) if cuts else None
-        for path in [plan] if torn is None else torn: b.add(moulding(path, [(-4.5, 0), (0, 0), (0, .5), (-4.5, .5)], torn is None), army, put((0, 0, z)), fine=.5)
+        for path in [plan] if torn is None else torn:
+            q = flatly(path); q = np.r_[q, q[:1]] if torn is None and down else q; q = np.concatenate([a + (e - a) * np.linspace(0, 1, max(1, round(np.linalg.norm(e - a) / 9)), endpoint=False)[:, None] for a, e in zip(q, q[1:])] + [q[-1:]]) if down else q; sheets = moulding(q, [(-4.5, 0), (0, 0), (0, .5), (-4.5, .5)], torn is None and not down)
+            for s in sheets if down else (): s.at = s.at - np.c_[s.at[:, :2] * 0, down[0](s.at[:, 0], s.at[:, 1])]
+            b.add(sheets, army, put((0, 0, z)), fine=.5)
 def finished(build, state):
     b = build(state if state != 'held' else 'damaged')
     if state == 'held': held(b)
@@ -237,7 +242,12 @@ def roomy(b):
     def bare(coat):
         def paint(c): coat(c); c.lies = c.lies - .85 * np.max([step(1.15, .35, np.linalg.norm(c.P - V(*q), axis=1) / r + .9 * (cloud(c.P, .2, 40, 2) - .5)) for *q, r in b.soot], 0)
         return paint
-    if getattr(b, 'burn', None): fires, b.soot = b.soot, []; [setattr(p, 'paint', b.burn(p.paint, fires)) for p in b.pieces]          # soot drawn upwards in tongues (city_wreck.py) in place of the toolbox's clouds
+    if getattr(b, 'burn', None): fires, b.soot = b.soot, []; [setattr(p, 'paint', b.burn(p.paint, fires)) for p in b.pieces if not hasattr(p.paint, 'burnt')]          # soot drawn upwards in tongues (city_wreck.py) in place of the toolbox's clouds
     if b.state == 'rubble': b.soot = [(x, y, z, r * .6) for x, y, z, r in b.soot]                      # what has fallen is grey with dust, and black only here and there
     for p in b.pieces if b.soot else (): p.paint = bare(p.paint)
+    if thin := dict(damaged=.3, ruin=.62, rubble=.55).get(b.state, 0):                                    # on a house that has burnt snow and sand lie thin and uneven: full white beside black would be the hide of a cow
+        def worn(coat):
+            def paint(c): coat(c); c.lies = c.lies - thin * (.45 + 1.1 * cloud(c.P, .07, 51, 3))
+            return paint
+        for p in b.pieces: p.paint = worn(p.paint)
     return b
