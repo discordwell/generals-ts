@@ -119,7 +119,7 @@ fn trodden_green(track: [f32; 4], fresh: f32) -> [f32; 4] {
     std::array::from_fn(|k| DARK.get(k).map_or(track[k], |dark| track[k] + fresh * (dark - track[k])))
 }
 
-/// For enhance_green.rs: how much of what falls from trees stays on it; how far it drinks and turns to mud; how well water stands on it; how much it is a meadow, with dew on it in the morning
+/// For enhance_green.rs: how much of what falls from trees stays on it; how far it drinks and turns to mud; how well water stands on it; how much it is a meadow
 fn likes(kind: Option<Kind>, laid: u32) -> [f32; 4] {
     match kind {
         Some(Kind::Grass | Kind::Litter) => [1.0, 0.8, 0.6, 1.0],
@@ -742,12 +742,14 @@ void press(inout Soil soil, vec4 track, float whose, float many) {
 }
 
 /// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged. `way` is 1 or -1, so that it goes on in a cell where the two kinds lie
-/// the other way round. Seen from near by such an edge is torn paper: there one goes over into the other along the whole of the blend, as in the original. `isLaid`: it ends where it ends.
-float edge(float share, float below, float above, float way, bool isLaid) {
+/// the other way round. Seen from near by such an edge is torn paper: there one goes over into the other along the whole of the blend, as in the original (`softly`).
+float edge(float share, float below, float above, float way, float soft) {
   float between = 4. * share * (1. - share);
-  vec3 how = mix(vec3(.2, .45, .5), vec3(0., .15, .14), isLaid ? 0. : close);
+  vec3 how = mix(vec3(.2, .45, .5), vec3(0., .15, .14), soft);
   return smoothstep(how.x, 1. - how.x, share + between * (how.y * (above - below) + how.z * way * ragged));
 }
+/// What men have laid ends where it ends. Snow beside something dark is torn paper from afar too: `snow` says how much more of it one of the two has.
+float softly(bool isLaid, float snow) { return isLaid ? 0. : max(close, min(2. * snow, 1.)); }
 /// Men have laid it.
 bool laid(vec4 kind[4]) { return kind[3].x == LAID_ONE || kind[3].x == LAID_TWO; }
 
@@ -833,7 +835,7 @@ pub const PIXEL_COLOUR: &str = "
     if (over.a > .05) churn(upper, secondClass, over.a);
     if (wet > 0.) soak(upper, secondClass[0].z, wet);
     if (track.a > 0.) press(upper, track, secondClass[0].z, over.a);
-    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1., laid(firstClass) || laid(secondClass));
+    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1., softly(laid(firstClass) || laid(secondClass), abs(soil.snow - upper.snow)));
     vec4 others = likesOf(secondClass[0].z);
     // One meadow goes over into another without an edge.
     k = mix(k, smoothstep(0., 1., colour.a + 1.6 * colour.a * (1. - colour.a) * ragged), likes.w * others.w);
@@ -842,7 +844,7 @@ pub const PIXEL_COLOUR: &str = "
     dry = mix(dry, dryOf(secondClass), k);
   }
 #else
-  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1., laid(firstClass));
+  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1., softly(laid(firstClass), soil.snow));
 #endif
   soil.colour = moonOn(soil.colour, likes.w);
   dry *= 1. - min(1.4 * wet, 1.);
@@ -858,7 +860,6 @@ pub const PIXEL_COLOUR: &str = "
   if (soil.snow > 0.) c.rgb = mix(c.rgb, snowLit(c.rgb, soil.lean), soil.snow);
   if (over.b > 0.) c.rgb = lightUp(c.rgb, soil.colour, over.b);
   shineOn(c.rgb, soil, likes, pool);
-  mistOver(c.rgb, soil, colour.rgb);
 ";
 
 /// The same for a card that has little time (`Without::Rich`): each kind is read once, where the other reads up to eighteen textures for it. So it has our grain, the spots that are large, the unevenness, tracks, holes, wet shores and snow. It has no
@@ -876,12 +877,12 @@ pub const LEAN_COLOUR: &str = "
 #if PICTURES == 2
   if (colour.a > 0.) {
     Soil upper = leanSoilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw);
-    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, 1., laid(firstClass) || laid(secondClass));
+    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, 1., softly(laid(firstClass) || laid(secondClass), abs(soil.snow - upper.snow)));
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));
     if (k > .5) whose = secondClass[0].z;
   }
 #else
-  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1., laid(firstClass));
+  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1., softly(laid(firstClass), soil.snow));
 #endif
   if (worldAndWet.w > 0.) soak(soil, whose, worldAndWet.w);
   vec4 track = pressedAt(world.xy);

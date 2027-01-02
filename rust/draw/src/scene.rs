@@ -11,7 +11,7 @@ use crate::enhance_curves::{Bent, Span};
 use crate::enhance_desert;
 use crate::enhance_feet;
 use crate::enhance_flat::flattened;
-use crate::enhance_green::{Green, Hour};
+use crate::enhance_green::Green;
 use crate::enhance_holes::Hole;
 use crate::enhance_lain;
 use crate::enhance_light::{self, Light, Reached};
@@ -101,7 +101,7 @@ impl View {
     }
 }
 
-/// What the map and the hour say, the same for many pictures. All in fours, as `Picture` has them.
+/// What the map and its time of day say, the same for many pictures. All in fours, as `Picture` has them.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Weather {
@@ -121,15 +121,6 @@ impl Weather {
     /// By the word of the map itself
     fn is_snowy(&self) -> bool {
         self.suns[0][3] > 0.0
-    }
-    /// By its number in the game
-    fn hour(&self) -> Hour {
-        match self.suns[13][3] as u32 {
-            1 => Hour::Morning,
-            3 => Hour::Evening,
-            4 => Hour::Night,
-            _ => Hour::Noon,
-        }
     }
 }
 impl Default for Weather {
@@ -1061,9 +1052,9 @@ impl Scene {
         if self.enhance.shapes > 0 {
             self.shapes.work(&self.models, &self.geometry, self.frames.groups.iter().map(|group| group.model), lay_round);
         }
-        let (hour, falls) = (self.weather.hour(), self.effects.snow.map_or(0.0, |snow| snow.velocity));
+        let falls = self.effects.snow.map_or(0.0, |snow| snow.velocity);
         if let Some(ground) = &mut self.ground {
-            ground.land.go_on(view.time, falls, hour);
+            ground.land.go_on(view.time, falls, self.weather.is_night());
             ground.is_smooth = self.enhance.shapes > 1;
             ground.winter.clock = view.time;
             ground.winter.is_night = self.weather.is_night();
@@ -1160,9 +1151,9 @@ impl Scene {
             ground.grown = Pressed::default();
             return;
         }
-        let hour = self.weather.hour();
+        let is_night = self.weather.is_night();
         self.green.lit.clear();
-        for group in self.frames.groups.iter().filter(|group| hour == Hour::Night && group.marks & STANDS != 0) {
+        for group in self.frames.groups.iter().filter(|group| is_night && group.marks & STANDS != 0) {
             let (model, geometry, ours) = (&self.models[group.model], &self.geometry, &self.ours);
             let is_ours = ours.is_shown(group.model, self.enhance.shapes);
             let walls = || if is_ours { ours.lit(group.model).to_vec() } else { enhance_windows::walls(&enhance_windows::lit(model, geometry)) };

@@ -36,7 +36,7 @@ pub enum Without {
     Lamps = 256,
     /// Form and light of snow, what lies on things and what is thrown up: enhance_snow.rs
     Snow = 512,
-    /// What trees, rain, lit windows, the morning and many vehicles do to the ground: enhance_green.rs
+    /// What trees, rain, lit windows and many vehicles do to the ground: enhance_green.rs
     Green = 1024,
     /// All of our own ground that costs more than the game's: `LEAN_COLOUR` in enhance_ground.rs is what stays
     Rich = 2048,

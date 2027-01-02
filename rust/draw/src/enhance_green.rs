@@ -1,10 +1,9 @@
 //! "Upscaled", pictures from step 2 on: green land. Trees throw the shade of their own branches, with the light that falls through, and under them lie needles and leaves in place of the meadow. Where many have driven it is mud. Where it
-//! rains the land is wet, and water stands in its hollows and in the tracks; in the morning there is a little mist over what lies low, and dew in the grass.
+//! rains the land is wet, and water stands in its hollows and in the tracks.
 //!
 //! What lies somewhere is drawn before the picture into one of its own, as the tracks are (enhance_tracks.rs): each tree flat along the light, a round place where its leaves come down, and each tread that has gone over the ground. The
 //! pixel of the ground reads it. The shade is laid over ground and roads in the place of the original's dark spots, each cell of the map once, however many trees stand there.
 
-use paint::field::smooth;
 use paint::ground::Kind;
 
 use crate::enhance_flat;
@@ -35,19 +34,8 @@ const WETS: f32 = 50.0;
 const DRIES: f32 = 240.0;
 /// So old a map is at most when the rain that falls has been falling before it began.
 const FIRST: f32 = 15.0;
-/// Of all corners of a map so many lie as low as the mist.
-const LOW: f32 = 0.35;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Hour {
-    Morning,
-    #[default]
-    Noon,
-    Evening,
-    Night,
-}
-
-/// What the weather and the hour do to the land
+/// What the weather does to the land
 #[derive(Default)]
 pub struct Land {
     /// Seconds since somebody first looked at it, and the clock of the picture before, in milliseconds
@@ -55,17 +43,16 @@ pub struct Land {
     before: f32,
     wet: f32,
     rain: f32,
-    hour: Hour,
-    low: Option<f32>,
+    is_night: bool,
 }
 
 impl Land {
     /// Before each picture. `falls`: how fast what falls from the sky does.
-    pub fn go_on(&mut self, clock: f32, falls: f32, hour: Hour) {
+    pub fn go_on(&mut self, clock: f32, falls: f32, is_night: bool) {
         let passed = if self.age == 0.0 { 0.001 } else { ((clock - self.before) * 0.001).clamp(0.0, 0.25) };
         self.before = clock;
         self.age += passed;
-        self.hour = hour;
+        self.is_night = is_night;
         let rains = falls > FALLS_AS_RAIN;
         self.rain = (self.rain + if rains { passed } else { -passed } / 4.0).clamp(0.0, 1.0);
         self.wet = if rains && self.age < FIRST { 1.0 } else { (self.wet + if rains { passed / WETS } else { -passed / DRIES }).clamp(0.0, 1.0) };
@@ -76,24 +63,16 @@ impl Land {
         if self.wet > 0.0 { [0.30, 0.28, 0.25].map(|k| 1.0 - k * self.wet) } else { [0.0; 3] }
     }
 
-    /// For the shader, the rows of `green` behind the way into the sheet. `asked` is `Enhance::lively`, `level` the light on level ground, `sun` how high it stands, as the sine.
-    pub fn said(&mut self, heights: &[u8], step: f32, own: &Own, asked: u32, level: [f32; 3], sun: f32) -> [[f32; 4]; 3] {
-        let low = *self.low.get_or_insert_with(|| {
-            let mut counts = [0usize; 256];
-            heights.iter().for_each(|&height| counts[height as usize] += 1);
-            let (mut sum, wanted) = (0, (LOW * heights.len() as f32) as usize);
-            step * counts.iter().take_while(|&&count| (sum += count, sum <= wanted).1).count() as f32
-        });
+    /// For the shader, the rows of `green` behind the way into the sheet. `asked` is `Enhance::lively`, `level` the light on level ground.
+    pub fn said(&self, own: &Own, asked: u32, level: [f32; 3]) -> [[f32; 4]; 3] {
         let much = MUCH[if asked == 0 { USUAL } else { asked as usize } - 1];
         let layer = |kind: Kind| own.layer(kind).map_or(-1.0, |layer| layer as f32);
         let bright = 0.3 * level[0] + 0.59 * level[1] + 0.11 * level[2];
-        let sky = if self.hour == Hour::Night { [0.74, 0.84, 1.05] } else { [0.92, 0.97, 1.0] }.map(|k| k * 0.8 * bright);
-        // A low sun finds the dew.
-        let dew = if self.hour == Hour::Night { 0.0 } else { smooth(0.8, 0.45, sun) * if self.hour == Hour::Noon { 0.4 } else { 1.0 } };
+        let sky = if self.is_night { [0.74, 0.84, 1.05] } else { [0.92, 0.97, 1.0] }.map(|k| k * 0.8 * bright);
         [
             [layer(Kind::Litter), much, self.wet * (0.3 + 0.82 * much).min(1.2), self.rain],
             // By night the land is dark enough without the rain.
-            [if self.hour == Hour::Morning { much } else { 0.0 }, low, much * dew, if self.hour == Hour::Night { 0.35 } else { 1.0 }],
+            [if self.is_night { 0.35 } else { 1.0 }, 0.0, 0.0, 0.0],
             [sky[0], sky[1], sky[2], layer(Kind::Earth)],
         ]
     }
@@ -363,8 +342,8 @@ void main() {
 }
 ";
 
-/// For enhance_ground.rs, in this order: `strew` lays needles and leaves on ground that grows something, `churn` treads it down where many have driven, then vehicles press it; `rainOn` wets what has come of it, and `shineOn` and
-/// `mistOver` come when the light has fallen on it.
+/// For enhance_ground.rs, in this order: `strew` lays needles and leaves on ground that grows something, `churn` treads it down where many have driven, then vehicles press it; `rainOn` wets what has come of it, and `shineOn`
+/// comes when the light has fallen on it.
 pub const PIXEL: &str = "
 uniform sampler2D grown; // the shade of trees, how much lies under them, the light out of windows, how many have driven there
 uniform vec4 green[6]; // the way into it, and whether there is any; then `Land::said`
@@ -442,7 +421,7 @@ float rainOn(inout Soil soil, vec4 likes, float bed, float many) {
   // Blades stand out of it.
   pool *= 1. - .8 * likes.w * smoothstep(.35, .7, soil.height);
   // Not as dark as wet earth is: dark tanks have to stand out on it (tools/draw/outline.ts).
-  soil.colour *= mix(vec3(1.), mix(vec3(.90, .91, .93), vec3(.77, .77, .78), likes.y), wet * green[4].w * (1. - worldAndWet.w)) * (1. - .2 * wet * smoothstep(from - .12, from, low));
+  soil.colour *= mix(vec3(1.), mix(vec3(.90, .91, .93), vec3(.77, .77, .78), likes.y), wet * green[4].x * (1. - worldAndWet.w)) * (1. - .2 * wet * smoothstep(from - .12, from, low));
   soil.colour = mix(soil.colour, soil.colour * .6 + vec3(.02, .018, .014), pool);
   soil.lean *= 1. - .93 * pool;
   return pool;
@@ -463,8 +442,8 @@ vec2 ringsAt(vec2 at, float seconds) {
 
 /// What of the sky and of the sun comes back from it
 void shineOn(inout vec3 c, Soil soil, vec4 likes, float pool) {
-  float wet = green[3].z * (1. - soil.snow), dew = green[4].z * likes.w * (1. - soil.snow);
-  if (wet + dew < .01) return;
+  float wet = green[3].z * (1. - soil.snow);
+  if (wet < .01) return;
   vec3 sight = normalize(winter[1].xyz - world), n = normalize(up + soil.lean);
   if (pool > 0.) {
     float near2 = length(right.xy);
@@ -475,17 +454,8 @@ void shineOn(inout vec3 c, Soil soil, vec4 likes, float pool) {
 #ifdef FINE
   float turned = max(dot(n, normalize(sight + sun.xyz)), 0.);
   vec3 hue = suns[2].rgb * step(.001, sun.z);
-  c += max(1. - c, 0.) * hue * (pool * .7 * pow(turned, 180.) + (1. - pool) * (wet * (.05 + .09 * likes.y) * pow(turned, 26.) + dew * .13 * pow(turned, 7.) * (.35 + soil.height)));
+  c += max(1. - c, 0.) * hue * (pool * .7 * pow(turned, 180.) + (1. - pool) * wet * (.05 + .09 * likes.y) * pow(turned, 26.));
 #endif
-}
-
-/// Mist lies over what is low, in banks that drift, and never so thick that one looks for somebody in it.
-void mistOver(inout vec3 c, Soil soil, vec3 level) {
-  if (green[4].x == 0.) return;
-  float low = smoothstep(green[4].y + 16., green[4].y + 1., world.z), seconds = winter[0].z;
-  if (low == 0.) return;
-  float banks = .7 * texture(wide, world.xy * vec2(.0006, .0011) + vec2(.0008, .0003) * seconds).y + .3 * texture(wide, world.yx * vec2(.0023, .0014) - vec2(.0006, .0015) * seconds).z;
-  c = mix(c, level * vec3(.80, .83, .85), .36 * green[4].x * low * smoothstep(.34, .86, banks) * (1. - .6 * soil.snow));
 }
 ";
 
@@ -512,7 +482,7 @@ mod tests {
         let mut pass = |land: &mut Land, seconds: u32, falls: f32| {
             for _ in 0..10 * seconds {
                 clock += 100.0;
-                land.go_on(clock, falls, Hour::Noon);
+                land.go_on(clock, falls, false);
             }
             land.wet
         };

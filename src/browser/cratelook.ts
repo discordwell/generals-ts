@@ -307,7 +307,8 @@ export function weather(scene: RTS3DScene, palette: readonly number[], wash = 0)
       light.Get_Ambient(colour)
       ;[colour.X, colour.Y, colour.Z].forEach((value, k) => (shine[k]! += value * share))
     }
-    words.set([...shine, set === 1 ? data.m_timeOfDay : data.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT ? 1 : 0], at + 4 * 6)
+    // What shines of a soldier, one in flames, does so by day too (enhance_own.rs).
+    words.set([...shine, set === 1 || data.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT ? 1 : 0], at + 4 * 6)
   })
   words[3] = data.m_weather === Weather.WEATHER_SNOWY ? 1 : 0
   palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, i === 0 ? wash : brightnessOf(colour)], 4 * (21 + i)))

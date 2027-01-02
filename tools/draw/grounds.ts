@@ -1,4 +1,4 @@
-// A level map with a field for each ground of ours and each that lies beside it on the maps of this repository, in the light of three times of the day: for tools/draw/outline.ts. Written anew each time, and never part of the game.
+// A level map with a field for each ground of ours and each that lies beside it on the maps of this repository, in the light of four times of the day: for tools/draw/outline.ts. Written anew each time, and never part of the game.
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,8 +8,9 @@ import { GROUNDS, type GroundName } from '../maps/scape/grounds.ts'
 import { day } from '../maps/scape/lights.ts'
 import { waysFor } from '../maps/ways.ts'
 
-/** The light of three of our maps, and the number of the time of the day in a map's file */
+/** The light of our maps, a low sun for the morning, and the number of the time of the day in a map's file */
 const LOOKS = {
+  morning: { timeOfDay: 1, light: day([1, 0.92, 0.72], [0.55, 0.52, 0.46], [-0.84, -0.39, -0.37]) },
   day: { timeOfDay: 2, light: day([1, 0.95, 0.84], [0.35, 0.34, 0.35], [-0.82, 0.3, -0.52]) },
   evening: { timeOfDay: 3, light: day([1, 0.72, 0.46], [0.38, 0.33, 0.42], [-0.8, -0.24, -0.55], [0.24, 0.22, 0.34]) },
   night: { timeOfDay: 4, light: day([0.42, 0.44, 0.66], [0.26, 0.27, 0.44], [-0.5, 0.4, -0.76], [0.14, 0.14, 0.26], [0.1, 0.09, 0.1]) },

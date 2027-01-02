@@ -5,7 +5,7 @@
 //
 // --keep leaves two more pictures beside each, without light: NAME-plain.png with the units and NAME-empty.png without them. What differs between the two is a unit, so from all three one can count again and see where an outline is lost.
 //
-// With --grounds in place of --map the units stand on each of the grounds that we have drawn ourselves, one after the other, on a level map that is made for it (grounds.ts), or on those that --grounds sand,snow says, and --time day,evening,night
+// With --grounds in place of --map the units stand on each of the grounds that we have drawn ourselves, one after the other, on a level map that is made for it (grounds.ts), or on those that --grounds sand,snow says, and --time morning,day,evening,night
 // says by which light. --colours gives them the colours of all eight armies by turns, others on each ground. Behind the units stands what the ground itself is like.
 //
 // --driven: thirty tanks have driven to and fro over the place before, so the units stand between their tracks, as in a battle.
@@ -376,8 +376,13 @@ function report(title: string, units: Unit[], grounds: [Ground, Ground]): void {
   }
   const [was, is] = grounds, both = (key: keyof Ground): string => `${was[key].toFixed(1)} > ${is[key].toFixed(1)}`
   table.push([title.padEnd(24), ...short.map(text => text.padStart(11)), both('light'), both('colour'), both('grain'), both('spots')].join(' | '))
+  // Snow has a violet light in many maps of the game, and is white with us.
+  if (!/snow/i.test(title) && is.colour < PALE * was.colour) console.log(`  PALE: the ground has ${Math.round(100 * is.colour / was.colour)} % of the colour of the game's own`)
   writeFileSync(join(values.out, `${title}.json`), JSON.stringify({ grounds, units: units.map(({ cuts, ...unit }) => unit) }, null, 1))
 }
+
+/** A ground with less of its colour than that lies under a veil. Morning mist was one: it took a seventh from each lawn, and no count had a morning in it. */
+const PALE = 0.95
 
 /** So many grounds for a game: in a longer one somebody has lost. */
 const GROUNDS_A_GAME = 6

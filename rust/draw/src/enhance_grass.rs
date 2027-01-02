@@ -64,7 +64,7 @@ Soil grassOf(vec4 kind[4], vec4 live, vec2 at, vec2 dx, vec2 dy, vec4 look, vec2
   dry *= 1. - .7 * night;
   // What is not dry has less red, and not more blue.
   vec3 colour = kind[1].rgb + live.y * dry * (dry > 0. ? kind[2].rgb : kind[2].rgb * vec3(.7, 0., -.25));
-  colour = mix(vec3(dot(colour, vec3(.3, .59, .11))), colour, .82 + .22 * live.y) * max(.15, 1. + value) * live.z;
+  colour = mix(vec3(dot(colour, vec3(.3, .59, .11))), colour, .85 + .22 * live.y) * max(.15, 1. + value) * live.z;
   slope *= live.w * kind[3].y * (1. + .3 * tall);
   // Blades that the wind bows show more of their light side.
   float bow = lively[MOODS - 1].y * bowAt() * (.5 + .5 * look.z) * (.7 + .5 * tall);

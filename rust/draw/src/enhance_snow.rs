@@ -511,17 +511,19 @@ void earthIn(inout Soil soil, float bed) {
   soil.snow *= 1. - .6 * much;
 }
 
+/// What comes through the snow is soft brown and grey: the single dark points of the game's picture were black scraps on our white. So it is mostly what lies around the point, has little relief, and goes over into the snow slowly.
 Soil snowOn(Soil theirs, vec3 around, Soil snow) {
   vec3 c = theirs.colour;
   // Seen through half closed eyes too: single white points are no snow, and single dark ones in it lie under it.
   float fine = min(c.r, min(c.g, c.b)), wide = min(around.r, min(around.g, around.b));
-  float much = mix(fine, wide, .45) + .5 * max(snow.height - 1., 0.), white = smoothstep(.42, .8, much);
+  float much = mix(fine, wide, .45) + .5 * max(snow.height - 1., 0.), white = smoothstep(.28, .95, much);
   if (NIGHTLY) {
     // By night snow is as bright as his, and where that is grey, earth lies close below and comes through: in one even blue it was a painted floor.
     white = smoothstep(.5, .92, much);
     snow.colour *= clamp(dot(mix(c, around, .6), vec3(.3, .59, .11)) / max(dot(snow.colour, vec3(.3, .59, .11)), .01), .6, 1.);
   }
-  return Soil(mix(c, snow.colour, white), mix(.6 * theirs.lean, snow.lean, white), mix(.3, snow.height, white), white);
+  c = mix(c, around, .7) * (NIGHTLY ? vec3(1.) : vec3(1.03, 1., .95));
+  return Soil(mix(c, snow.colour, white), mix(.3 * theirs.lean, snow.lean, white), mix(.3, snow.height, white), white);
 }
 
 #ifdef FINE
