@@ -8,7 +8,7 @@ WOUNDS = {
     'whole': {}, 'damaged': dict(walls=[(30.9, -15.6, 5.5, 20)], roof={'L': [(-12, 49, 6.6, 4.4), (20, 44, 4.4, 3.)], 'R': [(14, 47, 6, 4.4), (-27, 51, 5, 3.4)], 'bites': [(32, -17, 38, 6)]}, sag=[(-48.5, 0), (-28, 4), (-8, 11), (8, 15), (32.7, 16)], burnt=[(-14, -14, 46, 12), (11, 16, 42, 11), (12, -25, 50, 10), (14, 30, 28, 11), (16, 17, 23, 8), (-18, 10, 26, 8), (0, -47, 26, 9)]),
     'ruin': dict(walls=[(30.9, -15.6, 8, 13), (-14, 19, 6, 18), (-46, 2, 6, 16)], roof={'L': [(-20, 35, 7.5, 5), (12, 36, 7, 4.4)], 'R': [(-8, 34.5, 8, 5), (20, 35, 6, 4)], 'bites': [(3, 1.5, 43, 8), (32, -17, 30, 9), (-48, 20, 30, 7)]}, sag=[(-48.5, 4), (-26, 6.5), (0, 9.5), (18, 7), (32.7, 9)], top=30.4, rise=(30., 43.), burnt=[(-10, -16, 34, 14), (4, 2, 36, 15), (14, 24, 30, 12), (16, -22, 24, 10), (-14, -40, 24, 11), (-20, 14, 22, 10), (0, -47, 22, 9), (-19, -10, 14, 8), (16, 6, 12, 8)])}
 
-def shingles(snow=.55, gaps=0.): return tiles_(SHINGLE, 2.3, 2.1, 31, .2, True, SHINGLE * .95, snow, gaps)          # less snow lies on them than on tiles, in the original too
+def shingles(snow=.55, hit=0.): snow = max(snow, .9 * WINTER[0]); return tiles_(SHINGLE, 2.3, 2.1, 31, .2, True, SHINGLE * .95, snow, hit)          # less snow lies on them than on tiles, in the original too
 LONG, POSTS = (-41.5, -33., -19.6, -8., .4, 15.8, 24.6), (-45.6, -24.8, 7.6, 30.5)
 def openings(lost=0.):
     g = np.random.default_rng(8); glass = casement(5., 4.4, 4, 2, bars=(.92, .88, .82)); dead = lambda: burnt_out(5., 4.4, 4, 2) if g.uniform() < lost else glass
@@ -41,7 +41,7 @@ def porch(b, tile, burnt=False):
     lime, rough = stucco(LIME, seed=7), fieldstone(rgb(158, 150, 138), 2.4, 5)
     def side(c): lime(c); u = np.where(np.abs(c.LN[:, 0]) > .5, c.b, c.a); keep = c.col.copy(); rough(c, u, c.c); c.col = mix(keep, c.col, step(4.2, 4., c.c)); timber(c, np.ones(len(u)), u, c.c, [(-60, 4.4, 30, 4.4, .45), (-60, 10.9, 30, 10.9, .5), (-56., 4, -56., 11, .5), (-46.5, 4, -46.5, 11, .5), (-6.2, 4, -6.2, 11, .5), (10.6, 4, 10.6, 11, .5), (-56, 4.4, -47, 10.9, .4)], BEAM)
     b.walls([(-45.6, -6.7), (-56.4, -6.7), (-56.4, 11.), (-45.6, 11.)][::-1], (-3, 11.4), .8, [hole(1, 8.9, 5., 4.4, 8.4, leaf, .6)], closed=False, paint=side, fine=.8)
-    for x, n in ((-56.3, V(-1., 0, 0)),): b.add([face(np.array([(x, 11.4, 11), (x, -7, 11), (x, 2.1, 22.)]), n)], lambda c: (lime(c), timber(c, np.ones(len(c.b)), c.b, c.c, [(-7, 11.2, 11, 11.2, .5), (-3, 15, 7.5, 15, .4), (2.1, 11, 2.1, 22, .4), (-4, 11.2, 2, 15, .36), (8.5, 11.2, 2.2, 15, .36)], BEAM)), fine=.9)
+    for x, n in ((-56.3, V(-1., 0, 0)),): b.add([face(np.array([(x, 11.9, 11), (x, -7.5, 11), (x, 2.2, 22.9)]), n)], lambda c: (lime(c), timber(c, np.ones(len(c.b)), c.b, c.c, [(-7, 11.2, 11, 11.2, .5), (-3, 15, 7.5, 15, .4), (2.1, 11, 2.1, 22, .4), (-4, 11.2, 2, 15, .36), (8.5, 11.2, 2.2, 15, .36)], BEAM)), fine=.9)
     b.roofing((-58.4, -45.8), (-7.6, 12.), (11.3, 23.2), tile, kick=None, r=.5)
 
 def deck(b, broken=False):
@@ -61,9 +61,10 @@ def terrace(b, hurt=False):
     awning(b, [(3.6, 25.6, 14.3), (-18.6, 25.6, 14.3), (-18.6, 18.7, 19.7), (3.6, 18.7, 19.7)]); b.rods([((x, 24., 4.8), (x, 24., 14.8)) for x in (-17.6, 2.6)], .38, POST, 6)
 def awning(b, pts): b.slope(pts, lambda c: (c.lay(c.all, TEAL, .85), c.__setattr__('col', c.col * (.94 + .1 * ridges(c.a, 3.6))[:, None]), c.lay(step(.9, .7, c.b), rgb(226, 220, 204)), c.__setattr__('lies', c.lies + .5)), edges=(0, 1, 3), fine=1., thick=.5)
 
+@seasons
 def make(house, state):
     if state == 'rubble': return fallen()
-    w = WOUNDS[state]; hurt, ruin = state != 'whole', state == 'ruin'; tile = shingles(gaps={'damaged': .16, 'ruin': .3}.get(state, 0.)); top = w.get('top', 37.6); rows = [q for q in openings({'damaged': .35, 'ruin': .85}.get(state, 0.)) if q.high < top - .5]; b = House(house, state, stucco(LIME), {'whole': 'STAIRS', 'damaged': 'DEBRIS01,STAIRS', 'ruin': 'CBECHALET01,DEBRIS01,PLANE01,PLANE02,STAIRS'}[state], 'SNDBG03', soot=w.get('burnt', ()), points=640, bright=.99); b.char *= .68 if not ruin else .55; b.on('body', lean=TURN); bites = w.get('walls', ())
+    w = WOUNDS[state]; hurt, ruin = state != 'whole', state == 'ruin'; tile = shingles(hit={'damaged': .16, 'ruin': .3}.get(state, 0.)); top = w.get('top', 37.6); rows = [q for q in openings({'damaged': .35, 'ruin': .85}.get(state, 0.)) if q.high < top - .5]; b = House(house, state, stucco(LIME), {'whole': 'STAIRS', 'damaged': 'DEBRIS01,STAIRS', 'ruin': 'CBECHALET01,DEBRIS01,PLANE01,PLANE02,STAIRS'}[state], 'SNDBG03', soot=w.get('burnt', ()), points=640, bright=.99); b.char *= .68 if not ruin else .55; b.on('body', lean=TURN); bites = w.get('walls', ())
     b.walls(box(*H), (-3, top), 1., rows, bites, paint=walls_paint(rows), fine=.95, **(dict(low=99) if not hurt else dict(inside=gloom)))
     heavy = lambda c: (c.lay(c.all, POST), c.lay(.35 * cloud(c.P, .5, 3, 2), POST * 1.5)); stands = lambda x, y, h: all(math.hypot(x - q[0], y - q[1]) > q[2] * 1.05 for q in bites)
     for y, out in ((H[2], -.45), (H[3], .45)):
@@ -71,7 +72,7 @@ def make(house, state):
         for z in (15.4, 26.6):
             for a, e in zip(POSTS, POSTS[1:]): z < top and all(stands(x, y, z) for x in np.linspace(a, e, 7)) and b.box((a, e), sorted((y - out, y + out * .8)), (z - .5, z + .5), heavy, w=.12, fine=.5)
     brick_ = bricks(BRICK, (2.2, 1.1)); deck(b, ruin); terrace(b, ruin); porch(b, tile)
-    eave, high = w.get('rise', (37.3, 65.4)); since = b.now(); b.roofing((-48.3, 32.5), (-17.6, 20.7), (eave, high), tile, kick=None, wounds=w.get('roof', {}), r=.6, fine=1.1); beams = gable(-15.6, 19., 1.55, eave, high - 2)          # in the ruin it lies nearly flat on the lower floors
+    eave, high = w.get('rise', (37.3, 65.4)); since = b.now(); b.roofing((-48.3, 32.5), (-17.6, 20.7), (eave, high), tile, kick=None, wounds=w.get('roof', {}), r=.6, fine=1.1, alike=False); beams = gable(-15.6, 19., 1.55, eave, high - 2)          # in the ruin it lies nearly flat on the lower floors
     for x, n in ((30.8, V(1., 0, 0)), (-45.9, V(-1., 0, 0))):
         b.add([face(np.array([(x, -17, eave), (x, 20, eave), (x, 1.55, high - 1)])[::1 if n[0] > 0 else -1], n)], beams, fine=.9)
         for y, z, a, h in ((-4.4, 46.6, 3., 4.), (7.5, 46.6, 3., 4.), (1.5, 54.8, 3.6, 3.6)) if not ruin else (): M = put((x + n[0] * .22, y, z), np.array([(0, 0, n[0]), (n[0], 0, 0), (0, 1, 0)], float)); q = [(-a / 2, -h / 2), (a / 2, -h / 2), (a / 2, h / 2), (-a / 2, h / 2)]; b.share([panel(np.eye(4), q), rim(np.eye(4), q, .25)], (lambda g, a, h: lambda c: g(c, c.a + a / 2, c.b + h / 2))((burnt_out if hurt else casement)(a, h, 2, 2) if z < 50 else lambda c, u, v: (c.lay(c.all, BEAM * 1.1), c.__setattr__('col', c.col * (1 - .3 * np.exp(-(((u / 1.2 + .5) % 1 - .5) / .12) ** 2))[:, None])), a, h), [M], fine=1.5)
@@ -79,7 +80,7 @@ def make(house, state):
     if hurt: b.sag(since, w['sag'], eave, high)
     b.stack_of((15.8, 21.), (-7.6, -2.5), (48, 69 if not hurt else 60) if not ruin else (20, 41), brick_); ruin or awning(b, [(36., 1.2, 23.4), (36., 13.8, 23.4), (31, 13., 27.8), (31, 2., 27.8)])
     if hurt:
-        tiles = shingles(.4, .2); tiles.base = SHINGLE * .8; lime = stucco(LIME * .75); b.rooms(box(*H), 5., 15.6, 26.4, less=1.6); b.litter((31, -14, 0), (5, 6), 10, lime, tiles, 1.8, seed=2, beams=5); b.litter((-34, -17, 0), (8, 4), 8, lime, tiles, 1.2, seed=5, beams=3)
+        tiles = shingles(.4, .2); tiles.base = SHINGLE * .8; lime = stucco(LIME * .75); b.rooms(box(*H), 5., 15.6, 26.4, less=1.6); b.strewn((-60, 52), (-44, 40), [H, (30, 44, -24, 20), (-57, -45, -7, 11), (-23, 8, 18, 32)], 156 if ruin else 105, seed=13); b.litter((31, -14, 0), (5, 6), 10, lime, tiles, 1.8, seed=2, beams=5); b.litter((-34, -17, 0), (8, 4), 8, lime, tiles, 1.2, seed=5, beams=3)
         if ruin: b.litter((-14, 20, 0), (8, 4), 9, lime, tiles, 1.6, seed=9, beams=4); b.litter((-47, -11, 0), (5, 6), 9, lime, tiles, 1.6, seed=12, beams=4)
     b.casts(box(H[0] + .4, H[1] - .4, H[2] + .4, H[3] - .4), (-1, top - .6)); b.casts(box(-56, -46, -6.3, 10.6), (-1, 15)); b.casts(box(-22, 7.4, 19, 29), (-1, 4.6)); b.casts(box(31.4, 43.4, -4, 18.6), (14.8, 15.6)); b.casts(box(16, 20.8, -7.4, -2.7), (50, 68 - 9 * hurt) if not ruin else (30, 40)); b.casts_body([[(x, 20, eave), (x, 1.55, high - .8 - d), (x, -17, eave)] for x, d in w.get('sag', ((-48, 0), (32.2, 0)))]); return b
 
@@ -92,4 +93,4 @@ def fallen():
     wood = lambda c: c.lay(c.all, DECK * .8); b.add(solid([[(x, y, z) for x, y in ((-6, -10), (6, -10), (6, 9), (-6, 9))] for z in (-.4, .4)], .1), wood, put((36.5, 8, 6.6), turned(('y', 34), ('z', 6)))); [b.box((x - .55, x + .55), (y - .55, y + .55), (-3, h), DECK * .6, w=.12, fine=.5) for x, y, h in ((43.2, 18.4, 8), (43.2, 7, 5), (43.2, -23.6, 9))]; terrace(b, True)
     b.bar((-16, -19, 3), (2, -14, 19), [(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)], DECK * .8, w=.1, fine=.6); b.bar((-2, -20, 9.6), (9, -15, 13), [(-3, -.2), (3, -.2), (3, .25), (-3, .25)], TEAL * .8, w=.1, fine=.8); b.litter((-4, -17, 9), (17, 8), 11, lime, tile, 2.4, (1.4, 3.4), 11, 7, 1); b.litter((15, 3, 10), (13, 11), 10, lime, tile, 2.4, (1.4, 3.4), 12, 7, 2)
     for i, (at, r) in enumerate((((28, -17, 0), (8, 6)), ((-50, 2, 0), (4, 11)), ((38, -12, 0), (6, 8)))): b.litter(at, r, 9, lime, tile, 1.5, seed=20 + i, beams=4)
-    b.stack_of((15.8, 21.), (-7.6, -2.5), (0, 16), bricks(BRICK, (2.2, 1.1))); b.casts(box(-20, H[1] - .4, H[2] + .4, H[3] - .4), (-1, 6)); b.casts_body([[(x, y1 - 1, 1.6), (x, mid, h), (x, y0 + 1, 1.6)] for x, h in ((-47, 29.5), (-30, 26), (-8, 18), (8, 14), (18, 13))]); return b
+    b.strewn((-60, 52), (-44, 40), [H, (-23, 8, 18, 32)], 162, seed=14); b.stack_of((15.8, 21.), (-7.6, -2.5), (0, 16), bricks(BRICK, (2.2, 1.1))); b.casts(box(-20, H[1] - .4, H[2] + .4, H[3] - .4), (-1, 6)); b.casts_body([[(x, y1 - 1, 1.6), (x, mid, h), (x, y0 + 1, 1.6)] for x, h in ((-47, 29.5), (-30, 26), (-8, 18), (8, 14), (18, 13))]); return b

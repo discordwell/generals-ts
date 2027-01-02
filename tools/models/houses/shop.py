@@ -27,14 +27,15 @@ def gable_face(c):
     for a, e in zip(line, line[1:]): t = np.clip(((q - a) @ (e - a)) / ((e - a) @ (e - a)), 0, 1)[:, None]; d = np.minimum(d, np.linalg.norm(q - a - t * (e - a), axis=1))
     c.lay(flat * step(1.35, 1.2, d), PALE_ * .96); c.col = c.col * (1 - .22 * flat * band(1.3, 1.8, d, .12))[:, None]; c.lay(flat * band(29.4, 30.4, c.c, .1), PALE_); roll = np.hypot(np.abs(c.b) - 13.6, c.c - 31.6); c.lay(flat * step(1.8, 1.65, roll), PALE_ * .96); c.col = c.col * (1 - .4 * flat * np.exp(-((roll - 1.) / .18) ** 2))[:, None]
     r = np.hypot(c.b, c.c - 39.6); c.lay(flat * step(2.5, 2.3, r), PALE_); c.lay(flat * step(1.75, 1.6, r), rgb(74, 80, 92)); c.lay(flat * step(1.7, 1.6, r) * step(.3, .16, np.minimum(np.abs(c.b), np.abs(c.c - 39.6))), PALE_)
-def slate(snow=1., gaps=0.): return tiles_(SLATE_, 2.1, 1.9, 21, .15, True, SLATE_ * 1.15, snow, gaps)
+def slate(snow=1., hit=0.): return tiles_(SLATE_, 2.1, 1.9, 21, .15, True, SLATE_ * 1.15, snow, hit)
 
+@seasons
 def make(house, state):
     if state == 'rubble': return fallen()
     w = WOUNDS[state]; hurt, ruin = state != 'whole', state == 'ruin'; tile = slate(1., {'damaged': .5, 'ruin': .7}.get(state, 0.)); b = House('cbgshop', state, boards, {'damaged': 'DEBRIS01', 'ruin': 'A SIGN01,CBGSHOP,DEBRIS01,DEBRIS02,SIGN01'}.get(state, ''), 'SNDBG04,SNDBG1', soot=w.get('burnt', ()), bright=.95); b.on('body', lean=TURN); bites = w.get('walls', ())
     b.walls(box(*H), (-3, 29.8), 1., openings({'damaged': .3, 'ruin': .7}.get(state, 0.)), bites, paint=boards, trim=PALE_, fine=.85, **(dict(low=99) if not hurt else dict(inside=gloom)))
     b.box((-18.9, 18.9), (-16.7, -15.6), (28.6, 29.6), PALE_, w=.15, fine=.5) if not hurt else b.box((-18.9, 8 if ruin else 11), (-16.7, -15.6), (28.6, 29.6), PALE_, w=.15, fine=.5); ruin or b.box((-18.9, 18.9), (15.6, 16.7), (28.6, 29.6), PALE_, w=.15, fine=.5)
-    since = b.now(); at = b.roofing((-17.5, 17.5), (-16.7, 16.7), (29.5, 42.2), tile, kick=None, wounds=w.get('roof', {}), r=.55)
+    since = b.now(); at = b.roofing((-17.5, 17.5), (-16.7, 16.7), (29.5, 42.2), tile, kick=None, wounds=w.get('roof', {}), r=.55, alike=False)
     # The two gables, each a plate with curved stone edges, and the windows in them
     for s in (1, -1):
         line = [(y, z) for y, z in EDGE_] + [(-y, z) for y, z in EDGE_[-2::-1]]
@@ -49,7 +50,7 @@ def make(house, state):
     sign(b)
     if hurt: b.sag(since, w['sag'], 29.5, 42.2); b.rooms(box(*H), .4, 10., 19.6)
     if hurt:
-        tiles = slate(.5, .5); tiles.base = SLATE_ * .8; wood = lambda c: c.lay(c.all, RED * .8); b.litter((18.5, -16.5, 0), (6, 6), 12, wood, tiles, 2., seed=2, beams=4)
+        tiles = slate(.5, .5); tiles.base = SLATE_ * .8; wood = lambda c: c.lay(c.all, RED * .8); b.strewn((-34, 35), (-35, 32), [H], 124 if ruin else 80, seed=9); b.litter((18.5, -16.5, 0), (6, 6), 12, wood, tiles, 2., seed=2, beams=4)
         if ruin: b.litter((-5, 17, 0), (8, 5), 10, wood, tiles, 1.6, seed=9, beams=4); b.litter((-20, -3, 0), (4, 8), 7, wood, tiles, 1.2, seed=8, slabs=1, beams=3)
     b.casts(box(-18.4, 18.4, -15.6, 15.6), (-1, 29)); b.casts_body([[(x, 16.3, 29), (x, 0, 41.8 - d), (x, -16.3, 29)] for x, d in w.get('sag', ((-17.4, 0), (17.4, 0)))]); [b.casts_body([[(x, y, z) for y, z in ((16.3, 29), (14, 32.6), (6, 38), (2.7, 43.6), (-2.7, 43.6), (-6, 38), (-14, 32.6), (-16.3, 29))] for x in q]) for q in ((17.6, 19.5), (-19.5, -17.6))]; b.casts(box(11, 14.7, 3.2, 8.4), (33, 43.5 - 4 * ruin)); return b
 
@@ -65,4 +66,4 @@ def fallen():
     b.heap((0, 0, 0), (17, 14), 10, lambda c: b.broken(c, tile), seed=4, n=14, fine=.8); since = b.now(); b.roofing((-15.5, 15.5), (-13, 13), (8.4, 20.5), tile, (7, 5), None, {'L': [(-5, 13, 4.5, 3.4)], 'R': [(5, 14, 5, 3.4)], 'bites': [(8, 0, 20.5, 5)]}, r=.55); b.sag(since, [(-15.6, 0), (-6, 2.5), (3, 7), (15.6, 4)], 8.4, 20.5)
     b.add(solid([[(x, y, z) for y, z in EDGE_[3:] + [(-y, z) for y, z in EDGE_[-2:4:-1]]] for x in (17.35, 19.8)], .22), gable_face, put((15, -5, 13.2), turned(('y', 62), ('z', 16))) @ put((-18.5, 0, -38)), fine=1.)
     for i, (at, r) in enumerate((((18, -15, 0), (7, 7)), ((-18, 11, 0), (6, 7)), ((2, 16, 0), (8, 5)))): b.litter(at, r, 9, wood, tile, 1.5, seed=20 + i, beams=3)
-    b.casts(box(-18.4, 18.4, -15.6, 15.6), (-1, 8)); b.casts_body([[(x, 12, 8), (x, 0, h), (x, -12, 8)] for x, h in ((-9, 17), (3, 12), (10, 13))]); return b
+    b.strewn((-34, 35), (-35, 32), [H], 124, seed=10); b.casts(box(-18.4, 18.4, -15.6, 15.6), (-1, 8)); b.casts_body([[(x, 12, 8), (x, 0, h), (x, -12, 8)] for x, h in ((-9, 17), (3, 12), (10, 13))]); return b

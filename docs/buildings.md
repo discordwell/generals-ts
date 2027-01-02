@@ -184,6 +184,9 @@ They are made in `tools/models/houses/`: a program for one house or for some tha
 - **A house waits for no other.** Made alone it takes the sheet that lies in the folder, and has all on a picture of its own where none lies, or with `--alone`. When many houses have come, `--all` makes the sheet anew and every house on it. Each sheet has a name of its own, and a house names the one that it was made on: what has landed stays right when a newer one comes.
 - **What helps:** windows, doors and shutters made by the calls of the family's page, in few sizes. What is painted into a wall goes only with that wall.
 - **What stands by itself,** as the castle does, is a family of its own with one house, made with `--alone`: it has nothing to share.
+- **In snow a house may be a state of its own** (`whole_snow`, `damaged_snow` ..): `seasons` on `make`, and a page `FAMILY_snow_parts.py` that names the same programs, so that summer and winter have a picture each. How much lies where stays in `c.lies`.
+- **Whatever sags** may not be asked for its own height (`c.c`) by its paint: it is another one once the roof has come down.
+- `python3 tools/models/houses/seen_through.py FILE.glb ..` says where one looks into a house from behind, below an eave or through a hole.
 
 ## What the generals have of their own, walls, and what stands alone
 

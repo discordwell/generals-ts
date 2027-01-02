@@ -6,7 +6,8 @@ TURN = put((0, 0, 0), turned(('z', 90))); MID = -38.5                     # the 
 NAVE = [(-31.5, -24.3), (31.5, -24.3), (42.3, -19.4), (49.1, -7.5), (49.1, 7.5), (42.3, 19.4), (31.5, 24.3), (-31.5, 24.3)]
 ROUND = [(33., 27.5), (45., 22.3), (52.4, 8.7), (52.4, -8.7), (45., -22.3), (33., -27.5)]                 # the eave round its end
 BAY, BAY_WALL = [(2.2, 27.4), (.3, 34.), (-6.3, 38.6), (-15., 38.6), (-21.6, 33.8), (-23.5, 27.4)], [(-.4, 24.), (-1.9, 32.), (-7.5, 35.8), (-13.8, 35.8), (-19.6, 31.8), (-21., 24.)]          # the same of a side room
-GREY, FRAME_, TILE_ = rgb(170, 176, 178), rgb(210, 206, 196), rgb(88, 66, 61)
+GREY, FRAME_, TILE_ = rgb(170, 176, 178), rgb(210, 206, 196), rgb(104, 78, 74)
+PLANS = (-49, 49, -25, 25), (-22, 1, -38.6, 38.6)                        # where it stands, roughly: nothing is strewn there
 WOUNDS = {
     'whole': {}, 'damaged': dict(walls=[(49.1, 2, 6, 20)], roof={'L': [(20, 46, 6, 4), (-16, 44, 4, 3)], 'R': [(4, 48, 6.4, 4.2)], 'bites': []}, sag=[(-32.3, 1), (-14, 7), (6, 10), (22, 8.5), (33.5, 6), (52, 0)], burnt=[(-14, 18, 45, 11), (12, 4, 47, 12), (-2, 50, 26, 10), (0, -38, 66, 8), (8, -42, 48, 8), (-26, -12, 38, 8), (28, -18, 20, 9), (-6, -46, 12, 6)]),
     'ruin': dict(walls=[(49.1, 2, 7, 12), (14, -24.3, 5, 22)], roof={'L': [(-12, 46, 8, 5), (22, 42, 6, 4)], 'R': [(-8, 44, 7, 5), (24, 46, 7, 4)], 'bites': [(4, 0, 57.3, 9)]}, sag=[(-32.3, 19), (-15, 23), (8, 24), (24, 23), (33.5, 22), (52, 4)], burnt=[(0, 14, 34, 18), (-20, 10, 28, 12), (20, 18, 28, 12), (0, 44, 24, 13), (0, -28, 32, 12), (9, -44, 18, 8), (-12, -44, 14, 8), (28, -12, 28, 11), (12, -20, 34, 11), (-30, -10, 14, 9), (30, 14, 14, 9), (0, 30, 40, 12)])}
@@ -60,29 +61,34 @@ def tower(b, wall, tile, state, lost=0.):
         for k in range(5): z = STOREYS[k][0]; lean = {2: (2.5, -2), 3: (5, 3), 4: (11, -7)}.get(k, (0, 0)) if state != 'whole' else (0, 0); b.on('body', lean=TURN @ put((MID + .35 * lean[0], .3 * lean[1], z - .12 * lean[0]), turned(('y', lean[0]), ('x', lean[1]))) @ put((-MID, 0, -z))); storey(b, k, wall, tile, g, lost, any(lean))
     b.on('body', lean=TURN)
 
+def bowed(tile, wide, high):
+    """The same tiles on a field that runs to a point: its rows hang through between the ribs. wide, high: of the field, its eave at 0"""
+    def paint(c, u=None, v=None): u, v = c.a if u is None else u, c.b if v is None else v; s = (u - wide / 2) / np.maximum(wide / 2 * (1 - v / high), .5); tile(c, u, v + 1.5 * np.clip(1 - s * s, 0, 1))
+    paint.__dict__.update(tile.__dict__); return paint
 def nave_roof(b, tile, wounds, x0, eave, top, half, round_, apex):
     """The long roof, its fan over the round end and the ridges between them"""
-    at = b.roofing((x0, apex[0]), (-half, half), (eave, top), tile, kick=None, wounds=wounds, r=.65, fine=1.1); bites = wounds.get('bites', ()); near = [q for q in bites if q[0] > 25]
-    for p, q in zip(round_, round_[1:]): b.slope([(*q, eave), (*p, eave), apex], tile, edges=(0,), bites=near, fine=1.1, seed=int(abs(p[1])) + 3)
-    [b.ridge(apex, (*p, eave + .1), tile.ridge, .5, near) for p in round_]; return at
+    at = b.roofing((x0, apex[0]), (-half, half), (eave, top), tile, kick=None, wounds=wounds, r=1., fine=1.1, thick=1.2); bites = wounds.get('bites', ()); near = [q for q in bites if q[0] > 25]
+    for p, q in zip(round_, round_[1:]): b.slope([(*q, eave), (*p, eave), apex], bowed(tile, math.dist(p, q), math.dist(apex, (*(V(*p) + V(*q)) / 2, eave))), edges=(0,), bites=near, fine=1.1, thick=1.2, seed=int(abs(p[1])) + 3, ribs=(1, 2))
+    [b.ridge(apex, (*p, eave + .1), tile.ridge, .95, near) for p in round_]; [b.ridge((V(*apex) * .72 + .28 * V(*m, eave)) + V(0, 0, .15), (*m, eave + .25), tile.ridge, .6, near) for p, q in zip(round_, round_[1:]) for m in [(V(*p) + V(*q)) / 2]]; return at
 
+@seasons
 def make(house, state):
     if state == 'rubble': return fallen()
-    w = WOUNDS[state]; hurt, ruin = state != 'whole', state == 'ruin'; tile = tiles_(TILE_, 1.9, 2.7, seed=19, gaps={'damaged': .45, 'ruin': .65}.get(state, 0.)); wall = stone(); b = House(house, state, wall, {'damaged': 'DEBRIS01', 'ruin': 'DEBRIS01,TOWER'}.get(state, ''), 'SNDBG03,SNDBG04,SNDBG1', soot=w.get('burnt', ()), points=640, bright=1.1); b.on('body', lean=TURN); b.gap = 5.; lost = {'damaged': .35, 'ruin': .8}.get(state, 0.); nave, bay = openings(lost); bites = w.get('walls', ()); inner = dict(low=99) if not hurt else dict(inside=gloom)
-    b.walls(NAVE, (-3, 31.8), 1.2, nave, bites, paint=wall, trim=FRAME_, fine=.8, **inner); hurt and b.rooms(NAVE, .4, 15., less=1.6)
-    gable = [(25, 31.6), (-25, 31.6), (0, 54.8)] if not ruin else [(25, 31.6), (-25, 31.6), (-17, 38.6), (-13, 37), (-8.5, 45), (-4, 43.5), (0, 51.5), (3, 52), (6, 46), (12, 42.6), (15, 39)]; F = np.array([(0, 0, -1), (-1, 0, 0), (0, 1, 0)], float); front = panel(put((-31.6, 0, 0), F), [(-y, z) for y, z in gable])
-    if ruin: b.add([front], wall, fine=.8); b.add([panel(put((-30.6, 0, 0), F), [(-y, z) for y, z in gable], back=True)], gloom, fine=.3)
+    w = WOUNDS[state]; hurt, ruin = state != 'whole', state == 'ruin'; tile = tiles_(TILE_, 1.9, 2.7, seed=19, hit={'damaged': .45, 'ruin': .65}.get(state, 0.), cap=rgb(56, 42, 41), relief=1.55); wall = stone(); b = House(house, state, wall, {'damaged': 'DEBRIS01', 'ruin': 'DEBRIS01,TOWER'}.get(state, ''), 'SNDBG03,SNDBG04,SNDBG1', soot=w.get('burnt', ()), points=640, bright=1.1); b.on('body', lean=TURN); b.gap = 5.; lost = {'damaged': .35, 'ruin': .8}.get(state, 0.); nave, bay = openings(lost); bites = w.get('walls', ()); inner = dict(low=99) if not hurt else dict(inside=gloom)
+    b.walls(NAVE, (-3, {'whole': 35.2, 'damaged': 33.4}.get(state, 31.8)), 1.2, nave, bites, paint=wall, trim=FRAME_, fine=.8, **inner); hurt and b.rooms(NAVE, .4, 15., less=1.6)
+    gable = [(27.3, 32.1), (-27.3, 32.1), (0, 56.8)] if not ruin else [(25, 31.6), (-25, 31.6), (-17, 38.6), (-13, 37), (-8.5, 45), (-4, 43.5), (0, 51.5), (3, 52), (6, 46), (12, 42.6), (15, 39)]; F = np.array([(0, 0, -1), (-1, 0, 0), (0, 1, 0)], float); front = panel(put((-31.6, 0, 0), F), [(-y, z) for y, z in gable])
+    if ruin: b.add([front, rim(put((-31.6, 0, 0), F), [(-y, z) for y, z in gable], 1.)], wall, fine=.8); b.add([panel(put((-30.6, 0, 0), F), [(-y, z) for y, z in gable], back=True)], gloom, fine=.3)
     since = b.now(); ruin or b.add([front], wall, fine=.8)          # in the ruin the gable stands by itself, and the roof comes down without it
     at = nave_roof(b, tile, w.get('roof', {}), -32.2, 32.8, 57.3, 27.5, ROUND, (33., 0, 57.3)); hurt and b.sag(since, w['sag'], 32.8, 57.3)
     for s in (1, -1):                                                    # a round room at each side, its roof runs into the large one
-        q3 = lambda p, z: (p[0], p[1] * s, z); B = [(x, y * s) for x, y in BAY_WALL][::s]; b.walls(B, (-3, 31.8), 1., [q if s > 0 else q._replace(side=4 - q.side, at=np.linalg.norm(V(*B[5 - q.side]) - V(*B[4 - q.side])) - q.at) for q in bay], closed=False, paint=wall, trim=FRAME_, fine=.8, **inner)
+        q3 = lambda p, z: (p[0], p[1] * s, z); B = [(x, y * s) for x, y in BAY_WALL][::s]; b.walls(B, (-3, 34.4 if not hurt else 33.2 if not ruin else 31.8), 1., [q if s > 0 else q._replace(side=4 - q.side, at=np.linalg.norm(V(*B[5 - q.side]) - V(*B[4 - q.side])) - q.at) for q in bay], closed=False, paint=wall, trim=FRAME_, fine=.8, **inner)
         top, back = (-10.5, 26.3 * s, 47.6 - 5 * ruin), (-10.5, (11.2 if not ruin else 20.) * s, 47.6 - 5 * ruin)
         fan = [[q3(p, 32.8), q3(q, 32.8), top] for p, q in zip(BAY, BAY[1:])] + [[q3(BAY[0], 32.8), top, back], [top, q3(BAY[-1], 32.8), back]]
-        for i, f in enumerate(fan): f = f if s > 0 else [f[1], f[0], f[2]]; b.slope(f, tile, edges=(0,) if i < 5 else (), fine=1.1, **(dict(holes=[(-17, 30 * s, 40, 4.5, 3.2)] if i == 3 else ()) if hurt else {}))
-        [b.ridge(top, q3(p, 32.9), tile.ridge, .45) for p in BAY]; b.ridge(back, top, tile.ridge, .5)
+        for i, f in enumerate(fan): f = f if s > 0 else [f[1], f[0], f[2]]; b.slope(f, bowed(tile, math.dist(f[0], f[1]), math.dist(f[2], (V(*f[0]) + V(*f[1])) / 2)) if i < 5 else tile, edges=(0,) if i < 5 else (), fine=1.1, thick=1.2, ribs=(1, 2) if i < 5 else (), **(dict(holes=[(-17, 30 * s, 40, 4.5, 3.2)] if i == 3 else ()) if hurt else {}))
+        [b.ridge(top, q3(p, 32.9), tile.ridge, .75) for p in BAY]; b.ridge(back, top, tile.ridge, .8)
     tower(b, wall, tile, state, lost)
     if hurt:
-        tiles = tiles_(TILE_ * .85, 1.9, 2.7, 7, gaps=.4); dirty = lambda c: (wall(c), c.lay(.45 * c.all, rgb(84, 74, 64))); b.litter((48, 4, 0), (6, 8), 11, dirty, tiles, 2., (1.4, 3.), 2, beams=2); b.litter((MID - 9, 12 if ruin else 8, 0), (5, 6), 9, dirty, tiles, 1.4, (1.4, 2.8), 5, beams=1, slabs=1)
+        tiles = tiles_(TILE_ * .85, 1.9, 2.7, 7, hit=.4); dirty = lambda c: (wall(c), c.lay(.45 * c.all, rgb(84, 74, 64))); b.strewn((-60, 62), (-44, 44), PLANS, 175 if ruin else 112, seed=5); b.litter((48, 4, 0), (6, 8), 11, dirty, tiles, 2., (1.4, 3.), 2, beams=2); b.litter((MID - 9, 12 if ruin else 8, 0), (5, 6), 9, dirty, tiles, 1.4, (1.4, 2.8), 5, beams=1, slabs=1)
         if ruin: b.litter((14, -26, 0), (8, 5), 9, dirty, tiles, 2., (1.5, 3.2), 11, beams=3); b.litter((MID - 2, -14, 0), (7, 5), 7, dirty, tiles, 2., (1.6, 3.4), 13, beams=1, slabs=1); b.litter((-2, 0, 33), (22, 14), 9, dirty, tiles, 1.5, (1.8, 3.8), 9, 4, 1)
     drop = w.get('sag', [(0, 0)] * 6); b.casts([(x * .98, y * .98) for x, y in NAVE], (-1, 31)); b.casts_body([[(-32, 26.5, 32), (-32, 0, 56.4 - drop[0][1]), (-32, -26.5, 32)], [(4, 26.5, 32), (4, 0, 56.4 - drop[2][1]), (4, -26.5, 32)], [(33, 26.5, 32), (33, 0, 56.4 - drop[4][1]), (33, -26.5, 32)], [(51, 8, 32), (33.4, 0, 56 - drop[4][1]), (51, -8, 32)]])
     for s in (1, -1): b.casts([(x, y * s) for x, y in BAY_WALL][::s], (-1, 31))
@@ -92,7 +98,7 @@ def make(house, state):
 
 def fallen():
     """The front of the tower stands with its great door, the spire looks out of the heap behind it; of the house low walls, one corner as high as it was, and its roof sunk between them"""
-    wall = stone(); b = House('cbchurch01', 'rubble', wall, 'CBGCHRCH01,DEBRIS01,TOWER', soot=[(-10, 26, 10, 14), (8, 4, 16, 15), (-8, -14, 14, 13), (22, 16, 12, 11), (-24, 6, 12, 11), (-22, -24, 14, 9), (8, -46, 16, 6), (0, 44, 8, 11), (26, -16, 16, 10)], points=640); b.on('body', lean=TURN); nave, bay = openings(1.); tile = tiles_(TILE_ * .92, 1.9, 2.7, 7, gaps=.7); dirty = lambda c: (wall(c), c.lay(.55 * c.all, rgb(84, 70, 58)))
+    wall = stone(); b = House('cbchurch01', 'rubble', wall, 'CBGCHRCH01,DEBRIS01,TOWER', soot=[(-10, 26, 10, 14), (8, 4, 16, 15), (-8, -14, 14, 13), (22, 16, 12, 11), (-24, 6, 12, 11), (-22, -24, 14, 9), (8, -46, 16, 6), (0, 44, 8, 11), (26, -16, 16, 10)], points=640); b.on('body', lean=TURN); nave, bay = openings(1.); tile = tiles_(TILE_ * .92, 1.9, 2.7, 7, hit=.7); dirty = lambda c: (wall(c), c.lay(.55 * c.all, rgb(84, 70, 58)))
     b.walls(NAVE, (-3, 6.6), 1.2, (), [(49.1, 0, 14, 2), (31.5, 24.3, 10, 3), (0, 24.3, 10, 2), (18, -24.3, 10, 3), (-31.5, 14, 9, 3)], paint=wall, inside=gloom, fine=.8); b.rooms(NAVE, .4, less=1.6)
     for s in (1, -1): b.walls([(x, y * s) for x, y in BAY_WALL][::s], (-3, 8.), 1., (), [(-13.8 + 6 * s, 35 * s, 9, 2)], closed=False, paint=wall, inside=gloom, fine=.8); b.heap((-11, s * 29, 0), (9.5, 7.5), 6, lambda c: b.broken(c, tile), seed=9 + s, n=12, fine=.8)          # or one sees lawn inside it
     b.walls([(-31.5, -6), (-31.5, -24.3), (-8, -24.3)], (8.6, 25.), 1.6, [hole(1, 11.5, 5., 13.4, 9., burnt_out(5., 9., 2, 4, (.44, .42, .38)), 1., frame=.6, arch=2.5)], [(-31.5, -6, 11, 9), (-8, -24.3, 13, 9)], closed=False, paint=wall, trim=FRAME_, inside=gloom, fine=.8)
@@ -102,4 +108,4 @@ def fallen():
     b.on('body', lean=TURN @ put((MID + 12, 2.5, 5.5), turned(('y', 9), ('x', 7))) @ put((-MID, 0, -76))); storey(b, 4, wall, tile, g, 1., True); b.on('body', lean=TURN)
     b.round([(0, 3.), (.35, 3.), (.5, 2.7), (.5, 0)], put((MID + 9, -8, 7.6), turned(('y', -58), ('z', 200))), clock, 16, w=.08, fine=1.7); b.litter((-2, -1, 10), (14, 14), 10, dirty, tile, 2, (1.6, 3.8), 12, 6, 2)
     for i, (at, r) in enumerate((((47, 2, 0), (7, 9)), ((MID - 8, 12, 0), (6, 6)), ((2, 27, 0), (11, 6)), ((18, -26, 0), (11, 5)))): b.litter(at, r, 9, dirty, tile, 1.8, (1.5, 3.2), 20 + i, beams=2)
-    b.casts(box(-31, 46, -22, 22), (-1, 6)); b.casts_body([[(x, 20, 6.5), (x, 0, h), (x, -20, 6.5)] for x, h in ((-28, 16), (-12, 11), (6, 9), (33, 15))]); b.casts(box(MID - 9, MID - 4, -9, 9), (-1, 17)); b.casts(box(MID + 9, MID + 15, -1, 5), (5, 20)); return b
+    b.strewn((-60, 62), (-44, 44), PLANS, 175, seed=6); b.casts(box(-31, 46, -22, 22), (-1, 6)); b.casts_body([[(x, 20, 6.5), (x, 0, h), (x, -20, 6.5)] for x, h in ((-28, 16), (-12, 11), (6, 9), (33, 15))]); b.casts(box(MID - 9, MID - 4, -9, 9), (-1, 17)); b.casts(box(MID + 9, MID + 15, -1, 5), (5, 20)); return b
