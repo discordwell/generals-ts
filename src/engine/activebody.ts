@@ -22,7 +22,7 @@ import {
   AbleToAttackType, AllowPlayerRelationship, Armor, ArmorSetFlags, ArmorSetType, type ArmorTemplateSet, AudioEventRTS, BodyDamageType, BodyModule, BodyModuleData, BridgeBehavior, BridgeTowerType,
   CanAttackResult, CommandSourceType, ConvertDurationFromMsecsToFrames, Coord3D, type DamageFX, DamageInfo, type DamageInfoInput, DamageType, DisabledType, DistanceCalculationType, type FieldParse, G, GameClientRandomValue,
   GameLogicRandomValue, INI, IsSubdualDamage, IterOrderType, KindOfType, MAKE_OBJECT_STATUS_MASK, MaxHealthChangeType, type Module, ModuleData, type MultiIniFieldParse, NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID,
-  ObjectStatusTypes, PLAYERMASK_ALL, ParticleSystemID, type ParticleSystemTemplate, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PlayerType, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Relationship, StaticNameKey, type Thing,
+  ObjectStatusTypes, PLAYERMASK_ALL, ParticleSystemID, type ParticleSystem, type ParticleSystemTemplate, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PlayerType, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Relationship, StaticNameKey, type Thing,
   VeterancyLevel, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Pro, isHeatOnWalls,
 } from './all.ts'
 
@@ -761,13 +761,23 @@ export class ActiveBody extends BodyModule {
         // attach particle system to object
         particleSystem.attachToObject(us)
 
-        // create a new body particle system entry and keep this particle system in it
-        const newEntry = new BodyParticleSystem()
-        newEntry.m_particleSystemID = particleSystem.getSystemID()
-        newEntry.m_next = this.m_particleSystems
-        this.m_particleSystems = newEntry
+        this.keepParticleSystem(particleSystem)
       }
     }
+  }
+  /** create a new body particle system entry and keep this particle system in it */
+  keepParticleSystem(particleSystem: ParticleSystem): void {
+    const newEntry = new BodyParticleSystem()
+    newEntry.m_particleSystemID = particleSystem.getSystemID()
+    newEntry.m_next = this.m_particleSystems
+    this.m_particleSystems = newEntry
+  }
+  /** Not in the C++: whether it is one of those that a hurt body has by itself, and not known to it. Rust writes its saved games without that list. */
+  hasLost(particleSystem: ParticleSystem): boolean {
+    ActiveBodyFile.templates ??= findTemplates()
+    if (!globalThis.Object.values(ActiveBodyFile.templates).includes(particleSystem.getTemplate())) return false
+    for (let entry = this.m_particleSystems; entry; entry = entry.m_next) if (entry.m_particleSystemID === particleSystem.getSystemID()) return false
+    return true
   }
 
   /** Delete all the body particle systems */

@@ -23,6 +23,9 @@ function loopsOf(who: number): Map<string, number> {
   return known
 }
 
+/** What has begun while a saved game was loaded: this engine begins it by its own modules, and Rust ends it by its name. */
+export function takeLoops(begun: readonly (readonly [who: number, name: string, handle: number])[]): void { for (const [who, name, handle] of begun) loopsOf(who).set(name, handle) }
+
 /** Which of them are begun anew when nobody hears them: a train goes by, and only later one looks there. */
 const kept = ofThisGame(new Map<number, Set<string>>())
 

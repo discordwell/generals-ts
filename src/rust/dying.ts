@@ -1,5 +1,5 @@
 // What the engine in Rust says of how things end, for the eye (`kind` from 30 on in rust/engine/src/twins.rs): what burns and smokes on them, how far a collapsing building has sunk, burnt ground, and their colour.
-import { type Coord3D, type FirestormDynamicGeometryInfoUpdate, type FloatUpdate, G, type GameLogic, KindOfType, type Object as Thing, type ParticleSystemID, PLAYERMASK_ALL, Scorches, SlowDeathBehavior, type ShadowType, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
+import { ActiveBody, Coord3D, type FirestormDynamicGeometryInfoUpdate, type FloatUpdate, G, type GameLogic, KindOfType, type Object as Thing, type ParticleSystem, type ParticleSystemID, type ParticleSystemTemplate, PLAYERMASK_ALL, Scorches, SlowDeathBehavior, type ShadowType, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
 import { ofThisGame } from './thisgame.ts'
 
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
@@ -39,6 +39,31 @@ export function seeWhetherHeSinks(who: Thing): void {
 /** The particle systems of each thing by its number, each by a number of its own */
 const smokes = ofThisGame(new Map<number, Map<number, ParticleSystemID>>())
 
+/** Of a game that was just loaded: its file has the systems, and nobody has said yet which of them belongs to what. */
+const loaded = ofThisGame(new Set<ParticleSystem>())
+export function knowLoadedSmokes(): void {
+  for (const system of G.TheParticleSystemManager!.getSystems()) {
+    const body = G.TheGameLogic!.findObjectByID(system.getAttachedObject())?.getBodyModule()
+    if (body instanceof ActiveBody && body.hasLost(system)) body.keepParticleSystem(system)
+    else loaded.add(system)
+  }
+}
+/** Rust says all that smokes once more behind loading. Where it smokes already it goes on, and ends when Rust says so. */
+function takeLoaded(who: number, template: ParticleSystemTemplate, place: Coord3D | null): ParticleSystem | null {
+  for (const system of loaded) {
+    // Whom nobody has seen yet Rust names when he comes into sight, and by then it may have ended.
+    const isOver = G.TheParticleSystemManager!.findParticleSystem(system.getSystemID()) !== system
+    if (!isOver && (system.getTemplate() !== template || (place === null ? system.getAttachedObject() !== who : system.getAttachedObject() !== 0 || !isNear(system, place)))) continue
+    loaded.delete(system)
+    if (!isOver) return system
+  }
+  return null
+}
+function isNear(system: ParticleSystem, place: Coord3D): boolean {
+  const pos = new Coord3D()
+  system.getPosition(pos)
+  return Math.hypot(pos.x - place.x, pos.y - place.y) < 1
+}
 function endSmokes(who: number, from: number, to: number): void {
   const systems = smokes.get(who)
   for (const [slot, id] of systems ?? []) {
@@ -55,20 +80,26 @@ export function readDying(kind: number, words: Words, logic: GameLogic): boolean
   switch (kind) {
     case SMOKE: {
       const who = words.int, slot = words.int, pos = words.coord(), manager = G.TheParticleSystemManager!, template = manager.findTemplate(words.text), thing = logic.findObjectByID(who)
+      // Said once more, as when the state of another machine has come: what smokes until something ends it goes on.
+      const id = smokes.get(who)?.get(slot), now = id === undefined ? null : manager.findParticleSystem(id)
+      if (now?.m_isForever && now.getTemplate() === template) return true
       endSmokes(who, slot, slot + 1)
-      const system = thing && template ? manager.createParticleSystem(template) : null
+      if (!thing || !template) return true
+      const storm = thing.findUpdateModule(key_Firestorm.key()) as FirestormDynamicGeometryInfoUpdate | null
+      // The flames of a storm stand by themselves: its thing is gone long before the last of them.
+      if (storm) pos.add(thing.getPosition()!)
+      const old = takeLoaded(who, template, storm && pos), system = old ?? manager.createParticleSystem(template)
       if (!system) return true
-      const storm = thing!.findUpdateModule(key_Firestorm.key()) as FirestormDynamicGeometryInfoUpdate | null
       if (storm) {
-        // Its thing is gone long before the last flame.
-        pos.add(thing!.getPosition()!)
         system.setPosition(pos)
         storm.light(slot, system.getSystemID())
         storms.add(storm)
         return true
       }
-      system.setPosition(pos)
-      system.attachToObject(thing)
+      if (!old) {
+        system.setPosition(pos)
+        system.attachToObject(thing)
+      }
       if (!smokes.has(who)) smokes.set(who, new Map())
       smokes.get(who)!.set(slot, system.getSystemID())
       return true

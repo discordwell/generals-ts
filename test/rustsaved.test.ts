@@ -2,9 +2,12 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { G, GAME_SKIRMISH, type GameState, GameState_SnapshotBlock, Object as Thing, SaveCode, type Snapshot, SnapshotType, stepsOfFile, type Xfer, XferDisk, XferMode } from '../src/engine/all.ts'
+import { ActiveBody, ActiveBodyFile, Coord3D, G, GAME_SKIRMISH, type GameState, GameState_SnapshotBlock, Object as Thing, SaveCode, type Snapshot, SnapshotType, stepsOfFile, type Xfer, XferDisk, XferMode } from '../src/engine/all.ts'
+import { knowLoadedSmokes, readDying } from '../src/rust/dying.ts'
 import { RustLogic } from '../src/rust/logic.ts'
 import { withBlocksOf } from '../src/rust/saved.ts'
+import { readMore, takeLoops } from '../src/rust/seen.ts'
+import { forgetGame } from '../src/rust/thisgame.ts'
 
 const text = (words: string): number[] => [words.length, ...Buffer.from(words)]
 const block = (name: string, ...bytes: number[]): number[] => [...text(name), bytes.length, 0, 0, 0, ...bytes]
@@ -45,15 +48,15 @@ test('two modules of a thing with one name, as older saved games have them, each
 })
 
 test('a loaded game goes on in Rust from its file before this engine has run a frame of it, whoever has saved it', t => {
-  const { TheGameState, TheGameLogic, TheScriptEngine, ThePlayerList, TheRecorder, TheNetwork } = G, { files } = XferDisk
-  t.after(() => { Object.assign(G, { TheGameState, TheGameLogic, TheScriptEngine, ThePlayerList, TheRecorder, TheNetwork }); XferDisk.files = files })
+  const { TheGameState, TheGameLogic, TheScriptEngine, ThePlayerList, TheRecorder, TheNetwork, TheAudio, TheParticleSystemManager } = G, { files } = XferDisk
+  t.after(() => { Object.assign(G, { TheGameState, TheGameLogic, TheScriptEngine, ThePlayerList, TheRecorder, TheNetwork, TheAudio, TheParticleSystemManager }); XferDisk.files = files })
   const logic = { m_startNewGame: false, m_isWaitingForOthers: false, m_frame: 600, getGameMode: () => GAME_SKIRMISH, isInGame: () => true, isInShellGame: () => false, isInSinglePlayerGame: () => false, isInReplayGame: () => false, isInSkirmishGame: () => true, isInMultiplayerGame: () => false, getFrame: () => logic.m_frame }
   Object.assign(G, {
-    TheGameLogic: logic, TheNetwork: null, TheRecorder: null, ThePlayerList: { getPlayerCount: () => 4 }, TheScriptEngine: { getCounter: () => null },
+    TheAudio: { addAudioEvent: () => 0 }, TheParticleSystemManager: { getSystems: () => [] }, TheGameLogic: logic, TheNetwork: null, TheRecorder: null, ThePlayerList: { getPlayerCount: () => 4 }, TheScriptEngine: { getCounter: () => null },
     TheGameState: { getFilePathInSaveDirectory: (name: string) => name, loadGame: () => SaveCode.SC_OK, saveGame() {}, xferSaveData() {} },
   })
   const begun: [file: number | null, steps: number, frame: number][] = []
-  const rust = { rest() {}, frame: 5, prepared: null, loaded: null as Uint8Array | null, steps: 60, isBroken: false, onUnable: null, begin() {
+  const rust = { rest() {}, begun: [], frame: 5, prepared: null, loaded: null as Uint8Array | null, steps: 60, isBroken: false, onUnable: null, begin() {
     begun.push([this.loaded?.length ?? null, this.steps, logic.m_frame])
     if (this.isBroken && this.loaded) throw new Error('a block that nobody can read')
   } }
@@ -72,4 +75,40 @@ test('a loaded game goes on in Rust from its file before this engine has run a f
   rust.isBroken = true
   load('original', original)
   assert.deepEqual(begun, [[original.length, 30, 600], [null, 30, 600]])
+})
+
+test('what smoked and was heard when a game was saved ends behind loading it when Rust says so', t => {
+  const { TheParticleSystemManager, TheAudio, TheGameLogic } = G
+  t.after(() => { Object.assign(G, { TheParticleSystemManager, TheAudio, TheGameLogic }); forgetGame() })
+  const { templates } = ActiveBodyFile
+  t.after(() => void (ActiveBodyFile.templates = templates))
+  const ended: string[] = [], smoke = { getName: () => 'Smoke' }, fire = { getName: () => 'Fire' }, body = Object.assign(Object.create(ActiveBody.prototype) as ActiveBody, { m_particleSystems: null as { m_particleSystemID: number } | null })
+  ActiveBodyFile.templates = { fireSmallTemplate: fire } as never
+  const tank = { findUpdateModule: () => null, getPosition: () => new Coord3D(), getBodyModule: () => body }, ofBody = { getTemplate: () => fire, getAttachedObject: () => 7, getSystemID: () => 30 }
+  const ofFile = { getTemplate: () => smoke, getAttachedObject: () => 7, getSystemID: () => 31, m_isForever: true }
+  let made = 0
+  Object.assign(G, {
+    TheGameLogic: { findObjectByID: () => tank },
+    TheAudio: { removeAudioEvent: (handle: number) => ended.push(`sound ${handle}`) },
+    TheParticleSystemManager: {
+      getSystems: () => [ofBody, ofFile], findTemplate: () => smoke, findParticleSystem: (id: number) => (id === 31 ? ofFile : null), destroyParticleSystemByID: (id: number) => ended.push(`smoke ${id}`),
+      createParticleSystem: () => ({ setPosition() {}, attachToObject() {}, getSystemID: () => 100 + ++made, getTemplate: () => smoke, m_isForever: true }),
+    },
+  })
+  knowLoadedSmokes()
+  takeLoops([[7, 'Fire', 55]])
+  const words = (...all: (number | string)[]) => ({ get int() { return all.shift() as number }, get real() { return all.shift() as number }, get text() { return all.shift() as string }, coord: () => new Coord3D() }) as never
+  const SMOKE = 30, SMOKE_ENDS = 31, LOOP = 13
+  // What a hurt body has by itself it ends by itself, when its state is another one.
+  assert.equal(body.m_particleSystems?.m_particleSystemID, 30)
+  // He smokes already, and of another one the file knows nothing.
+  readDying(SMOKE, words(7, 32, 'Smoke'), G.TheGameLogic!)
+  readDying(SMOKE, words(7, 32, 'Smoke'), G.TheGameLogic!)
+  assert.equal(made, 0)
+  readDying(SMOKE, words(8, 32, 'Smoke'), G.TheGameLogic!)
+  assert.equal(made, 1)
+  readDying(SMOKE_ENDS, words(7, 32, 48), G.TheGameLogic!)
+  readDying(SMOKE_ENDS, words(8, 32, 48), G.TheGameLogic!)
+  readMore(LOOP, 0, 0, words(7, 0, 'Fire'), G.TheGameLogic!)
+  assert.deepEqual(ended, ['smoke 31', 'smoke 101', 'sound 55'])
 })

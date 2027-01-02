@@ -2490,6 +2490,8 @@ export class ParticleSystem extends ParticleSystemInfo {
 
 /** The particle system manager, responsible for maintaining all ParticleSystems */
 export abstract class ParticleSystemManager extends SubsystemInterface implements Snapshot {
+  /** Not in the C++: those that are there, for src/rust/dying.ts. */
+  getSystems(): ParticleSystem[] { return this.m_allParticleSystemList.filter(system => system !== null) }
   m_allParticlesHead: (Particle | null)[] = Array.from({ length: ParticlePriorityType.NUM_PARTICLE_PRIORITIES }, () => null)
   m_allParticlesTail: (Particle | null)[] = Array.from({ length: ParticlePriorityType.NUM_PARTICLE_PRIORITIES }, () => null)
   /** unique system ID to assign to each system created */

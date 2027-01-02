@@ -12,7 +12,7 @@ import {
 import { fly, seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
 import { seeDone } from './base.ts'
-import { forgetSmokes, readDying, seeWhetherHeSinks, sway } from './dying.ts'
+import { forgetSmokes, knowLoadedSmokes, readDying, seeWhetherHeSinks, sway } from './dying.ts'
 import { Eyes } from './eyes.ts'
 import { readFog, seeThroughRust } from './fog.ts'
 import { type Letter, pageFunctions } from './functions.ts'
@@ -26,7 +26,7 @@ import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
 import { PageOfScripts, writeAction } from './scripts.ts'
-import { hear, keepSounds, readMore, seeHit, silence } from './seen.ts'
+import { hear, keepSounds, readMore, seeHit, silence, takeLoops } from './seen.ts'
 import { keepMobsTogether, closeWindows, seeSmall, shimmer } from './small.ts'
 import { Bearing } from './steps.ts'
 import { digAsThere } from './ground.ts'
@@ -277,6 +277,24 @@ export class RustLogic {
       this.loaded = null
       this.begin(logic)
     }
+    knowLoadedSmokes()
+    takeLoops(this.begun.splice(0))
+  }
+  /** What goes on for the ear in the game that is being loaded: whose it is, its name and its handle */
+  private readonly begun: [who: number, name: string, handle: number][] = []
+  private notingSounds<T>(load: () => T): T {
+    const audio = G.TheAudio!, { addAudioEvent } = audio
+    this.begun.length = 0
+    audio.addAudioEvent = sound => {
+      const handle = addAudioEvent.call(audio, sound), who = sound?.getObjectID() ?? 0
+      if (who !== 0) this.begun.push([who, sound!.getEventName(), handle])
+      return handle
+    }
+    try {
+      return load()
+    } finally {
+      audio.addAudioEvent = addAudioEvent
+    }
   }
   private orGiveUp(act: () => void): void {
     const isOnlyOurs = (this.loaded !== null && this.steps !== 30) || G.ThePlayerList!.getPlayerCount() > ORIGINAL_PLAYERS
@@ -491,7 +509,7 @@ export class RustLogic {
       this.frame = -1
       this.prepared = null
       const file = XferDisk.files.get(state.getFilePathInSaveDirectory(game.filename)), steps = file ? stepsOfFile(file) : 0
-      const code = loadGame.call(state, game)
+      const code = this.notingSounds(() => loadGame.call(state, game))
       if (file && code === SaveCode.SC_OK && !isLeftToTypeScript(G.TheGameLogic!)) {
         this.loaded = file.slice()
         this.steps = steps || 30

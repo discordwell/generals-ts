@@ -166,7 +166,12 @@ pub fn sumOf(w: &World) -> u32 {
 impl Game {
     pub fn begin(folders: &[Arc<dyn Disk>; 2], began: Start, threads: usize) -> std::result::Result<Game, String> {
         let mut game = Game::beforeItsFirstFrame(folders, began, threads)?;
+        // One that was loaded, or stands at the page already
+        let goesOn = game.first == 0 && matches!(game.history.began, Start::Handed(_));
         game.passFirstFrames();
+        if goesOn {
+            logic::showAgain(&mut game.world)
+        }
         Ok(game)
     }
     /// Of a world that stands already. `first`: so many frames it has to run before anybody sees it.
