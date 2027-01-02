@@ -303,6 +303,8 @@ pub struct Scene {
     programs: BTreeMap<Traits, Program>,
     wall_programs: BTreeMap<Traits, Program>,
     shape_programs: BTreeMap<Traits, Program>,
+    /// Those of `programs` and of `shape_programs` that had been built when nothing else was being built any more: `show_ours`.
+    built: [BTreeSet<Traits>; 2],
     cover: Option<Program>,
     /// On snow it is another one.
     spot_programs: [Option<Program>; 2],
@@ -408,6 +410,7 @@ impl Scene {
             programs: BTreeMap::new(),
             wall_programs: BTreeMap::new(),
             shape_programs: BTreeMap::new(),
+            built: Default::default(),
             cover: None,
             spot_programs: [None, None],
             spot_array: gl::create_vertex_array(),
@@ -466,22 +469,38 @@ impl Scene {
     /// A model of our own in the place of this one: enhance_own.rs. None if it does not fit, and then the game's own stays.
     pub fn set_own(&mut self, model: u32, words: &[u32], is_always: bool) -> Option<()> {
         let traits = self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words, is_always)?;
-        if !traits.is_empty() {
-            self.frames.draw_lots_again();
-        }
-        self.models[model as usize].traits = traits;
+        let before = std::mem::replace(&mut self.models[model as usize].traits, traits);
+        self.frames.dress_anew(model as usize, &self.models[model as usize], &before);
         self.is_new = true;
         self.prepare_ours(model as usize, &self.enhance.clone(), false);
+        // Others of ours are drawn with the same programs. Whoever is hit would be the game's own for as long as anything at all is still being built.
+        let (units, shape) = self.programs_of_ours(model as usize, &self.enhance, false);
+        if units.iter().all(|traits| self.built[0].contains(traits)) && self.built[1].contains(&shape) {
+            self.ours.is_drawn(model as usize);
+        }
         self.veiled.1 = self.veiled.1.min(model as usize);
         Some(())
     }
-    /// Those of ours are seen from now on whose programs have been built by now, and the game's own do not stand there any more. False if there are none.
+    /// The game's own stands there again.
+    pub fn drop_own(&mut self, model: usize) {
+        self.ours.drop(model);
+        let before = std::mem::take(&mut self.models[model].traits);
+        self.frames.dress_anew(model, &self.models[model], &before);
+        self.is_new = true;
+    }
+    /// Those of ours are seen from now on whose programs have been built by now, and the game's own do not stand there any more. False if there are none. It asks as long as any program at all is not there: a browser that builds them one after
+    /// the other begins with the next one when somebody asks.
     pub fn show_ours(&mut self) -> bool {
-        let shows = self.ours.waits() && gl::programs_to_come() == 0;
-        if shows {
+        let waits = self.ours.waits();
+        let are_built = [&self.programs, &self.shape_programs].iter().zip(&self.built).all(|(programs, built)| programs.len() == built.len());
+        if are_built && !waits || gl::programs_to_come() > 0 {
+            return false;
+        }
+        self.built = [&self.programs, &self.shape_programs].map(|programs| programs.keys().copied().collect());
+        if waits {
             self.ours.are_ready();
         }
-        shows
+        waits
     }
     pub fn is_there(&self, model: usize) -> bool {
         self.frames.groups.iter().any(|group| group.model == model)
@@ -689,17 +708,26 @@ impl Scene {
 
     /// The same for a model of our own, as it is drawn most of the time
     fn prepare_ours(&mut self, model: usize, enhance: &Enhance, is_veiled: bool) {
-        let (is_sampled, glares) = (enhance.has(enhance_light::EDGES, Without::Samples), enhance.has(enhance_light::EDGES, Without::Glare));
-        let glows = is_veiled && enhance.has(enhance_light::TOUCH, Without::Glow);
-        for material in self.ours.materials(model) {
-            let traits = self.traits_of_ours(model, &material, is_sampled, glows, glares && !is_veiled, is_veiled);
-            self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
-        }
         if !self.ours.has(model) {
             return;
         }
-        let traits = Traits(SILHOUETTE | self.bones_of(model) | shader::OURS);
-        self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits));
+        let (units, shape) = self.programs_of_ours(model, enhance, is_veiled);
+        for traits in units {
+            self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
+        }
+        self.shape_programs.entry(shape).or_insert_with(|| shader::shape_program(shape));
+    }
+    /// Which these are: one for each material, and that of its outline
+    fn programs_of_ours(&self, model: usize, enhance: &Enhance, is_veiled: bool) -> (Vec<Traits>, Traits) {
+        let (is_sampled, glares) = (enhance.has(enhance_light::EDGES, Without::Samples), enhance.has(enhance_light::EDGES, Without::Glare));
+        let glows = is_veiled && enhance.has(enhance_light::TOUCH, Without::Glow);
+        let units = self
+            .ours
+            .materials(model)
+            .iter()
+            .map(|material| self.traits_of_ours(model, material, is_sampled, glows, glares && !is_veiled, is_veiled))
+            .collect();
+        (units, Traits(SILHOUETTE | self.bones_of(model) | shader::OURS))
     }
 
     /// What those who drive and shoot throw up where snow or dust lies: enhance_powder.rs

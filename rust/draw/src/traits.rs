@@ -125,6 +125,10 @@ impl Traits {
         // Each stands behind those that it needs.
         self.all.iter().enumerate().fold(worn & !waits, |seen, (at, one)| if one.needs & worn & !seen != 0 { seen & !(1 << at) } else { seen })
     }
+    /// As if nobody had hidden any of its meshes
+    pub fn show(&self, hidden: &mut Hidden) {
+        self.parts.iter().for_each(|part| hidden[part.number as usize / 32] &= !(1 << (part.number % 32)));
+    }
     /// Who wears these does not show the meshes of the others, nor those of his whose part the game hides.
     pub fn hide(&self, worn: u64, hidden: &mut Hidden) {
         for &Part { number, of, of_trait } in &self.parts {

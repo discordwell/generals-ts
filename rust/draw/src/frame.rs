@@ -108,6 +108,26 @@ impl Dressed {
     }
 }
 
+/// Dresses it, and hides the rest of what its model has. `unit` is as it came. `around` as in `Frames`
+fn put_on(
+    unit: &mut Unit,
+    name: (u32, u32),
+    then: Option<(&Unit, &Dressed)>,
+    model: &Model,
+    stands: &mut Stands,
+    (clock, snow, eye): (u32, bool, Vector),
+    is_seen: &impl Fn(Vector) -> bool,
+) -> Dressed {
+    let is_soldier = model.spot.is_some();
+    let stood = if model.traits.ask_how_long { stands.of(name, unit, is_soldier, clock) } else { 0.0 };
+    let near = is_near(eye, unit.place, then.is_some_and(|(_, then)| then.near));
+    let now = Dressed::next(unit, then, &model.traits, is_soldier, &Now { answers: unit.answers(), stood, snow, near }, is_seen);
+    let mut hidden = unit.all_hidden();
+    model.traits.hide(now.seen, &mut hidden);
+    unit.set_hidden(hidden);
+    now
+}
+
 #[derive(Default)]
 struct Place {
     frame: u32,
@@ -115,6 +135,8 @@ struct Place {
     units: Vec<Unit>,
     /// Slot and id of each unit
     names: Vec<(u32, u32)>,
+    /// `Unit::shine` of each as it came: outfit, rank and answers
+    asked: Vec<[u32; 2]>,
     bones: Vec<Pose>,
     /// The first one of each unit, or NONE
     bones_of: Vec<u32>,
@@ -144,6 +166,8 @@ pub struct Frames {
     stands: Stands,
     /// One of the models has some.
     have_traits: bool,
+    /// When and in what the newest frame was: the clock, whether the map has snow, and the eye
+    around: (u32, bool, Vector),
     order: Vec<u32>,
     starts: Vec<u32>,
     before: Vec<u32>,
@@ -169,6 +193,7 @@ impl Default for Frames {
             lain: Lain::default(),
             stands: Stands::default(),
             have_traits: false,
+            around: Default::default(),
             order: Vec::new(),
             starts: Vec::new(),
             before: Vec::new(),
@@ -263,6 +288,9 @@ impl Frames {
         self.places[new].units.extend_from_slice(left);
         self.places[new].names.clear();
         self.places[new].names.extend(frame.units.iter().chain(left).map(|unit| (unit.slot, unit.id)));
+        self.places[new].asked.clear();
+        self.places[new].asked.extend(frame.units.iter().chain(left).map(|unit| unit.shine));
+        self.around = (clock, around.0, around.1);
         std::mem::swap(&mut self.lights, &mut self.lights_before);
         self.lights.clear();
         // LightEnvironmentClass::Add_Light does not take those that are almost black.
@@ -275,7 +303,7 @@ impl Frames {
 
         self.find_before(old, new);
         self.set_bones(new, frame, left, models);
-        self.dress(old, new, models, is_seen, clock, around);
+        self.dress(old, new, models, is_seen);
         let mut units = std::mem::take(&mut self.places[new].units);
         let (was, is) = (&self.places[old], &self.places[new]);
         let at = at.map(|at| {
@@ -338,32 +366,40 @@ impl Frames {
     }
 
     /// What each has of the traits of our model hides the rest of them.
-    fn dress(&mut self, old: usize, new: usize, models: &[Model], is_seen: impl Fn(Vector) -> bool, clock: u32, (snow, eye): (bool, Vector)) {
+    fn dress(&mut self, old: usize, new: usize, models: &[Model], is_seen: impl Fn(Vector) -> bool) {
         if !self.have_traits {
             return;
         }
         let was = std::mem::take(&mut self.places[old]);
         let Place { units, names, dressed, .. } = &mut self.places[new];
-        let stands = &mut self.stands;
+        let (stands, around) = (&mut self.stands, self.around);
         dressed.clear();
         dressed.extend(units.iter_mut().zip(names.iter()).zip(&self.before).map(|((unit, &name), &before)| {
             let Some(model) = models.get(unit.look as usize).filter(|model| !model.traits.is_empty()) else { return Dressed::default() };
             let then = was.units.get(before as usize).zip(was.dressed.get(before as usize)).filter(|(old, _)| old.look == unit.look);
-            let is_soldier = model.spot.is_some();
-            let stood = if model.traits.ask_how_long { stands.of(name, unit, is_soldier, clock) } else { 0.0 };
-            let near = is_near(eye, unit.place, then.is_some_and(|(_, then)| then.near));
-            let now = Dressed::next(unit, then, &model.traits, is_soldier, &Now { answers: unit.answers(), stood, snow, near }, &is_seen);
-            let mut hidden = unit.all_hidden();
-            model.traits.hide(now.seen, &mut hidden);
-            unit.set_hidden(hidden);
-            now
+            put_on(unit, name, then, model, stands, around, &is_seen)
         }));
         self.places[old] = was;
     }
-    /// Some model has other traits than in the last frame.
-    pub fn draw_lots_again(&mut self) {
+    /// Another model of ours stands there for those with this one since the newest frame came, or none: before the next one is there they are drawn once or twice, and would wear all that any of them may have. `before`: the traits of the one
+    /// that stood there.
+    pub fn dress_anew(&mut self, number: usize, model: &Model, before: &Traits) {
+        if model.traits.is_empty() && before.is_empty() {
+            return;
+        }
         self.have_traits = true;
-        self.places[self.now].dressed.clear();
+        let (stands, around) = (&mut self.stands, self.around);
+        let Place { units, names, asked, dressed, .. } = &mut self.places[self.now];
+        dressed.resize(units.len(), Dressed::default());
+        for (row, unit) in units.iter_mut().enumerate().filter(|(_, unit)| unit.look as usize == number) {
+            let mut as_it_came = Unit { shine: asked[row], ..*unit };
+            let mut hidden = unit.all_hidden();
+            before.show(&mut hidden);
+            as_it_came.set_hidden(hidden);
+            dressed[row] = put_on(&mut as_it_came, names[row], None, model, stands, around, &|_| true);
+            unit.set_hidden(as_it_came.all_hidden());
+        }
+        self.put_units(self.now);
     }
     /// The traits that are seen on it: `Traits::seen`
     pub fn worn(&self, at: usize) -> u64 {
@@ -495,16 +531,20 @@ impl Frames {
         self.bone_rows = self.bone_rows.max(rows(|place| place.bones.len(), BONES_A_ROW));
     }
 
+    fn put_units(&mut self, place: usize) {
+        let units = &mut self.places[place].units;
+        let count = units.len();
+        round_up(units, UNITS_A_ROW);
+        self.units.put((place * self.unit_rows) as u32, units);
+        units.truncate(count);
+    }
     fn upload(&mut self, old: usize, new: usize) {
         let is_new = [self.units.grow((PLACES * self.unit_rows) as u32), self.bones.grow((PLACES * self.bone_rows) as u32)];
         for place in [old, new] {
-            let Place { units, bones, .. } = &mut self.places[place];
             if place == new || is_new[0] {
-                let count = units.len();
-                round_up(units, UNITS_A_ROW);
-                self.units.put((place * self.unit_rows) as u32, units);
-                units.truncate(count);
+                self.put_units(place);
             }
+            let Place { bones, .. } = &mut self.places[place];
             if place == new || is_new[1] {
                 let count = bones.len();
                 round_up(bones, BONES_A_ROW);
@@ -518,6 +558,7 @@ impl Frames {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{Geometry, ModelParts};
     use crate::waits;
 
     const NOW: Now = Now { answers: 0, stood: 0.0, snow: false, near: false };
@@ -579,6 +620,28 @@ mod tests {
         assert_eq!([parked, ordered, parked, burns, parked].map(&mut next), [3, 0, 3, 0, 0]);
         // A part that comes and goes brings nothing until it has stayed away for a while.
         assert_eq!((1..=CALM).map(|_| next(parked)).collect::<Vec<_>>(), [vec![0; CALM as usize - 1], vec![3]].concat());
+    }
+
+    // A tank that was hit had a parasol, a cat and every other thing that any of its kind may have, for a picture or two: ours came behind the frame.
+    #[test]
+    fn who_gets_a_model_of_ours_between_two_frames_wears_his_own_at_once_and_what_the_game_hides_stays_hidden() {
+        let traits = |first: u32| {
+            let usual = [&[b'a' as u32, 1][..], &[0; 9 + waits::WORDS]].concat();
+            Traits::read(&[&[2][..], &usual, &usual, &[first | 255 << 8, (first + 1) | 255 << 8 | 1 << 16]].concat()).unwrap()
+        };
+        let (mut frames, mut model) = (Frames::default(), Model::build(&ModelParts::default(), &mut Geometry::default()));
+        let (now, outfit) = (frames.now, 7);
+        // By now its row says in `shine` what shines on it.
+        frames.places[now].units = vec![Unit { look: 1, hidden: 4, id: 0, slot: 0, ..Unit::default() }, Unit { look: 2, ..Unit::default() }];
+        frames.places[now].names = vec![(1, 1), (2, 2)];
+        frames.places[now].asked = vec![[outfit, 0]; 2];
+        for (first, before) in [(40, Traits::default()), (50, traits(40))] {
+            model.traits = traits(first);
+            frames.dress_anew(1, &model, &before);
+            let one = model.traits.worn(outfit, 0, false).trailing_zeros();
+            assert_eq!(frames.places[now].units[0].all_hidden(), [4, 1 << (first + 1 - one - 32), 0]);
+            assert_eq!(frames.places[now].units[1].all_hidden(), [0; 3]);
+        }
     }
 
     /// Behind a line that was lost a guest's twin may stand for the man beside him, and who pretends to be another one of his kind is told as such a one.

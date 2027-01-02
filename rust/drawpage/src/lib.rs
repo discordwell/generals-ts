@@ -80,6 +80,12 @@ pub extern "C" fn set_own(model: u32, is_always: bool) -> bool {
     with(|scene, block| scene.set_own(model, block, is_always).is_some())
 }
 
+/// The game's own stands there again.
+#[unsafe(no_mangle)]
+pub extern "C" fn drop_own(model: u32) {
+    with(|scene, _| scene.drop_own(model as usize));
+}
+
 /// `Scene::show_ours`
 #[unsafe(no_mangle)]
 pub extern "C" fn show_ours() -> bool {

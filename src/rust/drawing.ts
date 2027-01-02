@@ -12,6 +12,7 @@ interface Exports {
   add_model(): number
   add_animation(model: number): number
   set_own(model: number, isAlways: number): number
+  drop_own(model: number): void
   show_ours(): number
   is_there(model: number): number
   set_men(): number
@@ -149,6 +150,8 @@ export class Drawing {
     this.put(words, less ?? new Uint32Array(0))
     return this.crate.set_own(model, Number(isAlways)) !== 0
   }
+  /** The game's own stands there again. */
+  dropOwn(model: number): void { this.crate.drop_own(model) }
   /** A model of our own is seen from now on since its programs are there, and the picture that has begun is an old one. */
   showOurs(): boolean { return this.crate.show_ours() !== 0 }
   /** Somebody in the newest frame has this model. */

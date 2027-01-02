@@ -3,6 +3,7 @@
 //!
 //! Ours are levels of their own behind those of enhance_shapes.rs: all faces of the file, and then fewer and fewer of them (enhance_fewer.rs). A unit gets the one with the fewest that is off by less than one sees.
 
+use std::cell::LazyCell;
 use std::collections::BTreeMap;
 
 use crate::enhance_curves::{Span, on_bone, turned_back};
@@ -15,7 +16,7 @@ use crate::format::{Hidden, Plain, rows};
 use crate::gl;
 use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, TREADS, Vertex};
 use crate::pose::{NO_BONE, Vector, add, rotate};
-use crate::shadow::{self, edges};
+use crate::shadow::{self, edges_of, same_places};
 use crate::store::Growing;
 use crate::traits::Traits;
 
@@ -191,7 +192,7 @@ impl Words<'_> {
         turned.iter().all(|turned| turned.corner.max(turned.normal_of) < own).then(|| Simpler { levels, turned: turned.to_vec() })
     }
     /// The walls that these triangles throw: each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there.
-    fn shade(&self, triangles: &[(u32, [u32; 3])], turned: &[Turned], corners: &[Corner]) -> Vec<shadow::Edge> {
+    fn shade(&self, triangles: &[(u32, [u32; 3])], turned: &[Turned], corners: &[Corner], (places, same): &(Vec<Vector>, Vec<u32>)) -> Vec<shadow::Edge> {
         let mut stiff: BTreeMap<(u32, u16), Vec<u32>> = BTreeMap::new();
         for (_, t) in triangles {
             let t = t.map(|corner| (corner as usize).checked_sub(self.places.len()).map_or(corner, |at| turned[at].corner));
@@ -200,11 +201,10 @@ impl Words<'_> {
                 stiff.entry(of(t[0])).or_default().extend(t);
             }
         }
-        let places: Vec<Vector> = corners.iter().map(|corner| corner.vertex.place).collect();
         let mut all = Vec::new();
         for ((part, bone), triangles) in stiff {
             let top = triangles.iter().map(|&corner| self.places[corner as usize][2]).fold(f32::MIN, |top, z| if z > top { z } else { top });
-            all.extend(edges(&places, &triangles, bone as u32 | part << 16, top));
+            all.extend(edges_of(places, same, &triangles, bone as u32 | part << 16, top));
         }
         all
     }
@@ -501,6 +501,12 @@ impl Ours {
             lit: walls(&own.shining()),
             is_always,
         };
+        // Each of its parts throws walls of its own, in each level, and all of them ask which corners lie in one place.
+        let spots = LazyCell::new(|| {
+            let places: Vec<Vector> = corners.iter().map(|corner| corner.vertex.place).collect();
+            let same = same_places(&places);
+            (places, same)
+        });
         let hung: &[Hung] = man.as_ref().map_or(&[], |man| &man.hung);
         let hung_of = |part: u8| hung.iter().position(|hung| hung.part == part as u32);
         let mut bones = vec![0; hung.len()];
@@ -514,8 +520,9 @@ impl Ours {
                 || {
                     let mut spans: Vec<shadow::Span> = Vec::new();
                     let ours = (model.walls.1 > 0).then(|| {
-                        *made.laid.walls[of]
-                            .get_or_insert_with(|| geometry.walls.add(own.shade(&levels.get(of).unwrap_or(&&body).triangles, &simpler.turned, &corners)))
+                        *made.laid.walls[of].get_or_insert_with(|| {
+                            geometry.walls.add(own.shade(&levels.get(of).unwrap_or(&&body).triangles, &simpler.turned, &corners, &spots))
+                        })
                     });
                     for next in model.casts.iter().filter(|cast| !is_gone((cast.bone >> 16) as u8)).map(|cast| cast.walls).chain(ours).filter(|span| span.1 > 0)
                     {
@@ -593,6 +600,13 @@ impl Ours {
     /// What is seen of it
     pub fn materials(&self, model: usize) -> Vec<Material> {
         self.known.get(&model).map_or(Vec::new(), |own| own.materials.iter().filter(|material| material.marks & SHADOW == 0).copied().collect())
+    }
+    /// Its programs are those of others that are drawn already.
+    pub fn is_drawn(&mut self, model: usize) {
+        self.known.get_mut(&model).into_iter().for_each(|own| own.is_ready = true);
+    }
+    pub fn drop(&mut self, model: usize) {
+        self.known.remove(&model);
     }
     /// Some stand here whose programs are still being built.
     pub fn waits(&self) -> bool {
