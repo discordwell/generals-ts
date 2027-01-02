@@ -65,6 +65,9 @@
     "scud launcher": "uvscudlchr, uvscudlchr_d",
     "battle bus": "uvbattbus, uvbattbus_d, uvbattbushd",
     "combat bike": "uvcombike, uvcombike_d, uvcombikeg, uvcombikeg_d, uvcombiketn, uvcombiketn_d, uvcombiketn_a2, uvcombiketn_a2d, uvcombike_f, uvcombike_df",
+    "battle bus as a bunker": "uvbattbus_d1",
+    "who rides with a helmet": "uiter_local_skn, uitunf_skn2, uirgrd_rider, uihjck_rider, uiwrkr_rider, uisabotr_rider",
+    "who rides a combat bike": "who rides with a helmet, uihero_rider",
     "radar van": "uvradarvan, uvradarvan_d",
     "bomb truck": "uvbmbtruk, uvbmbtruk_d",
     "gattling tank": "nvgatttank, nvgatttank_d",
@@ -537,15 +540,33 @@
       "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
     },
     "battle bus": {
-      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "paint": { mesh: "p", often: "in turns" }, // eight patchworks of washed-out paints, which cost the file nothing
+      "paint ran out": { mesh: "p:9", often: "1 in 7" }, // the new coat stops halfway
       "workshop": { mesh: "b", often: "in turns" },
+      "tugboat beard": { mesh: "c:1", often: "1 in 3", part: "!BUSUP02" }, // not behind the plough that scrap brings
+      "awning": { mesh: "e:1", often: "1 in 4" }, // striped cloth on its roof
+      "luggage": { mesh: "e:2", often: "1 in 3" }, // on a rack on its roof
+      "still masked": { mesh: "j:1", often: "1 in 6" }, // paper over its panes
+      "sleeper": { mesh: "s:1", often: "1 in 5" }, // behind the left pane ahead
+      "mended with the kitchen table": { mesh: "k:1", often: "1 in 3", when: "healed", part: "!BUSUP01" }, // not below the plates that scrap brings
       "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
       "horns": { mesh: "h:2", often: { heroic: "1 in 2" } },
     },
     "combat bike": {
-      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "paint": { mesh: "p", often: "in turns" }, // eight patchworks of washed-out paints, which cost the file nothing
       "workshop": { mesh: "b", often: "in turns" },
+      "rope for the cliffs": { mesh: "d:1", often: "1 in 3" },
       "fins of a jet": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "battle bus as a bunker": {
+      "geraniums": { mesh: "g:1", often: "1 in 2" }, // along its side, and a curtain in one window
+    },
+    "who rides a combat bike": {
+      "sheepskin on the handlebars": { mesh: "c:1", often: "1 in 4" },
+    },
+    "who rides with a helmet": {
+      "what he wears else": { mesh: "k:2", often: "in turns" },
+      "proper crash helmet": { mesh: "k:1", often: "1 in 3" },
     },
     "radar van": {
       "paint": { mesh: "p", often: "in turns" }, // eight patchworks of washed-out paints, which cost the file nothing
