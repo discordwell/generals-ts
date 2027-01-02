@@ -274,6 +274,28 @@ fn a_mod_with_other_rules_is_left_out_as_in_the_page() {
 }
 
 #[test]
+fn scripts_of_a_mod_go_before_those_that_the_game_has_laid_open() {
+    let script = "Data\\Scripts\\SkirmishScripts.scb";
+    let folder = || {
+        let files = [
+            ("!Mod.big", big(&[(script, "of the mod"), ("Data\\INI\\Weapon.ini", "x")])),
+            ("Data/Scripts/SkirmishScripts.scb", b"of the game".to_vec()),
+            ("Data/Scripts/MultiplayerScripts.scb", b"of the game".to_vec()),
+        ];
+        Arc::new(Shelf(files.into_iter().collect()))
+    };
+    let read = |disk, path: &str| {
+        let mut files = FileSystem::default();
+        files.mount(b"", disk);
+        files.init(b"");
+        text(&files, path).unwrap()
+    };
+    assert_eq!(read(files::withMods(folder()), script), "of the mod");
+    assert_eq!(read(files::withMods(folder()), "Data\\Scripts\\MultiplayerScripts.scb"), "of the game");
+    assert_eq!(read(files::withoutMods(folder()).0, script), "of the game");
+}
+
+#[test]
 fn more_maps_lie_beside_those_of_the_game_however_its_folder_is_spelled() {
     let shelf = |files: &[&'static str]| Arc::new(Shelf(files.iter().map(|name| (*name, name.as_bytes().to_vec())).collect()));
     for folder in [&["INIZH.big", "MAPS/Own/Own.map"][..], &["INIZH.big"]] {

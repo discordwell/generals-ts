@@ -60,8 +60,20 @@ fn hasUnits(path: &str) -> bool {
     path == "data/ini/object.ini" || path.starts_with("data/ini/object/") && path.ends_with(".ini")
 }
 
-/// The same folder without what the page leaves out, and the paths of that.
+/// The game itself lays these open in Data, where they go before all archives.
+fn isLaidOpen(path: &str) -> bool {
+    ["data/scripts/", "data/cursors/", "data/waterplane/"].iter().any(|folder| path.starts_with(folder))
+}
+
+/// The same folder without what the page leaves out, and the paths of the mods among that.
 pub fn withoutMods(disk: Arc<dyn Disk>) -> (Arc<dyn Disk>, Vec<String>) {
+    chosen(disk, false)
+}
+/// The same folder with its mods: what one brings in its archive goes before what the game has laid open.
+pub fn withMods(disk: Arc<dyn Disk>) -> Arc<dyn Disk> {
+    chosen(disk, true).0
+}
+fn chosen(disk: Arc<dyn Disk>, withMods: bool) -> (Arc<dyn Disk>, Vec<String>) {
     let mut files = Vec::new();
     let mut folders = vec![String::new()];
     while let Some(folder) = folders.pop() {
@@ -96,9 +108,13 @@ pub fn withoutMods(disk: Arc<dyn Disk>) -> (Arc<dyn Disk>, Vec<String>) {
     let isMod = |path: &str| inArchives.get(path).map_or_else(|| hasRules(path) && !path.ends_with(".scb"), |inside| inside.iter().any(|path| hasRules(path)));
     let isOfGame = |path: &str| hasUnits(path) || inArchives.get(path).is_some_and(|inside| inside.iter().any(|path| hasUnits(path)));
     let isAnotherGame = files.iter().any(|(path, _)| isMod(path) && isOfGame(path));
-    let out: Vec<String> =
-        files.iter().filter(|(path, _)| isMod(path) || isAnotherGame && inArchives.contains_key(&path[..])).map(|(_, name)| name.clone()).collect();
-    if out.is_empty() { (disk, out) } else { (Arc::new(Without { disk, out: out.iter().cloned().collect() }), out) }
+    let isOut = |path: &str| !withMods && (isMod(path) || isAnotherGame && inArchives.contains_key(path));
+    let out: Vec<String> = files.iter().filter(|(path, _)| isOut(path)).map(|(_, name)| name.clone()).collect();
+    let brought: BTreeSet<&str> =
+        inArchives.iter().filter(|(path, _)| !isOut(path)).flat_map(|(_, inside)| inside).map(|path| &path[..]).filter(|path| isLaidOpen(path)).collect();
+    let behind = files.iter().filter(|(path, _)| brought.contains(&path[..])).map(|(_, name)| name.clone());
+    let all: BTreeSet<String> = out.iter().cloned().chain(behind).collect();
+    if all.is_empty() { (disk, out) } else { (Arc::new(Without { disk, out: all }), out) }
 }
 
 struct Without {

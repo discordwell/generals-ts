@@ -303,7 +303,8 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   }
 
   getClipHeight(x: number, y: number): number {
-    const m_map = this.m_map!
+    // Of the first map the loading screen is drawn when it has been read and before initHeightData: a camera beside one with a narrow border asks here.
+    const m_map = (this.m_map ?? this.logicHeightMap())!
     const xextent = m_map.getXExtent() - 1
     const yextent = m_map.getYExtent() - 1
 

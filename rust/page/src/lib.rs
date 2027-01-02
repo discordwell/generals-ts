@@ -54,7 +54,7 @@ pub fn folders() -> [Arc<dyn Disk>; 2] {
     let open = |name: &str| -> Arc<dyn Disk> {
         let folder = files::Folder::new(std::env::var_os(name).unwrap_or_default());
         if std::env::var("MODS").is_ok_and(|mods| mods == "yes") {
-            return folder;
+            return files::withMods(folder);
         }
         let (folder, out) = files::withoutMods(folder);
         if !out.is_empty() {

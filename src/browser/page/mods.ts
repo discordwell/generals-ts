@@ -25,6 +25,9 @@ const hasRules = (path: string): boolean => (/^data\/ini\/.*\.ini$/.test(path) &
 /** Another game on the same engine: its pictures and texts are nothing without its units. */
 const hasUnits = (path: string): boolean => /^data\/ini\/object(\/.*)?\.ini$/.test(path)
 
+/** The game itself lays these open in Data, where they go before all archives: so a mod whose scripts lie in its archive has computers that do nothing with its armies. Its launcher moves the game's own away, and here they count behind it. */
+const LAID_OPEN = /^data\/(scripts|cursors|waterplane)\//
+
 const plain = (path: string): string => path.toLowerCase().replaceAll('\\', '/')
 
 /** Each archive is searched for each of them. */
@@ -76,5 +79,6 @@ export async function opened(files: readonly GameFile[], withMods: boolean): Pro
   const withRules = files.filter(file => inArchives.get(file)?.some(hasRules) ?? (hasRules(plain(file.path)) && !/\.scb$/i.test(file.path)))
   const isAnotherGame = withRules.some(file => hasUnits(plain(file.path)) || inArchives.get(file)?.some(hasUnits))
   const leftOut = new Set(withMods ? [] : isAnotherGame ? [...withRules, ...inArchives.keys()] : withRules)
-  return { files: files.filter(file => !leftOut.has(file)), language, mods: withRules.map(({ path }) => path) }
+  const brought = new Set([...inArchives].flatMap(([file, inside]) => (leftOut.has(file) ? [] : inside.filter(path => LAID_OPEN.test(path)))))
+  return { files: files.filter(file => !leftOut.has(file) && !brought.has(plain(file.path))), language, mods: withRules.map(({ path }) => path) }
 }

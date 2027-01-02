@@ -13,8 +13,10 @@
  * rust/judge-files writes down what the crate `rules` has. A new kind of template there gets a line in src/templates.rs and one in `ours` below. It also says how long this engine takes for all of its INI files.
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { closeSync, createReadStream, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import {
   type AISideInfo, AudioEventRTS, type BitFlags, Coord3D, CrateTemplate, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, playGenerals, PlayerTemplate, setStringInRegistry, SpecialPowerTemplate, TerrainRoadType, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
@@ -147,7 +149,7 @@ if (balance !== undefined) {
   putThings('without the set ', true)
 }
 /** What only one of the two engines has: numbers of its own, names that this one forgets when it has the picture, and things that it looks up later. */
-const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_deckHeight', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_laserTmpl', 'm_stepsPerFrame', 'm_projectileStreamTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName'])
+const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_deckHeight', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_laserTmpl', 'm_stepsPerFrame', 'm_steps', 'm_projectileStreamTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName'])
 
 // ---- what the Rust engine has, as its Debug writes it
 
@@ -236,14 +238,22 @@ function difference(theirs: Value, our: unknown, path: string): string {
   return Object.is(our, /[.e]/.test(theirs) ? Math.fround(number) : number) ? '' : no()
 }
 
-const lines = execFileSync('rust/x', ['run', 'judge-files', repaired ? 'repaired' : 'rules', folder, ...(generals ? ['--generals'] : []), ...(list === '' ? [] : [`list=${list}`])], { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t') as [string, string, string])
+// A mod with hundreds of things and maps of its own has more lines than one string can hold.
+const written = join(mkdtempSync(join(tmpdir(), 'rules-')), 'rust'), into = openSync(written, 'w')
+execFileSync('rust/x', ['run', 'judge-files', repaired ? 'repaired' : 'rules', folder, ...(generals ? ['--generals'] : []), ...(list === '' ? [] : [`list=${list}`])], { stdio: ['ignore', into, 'inherit'] })
+closeSync(into)
+const ofTables: [string, string, string][] = []
 const tally = new Map<string, { all: number; same: number; fields: number }>()
 const wrong: string[] = []
 /** Only a few of each kind */
 const told = new Map<string, number>()
 const seen = new Map<string, number>()
-for (const [kind, called, text] of lines) {
-  if (kind === 'table') continue
+for await (const line of createInterface({ input: createReadStream(written), crlfDelay: Infinity })) {
+  const [kind, called, text] = line.split('\t') as [string, string, string]
+  if (kind === 'table') {
+    ofTables.push([kind, called, text])
+    continue
+  }
   // The Rust engine knows the modules of Zero Hour in both games.
   if (generals && called.startsWith('begins ') && !ours.get(kind)?.has(called)) continue
   const count = tally.get(kind) ?? { all: 0, same: 0, fields: 0 }
@@ -263,6 +273,7 @@ for (const [kind, called, text] of lines) {
   if (!how) count.same++
   ours.get(kind)?.delete(name)
 }
+rmSync(dirname(written), { recursive: true })
 for (const [kind, rest] of ours) for (const name of rest.keys()) wrong.push(`${kind} ${name}: not in Rust`)
 for (const [kind, { all, same, fields }] of tally) console.log(`${kind}: ${same} of ${all} are the same, ${fields} fields`)
 
@@ -282,7 +293,7 @@ const byToken: Record<string, readonly FieldParse[]> = {
   CommandButton: G.TheControlBar!.m_commandButtons!.getFieldParse() as readonly FieldParse[], CommandSet: G.TheControlBar!.m_commandSets!.friend_getFieldParse() as readonly FieldParse[],
 }
 for (const [name, table] of Object.entries(byToken)) {
-  const theirs = new Set(lines.filter(([kind, of]) => kind === 'table' && of === name).map(([, , row]) => row.split(' ')[0]))
+  const theirs = new Set(ofTables.filter(([, of]) => of === name).map(([, , row]) => row.split(' ')[0]))
   for (const [token] of table) if (token !== null && !theirs.has(token)) wrong.push(`table of ${name}: ${token} is not in Rust`)
   console.log(`table of ${name}: ${theirs.size} tokens`)
 }
@@ -296,7 +307,7 @@ const unknown = execFileSync('rust/x', ['run', 'judge-files', 'tokens'], { input
 if (unknown) wrong.push(...unknown.split('\n').map(line => `not a token in Rust: ${line}`))
 console.log(`modules: ${ofModules.length} tokens`)
 for (const [name, table] of Object.entries(tables)) {
-  const theirs = new Set(lines.filter(([kind, of]) => kind === 'table' && of === name).map(([, , row]) => row.split(' ').slice(0, 2).join(' ')))
+  const theirs = new Set(ofTables.filter(([, of]) => of === name).map(([, , row]) => row.split(' ').slice(0, 2).join(' ')))
   const size = theirs.size
   for (const [token, , , offset] of table) if (token !== null && !theirs.delete(`${token} ${offset === 0 ? '' : offset}`)) wrong.push(`table of ${name}: ${token} for ${offset} is not in Rust`)
   for (const row of theirs) wrong.push(`table of ${name}: only in Rust: ${row}`)

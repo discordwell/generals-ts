@@ -35,7 +35,7 @@ mod refpack;
 pub use compression::*;
 pub use disk::*;
 pub use inflate::inflateRaw;
-pub use mods::withoutMods;
+pub use mods::{withMods, withoutMods};
 pub use path::*;
 pub use refpack::REF_encode;
 

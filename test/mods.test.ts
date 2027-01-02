@@ -41,6 +41,14 @@ test('another game with units of its own goes with all its pictures and texts', 
   ['!Mod_INI.big', '!Mod_Art.big', '!Mod_Lang.big'], ['!Mod_INI.big'],
 ))
 
+test('scripts in the archive of a mod that is in use count, and not those that the game has laid open', async () => {
+  const mod = big('!Mod.big', 'Data\\INI\\Object\\New.ini', 'Data\\Scripts\\SkirmishScripts.scb'), pointers = big('!Pointers.big', 'Data\\Cursors\\Arrow.ani'), arrow = loose('Data/Cursors/arrow.ANI')
+  const all = names((await opened([mod, arrow, ...game()], true)).files), without = names((await opened([mod, pointers, arrow, ...game()], false)).files)
+  assert.deepEqual(names(game()).filter(path => !all.includes(path)), ['Data/Scripts/SkirmishScripts.scb'])
+  assert.ok(all.includes('!Mod.big') && all.includes('Data/Cursors/arrow.ANI'))
+  assert.ok(without.includes('Data/Scripts/SkirmishScripts.scb') && !without.includes('!Mod.big'), 'without the mod the game has its own')
+})
+
 test('a folder in which somebody has kept the old archives', () => assertOut([big('Backup/INIZH.big', 'Data\\INI\\Weapon.ini')], ['Backup/INIZH.big']))
 
 test('an old archive is called by its folder too, since the game has one of that name', () => {
