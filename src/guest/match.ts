@@ -28,6 +28,9 @@ const SIDE = 9
 /** Places in NOTE.WHO: behind the second word, for whoever watches, what somebody has */
 const ALIVE = 0, STANDS = 2
 
+/** So many milliseconds of its rounds a page may have no part in its match before it says so, and so much counts of a round at most: in a longer one it was busy itself. */
+const OUT = 5000, ROUND = 200
+
 /** What a room has to do with a match that it has agreed on: `showMatch` of src/engine/room.ts. */
 export interface RoomOfMatch {
   /** As it was agreed on. */
@@ -99,8 +102,10 @@ export class GuestMatch {
     if (this.line) this.line.step(now)
     else this.hosted.step(now)
     this.look(now)
-    // Behind the menu runs a battle too, and before the match has begun here a game that this page works out itself.
-    const isIn = this.begun !== -1 && !this.starts && G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame(), { letters } = this
+    // Once it has begun here he is in it until its line is left, whatever else stands on this page for a moment. Before that a game runs that this page works out itself, or the battle behind the menu.
+    const hasBegun = this.begun !== -1 && !this.starts, hasLine = hasBegun && this.line !== null && G.TheNetwork?.m_line === this.line && G.TheNetwork.hasGame()
+    const isIn = hasBegun && ((G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame()) || (this.isIn && hasLine)), { letters } = this
+    this.lookWhetherOut(now, hasLine)
     if (letters?.backTo != null) {
       this.say(`Back to ${timeOfFrame(letters.backTo)}`)
       ;(G.TheVictoryConditions as VictoryConditions).goBack()
@@ -188,6 +193,20 @@ export class GuestMatch {
     begins(() => startNetworkGame(game, me?.slot ?? -1, line))
     this.begins()
   }
+  /** Nothing of the match comes onto this picture any more, and nobody has left it: only a page that begins anew is in it again. */
+  get isOut(): boolean { return this.outFor > OUT }
+  private outFor = 0
+  private lastRound = 0
+  private ranThen = 0
+  /** The host has closed the line for good, or frames are due and nobody runs them here. */
+  private lookWhetherOut(now: number, hasLine: boolean): void {
+    const ran = this.letters?.ran ?? 0, stands = ran === this.ranThen, round = Math.min(now - this.lastRound, ROUND)
+    this.ranThen = ran
+    this.lastRound = now
+    const isOut = hasLine && !this.line!.over && (this.hosted.closed !== null || (stands && (G.TheNetwork!.isInGame() ? this.letters!.due(now, 1) > 0 : !G.TheGameLogic!.isLoadingMap())))
+    this.outFor = isOut ? this.outFor + round : 0
+  }
+
   /** This page has worked the match out itself until now, and another machine leads it from here on (src/net/goesover.ts). Said before the first `update`. */
   isUnderWay = false
   private starts: (() => void) | null = null

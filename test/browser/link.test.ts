@@ -25,7 +25,7 @@ test('a hidden link is still the one of the room when the battle of "Are you rea
     hideLink()
     const before = location.pathname, putBack = holdLink()
     const rules = { now: null, canChange: false, choose() {}, redraw() {}, onChange() {} }, more = { plate: document.createElement('div'), say() {}, open() {} }
-    watchRoom({ send() {}, on() {} }, canvas, corner, more, rules, false).end(false)
+    watchRoom({ send() {}, on() {} }, canvas, corner, more, rules, false, () => {}).end(false)
     putBack()
     return [before, location.pathname, codeOfLink(), await linkForOthers()]
   }), ['/', '/', 'goabcde', 'http://room.test/goabcde#ready'])

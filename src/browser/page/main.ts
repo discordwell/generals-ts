@@ -428,7 +428,12 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   watchManyRoom(link, canvas, corner, ended.signal)
   watchCrewRoom(link, canvas, corner, ended.signal)
   const fold = foldAway(corner)
-  const rules = watchRules(link, canvas, corner, fold), room = watchRoom(link, canvas, corner, fold, rules, start.isGenerals ?? false)
+  /** In a room that leads back into it. */
+  const reload = (): void => {
+    ended.abort()
+    location.reload()
+  }
+  const rules = watchRules(link, canvas, corner, fold), room = watchRoom(link, canvas, corner, fold, rules, start.isGenerals ?? false, reload)
   // The lists of the engine are as long as they are from its beginning, so a match of many takes a worker of its own.
   if (canTakeRust && !start.isGenerals) offerMatch(fold.plate, rules, asked => {
     end(null, true)
@@ -525,10 +530,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     clearTimeout(isTold)
     if (hasCard) return faults.show('')
     // Mostly it is there again at once. A room takes him back behind the reload, and has no game to save.
-    isTold = setTimeout(() => faults.show('The graphics card is gone.', wasInRoom() ? button('Reload', () => {
-      ended.abort()
-      location.reload()
-    }) : button('Save game', () => {
+    isTold = setTimeout(() => faults.show('The graphics card is gone.', wasInRoom() ? button('Reload', reload) : button('Save game', () => {
       link.send('save now', new Date().toLocaleString())
       faults.show('Game saved. Reload the page.')
     })), 2000)

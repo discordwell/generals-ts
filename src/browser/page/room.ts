@@ -214,7 +214,9 @@ export interface InRoom {
   isCrew: boolean
   /** He is the host, and only eight can play: he can have more. */
   canHaveMany: boolean
-  /** Why the clock stands in a match that a machine plays, as GuestMatch.waits says it. */
+  /** Of a match that a machine plays nothing comes onto this page any more: GuestMatch.isOut */
+  isOut: boolean
+  /** Why the clock stands in such a match, as GuestMatch.waits says it. */
   waits: readonly [before: string, name: string, behind: string] | null
   /** For whom the game stands still. */
   gone: readonly Gone[]
@@ -325,21 +327,23 @@ const WHY: Readonly<Record<Gone['why'], string>> = { gone: 'is gone', behind: 'i
 const GONE_SHOWN = 4
 
 /** At the upper edge of the picture, where it hides nothing of the fight, and only its button takes a click. */
-function goneLines(vote: (slot: number) => void, answer: (id: number, is: boolean) => void): { element: HTMLElement; show(now: Pick<InRoom, 'gone' | 'waits' | 'asking'>): void } {
+function goneLines(vote: (slot: number) => void, answer: (id: number, is: boolean) => void, comesBack: () => void): { element: HTMLElement; show(now: Pick<InRoom, 'gone' | 'isOut' | 'waits' | 'asking'>): void } {
   const element = document.createElement('div')
   element.className = 'gone'
   element.role = 'status'
   element.hidden = true
   for (const kind of ['mousedown', 'wheel'] as const) element.addEventListener(kind, event => event.stopPropagation())
   const waiting = Object.assign(document.createElement('div'), { innerHTML: '<span></span><bdi></bdi><span></span>' })
+  const out = document.createElement('div')
+  out.append('The match goes on without this page.', button('Back into the match', comesBack))
   let shown = ''
   return {
     element,
-    show({ gone, waits, asking }) {
-      element.hidden = gone.length === 0 && !waits && asking.length === 0
+    show({ gone, isOut, waits, asking }) {
+      element.hidden = gone.length === 0 && !isOut && !waits && asking.length === 0
       waits?.forEach((text, i) => (waiting.children[i]!.textContent = text))
       const texts = gone.slice(0, GONE_SHOWN).map(({ name, why, time, votes, of }) => [name, ` ${WHY[why]}. ${time}.${votes > 0 ? ` ${votes} of ${of} want to go on.` : ''}`] as const)
-      const now = JSON.stringify([texts, gone.map(({ slot, canVote }) => [slot, canVote]), waits !== null, asking])
+      const now = JSON.stringify([texts, gone.map(({ slot, canVote }) => [slot, canVote]), isOut, waits !== null, asking])
       if (now === shown) return
       shown = now
       // A button that somebody is about to press stays the same one while the seconds run.
@@ -354,7 +358,7 @@ function goneLines(vote: (slot: number) => void, answer: (id: number, is: boolea
         line.append(button(`Yes, that is ${name}`, () => answer(id, true)), button('No', () => answer(id, false)))
         return line
       })
-      element.replaceChildren(...questions, ...(waits ? [waiting] : []), ...texts.map(([name, text], i) => {
+      element.replaceChildren(...(isOut ? [out] : []), ...questions, ...(waits && !isOut ? [waiting] : []), ...texts.map(([name, text], i) => {
         const { slot, canVote } = gone[i]!
         const line = before.get(String(slot)) ?? Object.assign(document.createElement('div'), { innerHTML: '<bdi></bdi><span></span>' })
         line.dataset.slot = String(slot)
@@ -409,7 +413,7 @@ function streamChoice(link: Link, canvas: HTMLElement): { element: HTMLElement; 
 }
 
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
-export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More, rules: Rules, isGenerals: boolean): Room {
+export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More, rules: Rules, isGenerals: boolean, comesBack: () => void): Room {
   const copy = button('Copy link', async () => {
     await copyText(linkForOthers())
     copy.textContent = 'Copied'
@@ -511,7 +515,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   }, (id, is) => {
     link.send('answer', { id, is })
     canvas.focus()
-  })
+  }, comesBack)
   canvas.after(gone.element)
   /** In the game they stand where the Escape menu brings them up. */
   const menu = document.createElement('span')
@@ -583,7 +587,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, runs: null, isMany: false, isCrew: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, runs: null, isMany: false, isCrew: false, canHaveMany: false, isOut: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     wait.element.hidden ||= now.isCrew
     tournament.hidden = wait.element.hidden || rules.now === null

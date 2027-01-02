@@ -99,6 +99,7 @@ With the engine in TypeScript the usual way takes some 65 ms ([multiplayer.md](m
 - **Whoever comes back from another computer** and has nothing by which the relay knows him gets his seat by a word of the host ([multiplayer.md](multiplayer.md#what-the-host-can-do-about-somebody)). He has another ticket then, and the relay tells the machine which one it stands for (`again`), for half a minute again and
   again: it may have died with the first word. The old one is good for nothing any more, on both machines.
 - **Whoever comes late** watches, or takes the army of a computer ([multiplayer.md](multiplayer.md#whoever-comes-late)): every five seconds the machine tells the relay what its computers have, and the relay gives him another ticket, for the slot of one of them (`sit`). The computer plays on until he sees what is his.
+- **Whoever has a dead picture reads it.** When the machine has closed a page's line for good, or frames are due and for five seconds none has run on the page, "The match goes on without this page." stands over the picture, with the button "Back into the match": the page loads again and is in the match by its link (`GuestMatch.isOut`).
 - **The page** comes to the machine through the relay, at `/play/MATCH/...`. The relay leads the line on without looking into it. So a page needs no other address, and does not notice which of two machines answers.
 
 ## The line

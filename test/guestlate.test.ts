@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { G } from '../src/engine/all.ts'
+import { G, type GameLogic, type Network } from '../src/engine/all.ts'
 import { GuestMatch } from '../src/guest/match.ts'
 
 test('whoever watches late is told why it has not begun yet, and whoever has lost that what he sees from then on is the past', () => {
@@ -23,4 +23,64 @@ test('whoever watches late is told why it has not begun yet, and whoever has los
   Object.assign(room, { late: () => 0 })
   letters.ran = 0
   assert.equal(match.waits(5), null)
+})
+
+/** A match that has begun here, and what of the engine it looks at. `goes` lets so many milliseconds pass in rounds of `each`. */
+function begun() {
+  const now = { isInGame: true, isInShell: false, isLoadingMap: false, network: 'INGAME', due: 0 }, line = { over: null as object | null, step() {} }, letters = { ran: 0, backTo: null, due: () => now.due }, hosted = { setup: { match: 1, me: 64, players: [] }, isLost: false, closed: null as string | null }
+  let at = 0, ends = 0
+  G.TheGameLogic = { isInGame: () => now.isInGame, isInShellGame: () => now.isInShell, isLoadingMap: () => now.isLoadingMap } as GameLogic
+  G.TheNetwork = { m_line: line, hasGame: () => now.network !== 'LEFT', isInGame: () => now.network === 'INGAME' } as unknown as Network
+  const match = Object.assign(Object.create(GuestMatch.prototype), {
+    begun: 1, me: 64, line, letters, starts: null, outFor: 0, lastRound: 0, ranThen: 0, room: { late: () => 180, lost() {} }, times: {}, hosted, look() {}, compare() {}, score() {}, end: () => void ends++,
+  }) as GuestMatch
+  const goes = (ms: number, seen: Partial<typeof now> = {}, each = 50, runs = 0): boolean => {
+    Object.assign(now, seen)
+    for (const until = at + ms; at < until;) {
+      letters.ran += runs
+      match.update(at += each)
+    }
+    return match.isOut
+  }
+  return { goes, line, hosted, letters, ends: () => ends }
+}
+
+test('whoever is in a match is in it until its line is left, whatever else stands on his page for a moment', () => {
+  const { goes, ends } = begun()
+  goes(100, { network: 'PREGAME', isLoadingMap: true })
+  goes(100, { isInShell: true }) // The battle behind the menu
+  goes(100, { isInGame: false, isInShell: false })
+  goes(100, { isInGame: true, isLoadingMap: false, network: 'INGAME' })
+  assert.equal(ends(), 0)
+  goes(100, { network: 'LEFT' })
+  assert.equal(ends(), 0, 'the game he has left is cleared away in its next frame')
+  goes(50, { isInGame: false })
+  assert.equal(ends(), 1)
+  G.TheGameLogic = G.TheNetwork = null
+})
+
+test('a page that has no part in its match any more says so after some seconds, and only then', () => {
+  // Who sees the match three minutes late waits for it, and no frame is due.
+  assert.equal(begun().goes(180_000), false)
+  // A map takes its time.
+  assert.equal(begun().goes(60_000, { network: 'PREGAME', isLoadingMap: true }), false)
+  // A machine that is far too slow still gets on.
+  assert.equal(begun().goes(60_000, { due: 7 }, 3000, 1), false)
+  // Frames are due and somebody else runs them: this was the dead picture of a whole evening.
+  const late = begun()
+  assert.equal(late.goes(4000, { due: 7 }), false)
+  assert.equal(late.goes(2000), true)
+  assert.equal(late.goes(50, {}, 50, 1), false, 'it goes on after all')
+  for (const why of ['ticket', 'version', 'malformed', 'elsewhere', 'over']) {
+    const closed = begun()
+    closed.goes(1000, {}, 50, 1)
+    closed.hosted.closed = why
+    assert.equal(closed.goes(6000), true, why)
+  }
+  // It is over, and he looks at the end of it.
+  const over = begun()
+  over.line.over = { scores: [] }
+  over.hosted.closed = 'over'
+  assert.equal(over.goes(60_000, { due: 1 }), false)
+  G.TheGameLogic = G.TheNetwork = null
 })
