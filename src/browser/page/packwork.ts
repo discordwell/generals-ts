@@ -5,6 +5,7 @@ import { type Changes, G, GetRegistryLanguage, MapUtilFile, mountFolder, type Pa
 import { readOwnModel } from '../../formats/ownmodel.ts'
 import { type PictureSize, pictureSize } from '../../formats/picturesize.ts'
 import { mostSamples, soundSeconds } from '../../formats/soundlength.ts'
+import { linesFor, withTable } from '../../formats/traitstable.ts'
 import { CHANGES } from '../../editor/changes.ts'
 import { encodeWav, isOurs, parseWav } from '../../formats/wav.ts'
 import type { OwnAddress } from '../cratemodels.ts'
@@ -13,7 +14,7 @@ import { LOOKS, type Look, PICTURE, SECONDS } from '../../packs/assets.ts'
 import { type Brand, brandIn } from '../../packs/brand.ts'
 import { compile, type Compiled } from '../../packs/compile.ts'
 import type { AtHand } from '../../packs/looks.ts'
-import { openPack, type Pack, type Said, sumOf, unpackFile, whereIs } from '../../packs/pack.ts'
+import { openPack, type Pack, type Said, sumOf, TRAITS, unpackFile, whereIs } from '../../packs/pack.ts'
 import { tidy } from '../../packs/words.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -145,7 +146,7 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
   })
   const models = new Map<string, OwnAddress>()
   for (const file of named(changes, 'model')) await attempt(file, async bytes => {
-    const { carries, treads, pictures: skins } = readOwnModel(bytes, file)
+    const { carries, treads, pictures: skins, traits } = readOwnModel(bytes, file), lines = linesFor(pack.traits, file)
     const points = skins.map(skin => {
       if ('beside' in skin) throw new Error(`its picture ${skin.beside} lies beside it: in a pack it has to lie in the file of the model`)
       return sizeOf(skin.bytes)
@@ -153,7 +154,12 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
     if (points > room.points) throw new Error('the pictures of all models together are too large')
     room.points -= points
     if (carries !== '' && movements === null) throw new Error('this page has no movements for him')
-    models.set(file, { address: URL.createObjectURL(new Blob([bytes])), men: carries === '' ? null : new URL(movements!.split(' ')[0]!, import.meta.url).href, treads, isAlways: true })
+    models.set(file, { address: URL.createObjectURL(new Blob([bytes])), men: carries === '' ? null : new URL(movements!.split(' ')[0]!, import.meta.url).href, treads, isAlways: true, traits: lines })
+    try {
+      withTable(traits, lines)
+    } catch (error) {
+      said.push({ file: TRAITS, line: lines[0]!.line, text: `${file}: ${(error as Error).message}` })
+    }
   })
   let theme: Bytes | null = null
   const music: Bytes[] = [], tune = (file: string, act: (bytes: Bytes) => void): Promise<void> => attempt(file, async bytes => {

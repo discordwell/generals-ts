@@ -11,6 +11,7 @@ import { weather } from '../../src/browser/cratelook.ts'
 import * as Engine from '../../src/engine/all.ts'
 import { type Men, readMen } from '../../src/formats/movements.ts'
 import { type OwnModel, readOwnModel } from '../../src/formats/ownmodel.ts'
+import { byTable, checkFile } from '../../src/formats/traitstable.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
 import { FrameWriter, Intake, type UnitLook } from '../draw/intake.ts'
@@ -19,6 +20,7 @@ import { asAddresses } from './beside.ts'
 import { add, type GameModel, isOf, movementOf, rotate, startGame, textures } from './game.ts'
 import type { Cell, ShowOrder } from './show.ts'
 import { ShowPage } from './showpage.ts'
+import { TABLE, tableIn, traitsFor } from './table.ts'
 import { viewOf } from './view.ts'
 import { type Box, boxOf, otherLetters, outfitsToSee, type Place, wordsOn } from './words.ts'
 
@@ -41,11 +43,24 @@ try {
   process.exit(1)
 }
 
+const { table, mistakes } = tableIn(dirname(file)), lines = traitsFor(table, file), inTable = checkFile(table, basename(file), own.traits)
+/** What stands in the table goes before the names of the meshes. */
+const asTold = (model: OwnModel, name: string): OwnModel => {
+  try {
+    return byTable(model, traitsFor(table, name).traits ?? [])
+  } catch {
+    return model // checkFile says why.
+  }
+}
+own = asTold(own, file)
+
 startGame(folder)
 const { bad, odd, good, places } = wordsOn(own, bytes, men)
+bad.push(...[...mistakes, ...inTable.wrong].map(({ line, text }) => `${TABLE}, line ${line}: ${text}`))
+if (lines.traits && inTable.silent.length > 0) odd.push(`${TABLE} has no line for ${inTable.silent.join(', ')}: how often they come their own names say.`)
 const stemOf = (name: string): string => name.replace(/(_[de]\d?)?\.glb$/i, '').toLowerCase()
 for (const name of readdirSync(dirname(file)).filter(name => /\.glb$/i.test(name) && name !== basename(file) && stemOf(name) === stemOf(basename(file)))) {
-  const other = otherLetters(own, readOwnModel(readFileSync(join(dirname(file), name)), name), name)
+  const other = otherLetters(own, asTold(readOwnModel(readFileSync(join(dirname(file), name)), name), name), name)
   if (other) odd.push(other)
 }
 if (values.words) {
@@ -173,7 +188,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
 
   const lowest = poses[0]!.box[0][2]!
   const order: ShowOrder = {
-    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: lightOf(null), night: lightOf(null, true), file: bytes.toString('base64'), wish: { pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
+    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: lightOf(null), night: lightOf(null, true), file: bytes.toString('base64'), wish: { ...lines, pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
     men: men && readFileSync(values.men).toString('base64'),
     // What flies reaches below 0, and the ground would hide its belly and its tail.
     ground: (lowest < -1 ? lowest : 0) - 0.05, enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: values.quick ? ['near', 'where one plays'] : poses.map(({ what }) => what), heads: values.quick ? ["the game's", 'ours'] : ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],

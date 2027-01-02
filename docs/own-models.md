@@ -91,7 +91,7 @@ Of men, vehicles and houses alike: the name of a mesh begins with a letter and a
 | Names | Who has it |
 |---|---|
 | `a:1 head`, `a:2 head`, `a:3 head` | each has one of them, evenly in turn |
-| `b:1/12 card` | one in twelve, and all others have nothing of the letter b |
+| `b:1/12 card` | one in twelve, and all others have nothing of the letter b. `b:1/1`: everybody, if the table does not say by which rank |
 | `c:1 front`, `c:2 front`, `c:3/4 front` | one in four has number 3, and the rest take turns with the others |
 | `body` | everybody |
 
@@ -106,6 +106,28 @@ Of men, vehicles and houses alike: the name of a mesh begins with a letter and a
 - **It must not say more than it is:** nobody takes it for another unit, it does not reach out further, and the army's colour stays where it was. No rule knows who has what.
 - All of them count for the size of the file, and the largest of each letter for the faces. Of rare ones there is one in 2 to one in 100, and the rare ones of a letter together are never more than one for each.
 - `check.ts` shows each once behind the movements, says how many have it, and refuses a name that makes no sense.
+
+### The table
+
+`models/traits.json5` says all that changes more often than a shape, and whoever makes models turns it there without a line of program: how often, also by rank, what needs or excludes what, and which movements come with a thing. Its own comments explain each word. What it says goes before the names of the meshes, and a file or a letter that it does
+not name is as those say.
+
+```json5
+kinds: { "red guard": "nicnsc_skn" },
+traits: {
+  "red guard": {
+    hat: { mesh: "d:2", often: "1 in 28", excludes: "goggles", moves: "hat" },
+    scarf: { mesh: "e:1", often: { veteran: "1 in 12", elite: "1 in 4", heroic: "all" } },
+  },
+},
+```
+
+- **Who says `excludes` stays,** and the others go; who says `needs` goes when the other is not there. Of two with the same letter nobody has both, so `needs: "helmet"`, when there are three helmets, means any of them.
+- **In a file itself** `needs` in the extras of its scene says the same, `{ "c": "i:1" }`: what has the letter c wants `i:1`. A line of the table that says `needs` goes before it.
+- **`kind: "Rock"`** is for a model that several things of the game have: the one whose name has this in it always has this thing of its letter, as the man who throws stones a stone, and who is called otherwise draws as ever.
+- **`node tools/models/forty.ts KIND`** draws forty of a kind side by side as the dice give them, standing and under way, near by and from where one plays, in half a minute and without a file of the game. `forty.ts KIND "face 3, ace"` draws forty who all have these.
+- **`node tools/models/forty.ts --check`** says by the line what is wrong in the table: a name without a mesh, what nobody can ever have, two that ask for each other, more than one for each. `check.ts` says it for one file, which traits have no line, and how many faces one has at most who wears what goes together.
+- The page gets the lines of each file with its list of models (`models.json`), and lays them over the names when the file comes (`src/formats/traitstable.ts`). In a folder for `--models` a `traits.json5` of its own may lie. A pack has one too ([pack-brand.md](pack-brand.md)).
 
 How: a thing has an outfit, a number of 20 bits that comes out of its own (`src/engine/outfit.ts`), and in a match in which a machine sends each player what he sees, out of the letters ([seen-only.md](seen-only.md)). Each of these things is a trait (`src/formats/traits.ts`), and for each letter a hash of outfit and letter says which one it is: first
 whether a rare one is drawn, then which of the usual ones. A trait may also need others or exclude them; then the letters are drawn in such an order that those come first for which others ask, and whoever may not have what was drawn for him gets one of the usual ones of the letter that he may have. `rust/draw/src/traits.rs` does the same once for each

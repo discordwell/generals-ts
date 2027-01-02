@@ -1,0 +1,19 @@
+// The table of traits (models/traits.json5) as the tools have it: that of a folder with models, or ours if none lies there.
+
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { linesFor, readTraitsTable, type TableSaid, type TraitLine, type TraitsTable } from '../../src/formats/traitstable.ts'
+
+export const TABLE = 'traits.json5'
+const OURS = fileURLToPath(new URL('../../models', import.meta.url))
+
+export function tableIn(folder = OURS): { table: TraitsTable; mistakes: TableSaid[] } {
+  const own = join(folder, TABLE)
+  return readTraitsTable(readFileSync(existsSync(own) ? own : join(OURS, TABLE), 'utf8'))
+}
+/** For one file, as the page gets it */
+export function traitsFor(table: TraitsTable, file: string): { traits?: TraitLine[] } {
+  const traits = linesFor(table, basename(file))
+  return traits.length > 0 ? { traits } : {}
+}

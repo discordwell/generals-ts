@@ -5,14 +5,15 @@ import { pictureSize } from '../formats/picturesize.ts'
 import { sha256 } from '../formats/sha256.ts'
 import { giveBack } from '../engine/giveback.ts'
 import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../formats/ownmodel.ts'
+import { byTable, type TraitLine } from '../formats/traitstable.ts'
 import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
 import { collect } from './garbage.ts'
 import type { Larger } from './larger.ts'
 
 /** What the engine says of a model of the game: the addresses of our file, from where the scripts of the page lie, with a blank between them, that of the movements if it is one of our men, those of the pictures that lie beside it by
- * their names, and on what it has to fit. */
-export interface OwnWish extends Theirs { address: string; men: string | null; isAlways?: boolean; pictures?: Readonly<Record<string, string>> }
+ * their names, what the table of traits says of it, and on what it has to fit. `thing`: the name of the thing that has it, if that table asks for it. */
+export interface OwnWish extends Theirs { address: string; men: string | null; isAlways?: boolean; pictures?: Readonly<Record<string, string>>; traits?: readonly TraitLine[]; thing?: string }
 
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
@@ -146,7 +147,13 @@ export class OwnModels {
             this.queued++
             continue
           }
-          one.words = fitOwnModel(ready.model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men, wish.isAlways)
+          let { model } = ready
+          try {
+            model = byTable(model, wish.traits ?? [], wish.thing)
+          } catch (error) {
+            console.warn(`${wish.address} has its traits as the names of its meshes say: ${(error as Error).message}`)
+          }
+          one.words = fitOwnModel(model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men, wish.isAlways)
           if (beside) {
             this.due++
             beside.simplify(one.words, less => {

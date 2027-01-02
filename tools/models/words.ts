@@ -3,9 +3,10 @@
 import { G, KindOfType } from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
 import type { Men } from '../../src/formats/movements.ts'
-import { BESIDE, fitOwnModel, type OwnMesh, type OwnModel, plainName } from '../../src/formats/ownmodel.ts'
+import { BESIDE, fitOwnModel, type OwnMesh, type OwnModel, plainName, wayOf } from '../../src/formats/ownmodel.ts'
 import { RIDER } from '../../src/browser/cratemodels.ts'
-import { type Drawn, keyOf, wornBy } from '../../src/formats/traits.ts'
+import { type Drawn, keyOf, OUTFIT_BITS, RANKS, wornBy } from '../../src/formats/traits.ts'
+import { sharesOf } from '../../src/formats/traitstable.ts'
 import { type GameModel, isOf, modelOf, type Uses, usesOf } from './game.ts'
 
 /** What may not be, what could be better, and how it is */
@@ -101,13 +102,9 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
   }
 
   // Faces and matter
-  // Of what not everybody wears one is seen: the largest of each letter.
-  const most = new Map<string, number>()
-  for (const { corners, trait } of own.meshes) most.set(trait ?? '', (most.get(trait ?? '') ?? 0) + corners.length / 3)
-  const letters = new Set([...most.keys()].map(key => key.slice(0, 1)))
-  const triangles = [...letters].reduce((sum, letter) => sum + Math.max(...[...most].flatMap(([key, count]) => (key.slice(0, 1) === letter ? [count] : []))), 0), plenty = PLENTY[isSoldier ? 0 : 1]
+  const { triangles, worn } = heaviest(own), plenty = PLENTY[isSoldier ? 0 : 1]
   lookAtTraits(own, { bad, odd, good })
-  good.push(`${triangles} triangles, ${own.meshes.length} meshes, ${own.materials.length} materials, ${own.pictures.length} pictures.`)
+  good.push(`${triangles} triangles${worn.length > 0 ? ` with ${worn.join(', ')}, more than with anything else` : ''}, ${own.meshes.length} meshes, ${own.materials.length} materials, ${own.pictures.length} pictures.`)
   if (triangles > plenty) odd.push(`${triangles} triangles are more than one sees: ${plenty} are plenty.`)
   const armies = own.materials.filter(({ isArmy }) => isArmy)
   if (theirs.meshes.some(({ hasArmy, name }) => hasArmy && !kept(plainName(name))) && armies.length === 0) odd.push("No material's name ends in _army, so nobody sees whose it is.")
@@ -126,11 +123,11 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
 /** What brings him other ways to carry what he has, and what these lack */
 function lookAtWays({ carries, brings, traits }: OwnModel, men: Men | null, { bad, odd, good }: Words): void {
   const of = (way: string): string[] => (men?.movements ?? []).flatMap(({ name }) => (name.startsWith(`${way}/`) ? [name.slice(way.length + 1)] : [])), usual = of(carries)
-  for (const { by, carries: way } of brings) {
-    const has = of(way), lacks = usual.filter(name => !has.includes(name) && !/^(ready|strike|reload|load)|_[23]$/.test(name))
+  for (const { by, carries: word } of brings) {
+    const way = men ? wayOf(carries, word, men) : word, has = of(way), lacks = usual.filter(name => !has.includes(name) && !/^(ready|strike|reload|load)|_[23]$/.test(name))
     if (!carries) bad.push("'brings' stands beside 'carries', and this file has none.")
     else if (by !== 'armed' && !traits.some(one => keyOf(one) === by)) bad.push(`'brings' names ${by}, and nothing in the file is called so.`)
-    else if (has.length === 0) bad.push(`'brings' names ${way}, and there is no movement of this name.`)
+    else if (has.length === 0) bad.push(`${by} brings him ${word}, and no movement is called ${carries}_${word}/... or ${word}/...`)
     else if (lacks.length) odd.push(`${by} brings him ${way}, which lacks ${lacks.join(', ')}: these are those of ${carries}, with what he has in his hands there.`)
     else good.push(`${by} brings him ${way}, which has all that ${carries} has.`)
   }
@@ -144,9 +141,9 @@ export function otherLetters(own: OwnModel, other: OwnModel, name: string): stri
   const [here, there] = [own, other].map(lettersOf)
   return here === there ? null : `${name} has ${there}, and this file ${here}: whoever is hit would look like another one.`
 }
-/** As few outfits as will do to see each trait once, and which ones they have. First one without anything rare, as most are. */
+/** As few outfits as will do to see each trait once, and which ones they have. First one without anything rare, as most are. Behind them come the heroic ones with their rank (`Unit::rank`), for what comes with it. */
 export function outfitsToSee({ traits }: OwnModel): { outfit: number; worn: Drawn[] }[] {
-  const some = Array.from({ length: SAMPLE }, (_, outfit) => ({ outfit, worn: wornBy(outfit, traits) })), seen = new Set<Drawn>(), shown: typeof some = []
+  const some = [0, RANKS - 1].flatMap(rank => Array.from({ length: SAMPLE }, (_, outfit) => ({ outfit: outfit | (rank << OUTFIT_BITS), worn: wornBy(outfit, traits, rank) }))), seen = new Set<Drawn>(), shown: typeof some = []
   const best = (worth: (one: Drawn) => number): (typeof some)[number] => some.map(one => ({ one, sum: one.worn.reduce((sum, trait) => sum + worth(trait), 0) })).reduce((a, b) => (b.sum > a.sum ? b : a)).one
   for (let next = best(({ shares }) => -shares.length); shown.length === 0 || next.worn.some(one => !seen.has(one)); next = best(one => (seen.has(one) ? 0 : 1))) {
     shown.push(next)
@@ -160,9 +157,26 @@ function isMissing({ traits, meshes }: OwnModel, part: string): boolean {
   return ours.length > 0 && !ours.includes(null) && Array.from({ length: SAMPLE }, (_, outfit) => wornBy(outfit, traits)).some(worn => !worn.some(one => ours.includes(keyOf(one))))
 }
 function lookAtTraits({ traits }: OwnModel, { odd, good }: Words): void {
-  const some = Array.from({ length: SAMPLE }, (_, outfit) => wornBy(outfit, traits)), share = traits.map(one => ({ name: one.name, part: some.filter(worn => worn.includes(one)).length / SAMPLE }))
-  if (share.length > 0) good.push(`No two quite alike: ${share.map(({ name, part }) => `${name} ${part > 0.999 ? 'everybody' : `one in ${+(1 / part).toFixed(1)}`}`).join(', ')}.`)
-  for (const { name, part } of share) if (part === 0 || part > 0.999) odd.push(part === 0 ? `Nobody ever has ${name}.` : `Everybody has ${name}: a mesh without a letter says the same.`)
+  const ranks = Array.from({ length: RANKS }, (_, rank) => sharesOf(traits, rank)), say = (part: number): string => (part > 0.999 ? 'everybody' : part === 0 ? 'nobody' : `one in ${+(1 / part).toFixed(1)}`)
+  const all = traits.map(({ name, movements }) => ({ name, movements, parts: ranks.map(shares => shares.get(name)!) }))
+  if (all.length > 0) good.push(`No two quite alike: ${all.map(({ name, movements, parts }) => `${name} ${parts.every(part => part === parts[0]) ? say(parts[0]!) : `by rank ${parts.map(say).join(', ')}`}${movements ? ` and moves by ${movements}` : ''}`).join('; ')}.`)
+  for (const { name, parts } of all) if (parts.at(-1) === 0 || parts[0]! > 0.999) odd.push(parts[0] === 0 ? `Nobody ever has ${name}.` : `Everybody has ${name}: a mesh without a letter says the same.`)
+}
+/** The most triangles that one thing can show, and with which traits: of each letter one, and no two that do not go together. */
+export function heaviest({ meshes, traits }: Pick<OwnModel, 'meshes' | 'traits'>): { triangles: number; worn: string[] } {
+  const count = (trait: string | null): number => meshes.reduce((sum, mesh) => sum + (mesh.trait === trait ? mesh.corners.length / 3 : 0), 0), letters = [...new Set(traits.map(({ letter }) => letter))], letterOf = new Map(traits.map(({ name, letter }) => [name, letter]))
+  const own = letters.map(letter => traits.filter(one => one.letter === letter).map(one => ({ ...one, count: count(keyOf(one)), wants: new Set(one.needs.map(need => letterOf.get(need))).size })).sort((a, b) => b.count - a.count))
+  /** What is still to come at most: whoever cannot reach the best any more need not be looked at. */
+  const rest = own.map((_, at) => own.slice(at).reduce((sum, [first]) => sum + first!.count, 0))
+  let best = { triangles: -1, worn: [] as string[] }, left = 200_000
+  const go = (at: number, triangles: number, worn: typeof own[number]): void => {
+    if (triangles > best.triangles && at === own.length) best = { triangles, worn: worn.map(({ name }) => name) }
+    if (at === own.length || triangles + rest[at]! <= best.triangles || left-- < 0) return
+    for (const one of own[at]!) if (one.needs.filter(need => worn.some(({ name }) => name === need)).length === one.wants && !worn.some(other => one.excludes.includes(other.name) || other.excludes.includes(one.name))) go(at + 1, triangles + one.count, [...worn, one])
+    go(at + 1, triangles, worn)
+  }
+  go(0, 0, [])
+  return { triangles: best.triangles + count(null), worn: best.worn }
 }
 
 /** startGame has to have been there. `men`: the movements, if it is one of our men. */

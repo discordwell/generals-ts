@@ -54,6 +54,12 @@ New things and those of the game alike, in `rules/`:
 `throws` stands with a weapon and says what its shell looks like, for a weapon whose shell one sees.
 
 - **Models** are made as [own-models.md](own-models.md) says: a man of one's own needs a body on our skeleton and the word how he carries what he has, and anything else has the bones of the thing that it is like. They are seen with every setting of the graphics, also with Original. One file does for all states of a thing, so a building looks the same when it is damaged.
+- **No two alike:** meshes called `a:1 head` and `a:2 head` take turns, and `b:1/12 hat` is on one in twelve: [own-models.md](own-models.md#no-two-quite-alike). `traits.json5` beside `pack.json5` says more about it: how often, what goes together, and which movements somebody has with it. It is the same file as our own `models/traits.json5`, whose comments explain it, and `kinds` names your models:
+
+      kinds: { wizard: "wizard.glb" },
+      traits: { wizard: { hat: { mesh: "b:1", often: { recruit: "1 in 12", heroic: "all" }, excludes: "hood" }, hood: { mesh: "c:1", often: "1 in 3" } } },
+
+  It is for the picture alone: no rule knows who has a hat, and everybody in a room sees the same.
 - **Pictures:** 5 to 4, and 640 by 512 points are enough. One does for the button and the portrait.
 - **Sounds:** 20 seconds at most, as OGG, MP3 or WAV. Of several one is heard by chance. Safari from before 2025 plays no OGG: whoever has it hears the game's own.
 - **Maps** in `maps/NAME/NAME.map`. What a map has for starts and supplies is read out of it, and a `MapCache.ini` beside it is not. One that is called like a map of the game stays out.

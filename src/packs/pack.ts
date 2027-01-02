@@ -2,6 +2,7 @@
 // understand, rooms, recordings and saved games know nothing new. It may come from a stranger: paths, sizes and depths have ends, and nothing in it runs. This file needs neither the engine nor a browser.
 
 import { sha256 } from '../formats/sha256.ts'
+import { readTraitsTable, type TraitsTable } from '../formats/traitstable.ts'
 import { readZip, storeZip } from '../formats/zip.ts'
 import { sortOf, SORTS } from './assets.ts'
 import { type Campaign, readCampaign, unreached } from './campaign.ts'
@@ -49,6 +50,8 @@ export interface Pack {
   names: ReadonlyMap<string, readonly string[]>
   /** What the texts of the pack are in other languages: by 'de', and then as they stand in the rules and events */
   texts: ReadonlyMap<string, ReadonlyMap<string, string>>
+  /** traits.json5: who of a kind wears what of its own models. For the picture alone, and nothing else reads it. */
+  traits: TraitsTable
   /** campaign.json5: its missions, when it has some */
   campaign: Campaign | null
 }
@@ -62,6 +65,7 @@ export const LARGEST = { pack: 64 * MB, files: 500, path: 120, text: 64 * KB, ma
 const ON = 'on/', DEEPEST = 4
 const HEAD = 'pack.json5'
 export const CAMPAIGN = 'campaign.json5'
+export const TRAITS = 'traits.json5'
 /** tools/pack.ts writes it. Nobody has to. */
 export const NAMES = 'names.json5'
 export const namesFile = (names: ReadonlyMap<string, readonly string[]>): Bytes =>
@@ -163,7 +167,7 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
       return null
     }
   }
-  const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), names: new Map(), texts: new Map(), campaign: on?.campaign ?? null }
+  const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), names: new Map(), texts: new Map(), traits: on?.traits ?? { kinds: new Map(), traits: [] }, campaign: on?.campaign ?? null }
   // The pack on which it builds lies in it as a whole, so nobody has to get a second one, and no new version of that changes this one.
   const below = new Map([...files].filter(([path]) => path.startsWith(ON)).map(([path, bytes]) => [path.slice(ON.length), bytes]))
   if (below.size > 0 && !on) {
@@ -194,6 +198,12 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
       return bytes.length <= most
     }
     if (path === HEAD || path === CAMPAIGN) isSmaller(LARGEST.text)
+    else if (path === TRAITS) {
+      if (!isSmaller(LARGEST.text)) continue
+      const { table, mistakes } = readTraitsTable(textOf(bytes))
+      pack.traits = table
+      for (const { line, text } of mistakes) tell(path, text, line)
+    }
     else if (path === NAMES) {
       const node = isSmaller(4 * LARGEST.text) ? reads(path) : null
       if (node?.is === 'group') for (const { name, line, value } of node.all) {
@@ -216,7 +226,7 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
         if (node?.is === 'group') for (const { name, line, value } of node.all) value.is === 'text' && value.text.length <= 1000 ? all.set(name, value.text) : tell(path, 'behind each text stands what it is in this language, in quotes', line)
         texts.set(language, all)
       }
-    } else if (folder !== '' || !PAPERS.test(name)) tell(path, 'this belongs to none of pack.json5, campaign.json5, rules/, events/, assets/, maps/, text/ and on/')
+    } else if (folder !== '' || !PAPERS.test(name)) tell(path, 'this belongs to none of pack.json5, campaign.json5, traits.json5, rules/, events/, assets/, maps/, text/ and on/')
   }
   if (size > LARGEST.pack) tell(HEAD, `a pack has ${LARGEST.pack / MB} MB at most, and not ${Math.ceil(size / MB)}`)
 
@@ -234,7 +244,10 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
     }
     for (const word of ['name', 'author'] as const) if (pack[word] === '' && !head.all.some(({ name }) => name === word)) tell(HEAD, `it says no ${word} yet, as ${word}: "${word === 'name' ? 'Wizard Wars' : 'somebody'}"`)
   }
+  const models = new Set([...assets.keys()].map(name => name.toLowerCase())), hasModel = (name: string): boolean => models.has(`${name}.glb`)
   if (pack.on !== '' && !on) tell(HEAD, `it builds on ${pack.on}, and that is not here: put the folder of that pack into this one, as on/`)
+  for (const [word, { files, line }] of pack.traits === on?.traits ? [] : pack.traits.kinds) for (const file of files) if (!hasModel(file)) tell(TRAITS, `${word}: there is no model ${file}.glb in assets/`, line)
+  for (const { of, line } of pack.traits === on?.traits ? [] : pack.traits.traits) if (!pack.traits.kinds.has(of) && !hasModel(of)) tell(TRAITS, `${of} is no word of kinds, and there is no model ${of}.glb in assets/`, line)
   const story = (files.get(CAMPAIGN)?.length ?? Infinity) <= LARGEST.text ? reads(CAMPAIGN) : null
   if (story) {
     const folders = new Set([...maps.keys()].map(path => path.slice(0, path.indexOf('/') + 1)))

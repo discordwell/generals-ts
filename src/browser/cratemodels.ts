@@ -6,6 +6,7 @@ import {
   RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
 import type { OwnTread, Theirs } from '../formats/ownmodel.ts'
+import { linesOfThing, type TraitLine } from '../formats/traitstable.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
 /** Flags of a mesh: rust/draw/src/model.rs */
@@ -101,8 +102,8 @@ export interface Sink {
 }
 
 /** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md. `isAlways`: out of a pack, and seen with the original's graphics too. `pictures`: the addresses of those that lie beside it, by
- * the names that it has for them */
-export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean; pictures?: Readonly<Record<string, string>> }
+ * the names that it has for them. `traits`: what the table of traits says of it (models/traits.json5), and `thing` the name of the thing, if that asks for it */
+export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean; pictures?: Readonly<Record<string, string>>; traits?: readonly TraitLine[]; thing?: string }
 /** The models of the pack that is played, by the names of the things that have them: src/packs/looks.ts */
 export const ofPack = new Map<string, OwnAddress>()
 /** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he has a file of his own (`RIDER`), or stays the game's. */
@@ -144,13 +145,18 @@ export class CrateModels {
     // The colour of its player makes no other model, but its size does, and the engine calls all sizes by one name. A dark spot below it is a matter of what it belongs to.
     const spot = template?.getShadowType() === ShadowType.SHADOW_DECAL ? [template.getShadowTextureName(), template.getShadowSizeX(), template.getShadowSizeY(), template.getShadowOffsetX(), template.getShadowOffsetY()] : ''
     const runsOn = this.partsOf(robj).some(part => part.Class_ID() === RenderObjClass_CLASSID_MESH && isTread(part as MeshClass)) && !movesTracks(template)
-    const name = `${robj.Get_Name()} ${this.sizeOf(robj, tree)} ${robj.Get_Num_Sub_Objects()} ${spot}${runsOn ? ' runs on' : ''}${template && ofPack.get(template.getName())?.address || ''}`, held = `${name} held`
+    const name = `${robj.Get_Name()} ${this.sizeOf(robj, tree)} ${robj.Get_Num_Sub_Objects()} ${spot}${runsOn ? ' runs on' : ''}${template && ofPack.get(template.getName())?.address || ''}${this.kindOf(robj, template)}`, held = `${name} held`
     // One whose bones can be held does for one that nobody holds yet.
     const isControlled = tree !== null && ((isHeld ?? tree.Is_Held) || this.known.has(held)), key = isControlled ? held : name
     let known = this.known.get(key)
     if (!known) this.known.set(key, (known = this.meet(robj, tree, isControlled, template)))
     robj.Crate_Model = known
     return known
+  }
+  /** One model of the game may stand for several things, and the table of traits may say that they do not look alike: then it is a model for each. */
+  private kindOf(robj: RenderObjClass, template: ThingTemplate | null): string {
+    const lines = ownFor(this.ours, robj.Get_Name().toLowerCase(), template)?.traits
+    return template && lines?.some(({ kind }) => kind !== '') ? linesOfThing(lines, template.getName()).map(({ name }) => ` is ${name}`).join('') : ''
   }
   private sizeOf(robj: RenderObjClass, tree: HTreeClass | null): number {
     if (tree) return (tree as unknown as { ScaleFactor: number }).ScaleFactor
@@ -179,7 +185,7 @@ export class CrateModels {
     if (known.look === null) this.drawn.set(robj.Get_Name(), false)
     if (own !== undefined && known.look !== null) {
       known.isMan = own.men !== null
-      this.sink.addOwn?.(known.look, own, this.theirs(robj, tree))
+      this.sink.addOwn?.(known.look, own.traits?.some(({ kind }) => kind !== '') ? { ...own, thing: template?.getName() ?? '' } : own, this.theirs(robj, tree))
     }
     return known
   }

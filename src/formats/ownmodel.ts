@@ -3,7 +3,7 @@
 
 import { Glb, type Gltf, type GltfTexture } from './glb.ts'
 import { type Men, wordsOfText } from './movements.ts'
-import { type Drawn, keyOf, traitOf, traitsIn, withoutLetter } from './traits.ts'
+import { type Drawn, keyOf, settle, traitOf, traitsIn, withoutLetter } from './traits.ts'
 
 /** What has to be known of the game's model. */
 export interface Theirs {
@@ -130,7 +130,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   if (file.length > MOST.bytes) throw new Error(`The file has ${(file.length / 1e6).toFixed(1)} MB. ${MOST.bytes >> 20} are the most.`)
   const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
   countAll(json)
-  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; brings?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
+  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; brings?: unknown; needs?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
   const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', brings: said.flatMap(({ brings }) => Object.entries(typeof brings === 'object' ? brings ?? {} : {})).flatMap(([by, way]) => listOf(way).slice(0, 1).map(carries => ({ by: by.trim().toLowerCase(), carries }))), treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], traits: [], pictures: [] }
 
@@ -245,6 +245,10 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   })
   if (model.meshes.length === 0) throw new Error('There is no mesh in it.')
   model.traits = traitsIn(model.meshes.map(({ name }) => name))
+  // `needs` in the extras, `{ "c": "i:1" }`: all of the letter c, or one as `c:2`, want this one, or any of a letter. The table of traits says the same, and goes before it.
+  const needs = said.flatMap(({ needs }) => Object.entries(typeof needs === 'object' ? needs ?? {} : {})), named = (word: string): Drawn[] => model.traits.filter(one => one.letter === word || keyOf(one) === word)
+  const wants = (one: Drawn): string[] => needs.filter(([who]) => named(who.trim().toLowerCase()).includes(one)).flatMap(([, what]) => listOf(what)).flatMap(word => (named(word).length > 0 ? named(word).map(({ name }) => name) : [word]))
+  if (needs.length > 0) model.traits = settle(model.traits.map(one => ({ ...one, needs: wants(one) })))
   return model
 }
 
@@ -390,6 +394,9 @@ function wordsOfTraits(traits: readonly Drawn[], parts: readonly number[]): numb
   return traits.length === 0 ? [] : [traits.length, ...traits.flatMap(({ letter, shares, needs, excludes, from, ends }) => [letter.charCodeAt(0), shares.length === 0 ? 1 : 0, ...bits(needs), ...bits(excludes), from, ...ends]), ...parts]
 }
 
+/** The way to carry something of this name. `hat` is that of everybody who holds a hat, and of who carries a bayonet it is `bayonet_hat`. */
+export const wayOf = (carries: string, way: string, { movements }: Pick<Men, 'movements'>): string => (movements.some(({ name }) => name.startsWith(`${carries}_${way}/`)) ? `${carries}_${way}` : way)
+
 /** `When` of rust/draw/src/enhance_men.rs */
 const ARMED = 0xffffffff
 /** `Man::read` of rust/draw/src/enhance_men.rs: how he carries what he has, and what brings him another way, his bones at rest, and which parts of the game's model hang at the end of his barrel, and how. */
@@ -404,7 +411,7 @@ function wordsOfMan({ carries, brings, traits, without }: OwnModel, { rest, size
     ...hung.map(({ on, end }) => [...turned(back(end.turn), on.turn), ...rotate(back(end.turn), plus(on.place, end.place, -1)), 1]),
   ]
   const others = brings.map(({ by, carries }) => ({ by: by === 'armed' ? ARMED : traits.findIndex(one => keyOf(one) === by), carries })).filter(({ by }) => by >= 0)
-  const words = [...wordsOfText(carries), others.length, ...others.flatMap(({ by, carries }) => [by, ...wordsOfText(carries)]), rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
+  const words = [...wordsOfText(carries), others.length, ...others.flatMap(({ by, carries: way }) => [by, ...wordsOfText(wayOf(carries, way, men))]), rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
   const all = new Uint32Array(words.length + 1 + 8 * poses.length), numbers = new Float32Array(all.buffer)
   all.set(words)
   numbers[words.length] = size

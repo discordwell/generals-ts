@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { writeZip } from '../src/formats/zip.ts'
+import { linesFor } from '../src/formats/traitstable.ts'
 import { LARGEST, NAMES, namesFile, openPack, packFile, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
 import { filesOf } from '../tools/pack.ts'
 
@@ -25,6 +26,14 @@ test('a pack is opened: its name, how it is played, and its files', () => {
 test('a line of its one text is a line of one of its files', () => {
   const { pack } = openPack(files({ 'events/b.json5': '\n\n x: 1', 'rules/a.json5': '/* { */ // {\n{\n "Ranger": { price: 7 },\n}\n' })), lines = pack!.set.split('\n')
   for (const [word, file, line] of [['Ranger', 'rules/a.json5', 3], ['x: 1', 'events/b.json5', 3], ['Wizard Wars', 'pack.json5', 1]] as const) assert.deepEqual(whereIs(pack!.set, lines.findIndex(text => text.includes(word)) + 1), { file, line })
+})
+
+test('a pack has a table of its own for who wears what of its models, and what is wrong in it is told by its line', () => {
+  const table = `{\n kinds: { mage: "wizard" },\n traits: { mage: { hat: { mesh: "b:1", often: "1 in 12" } } } }`, { pack } = openPack(files({ 'traits.json5': table, 'assets/Wizard.glb': '1' }))
+  assert.deepEqual(linesFor(pack!.traits, 'Wizard.glb').map(({ name, shares }) => [name, shares]), [['hat', [1 / 12]]])
+  assert.equal(pack!.set.includes('hat'), false)
+  assert.match(said({ 'traits.json5': table }).join(), /^traits\.json5:2: mage: there is no model wizard\.glb in assets\/$/)
+  assert.match(said({ 'traits.json5': 'traits: { wizard: {\n hat: { mesh: "b:1", speed: 7 } } }', 'assets/wizard.glb': '1' }).join(), /^traits\.json5:2: a trait has mesh, often, needs, excludes, moves, kind, and no speed$/)
 })
 
 test('all that is wrong is told at once, each with its file and line', () => {

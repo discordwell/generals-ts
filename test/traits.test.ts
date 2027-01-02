@@ -61,7 +61,7 @@ test('whoever rises keeps all that he has, and what comes to it stays away where
 })
 
 test('what makes no sense is an error in words', () => {
-  for (const names of [['a:1/0 x'], ['a:1/1 x'], ['a:1/1000 x'], ['a: 1 x'], ['a:x'], ['ab:1 x'], ['a:1/2/3 x'], ['a:1/2 x', 'a:2/2 x', 'a:3/9 x'], ['a:1/2 x', 'a:2/2 x', 'a:3 x'], ['a:1 x', 'a:1/4 y']]) assert.throws(() => traitsIn(names), Error, names.join())
+  for (const names of [['a:1/0 x'], ['a:1/1000 x'], ['a: 1 x'], ['a:x'], ['ab:1 x'], ['a:1/2/3 x'], ['a:1/2 x', 'a:2/2 x', 'a:3/9 x'], ['a:1/2 x', 'a:2/2 x', 'a:3 x'], ['a:1 x', 'a:1/4 y']]) assert.throws(() => traitsIn(names), Error, names.join())
   assert.doesNotThrow(() => traitsIn(['a:1/3 x', 'a:2/3 x', 'a:3/3 x', 'body', 'track_left']))
   for (const bad of [{ needs: ['hat'] }, { needs: ['a:2'] }, { needs: ['b:1'] }, { needs: ['b:1', 'b:2'] }, { shares: [1 / 2, 1 / 4, 1, 1] }, { shares: [0] }, { shares: [1 / 4, 1 / 3] }, { shares: [0, 0, 1 / 4, 1 / 2] }]) assert.throws(() => settle([trait('a:1', 'a:1', bad), trait('a:2'), trait('b:1', 'b:1', { excludes: ['a:2'] }), trait('b:2')]), Error, JSON.stringify(bad))
   assert.deepEqual(['a:2/4 turret', 'b:1/12 card', 'track_left', 'C:10'].map(name => [withoutLetter(name), traitOf(name)]), [['turret', 'a:2'], ['card', 'b:1'], ['track_left', null], ['', 'c:10']])

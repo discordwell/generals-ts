@@ -27,6 +27,7 @@ import { brandIn } from '../src/packs/brand.ts'
 import { shareFiles } from './host/files.ts'
 import { picturesBeside } from './models/beside.ts'
 import { addressOf, besideOf, readStore } from './models/list.ts'
+import { tableIn, traitsFor } from './models/table.ts'
 import { filesOf } from './pack.ts'
 import { namedMachines } from './relay/machines.ts'
 import { NativeReferees } from './relay/referee.ts'
@@ -149,12 +150,13 @@ const published = ({ source }: Origin): string => (/^https:\/\/github\.com\/.+\/
  * Those of the store are in the list alone, since every page fetches them from there. Whoever has a folder of his own sees what lies in it and nothing else.
  */
 export function modelFiles(own?: string, elsewhere = '', store = own === undefined ? readStore() : []): Map<string, Uint8Array> {
-  const files = new Map<string, Uint8Array>(), folder = own ?? join(root, 'models'), models: PageModels['models'] = [], pictures: string[] = []
+  const files = new Map<string, Uint8Array>(), folder = own ?? join(root, 'models'), models: PageModels['models'] = [], pictures: string[] = [], { table, mistakes } = tableIn(folder)
+  for (const { line, text } of mistakes) console.warn(`models/traits.json5, line ${line}: ${text}`)
   /** Where it stands in the list of the pictures */
   const among = (address: string): number => (pictures.includes(address) ? pictures.indexOf(address) : pictures.push(address) - 1)
   for (const one of store) {
     const { name, replaces, isMan = false, treads = [], pictures: beside = [] } = one
-    if (replaces) models.push({ replaces, address: addressOf(one), isMan, treads, pictures: Object.fromEntries(beside.map(picture => [picture, among(addressOf(besideOf(store, name, picture)))])) })
+    if (replaces) models.push({ replaces, address: addressOf(one), isMan, treads, pictures: Object.fromEntries(beside.map(picture => [picture, among(addressOf(besideOf(store, name, picture)))])), ...traitsFor(table, name) })
   }
   const put = (path: string): string => {
     const content = readFileSync(join(folder, path)), end = extname(path), address = `model-${basename(path, end).replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}${end.toLowerCase()}`
@@ -165,7 +167,7 @@ export function modelFiles(own?: string, elsewhere = '', store = own === undefin
   for (const name of existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []) {
     try {
       const model = readOwnModel(readFileSync(join(folder, name)), name), beside = Object.fromEntries(picturesBeside(model).map(picture => [picture, among(put(picture))]))
-      models.push({ replaces: model.replaces, address: put(name), isMan: model.carries !== '', treads: model.treads, pictures: beside })
+      models.push({ replaces: model.replaces, address: put(name), isMan: model.carries !== '', treads: model.treads, pictures: beside, ...traitsFor(table, name) })
     } catch (error) {
       console.warn(`models/${name} is left out, and the game's own stays: ${(error as Error).message}`)
     }

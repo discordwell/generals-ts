@@ -1,6 +1,8 @@
 //! By what one of a kind differs from another, as src/formats/traits.ts has it: a face, an ace on a helmet, another nose of a truck. Each trait is drawn for itself out of the outfit of a unit, a number that comes with its row. What belongs
 //! to a trait that somebody does not wear is hidden like a part that the game does not show (`Unit::set_hidden`): so the picture, the shadow and whoever stands behind a house have the same, and the shaders know nothing of it.
 
+use std::collections::BTreeSet;
+
 use crate::format::Hidden;
 
 #[derive(Clone, Debug)]
@@ -9,6 +11,8 @@ struct Trait {
     /// It takes turns with the others of its letter that do so, for all that the rest leave.
     is_usual: bool,
     needs: u64,
+    /// How many letters stand in `needs`. Of one letter nobody has two, so of several needs with one letter any does.
+    wants: u32,
     excludes: u64,
     /// Else its place in a lot: where that begins, and how far it goes at each rank
     from: u32,
@@ -56,14 +60,20 @@ impl Traits {
             letter,
             is_usual: is_usual != 0,
             needs: both(a, b),
+            wants: 0,
             excludes: both(c, d),
             from,
             ends,
         };
-        let all: Vec<Trait> = all.as_chunks().0.iter().map(read).collect();
+        let mut all: Vec<Trait> = all.as_chunks().0.iter().take(u64::BITS as usize + 1).map(read).collect();
+        (all.len() <= u64::BITS as usize).then_some(())?;
+        let letters: Vec<u32> = all.iter().map(|one| one.letter).collect();
+        for one in &mut all {
+            let asked = letters.iter().enumerate().filter(|(at, _)| one.needs >> at & 1 != 0);
+            one.wants = asked.map(|(_, letter)| letter).collect::<BTreeSet<_>>().len() as u32;
+        }
         let parts: Vec<Part> = parts.iter().map(|word| Part { number: word & 255, of: word >> 8 & 255, of_trait: word >> 16 }).collect();
-        let fits = all.len() <= u64::BITS as usize
-            && parts.iter().all(|part| part.number < 32 * size_of::<Hidden>() as u32 / 4 && (part.of_trait as usize) < all.len());
+        let fits = parts.iter().all(|part| part.number < 32 * size_of::<Hidden>() as u32 / 4 && (part.of_trait as usize) < all.len());
         fits.then_some(Traits { all, parts })
     }
     pub fn is_empty(&self) -> bool {
@@ -80,7 +90,7 @@ impl Traits {
         for now in 0..RANKS.min(rank as usize + 1) {
             let mut from = 0;
             for own in self.all.chunk_by(|a, b| a.letter == b.letter) {
-                let may = |&at: &usize| self.all[at].needs & !worn == 0 && self.all[at].excludes & worn == 0 && !bars(worn, at);
+                let may = |&at: &usize| (self.all[at].needs & worn).count_ones() == self.all[at].wants && self.all[at].excludes & worn == 0 && !bars(worn, at);
                 let first = lot(outfit, own[0].letter, 0);
                 let all = || from..from + own.len();
                 let rare = all().find(|&at| (self.all[at].from..self.all[at].ends[now]).contains(&first));

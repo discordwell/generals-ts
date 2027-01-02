@@ -1,0 +1,56 @@
+// No two of a kind are quite alike. This table says how often somebody has something, what goes with what, and which movements come with it.
+// Whoever makes models changes a number here and nothing else. What a model has at all, its meshes say by their names: docs/own-models.md, "No two quite alike".
+// What is not said here is as those names say: of a:1, a:2, a:3 each has one in turns, and b:1/12 is on one in twelve.
+//
+//   node tools/models/forty.ts ranger                        forty of them side by side, as they come in the game
+//   node tools/models/forty.ts ranger "face 3, ace"          forty who all have these two
+//   node tools/models/forty.ts --check                       what is wrong in here, in words
+{
+  // Who is meant by a word. Behind it stand files of this folder without .glb, or other words.
+  kinds: {
+    "ranger": "airngr_skn",
+    "missile defender": "nithnt_skn",
+    "pathfinder": "aipfdr_skn",
+    "pilot": "airplt_skn",
+    "red guard": "nicnsc_skn",
+    "tank hunter": "nimsst_skn",
+    "minigunner": "nicnsci_skn",
+    "hacker": "nihckr_skn",
+    "rebel": "uirgrd_skn",
+    "toxin rebel": "uirgrdtox_skn",
+    "tunnel defender": "uitunf_skn, uitunftox_skn",
+    "stinger soldier": "uismsd_skn",
+    "terrorist": "uitrst_skn",
+    "worker": "uiwrkr_skn",
+    // Whole and damaged together: a vehicle has the same things when it is hit.
+    "technical": "uvtechtrck, uvtechtrck_d, uvtechjeep, uvtechjeep_d, uvtechvan, uvtechvan_d",
+
+    "America's soldiers": "ranger, missile defender, pathfinder, pilot",
+    "China's soldiers": "red guard, tank hunter, minigunner, hacker",
+    "the GLA's soldiers": "rebel, tunnel defender, stinger soldier, terrorist, worker",
+  },
+
+  // For each word of above, or for a file, what its things may have. Who is in several gets the lines of all; of two lines for the same mesh the upper one counts.
+  //   mesh: "b:1"            the letter and number before the names of its meshes. A letter alone means all of that letter: "face 1", "face 2", "face 3"
+  //   often: "in turns"      each has one of those of its letter that say so, as many of each
+  //   often: "1 in 12"       one in twelve has it. Nobody has two of one letter.
+  //   often: { veteran: "1 in 12", elite: "1 in 4", heroic: "all" }
+  //                          more of them have it the higher their rank is. A rank that is not named is as the one below it, and a recruit that is not named has none ("never"). Nobody loses anything with his rank, so the
+  //                          numbers may not fall. It wants a letter of its own, or one with others that are as rare: all of a letter together, each at its largest, are at most the whole.
+  //                          Badges for all veterans and one of three things for who is heroic, whatever the meshes say behind their stroke (v:1/1, h:1/3, h:2/3, h:3/3):
+  //                            badge: { mesh: "v:1", often: { veteran: "all" } },
+  //                            trophy: { mesh: "h", often: { heroic: "1 in 3" } },
+  //   needs: "helmet"        only who wears that gets it. Several with commas: all of them
+  //   excludes: "goggles"    who has this one has none of those: they go and this one stays
+  //   kind: "Rock"           for a model that several things of the game have: whose name has this in it has just this one of its letter. Whoever is called otherwise draws as ever.
+  //   moves: "hat"           he does things in a way of his own: who carries a rifle by the movements rifle_hat/run, rifle_hat/stand and so on, and what is not there as usual. Of two such things the upper one goes first.
+  traits: {
+    "America's soldiers": { face: { mesh: "a", often: "in turns" } },
+    "China's soldiers": { face: { mesh: "a", often: "in turns" } },
+    "the GLA's soldiers": { face: { mesh: "a", often: "in turns" } },
+    "toxin rebel": { mask: { mesh: "a", often: "in turns" } },
+    "ranger": { gear: { mesh: "b", often: "in turns" } },
+    "pilot": { board: { mesh: "b", often: "in turns" } },
+    "rebel": { shirt: { mesh: "b", often: "in turns" } },
+  },
+}

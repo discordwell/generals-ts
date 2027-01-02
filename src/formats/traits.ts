@@ -9,7 +9,7 @@ export interface Trait {
   number: number
   /** How many have it, as a part of 1: one number, or one for each rank (recruit, veteran, elite, heroic), and then it never falls. Empty: a usual one, which takes turns with the other usual ones of its letter for all that the rest leave. */
   shares: readonly number[]
-  /** Names of others. Who does not wear all of the first, or wears one of the second, does not get it. They bind the one that says them and not those that they name. */
+  /** Names of others. Who does not wear all of the first, or wears one of the second, does not get it. They bind the one that says them and not those that they name. Of one letter nobody has two, so of several needs with one letter any does. */
   needs: readonly string[]
   excludes: readonly string[]
   /** The way to do things, the first half of the names of movements, that is asked before the usual one. Empty: it brings none. */
@@ -50,7 +50,7 @@ export function traitsIn(names: readonly string[]): Drawn[] {
       if (/^\s*\w{1,2}\s*:/.test(name)) throw new Error(`'${name}' begins like a letter and is none: a:1, or b:1/12 for one in twelve.`)
       continue
     }
-    if (shares[0]! > 0.5) throw new Error(`'${name}': one in ${rare} there cannot be.`)
+    if (shares[0]! > 1) throw new Error(`'${name}': one in ${rare} there cannot be.`)
     if ((all.get(key) ?? { shares }).shares[0] !== shares[0]) throw new Error(`'${name}': others with ${key} say something else. All of them have to say how rare it is, and the same.`)
     all.set(key, { name: key, letter: key[0]!, number: Number(key.slice(2)), shares, needs: [], excludes: [], movements: '' })
   }
@@ -75,7 +75,7 @@ export function settle(traits: readonly Trait[]): Drawn[] {
       if (there.letter === letter) throw new Error(`${name} asks for ${other}, which has its own letter: of one letter nobody has two.`)
       asked.get(letter)!.add(there.letter)
     }
-    if (new Set(needs.map(need => byName.get(need)!.letter)).size < needs.length || needs.some(need => excludes.includes(need))) throw new Error(`${name} needs what nobody has together.`)
+    if (needs.some(need => excludes.includes(need))) throw new Error(`${name} needs what nobody has together.`)
   }
   const ordered: Drawn[] = [], done = new Set<string>()
   while (done.size < letters.length) {
@@ -108,7 +108,8 @@ const lot = (outfit: number, letter: string, round: 0 | 1): number => mixed(mixe
 /** Those that somebody with this outfit has at this rank. What came first stays: nothing comes that does not go with it. */
 export function wornBy(outfit: number, traits: readonly Drawn[], rank = 0): Drawn[] {
   const worn: Drawn[] = [], has = (name: string): boolean => worn.some(one => one.name === name)
-  const may = ({ name, letter, needs, excludes }: Drawn): boolean => needs.every(has) && !excludes.some(has) && !worn.some(other => other.letter === letter || other.excludes.includes(name))
+  const lettersOf = (names: readonly string[]): number => new Set(names.map(name => traits.find(one => one.name === name)!.letter)).size
+  const may = ({ name, letter, needs, excludes }: Drawn): boolean => (needs.length === 0 || needs.filter(has).length === lettersOf(needs)) && !excludes.some(has) && !worn.some(other => other.letter === letter || other.excludes.includes(name))
   for (let now = 0; now <= rank; now++) for (let from = 0, to = 0; from < traits.length; from = to) {
     const { letter } = traits[from]!
     while (traits[to]?.letter === letter) to++

@@ -1,0 +1,107 @@
+// models/traits.json5 is written by people who make models, and the same file comes with a pack of a stranger. It has to do what its comments say, and a mistake in it has to be told by its line.
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { type OwnMesh, readOwnModel } from '../src/formats/ownmodel.ts'
+import { type Drawn, settle, traitOf, traitsIn, wornBy } from '../src/formats/traits.ts'
+import { byTable, checkTable, linesFor, readTraitsTable, sharesOf, withTable } from '../src/formats/traitstable.ts'
+
+const TABLE = `{
+  kinds: { soldier: "man_a", "men": ["soldier", "man_b"] },
+  traits: {
+    soldier: {
+      hat: { mesh: "c:2", often: "1 in 20", excludes: "goggles, ace", moves: "hat" },
+      ace: { mesh: "b:1", often: "1 in 10", needs: "helmet" },
+    },
+    men: {
+      face: { mesh: "a" },
+      helmet: { mesh: "c", moves: "bayonet_proud" },
+      goggles: { mesh: "d:1", needs: "helmet" },
+    },
+  },
+}`
+const MESHES = ['body', 'a:1 head', 'a:2 head', 'a:3 head', 'b:1/12 ace', 'c:1 helmet', 'c:3 helmet', 'c:2/60 hat', 'd:1/2 goggles']
+const traitsOf = (text: string, meshes: readonly string[] = MESHES, file = 'man_a'): Drawn[] => withTable(traitsIn(meshes), linesFor(readTraitsTable(text).table, file))
+
+test('the table says how often, what goes together and which movements come with it', () => {
+  const { mistakes } = readTraitsTable(TABLE)
+  assert.deepEqual(mistakes, [])
+  const traits = traitsOf(TABLE), shares = sharesOf(traits), share = (name: string): number => shares.get(name)!
+  const near = (name: string, is: number): void => assert.ok(Math.abs(share(name) / is - 1) < 0.05, `${name}: ${share(name)} and not ${is}`)
+  for (const number of [1, 2, 3]) near(`face ${number}`, 1 / 3)
+  near('hat', 1 / 20)
+  near('helmet 1', 19 / 40)
+  near('helmet 3', 19 / 40)
+  near('ace', (1 / 10) * (19 / 20)) // One of the helmets, whichever
+  near('goggles', (1 / 2) * (19 / 20))
+  assert.equal(traits.find(({ name }) => name === 'hat')?.movements, 'hat')
+  for (let outfit = 0; outfit < 20_000; outfit++) {
+    const names = wornBy(outfit, traits).map(({ name }) => name)
+    assert.ok(!names.includes('hat') || !names.some(name => /goggles|^ace|helmet/.test(name)), names.join(', '))
+  }
+  // By rank
+  const risen = traitsOf('traits: { man_a: { ace: { mesh: "b:1", often: { veteran: "1 in 10", heroic: "all" } } } }')
+  assert.deepEqual([0, 1, 2, 3].map(rank => Math.round(sharesOf(risen, rank).get('ace')! * 100)), [0, 10, 10, 100])
+  const heroes = withTable(traitsIn(['v:1/1 badge', 'h:1/3 skull', 'h:2/3 rose', 'h:3/3 flag']), linesFor(readTraitsTable('traits: { truck: { badge: { mesh: "v", often: { veteran: "all" } }, trophy: { mesh: "h", often: { heroic: "1 in 3" } } } }').table, 'truck'))
+  for (let outfit = 0; outfit < 1000; outfit++) assert.deepEqual([0, 1, 2, 3].map(rank => wornBy(outfit, heroes, rank).map(({ letter }) => letter).sort().join('')), ['', 'v', 'v', 'hv'])
+  // The second kind has only the lines of both.
+  assert.deepEqual(traitsOf(TABLE, MESHES, 'man_b').find(({ letter, number }) => letter === 'b' && number === 1)?.shares, [1 / 12])
+  // What a file says of its needs counts until the table says it.
+  const own = settle(traitsIn(MESHES).map(one => (one.letter === 'b' ? { ...one, needs: ['c:2'] } : one))), needsOf = (text: string): readonly string[] => withTable(own, linesFor(readTraitsTable(text).table, 'man_a')).find(({ letter }) => letter === 'b')!.needs
+  assert.deepEqual([needsOf('traits: { man_a: { hat: { mesh: "c:2" } } }'), needsOf('traits: { man_a: { ace: { mesh: "b:1", needs: "helmet" }, helmet: { mesh: "c:1" } } }')], [['hat'], ['helmet']])
+  // Without a line for a kind all is as the names of its meshes say.
+  assert.deepEqual(traitsOf(TABLE, MESHES, 'man_c'), traitsIn(MESHES))
+})
+
+test('what moves with a thing stands in the order of the table, behind the weapon of an upgrade alone, and goes before what the file says', () => {
+  const lines = linesFor(readTraitsTable('traits: { man_a: { hat: { mesh: "c:2", moves: "hat" }, ace: { mesh: "b:1", moves: "proud" } } }').table, 'man_a'), traits = traitsIn(MESHES)
+  const brings = (...own: [by: string, carries: string][]): string => byTable({ meshes: [], traits, brings: own.map(([by, carries]) => ({ by, carries })) }, lines).brings.map(({ by, carries }) => `${by} ${carries}`).join(', ')
+  assert.equal(brings(), 'c:2 hat, b:1 proud')
+  assert.equal(brings(['armed', 'rifle'], ['d:1', 'blind'], ['c:2', 'other']), 'armed rifle, c:2 hat, b:1 proud, d:1 blind')
+  assert.equal(brings(['d:1', 'blind'], ['armed', 'rifle']), 'c:2 hat, b:1 proud, d:1 blind, armed rifle')
+})
+
+// The same man of the mob stands for the one who throws stones and for the one who throws bottles.
+test('of a model that several things have, one whose name the table knows has what is his and nothing else of that letter', () => {
+  const lines = linesFor(readTraitsTable('traits: { man_a: { stone: { mesh: "c:1", kind: "Rock" }, bottle: { mesh: "c:3", kind: "bottle" }, ace: { mesh: "b:1" } } }').table, 'man_a')
+  const own = { meshes: MESHES.map(name => ({ name, trait: traitOf(name) }) as OwnMesh), traits: traitsIn(MESHES), brings: [] }, of = (thing: string): [string[], string[]] => {
+    const { meshes, traits } = byTable(own, lines, thing)
+    return [meshes.flatMap(({ trait }) => (trait?.startsWith('c') ? [trait] : [])), traits.flatMap(({ letter, name }) => (letter === 'c' ? [name] : []))]
+  }
+  assert.deepEqual([of('MobManRock02'), of('MobManBottle01'), of('')], [[['c:1'], ['stone']], [['c:3'], ['bottle']], [['c:1', 'c:3', 'c:2'], ['c:2', 'stone', 'bottle']]])
+  for (let outfit = 0; outfit < 1000; outfit++) assert.ok(wornBy(outfit, byTable(own, lines, 'MobManRock02').traits).some(({ name }) => name === 'stone'))
+})
+
+test('what is wrong in the table is said with its line, and the rest counts', () => {
+  const { table, mistakes } = readTraitsTable(`kinds: { men: "men, man_a", others: "ghost" },
+traits: {
+  men: {
+    face: { mesh: "a", often: "sometimes" },
+    ace: { mesh: "b:1", oftn: 12 },
+    hat: { often: "1 in 20" },
+    helmet: { mesh: "c" },
+    nose: { mesh: "q:1" },
+  },
+  nobody: { face: { mesh: "a" } },
+},
+colours: {},`)
+  assert.deepEqual(mistakes.map(({ line }) => line), [4, 5, 6, 12])
+  assert.deepEqual(checkTable(table, new Map([['man_a', traitsIn(MESHES)]])).map(({ line, text }) => `${line}: ${text}`), ['1: others: there is no model ghost', '8: nose: no mesh of men is called q:1', '10: nobody is no word of kinds and no model'])
+  const wrong = (lines: string): string[] => checkTable(readTraitsTable(`traits: { man_a: { ${lines} } }`).table, new Map([['man_a', traitsIn(MESHES)]])).map(({ text }) => text)
+  assert.match(wrong('ace: { mesh: "b:1", needs: "goggles" }, goggles: { mesh: "d:1", needs: "ace" }')[0]!, /ring/)
+  assert.match(wrong('ace: { mesh: "b:1", needs: "goggles, hat" }, hat: { mesh: "c:2", excludes: "goggles" }, goggles: { mesh: "d:1" }')[0]!, /Nobody ever has ace\. It needs goggles, hat, and hat excludes goggles/)
+  assert.match(wrong('ace: { mesh: "b:1", needs: "crown" }')[0]!, /needs crown, and there is none/)
+  assert.match(wrong('ace: { mesh: "b:1", excludes: "goggles" }, goggles: { mesh: "d:1", excludes: "ace" }')[0]!, /Only the one that stays/)
+  assert.match(wrong('hat: { mesh: "c:2", often: "1 in 200" }')[0]!, /share goes from/)
+  // A table of a stranger that means itself over and over comes to an end.
+  const many = Array.from({ length: 400 }, (_, i) => `k${i}: "k${(i + 1) % 400}, k${(i * 7) % 400}, man_a"`).join(', ')
+  assert.equal(linesFor(readTraitsTable(`kinds: { ${many} }, traits: { k3: { face: { mesh: "a" } } }`).table, 'man_a').length, 1)
+})
+
+test('our own table fits on our own models', () => {
+  const folder = join(import.meta.dirname, '../models'), { table, mistakes } = readTraitsTable(readFileSync(join(folder, 'traits.json5'), 'utf8'))
+  assert.deepEqual(mistakes, [])
+  const files = readdirSync(folder).filter(name => name.endsWith('.glb')).map(name => [name, readOwnModel(readFileSync(join(folder, name)), name).traits] as const)
+  assert.deepEqual(checkTable(table, new Map(files)), [])
+})

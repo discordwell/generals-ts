@@ -48,6 +48,7 @@ As soon as you have a picture you want a folder:
 | `assets/` | Pictures (PNG, JPEG, WebP), sounds and music (OGG, MP3, WAV), models (`.glb`, from Blender and others): [all words](pack-brand.md) |
 | `maps/` | Maps, each in a folder of its name, from the game's WorldBuilder or [from a plan](maps.md) |
 | `campaign.json5` | Missions in an order, with what one reads before them: [campaigns.md](campaigns.md) |
+| `traits.json5` | Who of a kind has what of your models, a hat for one in twelve: [pack-brand.md](pack-brand.md) |
 | `text/` | Your texts in other languages: `de.json5` with `{ "Giant": "Riese" }` |
 
 ```json5

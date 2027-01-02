@@ -40,6 +40,8 @@ export interface Cell {
   enhance?: number
   /** Also where his points are counted he stands on the ground, which darkens what touches it. */
   onGround?: boolean
+  /** At its foot */
+  says?: string
   /** Frames of the logic, one after the other. The last one is shown. */
   frames: Bytes[]
   view: Bytes
@@ -150,7 +152,7 @@ async function show(order: ShowOrder): Promise<Shown & { half: Drawn | null }> {
   // Its text is in it.
   if (kept) paper.drawImage(await createImageBitmap(new Blob([bytesOf(kept)]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), 0, 0)
   else heads.forEach((head, x) => write(head, x * size + 6, 17))
-  const cells = rows.map((cells, y) => cells.map(({ isOurs, isNight, enhance: step = enhance, onGround = false, frames, view }, x) => {
+  const cells = rows.map((cells, y) => cells.map(({ isOurs, isNight, enhance: step = enhance, onGround = false, says = '', frames, view }, x) => {
     if (kept && !isOurs) return { covered: 0, points: '' }
     drawing.setWeather(new Float32Array(bytesOf(isNight ? night : weather).buffer))
     drawing.setEnhance(step)
@@ -167,6 +169,7 @@ async function show(order: ShowOrder): Promise<Shown & { half: Drawn | null }> {
     for (let i = 0; i < (own.isWarm ? 1 : 6); i++) draw()
     own.isWarm = true
     paper.drawImage(canvas, x * size, y * size + HEAD)
+    write(says, x * size + 6, (y + 1) * size + HEAD - 6)
     // Once more for counting: the shadow on the ground is no part of the model.
     if (!onGround) look(null)
     drawing.setShadows('none')
