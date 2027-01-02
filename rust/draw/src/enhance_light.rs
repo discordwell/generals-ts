@@ -927,6 +927,41 @@ pub fn fires(lights: &[Lamp], is_night: bool) -> Vec<Lamp> {
     lights.iter().map(|light| Lamp { diffuse: warm(light.diffuse), ambient: warm(light.ambient), ..*light }).collect()
 }
 
+/// So many cells across and down lie over the units of a picture, and each knows which lights reach into it: in a battle there are sixty lights, and a point has some few of them. `TOGETHER` in the shader
+pub const CELLS: usize = 16;
+/// A bit for each light, and how a place becomes a cell: where the first one begins, and one over how wide and how long they are
+#[derive(Clone, Copy, Debug)]
+pub struct Reached {
+    pub cells: [[u32; 2]; CELLS * CELLS],
+    pub way: [f32; 4],
+}
+impl Reached {
+    /// Over this part of the map: its least and its greatest X and Y. What lies outside asks all lights.
+    pub fn of(lights: &[Lamp], [least, most]: [[f32; 2]; 2]) -> Reached {
+        let size = [0, 1].map(|k| ((most[k] - least[k]) / CELLS as f32).max(1.0));
+        let mut all = Reached { cells: [[0; 2]; CELLS * CELLS], way: [least[0], least[1], 1.0 / size[0], 1.0 / size[1]] };
+        for (at, light) in lights.iter().take(64).enumerate() {
+            // A hair more, since the shader has worked out its place by itself.
+            let reach = light.outer + 0.1;
+            let [columns, rows] = [0, 1].map(|k| {
+                let cell = |place: f32| ((place - least[k]) / size[k]).floor().clamp(-1.0, CELLS as f32) as i32;
+                cell(light.place[k] - reach).max(0) as usize..(cell(light.place[k] + reach) + 1).clamp(0, CELLS as i32) as usize
+            });
+            for (row, column) in rows.flat_map(|row| columns.clone().map(move |column| (row, column))) {
+                // To the nearest place in the cell
+                let [x, y] = [(0, column), (1, row)].map(|(k, cell)| {
+                    let from = least[k] + cell as f32 * size[k] - light.place[k];
+                    from.max(-from - size[k]).max(0.0)
+                });
+                if x * x + y * y <= reach * reach {
+                    all.cells[row * CELLS + column][at / 32] |= 1 << (at % 32);
+                }
+            }
+        }
+        all
+    }
+}
+
 /// `shownBy`
 pub const OF_ARMY: &str = ".4";
 
@@ -945,6 +980,13 @@ float mostOf(vec3 c) { return max(c.r, max(c.g, c.b)); }
 /// So much of its own light has by night what is painted as `c` in the colour of an army and is `lit` so far: else one does not see whose a vehicle is. All colours alike, but what shines already, as blue does in the light of the
 /// moon, gets no paler by it. It lights nothing around it.
 vec3 shownBy(float his, vec3 colour, vec3 c, vec3 lit) { return isNight() ? OF_ARMY * his * mostOf(c) * max(1. - mostOf(lit), 0.) / max(mostOf(colour), .01) * colour : vec3(0.); }
+/// Which lights reach this cell of the map: `Reached`
+uvec2 reachedAt(vec2 at) {
+  ivec2 cell = ivec2(floor((at - reachWay.xy) * reachWay.zw));
+  if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, ivec2(16)))) return uvec2(0xffffffffu);
+  uvec4 both = reaching[(cell.y * 16 + cell.x) >> 1];
+  return (cell.x & 1) == 0 ? both.xy : both.zw;
+}
 /// The light number `which`, the way to it and how strong it still is here: DX8Wrapper::Set_Light_Environment. 0 if it does not reach so far.
 float reach(int which, out vec3 way) {
   vec4 source = lights[which];
@@ -964,13 +1006,17 @@ vec3 lampsAt(vec3 n, out vec3 mirrored) {
   int set = int(lamps.x & 65535u), many = int(up.w);
   mirrored = suns[set + 3].rgb * pow(max(dot(n, normalize(sight + suns[set].xyz)), 0.), 16.);
   if (many == 0 || lamps.x <= 65535u) return near;
-  for (int i = 0; i < many; i++) {
-    vec3 way;
-    float strength = reach(3 * i, way);
-    if (strength == 0.) continue;
-    vec3 hue = lights[3 * i + 1].rgb * strength;
-    near += hue * max(dot(n, way), 0.) + lights[3 * i + 2].rgb * strength;
-    mirrored += hue * pow(max(dot(n, normalize(sight + way)), 0.), 16.);
+  uvec2 reached = reachedAt(world.xy);
+  for (int first = 0; first < many; first += 8) {
+    uint some = (reached[first >> 5] >> (first & 31)) & 255u; // most of the time none of the eight
+    for (int i = first; some != 0u; i++, some >>= 1) {
+      vec3 way;
+      float strength = (some & 1u) == 0u ? 0. : reach(3 * i, way);
+      if (strength == 0.) continue;
+      vec3 hue = lights[3 * i + 1].rgb * strength;
+      near += hue * max(dot(n, way), 0.) + lights[3 * i + 2].rgb * strength;
+      mirrored += hue * pow(max(dot(n, normalize(sight + way)), 0.), 16.);
+    }
   }
   // Many at once do not add up to a white spot: one still sees who stands there.
   return isNight() ? near * less(near, NEAR) : near / (1. + .5 * near);
@@ -1012,18 +1058,26 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
     hue *= tinted.w;
     light += hue * max(dot(n, way), 0.);
     there += hue * max(dot(uneven, way), 0.);
+#ifndef LESS
     mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), sharp) * max(1. - facing, clamp(4. * dot(bright, way), 0., 1.));
+#endif
   }
   if (many > 0 && lamps.x > 65535u) {
     vec3 near = vec3(0.), nearThere = vec3(0.);
-    for (int i = 0; i < many; i++) {
-      vec3 way;
-      float strength = reach(3 * i, way);
-      if (strength == 0.) continue;
-      vec3 hue = lights[3 * i + 1].rgb * strength * tinted.w, everywhere = lights[3 * i + 2].rgb * strength;
-      near += hue * max(dot(n, way), 0.) + everywhere;
-      nearThere += hue * max(dot(uneven, way), 0.) + everywhere;
-      mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), sharp) * max(1. - facing, clamp(4. * dot(bright, way), 0., 1.));
+    uvec2 reached = reachedAt(world.xy);
+    for (int first = 0; first < many; first += 8) {
+      uint some = (reached[first >> 5] >> (first & 31)) & 255u; // most of the time none of the eight
+      for (int i = first; some != 0u; i++, some >>= 1) {
+        vec3 way;
+        float strength = (some & 1u) == 0u ? 0. : reach(3 * i, way);
+        if (strength == 0.) continue;
+        vec3 hue = lights[3 * i + 1].rgb * strength * tinted.w, everywhere = lights[3 * i + 2].rgb * strength;
+        near += hue * max(dot(n, way), 0.) + everywhere;
+        nearThere += hue * max(dot(uneven, way), 0.) + everywhere;
+#ifndef LESS
+        mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), sharp) * max(1. - facing, clamp(4. * dot(bright, way), 0., 1.));
+#endif
+      }
     }
     // Many at once do not add up to a white spot: one still sees who stands there.
     vec3 part = isNight() ? vec3(less(near, NEAR)) : 1. / (1. + .5 * near);
@@ -1116,7 +1170,35 @@ pub fn on_ground(lights: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Lamp, fires};
+    use super::{CELLS, Lamp, Reached, fires};
+
+    /// On the best card a point of ours cost twice what one of the game's own does: in a battle each worked out sixty lights, of which a few reach it.
+    #[test]
+    fn a_cell_knows_every_light_that_reaches_into_it_and_few_others() {
+        let mut number = 5u32;
+        let mut part = || {
+            number = number.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (number >> 12) as f32 / (1 << 20) as f32
+        };
+        let lights: Vec<Lamp> =
+            (0..64).map(|_| Lamp { place: [600.0 * part() - 100.0, 600.0 * part() - 100.0, 10.0], outer: 20.0 + 60.0 * part(), ..Lamp::default() }).collect();
+        let ends = [[0.0, 20.0], [400.0, 420.0]];
+        let Reached { cells, way } = Reached::of(&lights, ends);
+        let (mut asked, mut reached) = (0, 0);
+        for _ in 0..4000 {
+            let place = [ends[0][0] + 400.0 * part(), ends[0][1] + 400.0 * part()];
+            let [x, y] = [0, 1].map(|k| ((place[k] - way[k]) * way[2 + k]) as usize);
+            let bits = cells[y * CELLS + x];
+            for (at, light) in lights.iter().enumerate() {
+                let is_reached = (light.place[0] - place[0]).hypot(light.place[1] - place[1]) <= light.outer;
+                let knows = bits[at / 32] >> (at % 32) & 1 != 0;
+                assert!(knows || !is_reached, "{at} at {place:?}");
+                asked += knows as u32;
+                reached += is_reached as u32;
+            }
+        }
+        assert!(asked < 2 * reached && asked < 4000 * 64 / 4, "{asked} asked, {reached} reach it");
+    }
 
     #[test]
     fn a_fire_is_orange_by_night_and_a_blue_flash_stays_blue() {

@@ -754,7 +754,11 @@ vec4 madeOf(out vec3 mirrored) {
   if (layer > 0.) base = mix(base, base * houses[int(layer)].rgb, matter[0].a * own.a);
   n *= dot(n, sight) > .3 ? -1. : 1.; // The other side of a thin thing
   float shade = mix(1., facts.r, matter[1].z), rough = clamp(facts.g * matter[1].y, .12, 1.), metal = facts.b * matter[1].x;
+#ifdef LESS
+  vec3 uneven = n;
+#else
   vec3 uneven = turnedBy(n, at);
+#endif
   float his = layer > 0. ? matter[0].a * own.a : 0., cover = coverAt(n, his, matter[2].y > 0. ? facts.r : -1., base); // enhance_lain.rs
   metal *= 1. - cover;
   // What is as rough as cloth and soot has no gloss in the sun, which would lie on black as a grey veil. What lies on it is as bright as ever.
@@ -772,7 +776,8 @@ vec4 madeOf(out vec3 mirrored) {
   // In the original nothing is brighter than its paint. Here it ends softly a little above it, or what faces the sky gets pale.
   float most = max(light.r, max(light.g, light.b));
   if (most > .8) light *= (.8 + .28 * (1. - exp((.8 - most) / .28))) / most;
-  vec3 c = mix(base * light * (1. - metal * (1. - .4 * rough)) + (back + edge) * sky * (1. - .6 * rough) * shade, snowIn(light), cover);
+  vec3 c = base * light * (1. - metal * (1. - .4 * rough)) + (back + edge) * sky * (1. - .6 * rough) * shade;
+  if (cover > 0.) c = mix(c, snowIn(light), cover);
 #ifndef MEN
   if (his > 0.) c += shownBy(his, houses[int(layer)].rgb, base, c) * shade * (1. - cover);
 #endif

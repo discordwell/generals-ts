@@ -42,10 +42,10 @@ pub enum Without {
     Rich = 2048,
     /// Of models of our own, for whoever counts what they take the card (tools/draw/light.ts --of models): the game's own stand there
     Ours = 1 << 12,
-    /// No level with more than a third of the faces
-    Faces = 1 << 13,
-    /// Their shadows
-    Casts = 1 << 14,
+    /// The picture of their normals, and what they throw back of suns and explosions
+    Gloss = 1 << 13,
+    /// Points of them that something else of ours covers in the end: their depth is drawn first
+    Hidden = 1 << 14,
     /// Their light, and all of their pictures but the colour
     Lit = 1 << 15,
     /// All but their corners: the card works these out and draws nothing with them.

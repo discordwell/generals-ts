@@ -17,7 +17,9 @@
 //   --plant 10  three lines more that cost something on purpose: so many milliseconds of the worker, work for the card, a program for each picture. So one sees that it finds them
 //   --base 320  what the planted lines and the three in between have on
 //   --only 2    only the lines whose name begins so
-//   --of models what our own models take (docs/own-models.md), 1,000 a side, in place of the steps: with the game's own, with a third of the faces, without their shadows, without their light, and with their corners alone, of which nothing is drawn
+//   --of models what our own models take (docs/own-models.md), 1,000 a side, in place of the steps: with the game's own, without the light of explosions, without gloss and the picture of their normals, with their depth drawn first, without their light,
+//               and with their corners alone, of which nothing is drawn
+//   --after 600 so many frames of the fight more before it stands still: the armies are in the thick of it then, and more of them in the picture
 //   --models FOLDER  these in place of our own
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -27,7 +29,7 @@ import type { Player } from '../../src/browser/d3d8play.ts'
 import type { Device } from '../../src/browser/d3d8.ts'
 import { BEST } from '../../src/browser/page/settings.ts'
 import { enhanceFrom, WITHOUT } from '../../src/rust/enhance.ts'
-import { lookAtFight, middleOfMap, placeArmies } from '../armies.ts'
+import { lookAtFight, middleOfMap, placeArmies, unitsInSight } from '../armies.ts'
 import { openGame } from '../play.ts'
 import { describePasses, recordPicture } from './passes.ts'
 
@@ -35,7 +37,7 @@ const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     card: { type: 'boolean', default: false }, size: { type: 'string', default: '2880x1800' }, ratio: { type: 'string', default: '2' }, map: { type: 'string', default: 'Tournament Desert' }, units: { type: 'string' },
-    seconds: { type: 'string', default: '2' }, out: { type: 'string', default: '.audit/light' }, art: { type: 'string' }, count: { type: 'boolean', default: false }, plant: { type: 'string' }, base: { type: 'string' }, only: { type: 'string' }, of: { type: 'string', default: 'light' }, models: { type: 'string' },
+    seconds: { type: 'string', default: '2' }, out: { type: 'string', default: '.audit/light' }, art: { type: 'string' }, count: { type: 'boolean', default: false }, plant: { type: 'string' }, base: { type: 'string' }, only: { type: 'string' }, of: { type: 'string', default: 'light' }, models: { type: 'string' }, after: { type: 'string', default: '0' },
   },
 })
 if (!folder) throw new Error('usage: node tools/draw/light.ts FOLDER --card, see the head of this file')
@@ -49,12 +51,12 @@ const isOfModels = values.of === 'models', units = Number(values.units ?? (isOfM
 const base = enhanceFrom(values.base ?? (isOfModels ? '324' : '320')), BASE: Line = { name: isOfModels ? 'ours' : values.base ?? '320 no light', number: base }
 const OF_MODELS: Line[] = [
   { name: "the game's own", number: base | without('ours') },
-  { name: 'a third of the faces', number: base | without('faces') },
-  { name: 'no shadows of ours', number: base | without('casts') },
+  { name: 'no explosions', number: base | without('lamps') },
+  { name: 'less gloss', number: base | without('gloss') },
+  { name: 'depth first', number: base | without('hidden') },
+  { name: 'both of these', number: base | without('hidden', 'gloss') },
   { name: 'no light on ours', number: base | without('lit') },
   { name: 'their corners alone', number: base | without('points') },
-  { name: 'and without shadows', number: base | without('points', 'casts') },
-  { name: 'nothing but colour', number: base | without('casts', 'lit') },
 ]
 const OF_LIGHT: Line[] = [
   { name: '000 original', number: 0 },
@@ -198,6 +200,21 @@ async function measure({ number, planted, busy, milliseconds, isAlone }: Order):
   return { pictures: all, span, gap: at(gaps.slice(1), 1), worker: at(own, 0.5), clock: [at(times.card, 0.5), at(times.card, 0.95)], fence: at(fences, 0.5), programs, all, first }
 }
 
+/** In the worker that draws: the crate hears of no frame any more, and keeps the last one. The lights of shots and explosions fade by the clock of the picture, which runs on while the game stands still: half a second later there would be none. How many lights there are */
+function holdFrame(): Promise<number> {
+  const { player } = self as unknown as { player: { crate: { last: { tell(name: string, number: number, bytes: Uint8Array): void } } } }, { last } = player.crate, tell = last.tell.bind(last)
+  return new Promise(resolve => {
+    let isHeld = false
+    last.tell = (name, number, bytes) => {
+      if (name !== 'take_frame') return tell(name, number, bytes)
+      if (isHeld) return
+      isHeld = true
+      tell(name, number, bytes)
+      resolve(new Uint32Array(bytes.slice(0, 20).buffer)[4]!)
+    }
+  })
+}
+
 const begun = performance.now(), passed = (): string => `${((performance.now() - begun) / 1000).toFixed(0)} s`
 const lines: string[] = []
 const say = (line: string): void => {
@@ -215,17 +232,21 @@ try {
   await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${units}, middle), Engine.G.TheTacticalView.lookAt(middle)))((${middleOfMap})(Engine))`)
   await game.evaluate('Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())')
   await game.until((await game.frame()) + 200)
+  for (let left = Number(values.after); left > 0; left -= 60) {
+    await game.evaluate(`(${lookAtFight})(Engine)`)
+    await game.until((await game.frame()) + Math.min(left, 60))
+  }
   await game.evaluate(`(${lookAtFight})(Engine)`)
   await game.until((await game.frame()) + 10)
+  const screen = game.screen()!, lights = await screen.evaluate(holdFrame)
   await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(true, false)')
-  const screen = game.screen()!
   const all = [BASE, ...LINES]
   // All programs, shapes and framebuffers are there before anything counts, and the larger pictures, which take the card time of their own.
   const firsts = new Map<Line, Measured>()
   for (const line of all) firsts.set(line, await screen.evaluate(measure, { busy, number: line.number, planted: null, milliseconds: 1, isAlone: true }))
   const waiting = (): Promise<number> => screen.evaluate(() => { const { player } = self as unknown as { player: Player }; return (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0) })
   for (const end = performance.now() + (values.card ? 60_000 : 1); performance.now() < end && await waiting() > 0;) await screen.evaluate(measure, { busy, number: BASE.number, planted: null, milliseconds: 500, isAlone: false })
-  say(`${values.map}, ${units} units a side, ${values.size}; ready after ${passed()}, ${await waiting()} larger pictures are still to come`)
+  say(`${values.map}, ${units} units a side, ${values.size}; ready after ${passed()}, ${await waiting()} larger pictures are still to come; in sight ${await game.evaluate<string>(`(${unitsInSight})(Engine).filter(Boolean).join(' and ')`)} units, ${lights} lights of shots and explosions`)
 
   if (values.count) {
     for (const { name, number } of all) {

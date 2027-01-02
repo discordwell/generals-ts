@@ -213,6 +213,16 @@ pub fn buffer<T: Copy>(target: u32, from: &[T]) -> u32 {
     buffer
 }
 
+/// What nobody sees through is not mixed with what is behind it at all, so that a card that draws in tiles may leave out what something covers. The picture is the same to the last point.
+pub fn mix(source: u32, target: u32) {
+    if (source, target) == (ONE, ZERO) {
+        disable(BLEND);
+        return;
+    }
+    enable(BLEND);
+    blend_func(source, target);
+}
+
 /// What a card without a card was asked for.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Counts {

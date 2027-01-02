@@ -745,7 +745,7 @@ impl Effects {
                 [(levels & 15) as f32, (levels >> 4 & 15) as f32, (x / snow.spacing).floor() - half, (y / snow.spacing).floor() - half],
             ],
         );
-        gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
+        gl::mix(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
         gl::depth_mask(0);
         gl::bind_vertex_array(array);
         gl::bind_buffer(gl::ARRAY_BUFFER, buffer);
@@ -800,7 +800,7 @@ impl Effects {
             if self.own.is_on && way != Way::Heat {
                 self.own.bind(program.number);
             }
-            gl::blend_func(source, target);
+            gl::mix(source, target);
             point_to(first);
             gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6, same.len() as u32);
             first += same.len() as u32;

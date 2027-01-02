@@ -61,7 +61,10 @@ pub const BRIGHT: u32 = 1 << 28;
 pub const WHOLE: u32 = 1 << 29;
 /// Without the light: `Without::Lit`
 pub const PLAIN: u32 = 1 << 30;
-const NAMES: [(u32, &str); 23] = [
+/// Its light without the picture of its normals and without gloss: `Without::Gloss`
+pub const LESS: u32 = 1 << 31;
+const NAMES: [(u32, &str); 24] = [
+    (LESS, "LESS"),
     (PLAIN, "PLAIN"),
     (WHOLE, "WHOLE"),
     (BRIGHT, "BRIGHT"),
@@ -125,6 +128,9 @@ pub struct Picture {
     /// Where the colours of the ground are, and how much light it throws up: enhance_below.rs
     pub below_place: [f32; 4],
     pub below_light: [f32; 4],
+    /// Which lights reach where: `enhance_light::Reached`
+    pub cell_way: [f32; 4],
+    pub cells: [[u32; 2]; enhance_light::CELLS * enhance_light::CELLS],
 }
 
 macro_rules! block {
@@ -133,6 +139,7 @@ macro_rules! block {
   vec4 camera[4]; vec4 screen; vec4 eye; vec4 right; vec4 up;
   vec4 suns[21]; vec4 houses[96]; vec4 lights[192];
   vec4 shade; vec4 sunPlace; vec4 shroudPlace; vec4 ground; vec4 lying; vec4 belowPlace; vec4 belowLight;
+  vec4 reachWay; uvec4 reaching[128];
 };
 // The same steps in the same order as in src/browser/d3d8shaders.ts, so that what lies on something that this one has drawn has the same depth.
 vec4 seen(vec3 spot) {
@@ -559,17 +566,18 @@ void main() {
   c.rgb *= c.a;
 #endif
   c.rgb = min(c.rgb + glow, 1.);
-  if (isShrouded != 0u) c.rgb *= shroudAt(world);
+  vec3 shrouded = isShrouded != 0u ? shroudAt(world) : vec3(1.);
+  c.rgb *= shrouded;
 #if defined(OURS) && defined(VEILED)
   // The ground gets its shroud behind the bridges, and below the edge of one of ours it would get none.
-  if (isShrouded != 0u && matter[2].z > 0.) c.a = 1. - (1. - c.a) * shroudAt(world).g;
+  if (isShrouded != 0u && matter[2].z > 0.) c.a = 1. - (1. - c.a) * shrouded.g;
 #endif
   pixel = c;
 #ifdef GLARES
 #ifdef VEILED
   mirrored *= c.a;
 #endif
-  shed = vec4(mirrored * (isShrouded != 0u ? shroudAt(world) : vec3(1.)), c.a);
+  shed = vec4(mirrored * shrouded, c.a);
 #elif defined(SHINES)
   shed = c;
 #elif defined(GLOWS)

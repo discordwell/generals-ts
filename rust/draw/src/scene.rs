@@ -13,7 +13,7 @@ use crate::enhance_flat::flattened;
 use crate::enhance_green::{Green, Hour};
 use crate::enhance_holes::Hole;
 use crate::enhance_lain;
-use crate::enhance_light::{self, Light};
+use crate::enhance_light::{self, Light, Reached};
 use crate::enhance_matter;
 use crate::enhance_men::{LEFT_SLOT, Men, Plays};
 use crate::enhance_own::{self, ALL, Corner, OURS, Ours, Stiff};
@@ -32,7 +32,7 @@ use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage,
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
 use crate::shader::{
-    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, PLAIN, Picture,
+    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LESS, LIGHTS, MATTER, MEN, PLAIN, Picture,
     Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
 };
 use crate::shadow::{self, Shadows};
@@ -353,6 +353,8 @@ pub struct Scene {
     casts_of: Vec<[(u32, u32); ALL - OURS]>,
     /// Who shows something that not all of his kind show
     worn: Vec<Instance>,
+    /// Between which X and Y all units in the picture are
+    seen: [[f32; 2]; 2],
     /// Room for `choose`: the instances of the higher levels, until those of the lower ones are all there
     later: [Vec<Instance>; ALL - 1],
     pub visible: usize,
@@ -453,6 +455,7 @@ impl Scene {
             calls_of: Vec::new(),
             casts_of: Vec::new(),
             worn: Vec::new(),
+            seen: [[0.0; 2]; 2],
             later: Default::default(),
             visible: 0,
             view: View::default(),
@@ -1236,7 +1239,7 @@ impl Scene {
         }
         gl::bind_vertex_array(self.wall_array);
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-        for level in (0..ALL).filter(|&level| level < OURS || self.enhance.has(0, Without::Casts)) {
+        for level in 0..ALL {
             self.leave_points(level);
             let is_round = level > 0 && level < OURS;
             gl::active_texture(gl::TEXTURE0 + shader::WALLS);
@@ -1298,7 +1301,7 @@ impl Scene {
                     gl::bind_texture(gl::TEXTURE_2D, texture);
                 }
                 gl::depth_mask(0);
-                gl::blend_func(gl::ZERO, gl::SRC_COLOR);
+                gl::mix(gl::ZERO, gl::SRC_COLOR);
             }
             gl::uniform4f(program.spot, 1.0 / size[0], 1.0 / size[1], 0.5 - offset[0] / size[0], 0.5 + offset[1] / size[1]);
             let runs = self.runs[number].map(|runs| runs.all());
@@ -1360,7 +1363,7 @@ impl Scene {
         gl::stencil_mask(SHOWN);
         on_pass(gl::EQUAL, SOMEBODY | BEHIND, gl::KEEP, gl::INVERT);
         gl::depth_mask(0);
-        gl::blend_func(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
+        gl::mix(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
         for seen in SEEN {
             // Before a building the heat is seen, unless it is under it.
             gl::depth_func(if seen == Seen::Glowing && !heat_is_first { gl::GREATER } else { gl::ALWAYS });
@@ -1388,6 +1391,9 @@ impl Scene {
 
     /// `marks`: with a stencil buffer that notes where somebody is seen who shines through buildings
     fn draw_stages(&mut self, stages: &[Stage], wants: impl Fn(&Group) -> bool, marks: bool) {
+        if stages.contains(&Stage::Solid) && !self.enhance.has(0, Without::Hidden) {
+            self.draw_depths(&wants);
+        }
         self.is_glaring = stages.contains(&Stage::Solid) && self.light.begin_glare();
         let group_of = self.group_of();
         let mut state = State::default();
@@ -1432,6 +1438,46 @@ impl Scene {
         if std::mem::take(&mut self.is_glaring) {
             self.light.shed(0);
         }
+    }
+
+    /// `Without::Hidden`: only how near all of ours is that has no holes
+    fn draw_depths(&mut self, wants: &impl Fn(&Group) -> bool) {
+        self.light.shed(0);
+        gl::color_mask(0);
+        gl::depth_mask(1);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+        if self.light.is_open {
+            gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE);
+        }
+        for number in 0..self.frames.groups.len() {
+            let group = self.frames.groups[number];
+            if !wants(&group) {
+                continue;
+            }
+            let traits = Traits(SILHOUETTE | self.bones_of(group.model) | shader::OURS);
+            for level in OURS..ALL {
+                let (from, to) = self.calls_of[number][Seen::Whole as usize][level - OURS];
+                for at in from..to {
+                    let Call { material, span: (first, count), run, .. } = self.calls[at as usize];
+                    let material = self.ours.material(group.model, material);
+                    if material.holes > 0.0 || material.marks & enhance_own::SOFT != 0 {
+                        continue;
+                    }
+                    gl::use_program(self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits)).number);
+                    gl::bind_vertex_array(self.ours.array(group.model));
+                    gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+                    self.point_to(run);
+                    if material.marks & enhance_own::TWO_SIDED != 0 {
+                        gl::disable(gl::CULL_FACE)
+                    } else {
+                        gl::enable(gl::CULL_FACE)
+                    }
+                    gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
+                }
+            }
+        }
+        gl::color_mask(gl::COLOUR);
+        self.light.shed(0);
     }
 
     /// Units in one colour, a call for each group. Where that is their heat, each has the game's shape: its faces add up, and more of them would be brighter.
@@ -1485,6 +1531,7 @@ impl Scene {
             (glows, GLOWS),
             (glares, GLARES),
             (!self.enhance.has(0, Without::Lit), PLAIN),
+            (!self.enhance.has(0, Without::Gloss), LESS),
         ];
         Traits(shader::OURS | FINE | self.bones_of(model) | traits.into_iter().filter(|&(is_so, _)| is_so).map(|(_, bit)| bit).sum::<u32>())
     }
@@ -1511,7 +1558,7 @@ impl Scene {
 
     fn take_material(&mut self, model: usize, material: &enhance_own::Material, is_veiled: bool) {
         let is_soft = material.marks & enhance_own::SOFT != 0;
-        gl::blend_func(gl::ONE, if is_veiled || is_soft { gl::ONE_MINUS_SRC_ALPHA } else { gl::ZERO });
+        gl::mix(gl::ONE, if is_veiled || is_soft { gl::ONE_MINUS_SRC_ALPHA } else { gl::ZERO });
         let mut numbers = material.numbers();
         numbers[2][2] = (is_soft && self.models[model].is_laid) as u32 as f32;
         let is_sampled = self.light.is_sampled() && material.holes > 0.0 && !is_veiled;
@@ -1539,7 +1586,7 @@ impl Scene {
     /// Enemies who hide and were detected
     fn draw_glowing(&mut self) {
         gl::depth_mask(0);
-        gl::blend_func(gl::ONE, gl::ONE);
+        gl::mix(gl::ONE, gl::ONE);
         self.draw_shapes(0, |scene, number| scene.runs[number][Seen::Glowing as usize]);
     }
 
@@ -1613,11 +1660,9 @@ impl Scene {
         let mut level_of = |model: usize, ball: &[f32; 4], scale: f32| {
             let points = points_at(ball, scale);
             let own = ours.level(model, points, step).filter(|_| enhance.has(0, Without::Ours));
-            own.map_or_else(
-                || shapes.level(model, ball[3] / scale, points, step),
-                |level| if enhance.has(0, Without::Faces) { level } else { level.max(OURS + 1) },
-            )
+            own.unwrap_or_else(|| shapes.level(model, ball[3] / scale, points, step))
         };
+        self.seen = [[f32::MAX; 2], [f32::MIN; 2]];
         self.has_level = [false; ALL];
         self.calls.clear();
         self.calls_of.clear();
@@ -1635,8 +1680,12 @@ impl Scene {
                     if !planes.iter().all(|plane| plane[0] * sphere[0] + plane[1] * sphere[1] + plane[2] * sphere[2] + plane[3] > -sphere[3]) {
                         continue;
                     }
-                    let instance = self.frames.instances[at];
                     let unit = self.frames.unit(at);
+                    let instance = self.frames.instances[at];
+                    for k in 0..2 {
+                        self.seen[0][k] = self.seen[0][k].min(sphere[k] - sphere[3]);
+                        self.seen[1][k] = self.seen[1][k].max(sphere[k] + sphere[3]);
+                    }
                     let level = level_of(model, &sphere, unit.scale);
                     self.levels[at] = level as u8;
                     if level == 0 {
@@ -1799,6 +1848,7 @@ impl Scene {
         let Weather { suns, houses, shade, shroud, .. } = self.weather;
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let lights = enhance_light::fires(&self.frames.on_their_way(&self.frames.lights, view.phase), self.weather.is_night() && !self.enhance.is_original());
+        let Reached { cells, way: cell_way } = Reached::of(&lights, self.seen);
         let mut picture = Picture {
             camera: view.camera,
             place: [view.place[0], view.place[1], self.enhance.is_original() as u32 as f32, view.place[3]],
@@ -1815,6 +1865,8 @@ impl Scene {
             lying: enhance_lain::colour(self.ground.as_ref().and_then(|ground| ground.sand)),
             below_place: self.ground.as_ref().map_or([0.0; 4], |ground| ground.below.place),
             below_light: self.ground.as_ref().map_or([0.0; 4], |ground| enhance_below::thrown(ground.winter.clear(ground.light()))),
+            cell_way,
+            cells,
         };
         for (light, to) in lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
             // DX8Wrapper::Set_Light_Environment
@@ -1889,7 +1941,7 @@ impl Scene {
         };
         if state.blend != Some(blend) {
             state.blend = Some(blend);
-            gl::blend_func(blend.0, blend.1);
+            gl::mix(blend.0, blend.1);
         }
         if state.writes_depth != Some(look.writes_depth) {
             state.writes_depth = Some(look.writes_depth);
