@@ -48,6 +48,9 @@ States that go from one machine to another ([multiplayer.md](multiplayer.md)) ar
 | A recording from TypeScript, or from the original | the engine in TypeScript plays it, on the same page | plays |
 | from Rust | plays. One of another build first asks, as the original does with another version | no, and the menu says so |
 
+A loaded game goes on in Rust from its file, in the frame in which it was saved, whoever has saved it. By the rules Original it is the game of the other engine for as long as nobody needs what no file has: the random numbers as they stood, and when each turret looks around next, which the original lets
+chance settle anew while it loads. So behind a loading a mission parts after some seconds, as it does in the original when the same file is loaded twice.
+
 ## Tools
 
 `tools/play.ts`, `robot.ts`, `netrobot.ts`, `netpages.ts` and all that open the page by `openGame` play the usual engine, as a player does. `--rust 1` is the one in Rust on one thread, `--rust 0` the one in TypeScript, and `netpages.ts --rust 1,0` a room with one page of each. What compares the engine in TypeScript with the original always plays that one (`judge/port.ts`, `judge/pictures.ts`).
