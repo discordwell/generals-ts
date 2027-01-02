@@ -26,7 +26,7 @@ pub struct Single {
 pub fn open(address: &str, name: &str, number: usize) -> std::io::Result<Single> {
     let (address, of) = address.split_once('/').unwrap_or((address, ""));
     let of = if of.is_empty() { String::new() } else { format!("{of}/") };
-    let to = std::net::ToSocketAddrs::to_socket_addrs(address)?.next().ok_or(ErrorKind::NotFound)?;
+    let to = crate::stand::addressOf(address)?;
     let mut socket = TcpStream::connect_timeout(&to, Duration::from_secs(2))?;
     socket.set_nodelay(true)?;
     write!(

@@ -38,7 +38,7 @@ export interface Worth {
 }
 
 /** What it says of itself, and the first line of /proc/stat before and behind some seconds in which all its processors work. */
-const LOOK = `of() { sed -n "s/^$1[^:]*: *//p" /proc/cpuinfo | sort -rn | head -1; }
+const LOOK = `of() { echo "$(sed -n "s/^$1[^:]*: *//p" /proc/cpuinfo | sort -rn | head -1)"; }
 before=$(head -1 /proc/stat)
 for i in $(seq $(nproc)); do timeout ${SECONDS} bash -c 'while :; do :; done' & done
 sleep ${SECONDS - 1}
@@ -90,7 +90,7 @@ export function against({ processors, taken, line, battle }: Worth): string[] {
 export function textOf(name: string, worth: Worth): string {
   const { kind, clock, processors, memory, cache, system, taken, line: [gets, gives], battle } = worth, reasons = against(worth)
   return [
-    `${name}: ${kind || 'a processor that does not say its name'}, ${processors} at ${clock.toFixed(1)} GHz, ${cache} MB cache; ${memory.toFixed(0)} GB; ${system}`,
+    `${name}: ${kind || 'a processor that does not say its name'}, ${processors}${clock > 0 ? ` at ${clock.toFixed(1)} GHz` : ''}, ${cache} MB cache; ${memory.toFixed(0)} GB; ${system}`,
     `  ${taken.toFixed(1)} % of its processors are taken away from it when all of them work. Its line bears ${gets} Mbit/s, and ${gives} at least from it to here`,
     ...(battle ? [`  One thread is ${(OURS / battle.one).toFixed(2)} times as quick as one of ours with 4.3 GHz. The fullest minutes of a match of sixty-four take ${fills(battle).toFixed(0)} % of its time with sixty steps a second, and ${fills(battle, true).toFixed(0)} with thirty`,
       reasons.length === 0 ? '  YES, it can be the one that plays' : `  NO, it cannot be the one that plays: ${reasons.join('; ')}`] : []),

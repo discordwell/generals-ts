@@ -23,7 +23,7 @@ use files::{Disk, FileSystem};
 use orders::{Argument, Message};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
@@ -148,8 +148,20 @@ impl Line {
         });
     }
 }
+/// A program of the system looks for a name. The one that machines get has its C library in it (STATIC in rust/x), and that would load parts of the system's own one for it, and dies of it where that is another version.
+pub fn addressOf(address: &str) -> std::io::Result<SocketAddr> {
+    if cfg!(target_os = "linux")
+        && address.parse::<SocketAddr>().is_err()
+        && let Some((name, port)) = address.rsplit_once(':')
+    {
+        let said = std::process::Command::new("getent").args(["ahosts", name]).output()?.stdout;
+        let first = String::from_utf8_lossy(&said).split_whitespace().next().and_then(|it| it.parse::<IpAddr>().ok());
+        return Ok(SocketAddr::new(first.ok_or(ErrorKind::NotFound)?, port.parse().map_err(|_| ErrorKind::InvalidInput)?));
+    }
+    address.to_socket_addrs()?.next().ok_or_else(|| ErrorKind::NotFound.into())
+}
 fn connect(address: &str, key: &str) -> std::io::Result<Line> {
-    let to = address.to_socket_addrs()?.next().ok_or(ErrorKind::NotFound)?;
+    let to = addressOf(address)?;
     let mut socket = TcpStream::connect_timeout(&to, Duration::from_secs(1))?;
     socket.set_nodelay(true)?;
     socket.set_read_timeout(Some(Duration::from_secs(3)))?;
@@ -210,7 +222,7 @@ fn connect(address: &str, key: &str) -> std::io::Result<Line> {
 /// Whether the machine at this address plays a match now
 pub fn leads(address: &str) -> bool {
     let ask = || -> std::io::Result<String> {
-        let to = address.to_socket_addrs()?.next().ok_or(ErrorKind::NotFound)?;
+        let to = addressOf(address)?;
         let mut socket = TcpStream::connect_timeout(&to, Duration::from_millis(600))?;
         socket.set_read_timeout(Some(Duration::from_millis(600)))?;
         write!(socket, "GET /health HTTP/1.1\r\nHost: {address}\r\n\r\n")?;
@@ -748,6 +760,15 @@ impl Stand {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A machine whose other one was given by its name died at once on Debian 12 and Ubuntu 22.04.
+    #[test]
+    fn a_machine_finds_the_other_one_by_its_name_or_by_its_address() {
+        assert!(addressOf("localhost:8100").is_ok_and(|it| it.ip().is_loopback() && it.port() == 8100));
+        assert_eq!(addressOf("127.0.0.1:8101").ok(), "127.0.0.1:8101".parse().ok());
+        assert_eq!(addressOf("[::1]:8101").ok(), "[::1]:8101".parse().ok());
+        assert!(addressOf("nobody.invalid:8100").is_err());
+    }
 
     /// A second machine on a server whose processors others took was seven minutes behind at the 75th minute of a match of sixty-four, and nobody knew.
     #[test]
