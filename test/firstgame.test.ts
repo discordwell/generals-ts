@@ -15,7 +15,7 @@ test('a map that is beaten by as many brutal armies as fit on it has the gold st
   t.mock.method(SkirmishBattleHonors.prototype, 'load', () => true)
   t.mock.method(SkirmishBattleHonors.prototype, 'getEnduranceMedal', (_map: string, of: SlotState) => (of === SlotState.SLOT_BRUTAL_AI ? 1 : 0))
   const maps = new MapCache()
-  maps.set('maps\\small\\small.map', { m_numPlayers: 2, m_isMultiplayer: true, m_displayName: 'Small' } as never)
+  maps.set('maps\\small\\small.map', { m_numPlayers: 2, m_numStarts: 2, m_isMultiplayer: true, m_displayName: 'Small' } as never)
   const sent: unknown[] = []
   Object.assign(G, {
     TheMapCache: maps,
