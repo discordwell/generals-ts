@@ -2,7 +2,7 @@
 
 import {
   ActiveBody, type Coord3D, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, Energy, OpenContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, FormationID, G, GameLogic, GarrisonContain, KindOfPercentProductionChange, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, OCLUpdate, ParachuteContain, ParkingPlaceBehavior,
-  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, StickyBombUpdate, type Team, TransportContain, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
+  ParkingPlaceBehavior_ParkingPlaceInfo, PassengersFireUpgrade, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, StickyBombUpdate, type Team, TransportContain, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
@@ -253,6 +253,7 @@ export function noteUpgrades(thing: Pick<Thing, 'getBehaviorModules'>, bits: num
     const is = (bits & 1) !== 0
     isOther ||= upgrade.isAlreadyUpgraded() !== is
     upgrade.setUpgradeExecuted(is)
+    if (module instanceof PassengersFireUpgrade) module.getObject()!.getContain()?.setPassengerAllowedToFire(is) // The pointer asks whom a Helix can shoot at with those in its bunker.
     bits >>>= 1
   }
   // The bar is made anew then, and lets go of a button that is held: in every frame, and no click would come through.

@@ -175,8 +175,23 @@ export function keepMobsTogether(logic: GameLogic): void {
     if (mob?.isKindOf(KindOfType.KINDOF_MOB_NEXUS)) mobs.add(mob)
   }
   if (mobs.size === 0) return
-  const others: Thing[] = []
-  for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if ((mobs.has(it) || mobs.has(mobOf(it)!)) && !it.isEffectivelyDead() && it.getDrawable()?.isSelected() === false) others.push(it)
+  const others: Thing[] = [], middles = new Map<Thing, { at: Coord3D; count: number }>()
+  for (let it = logic.getFirstObject(); it; it = it.getNextObject()) {
+    const mob = mobs.has(it) ? it : mobOf(it)
+    if (!mob || !mobs.has(mob) || it.isEffectivelyDead()) continue
+    if (it.getDrawable()?.isSelected() === false) others.push(it)
+    if (it === mob) continue
+    const middle = middles.get(mob) ?? { at: new Coord3D(), count: 0 }
+    middle.at.add(it.getPosition()!)
+    middle.count++
+    middles.set(mob, middle)
+  }
+  // Its bar and its number stand in the middle of its people.
+  for (const [mob, { at, count }] of middles) {
+    at.scale(1 / count)
+    at.sub(mob.getPosition()!)
+    mob.setHealthBoxOffset(at)
+  }
   if (others.length === 0) return
   const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CREATE_SELECTED_GROUP)
   msg.appendBooleanArgument(false) // They come to those who are selected.

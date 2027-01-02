@@ -5,19 +5,23 @@
  *
  *   node tools/touches.ts read /tmp/facts.json && FAST=1 rust/x wasm web && node judge/twinfields.ts <folder of Zero Hour, with Generals in ZH_Generals> --facts /tmp/facts.json --start "skirmish US=1;M=07maps/...;S=..." [--at 1800,5400,9000] [--all]
  *
+ * --zoo: with one of everything that can be built for each player, and orders for all of them (judge/zoo.ts), and then it goes on also when the two battles are no longer the same: whoever is there in both with the same number is compared. Of a field
+ * that moves with a battle some are others then. One that is another in all rows, or stands in the twin as it was made, is one that nobody tells.
+ *
  * It names the fields that the client reads, by what tools/touches.ts has found in the text of the program, as long as the two battles are the same: in which frame they part it says too. --all: also the others, which only the logic reads.
  */
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { G, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, setStringInRegistry, Version } from '../src/engine/all.ts'
+import { G, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, RandomValue, setStringInRegistry, Version } from '../src/engine/all.ts'
 import { rustLogic } from '../tools/rust/node-logic.ts'
 import { nodeFolder } from './disk.ts'
 import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
+import { openZoo } from './zoo.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  start: { type: 'string', default: '' }, at: { type: 'string', default: '1800,5400,9000' }, facts: { type: 'string', default: '' }, all: { type: 'boolean', default: false },
+  start: { type: 'string', default: '' }, at: { type: 'string', default: '1800,5400,9000' }, facts: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, zoo: { type: 'boolean', default: false },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/twinfields.ts <folder of Zero Hour> --facts FILE --start "skirmish ..."') })())
 
@@ -119,11 +123,25 @@ const places = (): string => {
   return all
 }
 let traces: string[] = [], parted = 0
+/** Chance in the frame in which the zoo is opened: each thing that is made takes some of it. */
+let chance: Uint32Array | null = null
+function zoo(isRust: boolean): (() => void)[] {
+  const { theGameLogicSeed } = RandomValue
+  if (chance) theGameLogicSeed.set(chance)
+  else chance = theGameLogicSeed.slice()
+  const [me, foe] = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!).filter(player => player.isPlayableSide())
+  const orders = openZoo(me!, foe!)
+  if (isRust) rust.again()
+  return orders
+}
 function play(isRust: boolean): Snapshot[] {
   engine.m_logicElsewhere = isRust ? rust : null
   start(values.start)
   const taken: Snapshot[] = []
+  let orders: (() => void)[] = []
   do {
+    if (values.zoo && orders.length === 0 && logic.getFrame() === 2) orders = zoo(isRust)
+    if (logic.getFrame() >= 40 && logic.getFrame() % 6 === 0) orders.shift()?.()
     G.TheGameClient!.updateHeadless()
     G.TheMessageStream!.propagateMessages()
     ;(engine.m_logicElsewhere ?? logic).UPDATE()
@@ -144,7 +162,7 @@ const there = play(false), here = play(true)
 const isSame = (a: unknown, b: unknown): boolean => Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((it, at) => isSame(it, b[at])) : typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-3 * Math.max(1, Math.abs(a)) : a === b
 const found = new Map<string, { wrong: number; of: number; example: string }>()
 for (const [at, right] of there.entries()) {
-  if (parted !== 0 && frames[at]! >= parted) continue
+  if (parted !== 0 && frames[at]! >= parted && !values.zoo) continue
   const twins = here[at] ?? new Map() as Snapshot, alone = [...right.keys()].filter(key => !twins.has(key)).length
   console.log(`frame ${frames[at]}: ${right.size} parts, ${alone} of them not in Rust`)
   for (const [key, { what, fields }] of right) {
