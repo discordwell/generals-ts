@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LAID, ownGrounds } from '../src/browser/owngrounds.ts'
+import { LAID, ownGrounds, WHOLE } from '../src/browser/owngrounds.ts'
 import { KINDS } from '../src/browser/ownkinds.ts'
 import { G, TXTextureClass, TileData, type WorldHeightMap } from '../src/engine/all.ts'
 
@@ -42,6 +42,13 @@ test('what is sown or paved goes on in its rows, and a car park as it is', () =>
   assert.equal(told('Crops', striped).rows, 4)
   assert.deepEqual(told('Cobble', striped), { kind: LAID, kept: 0, rows: 4 })
   assert.deepEqual(told('ParkingLot', striped), { kind: LAID, kept: 0, rows: 0 })
+})
+
+// Patches of its tile cut up its slabs, and the cracks of three of them lay over each other like the folds of leather.
+test('the tile of a cliff lies whole, with snow on it too', () => {
+  const snowy = (column: number): Colour => (column % 8 < 4 ? [90, 80, 60] : [225, 230, 240])
+  assert.equal(told('Cliff', grainy([150, 140, 120])).rows, WHOLE)
+  assert.equal(told('SnowCliff', snowy).rows, WHOLE)
 })
 
 test('slabs that the rules call rocks are paving, and a heap of stones is gravel', () => {

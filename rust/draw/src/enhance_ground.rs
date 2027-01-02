@@ -144,7 +144,7 @@ struct Class {
     place: [u32; 2],
     size: u32,
     /// `Kind` by its number, or more than there are: we have none like it. `LAID` if men have laid it. In the second eight bits how much of the player's own picture stays, of 255, and for `SNOWED` how much of it is snow, in the third ones how many rows of plants or
-    /// stones are on it, or `PATCHED`
+    /// stones are on it, `PATCHED` or `WHOLE`
     kind: u32,
     middle: [f32; 3],
     /// How far its grain usually goes from the middle, as a part of it
@@ -168,14 +168,23 @@ impl Class {
             Some(Kind::Grass) => 0.7,
             Some(Kind::Gravel) => 0.65,
             Some(Kind::Earth | Kind::Litter) => 0.5,
-            _ if self.is(THEIRS) && self.kind >> 16 == 0 => -0.65,
+            _ if self.is(THEIRS) && matches!(self.kind >> 16, 0 | WHOLE) => -0.65,
             _ => 0.0,
         }
     }
-    /// For enhance_tiles.rs: where its tile lies, how large it is if it may lie in patches, and how many rows go on through them
+    /// For enhance_tiles.rs: where its tile lies, how large it is if it may lie in patches, and how many rows go on through them, or -1 for `WHOLE`
     fn place(&self) -> [f32; 4] {
         let ([left, top], rows) = (self.place.map(|k| k as f32), self.kind >> 16);
-        [left, top, if self.is(LAID) && rows == 0 { 0.0 } else { self.size as f32 }, if rows == PATCHED { 0.0 } else { rows as f32 }]
+        [
+            left,
+            top,
+            if self.is(LAID) && rows == 0 { 0.0 } else { self.size as f32 },
+            match rows {
+                PATCHED => 0.0,
+                WHOLE => -1.0,
+                rows => rows as f32,
+            },
+        ]
     }
 }
 
@@ -186,6 +195,8 @@ const SNOWED: u32 = 0xfd;
 const THEIRS: u32 = 0xfe;
 /// Men have laid it without an order that one could see.
 const PATCHED: u32 = 255;
+/// A cliff
+const WHOLE: u32 = 254;
 
 /// A cell of ground.rs. Maps have cells of two kinds beside each other that do not go over into each other: in the game's tiles nobody sees it, in ours it is a cut. So a cell that has one kind gets a second one from its
 /// neighbours, unless men have laid one of them, which ends where it ends; and for each corner how many quarters of it, in bits of its last number that are free: from these on, three for each.
@@ -480,7 +491,7 @@ impl Own {
                         [-1.0, 0.0, number as f32, 0.0],
                         [-1.0; 4],
                         [-1.0; 4],
-                        [0.0; 4],
+                        [if class.is(LAID) { mood(Kind::Concrete) as f32 } else { 0.0 }, 0.0, 0.0, 0.0],
                         pressed(None, class.is(LAID)),
                         place,
                         likes(None, class.kind),
@@ -632,6 +643,9 @@ vec2 anywhere(vec2 patch2) {
   return vec2(n & 0xffffu, n >> 16) / 65536.;
 }
 vec2 shift(float k) { return anywhere(vec2(k, 7.)); }
+/// 1 where the camera is as near as it gets, 0 from where one plays. `lookAround`
+float close;
+float closeBy() { return 1. - smoothstep(190., 380., distance(winter[1].xyz, world)); }
 /// 0 near by, 1 from where one plays
 float farFrom() { return smoothstep(150., 290., distance(winter[1].xyz, world)); }
 
@@ -712,11 +726,14 @@ void press(inout Soil soil, vec4 track, float whose, float many) {
 }
 
 /// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged. `way` is 1 or -1, so that it goes on in a cell where the two kinds lie
-/// the other way round.
-float edge(float share, float below, float above, float way) {
+/// the other way round. Seen from near by such an edge is torn paper: there one goes over into the other along the whole of the blend, as in the original. `isLaid`: it ends where it ends.
+float edge(float share, float below, float above, float way, bool isLaid) {
   float between = 4. * share * (1. - share);
-  return smoothstep(.2, .8, share + between * (.45 * (above - below) + .5 * way * ragged));
+  vec3 how = mix(vec3(.2, .45, .5), vec3(0., .15, .14), isLaid ? 0. : close);
+  return smoothstep(how.x, 1. - how.x, share + between * (how.y * (above - below) + how.z * way * ragged));
 }
+/// Men have laid it.
+bool laid(vec4 kind[4]) { return kind[3].x == LAID_ONE || kind[3].x == LAID_TWO; }
 
 SHORE
 float relief(vec3 lean) {
@@ -761,6 +778,7 @@ void lookAround() {
   wideNear = texture(wide, world.yx * vec2(.0043, -.0043) + .31);
   ragged = texture(wide, world.xy * .043).w - .5;
   if (desert[0].w > 0.) ragged = streaked(ragged);
+  close = closeBy();
 }
 #endif
 ";
@@ -774,6 +792,8 @@ pub fn pixel() -> String {
         .replace("WIND\n", &enhance_wind::pixel())
         .replace("DESERT", &enhance_desert::pixel())
         .replace("MOODS", &MOODS.to_string())
+        .replace("LAID_ONE", &format!("{}.", mood(Kind::Concrete)))
+        .replace("LAID_TWO", &format!("{}.", mood(Kind::Asphalt)))
 }
 
 /// The colour of a point, in the place of what ground.rs does without this
@@ -797,7 +817,7 @@ pub const PIXEL_COLOUR: &str = "
     if (over.a > .05) churn(upper, secondClass, over.a);
     if (wet > 0.) soak(upper, secondClass[0].z, wet);
     if (track.a > 0.) press(upper, track, secondClass[0].z, over.a);
-    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
+    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1., laid(firstClass) || laid(secondClass));
     vec4 others = likesOf(secondClass[0].z);
     // One meadow goes over into another without an edge.
     k = mix(k, smoothstep(0., 1., colour.a + 1.6 * colour.a * (1. - colour.a) * ragged), likes.w * others.w);
@@ -806,8 +826,9 @@ pub const PIXEL_COLOUR: &str = "
     dry = mix(dry, dryOf(secondClass), k);
   }
 #else
-  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
+  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1., laid(firstClass));
 #endif
+  soil.colour = moonOn(soil.colour, likes.w);
   dry *= 1. - min(1.4 * wet, 1.);
   if (desert[0].w > 0.) windOn(soil, dry, likes.y);
   if (holesWay[2].w > 0.) burn(soil, (dry.x + dry.y) * (1. - soil.snow));
@@ -833,17 +854,18 @@ pub const LEAN_COLOUR: &str = "
   tileRight = dFdx(pictures);
   tileDown = dFdy(pictures);
   wideFar = texture(wide, world.xy * .0023);
+  close = closeBy();
   Soil soil = leanSoilOf(firstClass, first, pictures.xy, tileRight.xy, tileDown.xy);
   float whose = firstClass[0].z, share = 1.;
 #if PICTURES == 2
   if (colour.a > 0.) {
     Soil upper = leanSoilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw);
-    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, 1.);
+    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, 1., laid(firstClass) || laid(secondClass));
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));
     if (k > .5) whose = secondClass[0].z;
   }
 #else
-  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
+  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1., laid(firstClass));
 #endif
   if (worldAndWet.w > 0.) soak(soil, whose, worldAndWet.w);
   vec4 track = pressedAt(world.xy);
@@ -868,6 +890,7 @@ mod tests {
         assert_eq!(size(LAID), [4.0, 140.0, 0.0, 0.0]);
         assert_eq!(size(LAID | PATCHED << 16), [4.0, 140.0, 128.0, 0.0]);
         assert_eq!(size(THEIRS | 5 << 16), [4.0, 140.0, 128.0, 5.0]);
+        assert_eq!(size(THEIRS | WHOLE << 16), [4.0, 140.0, 128.0, -1.0]);
     }
 
     /// How many quarters of its second kind a cell has at each corner, and which one that is

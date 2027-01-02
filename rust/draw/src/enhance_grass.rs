@@ -32,12 +32,13 @@ pub fn toned(colour: [f32; 3], [r, g, b, much]: [f32; 4]) -> [f32; 3] {
     let bright = 0.3 * colour[0] + 0.59 * colour[1] + 0.11 * colour[2];
     std::array::from_fn(|k| colour[k] + much * ([r, g, b][k] * bright - colour[k]))
 }
-/// By night units are blue, and are told from a meadow by its colour more than by how bright it is. (tools/draw/outline.ts)
+/// By night units are blue, and are told from a meadow by its colour more than by how bright it is. (tools/draw/outline.ts) That is for where one plays: near by it was grey beside a violet road, and has the blue of the map (`moonOn`).
 const GREEN: [f32; 3] = [0.95, 0.97, 0.86];
 
 /// The colour of a class of grass is as of the others, its third row ends with the layer of the earth below it, as -1 - layer.
 pub fn pixel() -> String {
-    PIXEL.replace("MOONLIT", MOONLIT).replace("TURF", &format!("{TURF:.1}")).replace("TRAIL", &format!("{TRAIL:.1}"))
+    let blue = GREEN.map(|k| format!("{:.3}", 1.0 / k)).join(", ");
+    PIXEL.replace("MOONLIT", MOONLIT).replace("BLUE", &blue).replace("TURF", &format!("{TURF:.1}")).replace("TRAIL", &format!("{TRAIL:.1}"))
 }
 
 /// How much brighter by night a tuft is than the gap beside it
@@ -45,6 +46,9 @@ const MOONLIT: &str = ".13";
 
 const PIXEL: &str = "
 uniform sampler2D turf; // how near a trail is, how long the grass, how thin, how the wind has laid it
+
+/// `much`: how much it is a meadow
+vec3 moonOn(vec3 colour, float much) { return colour * mix(vec3(1.), vec3(BLUE), much * close * lively[MOODS - 1].z); }
 
 Soil grassOf(vec4 kind[4], vec4 live, vec2 at, vec2 dx, vec2 dy, vec4 look, vec2 slope) {
   vec4 here = texture(turf, world.xy / TURF);

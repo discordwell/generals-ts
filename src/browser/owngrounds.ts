@@ -123,6 +123,9 @@ function greenOf(points: Float64Array, [r, g, b]: number[]): number {
 const SOWN = /crop/i, PAVED = /cobble/i
 /** For the crate, in the place of these rows: laid without an order that one could see */
 const PATCHED = 255
+/** And a cliff: its slabs, ledges and clefts are as large as its picture, which patches would cut up. */
+export const WHOLE = 254
+const CLIFF = /cliff/i
 function rowsOf(map: WorldHeightMap, { firstTile, width }: TXTextureClass): number {
   const size = TILE_PIXEL_EXTENT, count = size * width, rows = new Float64Array(count)
   for (let tile = 0; tile < width * width; tile++) {
@@ -200,7 +203,7 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
     }
     if (KINDS[kind] === 'sand' && isCracked(map, tile)) kind = KINDS.indexOf('earth')
     if (KINDS[kind] === 'gravel' && isPaved(map, tile)) kind = LAID
-    if (kind === THEIRS) kind = snowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP))
+    if (kind === THEIRS) kind = (snowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP)) | (CLIFF.test(tile.name) ? WHOLE << 16 : 0)) >>> 0
     words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind >= KINDS.length ? kind : /concrete|asphalt/.test(KINDS[kind]!) ? LAID : THEIRS], at)
     if (kind >= KINDS.length) return
     // What is smaller than a unit of the map is grain, what is larger spots: rust/paint/src/ground.rs tells the same two apart.

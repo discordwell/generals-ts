@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
-import { LAID, ownGrounds } from '../../src/browser/owngrounds.ts'
+import { LAID, ownGrounds, WHOLE } from '../../src/browser/owngrounds.ts'
 import { KINDS } from '../../src/browser/ownkinds.ts'
 import { G, GDIFileStream, openTexClass, TEXTURE_WIDTH, TILE_PIXEL_EXTENT, TXTextureClass, WorldHeightMap, type TileData } from '../../src/engine/all.ts'
 import { startGame } from '../models/game.ts'
@@ -66,7 +66,7 @@ function atlasOf(names: string[]): { grounds: Ground[]; atlas: Atlas } {
   if (y + high > TEXTURE_WIDTH) throw new Error('These are too many at once.')
   for (const own of classes) for (let i = 0; i < own.numTiles; i++) tiles[own.firstTile + i]!.updateMips()
   const words = ownGrounds({ m_textureClasses: classes, m_numTextureClasses: classes.length, getSourceTile: (tile: number) => tiles[tile] ?? null } as unknown as WorldHeightMap)
-  const grounds = classes.map(({ name }, i): Ground => ({ name, isMade: words[12 * i + 3] === LAID || words[12 * i + 3]! >> 16 > 0 }))
+  const grounds = classes.map(({ name }, i): Ground => ({ name, isMade: words[12 * i + 3] === LAID || ![0, WHOLE].includes(words[12 * i + 3]! >>> 16) }))
   return { grounds, atlas: { words: [...words], picture: picture.toString('base64'), tiles: classes.map(({ positionInTexture: { x, y }, width }) => ({ x, y, size: width * TILE_PIXEL_EXTENT })) } }
 }
 
