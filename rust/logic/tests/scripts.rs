@@ -728,9 +728,13 @@ fn many_computers_think_one_after_the_other() {
 fn brutal_does_not_go_by_the_scripts_of_its_side() {
     use Parameter_ParameterType as P;
     let gives = |much: i32| action(ScriptAction_ScriptActionType::PLAYER_GIVE_MONEY, vec![parameter(P::SIDE, 0, 0.0, "one"), parameter(P::INT, much, 0.0, "")]);
-    for (players, level, runs) in
-        [(12, GameDifficulty::DIFFICULTY_HARD, true), (12, GameDifficulty::DIFFICULTY_BRUTAL, false), (2, GameDifficulty::DIFFICULTY_BRUTAL, false)]
-    {
+    // The last one is poor for a trial: its scripts run, and it does without their money.
+    for (players, level, isPoor, runs) in [
+        (12, GameDifficulty::DIFFICULTY_HARD, false, true),
+        (12, GameDifficulty::DIFFICULTY_BRUTAL, false, false),
+        (2, GameDifficulty::DIFFICULTY_BRUTAL, false, false),
+        (2, GameDifficulty::DIFFICULTY_HARD, true, true),
+    ] {
         let steps = 30;
         let mut rules = Rules::default();
         rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Thing"), Default::default(), false);
@@ -746,11 +750,13 @@ fn brutal_does_not_go_by_the_scripts_of_its_side() {
         w[me].m_playerType = PlayerType::PLAYER_COMPUTER;
         let ai = w.now(me, |w| computer::newAIPlayer(w, me, true));
         w[ai].m_difficulty = level;
+        let skirmish = w.down::<AIPlayer, AISkirmishPlayer>(ai).unwrap();
+        w[skirmish].m_isPoor = isPoor;
         while w.frame < 4 * 60 * steps {
             logic::update(&mut w)
         }
         assert_eq!(flag(&w, "plans"), runs, "{players} players, {level:?}");
         let has = w[me].m_money.countMoney();
-        assert!(if runs { has > 1000 } else { has == 7 }, "{players} players, {level:?}: it has {has}")
+        assert!(if runs && !isPoor { has > 1000 } else { has == 7 }, "{players} players, {level:?}: it has {has}")
     }
 }

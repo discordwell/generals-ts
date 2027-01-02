@@ -59,7 +59,7 @@ pub use superweapon::*;
 pub use supplies::*;
 pub use troops::*;
 pub use war::*;
-pub use ways::tryWays;
+pub use ways::{Manner, tryWays, tryWaysOf};
 pub use worth::exchangeOf;
 use worth::*;
 
@@ -98,7 +98,9 @@ pub fn fill() {
 /// Whoever is no computer player leaves it.
 fn with(w: &mut Now, player: Idx<Player>, does: impl FnOnce(&mut Now, Idx<AIPlayer>)) {
     if let Some(this) = w[player].m_ai {
-        does(w, this)
+        let brutal = w.down::<AIPlayer, AISkirmishPlayer>(this);
+        let manner = brutal.map_or(Manner::Brutal, |brutal| Manner::ALL[w[brutal].m_brutal.m_manner as usize]);
+        ways::inTurnOf(manner, || does(w, this))
     }
 }
 

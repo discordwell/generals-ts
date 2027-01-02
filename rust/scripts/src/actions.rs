@@ -1446,9 +1446,17 @@ pub(crate) fn doSetMoney(w: &mut Now, p: &[Parameter]) {
         Money::deposit(w, player, p[1].getInt() as u32)
     }
 }
+/// Not in the C++, and for trials alone: a computer that does without what the scripts of its own side hand it
+fn isPoor(w: &W, player: Idx<Player>) -> bool {
+    let ai = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai));
+    engine(w).m_currentPlayer == Some(player) && ai.is_some_and(|ai| w[ai].m_isPoor)
+}
 pub(crate) fn doGiveMoney(w: &mut Now, p: &[Parameter]) {
     if let Some(player) = playerOf(w, &p[0]) {
         let money = p[1].getInt();
+        if money > 0 && isPoor(w, player) {
+            return;
+        }
         if money < 0 {
             Money::withdraw(w, player, money.unsigned_abs());
         } else {

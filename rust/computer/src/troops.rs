@@ -301,6 +301,9 @@ impl AISkirmishPlayer {
             }
             return;
         }
+        if now < seconds(w, (60.0 * ways::HOLD()) as i32) as u32 {
+            return;
+        }
         let Some((goal, target)) = Self::weakSpot(w, this, &front) else { return };
         // All their soldiers whom it knows, wherever they are, and the guns that stand there
         let soldiers: Real = w[this]

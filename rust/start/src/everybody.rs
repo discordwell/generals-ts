@@ -1,16 +1,45 @@
 //! Many computers on one map, everybody against everybody, until one is left: how they stand, minute by minute, and what a frame costs.
 
+use crate::plans::Plans;
 use crate::{numberIn, sumOf, wordIn};
-use computer::{AISkirmishPlayerPlaysBrutal, PlayerPlayerAI};
+use computer::{AISkirmishPlayerPlaysBrutal, Manner, PlayerPlayerAI};
 use enums::{KindOfType, ObjectID};
 use losses::{Count, Losses};
-use object::{AIPlayer, AISkirmishPlayer, Object, Player, PlayerList, Players, Turn};
+use object::{AIPlayer, AISkirmishPlayer, Obj, Object, Player, PlayerList, Players, Turn};
 use paths::Pathfinder;
 use players::{PlayerMembers, VictoryConditions};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::time::Instant;
 use world::World;
+
+/// A letter of `levels`: a level of the menus (E, M, H, B), or somebody who is there only to be measured by: N is Hard without the money that its scripts hand it, W waits and P presses (ways.rs of the crate `computer`).
+fn slotOf(level: char) -> char {
+    match level {
+        'N' => 'H',
+        'W' | 'P' => 'B',
+        level => level,
+    }
+}
+/// Before the first frame each becomes who he is. `waits=` and `presses=` put other numbers in place of theirs, as `ways=` does for Brutal.
+pub fn cast(words: &[String], w: &mut World) -> Result<(), String> {
+    for (name, manner) in [("waits", Manner::Waits), ("presses", Manner::Presses)] {
+        wordIn(words, name).map_or(Ok(()), |numbers| computer::tryWaysOf(manner, numbers))?
+    }
+    let levels = wordIn(words, "levels").unwrap_or("MH").as_bytes();
+    let computers = w.the::<VictoryConditions>().m_players;
+    for (i, index) in computers.iter().enumerate() {
+        let player = w.the::<PlayerList>().getNthPlayer(index);
+        let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)) else { continue };
+        w.now(player, |w| match levels[i % levels.len()] {
+            b'N' => w[ai].m_isPoor = true,
+            b'W' => w[ai].m_brutal.m_manner = Manner::Waits as u8,
+            b'P' => w[ai].m_brutal.m_manner = Manner::Presses as u8,
+            _ => {}
+        })
+    }
+    Ok(())
+}
 
 /// The line of settings for so many, each in no team, on a place of his own, with the color by chance, and the side and the place too unless `sides=2,3` and `places=0,1` name them, in turn.
 pub fn settings(words: &[String]) -> Result<String, String> {
@@ -20,7 +49,7 @@ pub fn settings(words: &[String]) -> Result<String, String> {
     let (sides, seats): (Vec<&str>, Vec<&str>) =
         (wordIn(words, "sides").unwrap_or("-1").split(',').collect(), wordIn(words, "places").unwrap_or("-1").split(',').collect());
     let slot = |i: usize| match levels.as_bytes()[i % levels.len()] as char {
-        level if i < count as usize => format!("C{level},-1,{},{},-1:", sides[i % sides.len()], seats[i % seats.len()]),
+        level if i < count as usize => format!("C{},-1,{},{},-1:", slotOf(level), sides[i % sides.len()], seats[i % seats.len()]),
         _ => "X:".into(),
     };
     let slots: String = (0..places).map(slot).collect();
@@ -33,8 +62,9 @@ struct Stand {
     player: u8,
     units: usize,
     buildings: usize,
-    /// What all of it has cost
+    /// What all of it has cost, and what the units have
     worth: i32,
+    field: i32,
 }
 fn stands(w: &mut World) -> Vec<Stand> {
     let all = w.the::<PlayerList>().m_players.clone();
@@ -42,8 +72,9 @@ fn stands(w: &mut World) -> Vec<Stand> {
         w.now(player, |w| {
             let things: Vec<_> = Player::objects(w, player).filter(|it| !w[*it].isEffectivelyDead()).collect();
             let buildings = things.iter().filter(|it| Object::isKindOf(w, **it, KindOfType::KINDOF_STRUCTURE)).count();
-            let worth = things.iter().map(|it| i32::from(Object::getTemplate(w, *it).m_buildCost)).sum();
-            Stand { player: i as u8, units: things.len() - buildings, buildings, worth }
+            let cost = |it: &Obj| i32::from(Object::getTemplate(w, *it).m_buildCost);
+            let field = things.iter().filter(|it| !Object::isKindOf(w, **it, KindOfType::KINDOF_STRUCTURE)).map(cost).sum();
+            Stand { player: i as u8, units: things.len() - buildings, buildings, worth: things.iter().map(cost).sum(), field }
         })
     };
     all.into_iter().enumerate().map(stand).collect()
@@ -74,18 +105,22 @@ fn countBy(how: &str) -> Count {
     let numbers: Vec<f32> = how.split(',').filter_map(|it| it.parse().ok()).collect();
     if let [reach, just, lately] = numbers[..] { Count::with(reach, just, lately) } else { Count::default() }
 }
-/// Whose, what, where, and who has shot at him last
-type There = (u8, String, f32, f32, String, f32);
+/// Whose, what, where, who has shot at him last, what is left of his price, and whether it is a building
+type There = (u8, String, f32, f32, String, f32, bool);
 /// Of all of one kind that a player has had: what they have taken from others, what was taken from them, and what all of them have cost, in money
 type Account = BTreeMap<(u8, String), [f32; 3]>;
 /// What one kind has taken from another one
 type Pairs = BTreeMap<(String, String), f32>;
+/// What a player has taken from others and lost to them, in money: units, and buildings
+type Trades = BTreeMap<u8, [[f32; 2]; 2]>;
 /// `by`: "NAME of PLAYER", as `There` has it
-fn take(account: &mut Account, pairs: &mut Pairs, by: &str, from: (u8, String), worth: f32) {
+fn take(account: &mut Account, pairs: &mut Pairs, trades: &mut Trades, by: &str, from: (u8, String), isBuilding: bool, worth: f32) {
     if let Some((name, player)) = by.rsplit_once(" of ").and_then(|(name, player)| Some((name, player.parse().ok()?)))
         && player != from.0
     {
         *pairs.entry((name.into(), from.1.clone())).or_default() += worth;
+        trades.entry(player).or_default()[0][usize::from(isBuilding)] += worth;
+        trades.entry(from.0).or_default()[1][usize::from(isBuilding)] += worth;
         account.entry((player, name.into())).or_default()[0] += worth;
         account.entry(from).or_default()[1] += worth
     }
@@ -108,6 +143,7 @@ pub struct Watch {
     isLong: bool,
     hasSizes: bool,
     losses: Option<Losses>,
+    plans: Option<Plans>,
     /// From the fourth minute on somebody is beaten each so many seconds, without a fight: for whoever looks for what goes wrong then
     beat: u32,
     saysSums: bool,
@@ -119,9 +155,10 @@ pub struct Watch {
     there: Option<BTreeMap<ObjectID, There>>,
     account: Account,
     pairs: Pairs,
+    trades: Trades,
 }
 impl Watch {
-    pub fn new(words: &[String], w: &World) -> Result<Watch, String> {
+    pub fn new(words: &[String], w: &mut World) -> Result<Watch, String> {
         let computers = w.the::<VictoryConditions>().m_players;
         Ok(Watch {
             began: Instant::now(),
@@ -135,6 +172,7 @@ impl Watch {
             isLong: wordIn(words, "long").is_some(),
             hasSizes: wordIn(words, "sizes").is_some(),
             losses: wordIn(words, "losses").map(|how| Losses::new(computers, countBy(how))),
+            plans: wordIn(words, "plans").map(|how| Plans::new(w, how == "deep")),
             beat: numberIn(words, "beat", 0)?,
             saysSums: wordIn(words, "sums") != Some("no"),
             flip: numberIn(words, "flip", u32::MAX)?,
@@ -143,6 +181,7 @@ impl Watch {
             there: wordIn(words, "deaths").map(|_| BTreeMap::new()),
             account: BTreeMap::new(),
             pairs: BTreeMap::new(),
+            trades: BTreeMap::new(),
         })
     }
     fn minutes(w: &World) -> f64 {
@@ -167,6 +206,9 @@ impl Watch {
         }
         if let Some(losses) = &mut self.losses {
             losses.frame(w)
+        }
+        if let Some(plans) = &mut self.plans {
+            plans.frame(w)
         }
         if self.beat > 0 && w.frame > 240 * w.steps() && w.frame.is_multiple_of(self.beat * w.steps()) {
             let all: Vec<u8> = self.wasAlive.iter().collect();
@@ -205,18 +247,21 @@ impl Watch {
                     let (at, cost) = (w[it].getPosition(), f32::from(Object::getTemplate(w, it).m_buildCost));
                     // What is left of what it has cost, by its health
                     let left = cost * w[body].m_currentHealth / w[body].m_maxHealth;
+                    let isBuilding = Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE);
                     match there.get(&w.getID(it)) {
-                        Some(before) if before.5 > left => take(&mut self.account, &mut self.pairs, &by, (index, nameOf(it)), before.5 - left),
+                        Some(before) if before.5 > left => {
+                            take(&mut self.account, &mut self.pairs, &mut self.trades, &by, (index, nameOf(it)), isBuilding, before.5 - left)
+                        }
                         None => self.account.entry((index, nameOf(it))).or_default()[2] += cost,
                         _ => {}
                     }
-                    now.insert(w.getID(it), (index, nameOf(it), at.x, at.y, by, left));
+                    now.insert(w.getID(it), (index, nameOf(it), at.x, at.y, by, left, isBuilding));
                 }
             })
         }
         let minutes = Self::minutes(w);
-        for (_, (index, name, x, y, by, left)) in there.iter().filter(|(id, _)| !now.contains_key(id)) {
-            take(&mut self.account, &mut self.pairs, by, (*index, name.clone()), *left);
+        for (_, (index, name, x, y, by, left, isBuilding)) in there.iter().filter(|(id, _)| !now.contains_key(id)) {
+            take(&mut self.account, &mut self.pairs, &mut self.trades, by, (*index, name.clone()), *isBuilding, *left);
             println!("{minutes:.2} min: {name} of {index} dies at {x:.0} {y:.0} by {by}")
         }
         *there = now
@@ -259,7 +304,7 @@ impl Watch {
                     w.now(player, |w| (Player::getCurrentEnemy(w, player).map(|enemy| w[enemy].m_playerIndex), Player::getAiBaseCenter(w, player)));
                 let (base, row) = (base.unwrap_or_default(), &w[player]);
                 println!(
-                    "    {} {} at {:.0} {:.0}: {} units, {} buildings, {} dollars, against {}, built {} and {}, lost {} and {}, earned {}, worth {}",
+                    "    {} {} at {:.0} {:.0}: {} units, {} buildings, {} dollars, against {}, built {} and {}, lost {} and {}, earned {}, worth {}, units {}",
                     self.number(stand.player),
                     text::shown(&row.m_side),
                     base.x,
@@ -273,7 +318,8 @@ impl Watch {
                     row.m_scoreKeeper.m_totalUnitsLost,
                     row.m_scoreKeeper.m_totalBuildingsLost,
                     row.m_scoreKeeper.m_totalMoneyEarned,
-                    stand.worth
+                    stand.worth,
+                    stand.field
                 );
                 let says = w.now(player, |w| {
                     let ai = w[player].m_ai?;
@@ -296,8 +342,14 @@ impl Watch {
         for line in self.losses.iter().flat_map(Losses::lines) {
             println!("LOSSES {line}")
         }
+        for line in self.plans.iter().flat_map(|plans| plans.lines(w)) {
+            println!("PLANS {line}")
+        }
         for ((player, name), [taken, lost, cost]) in self.account.iter().filter(|(_, it)| it[2] > 0.0) {
             println!("ACCOUNT {player} {name} took {taken:.0} lost {lost:.0} of {cost:.0}")
+        }
+        for (player, [took, lost]) in &self.trades {
+            println!("TRADE {} took {:.0} and {:.0} lost {:.0} and {:.0}", self.number(*player), took[0], took[1], lost[0], lost[1])
         }
         for ((one, other), taken) in self.pairs.iter().filter(|(_, taken)| **taken >= 50.0) {
             println!("PAIR {one} {other} {taken:.0}")

@@ -18,16 +18,18 @@
 //!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
 //!                          so many computers on one map, everybody against everybody, until one is left: how they stand, what a frame costs, and in OUT where everything is (judge/above.ts draws it).
 //!                          losses=yes says at the end what each has lost and taken in money, and how much of his army fell alone (rust/losses).
+//!                          plans=yes says at the end what the computers have cost in each step, and plans=deep which part of a turn did.
 //!                          sizes=yes says each time which parts of the state are the largest.
 //!                          lasting=yes: whoever has lost everything with which one builds begins anew, so the war goes on for as long as `last` says.
 //!                          beat=20 beats somebody each 20 seconds from the fourth minute on, without a fight.
 //!                          keep=FILE writes the whole state whenever it says how they stand, and from=FILE, with the same other words, goes on from there.
 //!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. sums=no leaves the sums out.
-//!                          `sides=2,3`, `levels=BH` and `places=0,1` go round. judge/sixtyfour.ts plays many such matches, judge/levels.ts holds two levels against each other
+//!                          `sides=2,3`, `levels=BH` and `places=0,1` go round. Levels are those of the menus, and N, W and P for whoever is there to be measured by (src/everybody.rs). judge/sixtyfour.ts plays many such matches, judge/levels.ts holds two levels against each other
 //!
 //!     start where          says where this program lies
 
 mod everybody;
+mod plans;
 
 use everybody::Watch;
 use files::FileSystem;
@@ -111,12 +113,15 @@ fn play(words: &[String]) -> Result<(), String> {
         let state = std::fs::read(from).map_err(|error| error.to_string())?;
         w.take_state(&mut &state[..]).map_err(|error| error.0.to_string())?
     }
+    if isEverybody {
+        everybody::cast(words, &mut w)?
+    }
     let (mut dump, mut draws) = (String::new(), String::new());
     w.drawn = word("draws").map(|_| Vec::new());
     let mut turns = if word("turns").is_some() { saves::listen(&mut w, &rules, &Default::default()) } else { String::new() };
     let mut trace = String::new();
     w.the_mut::<scripts::ScriptEngine>().m_trace = word("trace").map(|_| Vec::new());
-    let mut watch = if isEverybody { Some(Watch::new(words, &w)?) } else { None };
+    let mut watch = if isEverybody { Some(Watch::new(words, &mut w)?) } else { None };
     if watch.is_none() {
         println!("{}", standing(&mut w))
     }

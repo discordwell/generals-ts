@@ -90,6 +90,8 @@ fields! {
 fields! {
     #[derive(Clone)]
     pub struct Brutal, state {
+        /// Which of those in the crate `computer` he is (ways.rs, Manner). 0 but in trials
+        m_manner: u8, state;
         /// By their numbers
         m_known: Vec<Sighting>, state;
         m_troops: Vec<Troop>, state;

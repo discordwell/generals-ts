@@ -385,6 +385,8 @@ fields! {
         m_war: War, state;
         /// Only the fourth level has it.
         m_brutal: Brutal, state;
+        /// For trials: he does without the money that the scripts of his side hand him.
+        m_isPoor: bool, state;
     }
 }
 class!(AISkirmishPlayer = classes::AI_SKIRMISH_PLAYER, shared, open, is AIPlayer);

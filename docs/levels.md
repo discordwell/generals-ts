@@ -41,21 +41,53 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 
 ## How strong it is
 
-`node judge/levels.ts GAME --levels BH --games 8 --sides 2,3,4 --steps 30`, without a picture, on the first five maps for two, both seats changed about, until one has won or an hour is over. Won : lost.
+`node judge/levels.ts GAME --levels BH --maps 1-15 --steps 30`, without a picture, until one has won or an hour is over: all twelve armies of Brutal against all twelve of Hard, on fifteen maps for two, with both seats, 90 battles for each army (2 January 2027). Behind each number stands how far it may be off by chance: in two of three cases it is less.
 
-| | America | China | GLA | Together |
-|---|---:|---:|---:|---:|
-| Brutal against Hard, 240 battles | 9:70 | 39:40 | 54:25 | **102:135** |
-| Brutal against Medium, 90 battles | 13:14 | 22:7 | 26:4 | 61:25 |
-| Hard against Medium, 90 battles | 30:0 | 29:1 | 30:0 | 89:1 |
-| Medium against Easy, 90 battles | 30:0 | 30:0 | 30:0 | 90:0 |
+| Brutal with | Won : lost | Of 100 | Takes for 1 lost |
+|---|---:|---:|---:|
+| America | 6:82 | 7 ± 3 | 0.92 ± 0.03 |
+| Superweapon General | 6:84 | 7 ± 3 | 0.94 ± 0.05 |
+| Laser General | 9:79 | 10 ± 3 | 1.02 ± 0.05 |
+| Air Force General | 15:75 | 17 ± 4 | 0.90 ± 0.04 |
+| China | 25:65 | 28 ± 5 | 1.04 ± 0.05 |
+| Tank General | 38:50 | 42 ± 5 | 1.15 ± 0.06 |
+| Infantry General | 32:57 | 36 ± 5 | 1.17 ± 0.05 |
+| Nuclear General | 32:57 | 36 ± 5 | 0.99 ± 0.05 |
+| GLA | 30:58 | 33 ± 5 | 1.29 ± 0.06 |
+| Toxin General | 54:34 | 60 ± 5 | 1.54 ± 0.07 |
+| Demolition General | 38:51 | 42 ± 5 | 1.19 ± 0.06 |
+| Stealth General | 35:51 | 39 ± 5 | 1.42 ± 0.07 |
+| The four of America | 36:320 | 10 ± 2 | 0.95 ± 0.02 |
+| The four of China | 127:229 | 35 ± 3 | 1.08 ± 0.03 |
+| The four of the GLA | 157:194 | 44 ± 3 | 1.36 ± 0.03 |
+| **All** | **320:743** | **30 ± 1** | 1.13 ± 0.02 |
 
-That was before America's rockets locked on to vehicles. With the lock plain America won 29 of 120 battles against Hard that nobody had turned a number on, and 12 of the same 120 without it.
+"Takes for 1 lost" is in money, units and buildings together.
 
-With the nine generals on both sides, 90 battles against Hard: those of America 1:29, of China 18:12, of the GLA 24:6, together 43:47.
+**These battles and those below are older than two repairs.** Its soldiers could not break off a fight: whoever was called home while he fought turned round after twenty seconds at most and attacked again. And America's rockets did not lock on to vehicles: with the lock plain America won 29 of 120 battles against Hard that nobody had turned a number on, and 12 of the same 120 without it.
+
+**The weakest American general** in its hands is plain America or the Superweapon General, which these battles cannot tell apart, and the Laser General is hardly better. The Air Force General is the best of the four, and all four are far behind the other eight. That says something of how Brutal plays them and not of the armies: in the hands of Hard the Superweapon General is the strongest of all twelve, whom Brutal beats in 10 of 100 battles, and plain America and the Air Force General are the two weakest, with 58 and 60. Much hangs on the map too: on one of these fifteen it wins 12 of 100, on another 56.
+
+Numbers that stood here before, 102:135, were of the three plain armies alone and on the first five maps.
+
+**Against others.** Who only learns to beat Hard, which is handed money all the time and sends it in one team after the other, learns to wait for somebody who breaks himself on him. A person does not do that. So there are two more computers that no menu has, for programs that measure. They are made of the same parts as Brutal, have no more money and no more sight, and differ in the numbers by which they play (`Manner` in `ways.rs`): one **waits**, grows as fast as it can behind its guns, looks, and comes after the twelfth minute with all that it has; the other **presses**, comes early with few and does not stop. 96 battles each, all twelve armies:
+
+| | Won : lost | Takes for 1 lost |
+|---|---:|---:|
+| Brutal against the one who waits | 37:54 | 0.71 |
+| Brutal against the one who presses | 53:43 | 1.10 |
+| Brutal against Hard without the money that its scripts hand it | 87:6 | 1.54 |
+| The one who waits against Hard | 23:70 | 1.48 |
+| The one who presses against Hard | 36:60 | 1.16 |
+| The one who waits against Medium | 73:20 | 1.43 |
+| The one who presses against Medium | 64:32 | 0.94 |
+
+**Before a change of Brutal comes in,** `node judge/gate.ts GAME` holds it against Brutal as it was, and both against these five: Hard, Hard without gifts, the one who waits, the one who presses, and Medium. First in macro mode ([macro.md](macro.md)) and then in whole battles. It comes in when it is better in all together and worse against nobody. `--ways "HOLD:5;HOLD:8,GUARDS:1"` tries numbers in place of those of `ways.rs`, so many sets as one likes, and the best of them goes on to whole battles.
+
+With the three plain armies, 90 battles each, on the first five maps: Brutal against Medium 61:25 (America 13:14), Hard against Medium 89:1, Medium against Easy 90:0.
 
 In games of sixteen, eight of each level, it is much weaker than Hard: in sixteen games on two maps (`--count 16 --maps Meridian,Whitehorn`) 26 of 128 were alive after thirty minutes, and 75 of 128 of Hard. Those who live have about 46 buildings each, and Hard 67. Most of those who fall do so between minute 6 and 10. That was before it had guns from its first minute on. With them about twice as many live after twenty minutes: 15 of 48, and 8 of 48 in the same games without, on four maps (`node judge/melee.ts GAME --levels BH --count 16 -- falls=yes` and `--falls 10` say how each stood and fell).
 
-**So it is not yet what it is meant to be,** which is eight of ten against Hard. With the GLA it is stronger than Hard, with plain China as strong, and with America it does not even beat Medium; against the GLA of Hard America lost all twenty of twenty. It is being worked on. What one sees when it loses with America: its soldiers take more than they cost, and by the tenth minute Hard has earned some 75,000 and Brutal some 40,000, besides the 57,000 or so that Hard has from its scripts. But more money for what earns is not the answer by itself: with one more who gathers at each supply center America won 3 of 40 battles in place of 7, with three more none, and a larger share of its money for income changes nothing. Nor do an earlier factory, earlier guns, waiting for a larger army, or not sending anybody alone to where the last one fell.
+**So it is not yet what it is meant to be,** which is eight of ten against Hard. It is being worked on. What one sees when it loses with America: its soldiers take as much as they cost, and by the tenth minute Hard has earned some 75,000 and Brutal some 40,000, besides the 57,000 or so that Hard has from its scripts. But more money for what earns is not the answer by itself: with one more who gathers at each supply center America won 3 of 40 battles in place of 7, with three more none, and a larger share of its money for income changes nothing. Nor do an earlier factory, earlier guns, waiting for a larger army, or not sending anybody alone to where the last one fell.
 
-Measure on battles that nobody has turned a number on: on the 45 for which these numbers were chosen it won 56 of 100.
+Measure on battles that nobody has turned a number on: on the 45 for which its first numbers were chosen it won 56 of 100.

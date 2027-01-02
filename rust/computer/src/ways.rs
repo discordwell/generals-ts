@@ -1,30 +1,17 @@
 //! Not in the original: the numbers by which a computer player of the level Brutal plays, in one place. They are out of some thousand battles against Hard on five maps for two, with each of the three sides (judge/levels.ts). Minutes and
 //! seconds are those of the game, whatever number of steps a second it has; what is in money is by what things cost.
 
+use std::cell::Cell;
 use std::sync::OnceLock;
-
-/// What a program that tries something has set instead of the numbers below. Nobody who plays gets there: neither the page nor a host calls `tryWays`.
-static TRIED: OnceLock<Vec<(String, f32)>> = OnceLock::new();
-/// "NAME:1,OTHER:0.5", once, before a game begins
-pub fn tryWays(line: &str) -> Result<(), String> {
-    let one = |it: &str| {
-        let (name, number) = it.split_once(':').ok_or(format!("{it} is not NAME:NUMBER"))?;
-        if !NAMES.contains(&name) {
-            return Err(format!("there is no {name} in ways.rs"));
-        }
-        Ok((name.to_string(), number.parse::<f32>().map_err(|_| format!("{number} is no number"))?))
-    };
-    let all = line.split(',').filter(|it| !it.is_empty()).map(one).collect::<Result<Vec<_>, String>>()?;
-    TRIED.set(all).map_err(|_| "the ways are set already".to_string())
-}
-fn tried(name: &str) -> Option<f32> {
-    TRIED.get()?.iter().find(|it| it.0 == name).map(|it| it.1)
-}
 
 macro_rules! ways {
     ($($(#[$doc:meta])* $name:ident = $number:expr;)*) => {
+        #[derive(Clone, Copy)]
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+        enum Way { $($name),* }
         const NAMES: &[&str] = &[$(stringify!($name)),*];
-        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { tried(stringify!($name)).unwrap_or($number) })*
+        const BRUTAL: Numbers = [$($number),*];
+        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { TURN.get()[Way::$name as usize] })*
     };
 }
 ways! {
@@ -82,6 +69,8 @@ ways! {
     GUARDS = 0.5;
     /// Minutes until the first gun
     GUARDS_FROM = 6.0;
+    /// Minutes until the first attack
+    HOLD = 0.0;
     /// The most who earn without going anywhere
     HACKERS = 8.0;
     /// Minutes until the first of them
@@ -172,4 +161,95 @@ ways! {
     WISE = 1800.0;
     /// Until this minute nobody comes, and it buys nothing but what earns.
     WISE_FROM = 1.3;
+}
+type Numbers = [f32; NAMES.len()];
+
+/// How somebody of this level plays. Whoever chooses it in a menu meets the first one. The others are there for programs that measure how good he is (judge/levels.ts, judge/gate.ts): made of the same parts, with no more money and no more sight, they
+/// play as people do and the computers of the original do not.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Manner {
+    Brutal,
+    /// He throws nothing away: he grows as fast as he can behind his guns, looks, and comes late and with all that he has.
+    Waits,
+    /// He comes early, with few, and does not stop.
+    Presses,
+}
+impl Manner {
+    pub const ALL: [Manner; 3] = [Manner::Brutal, Manner::Waits, Manner::Presses];
+    fn numbers(self) -> &'static Numbers {
+        TRIED[self as usize].get().unwrap_or([&BRUTAL, &WAITS, &PRESSES][self as usize])
+    }
+}
+const WAITS: Numbers = but(&[
+    (Way::HOLD, 12.0),
+    (Way::SMALLEST_ATTACK, 12000.0),
+    (Way::CAUTION, 1.3),
+    (Way::COURAGE, 0.6),
+    (Way::PATIENCE, 60.0),
+    (Way::GUARDS_FROM, 2.0),
+    (Way::GUARDS, 1.0),
+    (Way::MOST_GUARDS, 8.0),
+    (Way::MORE_CENTERS, 3.0),
+    (Way::CENTERS, 6.0),
+]);
+const PRESSES: Numbers =
+    but(&[(Way::SMALLEST_ATTACK, 1000.0), (Way::CAUTION, 0.0), (Way::COURAGE, 0.0), (Way::PATIENCE, 0.0), (Way::GUARDS, 0.0), (Way::WISE_FROM, 0.7)]);
+/// As Brutal plays, but for these
+const fn but(own: &[(Way, f32)]) -> Numbers {
+    let (mut all, mut i) = (BRUTAL, 0);
+    while i < own.len() {
+        all[own[i].0 as usize] = own[i].1;
+        i += 1
+    }
+    all
+}
+thread_local! {
+    /// The numbers of the one whose turn it is
+    static TURN: Cell<&'static Numbers> = const { Cell::new(&BRUTAL) };
+}
+/// Whatever asks for a number in there gets that of somebody who plays so.
+pub(crate) fn inTurnOf<T>(manner: Manner, does: impl FnOnce() -> T) -> T {
+    let before = TURN.replace(manner.numbers());
+    let it = does();
+    TURN.set(before);
+    it
+}
+static TRIED: [OnceLock<Numbers>; 3] = [const { OnceLock::new() }; 3];
+/// For programs that try something, once, before a game begins: "NAME:1,OTHER:0.5" in place of the numbers that stand here. Neither the page nor a host gets there.
+pub fn tryWays(line: &str) -> Result<(), String> {
+    tryWaysOf(Manner::Brutal, line)
+}
+/// The same for one of those who are there to measure him by
+pub fn tryWaysOf(manner: Manner, line: &str) -> Result<(), String> {
+    let mut all = *manner.numbers();
+    for it in line.split(',').filter(|it| !it.is_empty()) {
+        let (name, number) = it.split_once(':').ok_or(format!("{it} is not NAME:NUMBER"))?;
+        let at = NAMES.iter().position(|it| *it == name).ok_or(format!("there is no {name} in ways.rs"))?;
+        all[at] = number.parse().map_err(|_| format!("{number} is no number"))?
+    }
+    TRIED[manner as usize].set(all).map_err(|_| "these ways are set already".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_plays_by_his_own_numbers_while_it_is_his_turn() {
+        let brutal = (HOLD(), CENTERS());
+        inTurnOf(Manner::Waits, || {
+            assert!(HOLD() > brutal.0);
+            inTurnOf(Manner::Presses, || assert_eq!(CENTERS(), brutal.1, "what he does not say for himself is as with Brutal"));
+            assert!(HOLD() > brutal.0)
+        });
+        assert_eq!((HOLD(), CENTERS()), brutal)
+    }
+    #[test]
+    fn a_number_that_is_not_there_is_an_error() {
+        assert!(tryWaysOf(Manner::Presses, "HOLD:3,NOBODY:1").is_err());
+        assert!(tryWaysOf(Manner::Presses, "HOLD:early").is_err());
+        tryWaysOf(Manner::Presses, "HOLD:3,GUARDS:2.5").unwrap();
+        assert_eq!(inTurnOf(Manner::Presses, || (HOLD(), GUARDS())), (3.0, 2.5));
+        assert_eq!(HOLD(), 0.0, "nobody else has them")
+    }
 }
