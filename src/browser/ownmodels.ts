@@ -7,6 +7,7 @@ import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../
 import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
 import type { Larger } from './larger.ts'
+import { hasAlpha, toCard, unpack, type Unpacked } from './truecolours.ts'
 
 /** What the engine says of a model of the game: the addresses of our file, from where the scripts of the page lie, with a blank between them, that of the movements if it is one of our men, those of the pictures that lie beside it by
  * their names, and on what it has to fit. */
@@ -26,8 +27,9 @@ const BEHIND = 2000, AT_ONCE = 2
 /** One for each picture, however many models have it. */
 class Picture {
   private readonly source: Blob
+  private readonly hasAlpha: boolean
   /** Unpacked, on its way to the card */
-  bitmap: ImageBitmap | null = null
+  bitmap: Unpacked | null = null
   texture: WebGLTexture | null = null
   /** It is packed by now, for the next look */
   packed: WebGLTexture | null = null
@@ -36,9 +38,12 @@ class Picture {
   /** Goes up when its textures are given back. */
   round = 0
 
-  constructor(bytes: Uint8Array<ArrayBuffer>, type: string) { this.source = new Blob([bytes], { type }) }
-  async unpack(): Promise<this> {
-    const bitmap = await createImageBitmap(this.source, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  constructor(bytes: Uint8Array<ArrayBuffer>, type: string) {
+    this.source = new Blob([bytes], { type })
+    this.hasAlpha = hasAlpha(bytes)
+  }
+  async unpack(gl: WebGL2RenderingContext): Promise<this> {
+    const bitmap = await unpack(gl, this.source, this.hasAlpha)
     if (Math.max(bitmap.width, bitmap.height) > MOST.picture) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
     this.bitmap = bitmap
     return this
@@ -167,7 +172,7 @@ export class OwnModels {
     if (this.away === 'gone') {
       this.away = 'coming'
       const gone = new Set([...this.pictures(false)].filter(({ number, texture, bitmap }) => number > 0 && !texture && !bitmap))
-      void Promise.all([...gone].map(picture => picture.unpack())).catch(console.warn).then(() => void (this.away = 'there'))
+      void Promise.all([...gone].map(picture => picture.unpack(this.gl))).catch(console.warn).then(() => void (this.away = 'there'))
     }
     if (this.away !== 'there') return false
     this.away = null
@@ -219,9 +224,9 @@ export class OwnModels {
     this.files.set(address, null)
     return this.bytes(address, async bytes => {
       const model = readOwnModel(bytes, address)
-      const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type).unpack())))
+      const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type).unpack(this.gl))))
       // One that others have too went while the last of them was on its way: with the end of a game, with "Original", or with the card.
-      for (let gone; (gone = pictures.find(({ bitmap, texture }) => !bitmap && !texture));) await gone.unpack()
+      for (let gone; (gone = pictures.find(({ bitmap, texture }) => !bitmap && !texture));) await gone.unpack(this.gl)
       model.pictures.length = 0 // Each has its own by now, and nobody reads them in the file once more.
       this.files.set(address, { model, pictures, isAlways: false })
     })
@@ -231,7 +236,7 @@ export class OwnModels {
     if (!address) return Promise.reject(new Error(`the picture ${name} does not lie beside it`))
     const there = this.shared.get(address), coming = there ? Promise.resolve(there) : this.sharing.get(address)
     if (coming) return coming
-    const comes = this.get(address.split(' ')).then(bytes => new Picture(bytes, pictureSize(bytes)?.type ?? '').unpack()).then(picture => {
+    const comes = this.get(address.split(' ')).then(bytes => new Picture(bytes, pictureSize(bytes)?.type ?? '').unpack(this.gl)).then(picture => {
       this.shared.set(address, picture)
       return picture
     }).finally(() => this.sharing.delete(address))
@@ -253,7 +258,7 @@ export class OwnModels {
       gl.bindTexture(gl.TEXTURE_2D, texture)
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
       gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(Math.max(bitmap.width, bitmap.height))), gl.RGBA8, bitmap.width, bitmap.height)
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
+      toCard(gl, bitmap)
       gl.generateMipmap(gl.TEXTURE_2D)
       if (finer) gl.texParameterf(gl.TEXTURE_2D, finer.TEXTURE_MAX_ANISOTROPY_EXT, 4)
       pack?.(texture, bitmap.width, bitmap.height, this.filters, packed => void (picture.packed = packed), () => picture.round !== round)
