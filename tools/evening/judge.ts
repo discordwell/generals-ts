@@ -20,6 +20,8 @@ export interface Evening {
   /** Who was to have the frames, or '' for the usual one. */
   engine?: '' | Engines
   all: Came[]
+  /** People without a page (tools/crowd.ts) who were without a letter, while their line was whole: for so many seconds, until this second of their match. */
+  crowd?: { name: string; at: number; for: number }[]
   /** Seconds by which those who watch, or have lost, see a match later where a machine plays it. */
   late?: number
   /** Of each machine, every few seconds: percent of the time in which some work waited for a processor. Which guests were on it. And its clock ticks since it started: those that the computer below it gave to others, and all. */
@@ -272,6 +274,13 @@ export function faultsOf(evening: Evening): Fault[] {
         same.ms = Math.max(same.ms, ms)
       } else standing.push({ game, frame, ms, from, who: [name], reasons })
     }
+  }
+  // At one moment many of them: one line for all whose silence ends within the same ten seconds.
+  const silent = (evening.crowd ?? []).filter(one => one.for > LONGEST_STAND), moments = new Map<number, typeof silent>()
+  for (const one of silent) moments.set(Math.floor(one.at / 10), [...moments.get(Math.floor(one.at / 10)) ?? [], one])
+  for (const all of moments.values()) {
+    const longest = all.reduce((a, b) => (b.for > a.for ? b : a))
+    faults.push({ kind: 'standstill', who: all.length > 3 ? `${all.length} people without a page` : all.map(({ name }) => name).join(', '), what: `without a letter for ${longest.for.toFixed(1)} s, until second ${longest.at.toFixed(0)} of the match` })
   }
   for (const { game, frame, ms, from, who, reasons } of standing) {
     const waits = waitsAt(evening, from, from + ms)

@@ -261,6 +261,12 @@ test('when the host ends a match that some see late, whoever still had an army i
   }
   assert.deepEqual(kinds({ ...evening(...all), late: 60 }), [])
 })
+test('people without a page who get no letter for more than two seconds stand still too, and many at one moment are one line', () => {
+  const crowd = [{ name: 'Ada', at: 50, for: 1.9 }, { name: 'Bruno', at: 105, for: 3 }, ...['Cleo', 'Dario', 'Edda', 'Finn'].map((name, i) => ({ name, at: 301 + i, for: 4 + i }))]
+  assert.deepEqual(faultsOf({ ...evening(came(0), came(1), came(2)), crowd }).map(({ kind, who, what }) => `${kind}: ${who} ${what}`), [
+    'standstill: Bruno without a letter for 3.0 s, until second 105 of the match', 'standstill: 4 people without a page without a letter for 7.0 s, until second 304 of the match',
+  ])
+})
 test('a text stands once in the list, with all who have read it', () => {
   const [a, b] = [came(0), came(1)]
   for (const [one, text] of [[a, 'Waiting 0:12'], [b, 'Waiting 0:07']] as const) one.sayings.push({ at: 1000, kind: 'text', text: { at: 1000, where: 'page, slow', text } })

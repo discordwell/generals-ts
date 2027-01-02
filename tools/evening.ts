@@ -115,7 +115,7 @@ function judge(): boolean {
   const { matches, plan, commit, plant, engine, late } = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')) as Kept
   const measured = new Map(readdirSync(out).filter(name => /^lines-\d+\.json$/.test(name)).flatMap(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as [number, Measured][]))
   const all = plan.map((guest, number): Came => ({ number, guest, measured: measured.get(number) ?? null, sayings: readLines<Saying>(fileOf(number)) }))
-  const evening: Evening = { matches, engine: engine as Evening['engine'] & string, late: late ?? 0, all, machines: readdirSync(out).filter(name => /^machine-\d+\.json$/.test(name)).map(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as Evening['machines'][number]) }
+  const evening: Evening = { matches, engine: engine as Evening['engine'] & string, late: late ?? 0, all, crowd: existsSync(join(out, 'crowd.json')) ? JSON.parse(readFileSync(join(out, 'crowd.json'), 'utf8')) as Evening['crowd'] & object : [], machines: readdirSync(out).filter(name => /^machine-\d+\.json$/.test(name)).map(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as Evening['machines'][number]) }
   const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](evening) : null, fall = fallOf(evening)
   const lines = [
     `${plan.length} players, ${commit}, ${enginesOf(evening).map(({ match, engine }) => `match ${match} played by ${engine}`).join(', ') || 'no match'}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
@@ -240,7 +240,11 @@ async function run(): Promise<void> {
     const comeAll = (link: string): void => {
       const code = new URL(ownLink(0, link)).pathname, address = standing.length > 0 ? standing[0]!.origin : `${key ? 'https' : 'http'}://${network.address(mine.length)}:${GUESTS_PORT}`
       const words = [process.execPath, join(root, 'tools/crowd.ts'), `${address}${code}`, '--people', String(crowd), '--within', values.arrive, '--minutes', values.minutes, '--matches', String(matches.length), '--gone', String(Math.ceil(crowd / 12)), '--orders', values.orders], many = standing.length > 0 ? outside(words) : enter(mine.length, words, { NODE_TLS_REJECT_UNAUTHORIZED: '0' })
-      createInterface(many.stdout!).on('line', line => say(`[the others] ${line}`))
+      createInterface(many.stdout!).on('line', line => {
+        const silent = /SILENT (\[.*\])$/.exec(line)?.[1]
+        if (silent) writeFileSync(join(out, 'crowd.json'), silent)
+        else say(`[the others] ${line}`)
+      })
     }
     const isThere = new Set<number>()
     let overAt = Infinity
