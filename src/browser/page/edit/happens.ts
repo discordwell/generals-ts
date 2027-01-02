@@ -122,7 +122,7 @@ class Happens implements Panel {
   /** What a click on the map would have answered is no question any more. */
   private leaveBlank(): void {
     this.question++
-    if (this.open) void this.desk.ask(null)
+    void this.desk.ask(null)
     this.open = null
   }
   private turn = (card: string): void => {
@@ -160,7 +160,9 @@ class Happens implements Panel {
   }
   private get ground(): Ground { return { map: this.map, newId: () => this.desk.doc.newId(), soldierOf: side => soldierOf(this.desk, side) } }
   private async put(name: PatternName): Promise<void> {
-    this.choose(0)
+    // What stands on the right stays until it is in: whoever clicks there wants that and not this.
+    this.leaveBlank()
+    this.redraw()
     const { asks, title, make } = PATTERNS[name], spots: ([number, number] | null)[] = [], question = ++this.question
     for (const { says, isOptional } of asks) {
       const answer = this.desk.ask('place')
@@ -172,7 +174,7 @@ class Happens implements Panel {
     }
     try {
       const { changes, show } = make(this.ground, spots)
-      this.script = show
+      this.choose(show)
       this.desk.doc.do(title, changes)
       this.desk.say(`${title} is in. Change on the right what shall be different.`)
     } catch (error) { this.desk.say((error as Error).message, true) }
@@ -327,12 +329,14 @@ class Happens implements Panel {
     this.redraw()
   }
   private turnTo(open: Place & { readonly blank: number }): void {
+    const script = this.map.scripts.get(this.script), blank = script && sentencesAt(script, open)[open.at]?.blanks[open.blank]
+    if (!blank) return
     this.leaveBlank()
     this.adding = null
     this.open = open
     this.isAsking = true
     this.redraw()
-    const kind = kindOf(sentencesAt(this.map.scripts.get(this.script)!, open)[open.at]!.blanks[open.blank]!)
+    const kind = kindOf(blank)
     if (kind && BLANKS[kind].click) void this.fromMap(kind)
   }
   /** Puts a value into the blank that is open, with what has to be made for it. The next one that is empty opens then, but not for who has gone elsewhere by himself. */

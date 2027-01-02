@@ -98,11 +98,13 @@ const ALL = ':is(input:not([type=range], [type=file]), textarea, select, button,
 const drawn = (tab: Page): Promise<unknown> => tab.evaluate(() => new Promise(done => setTimeout(() => setTimeout(done, 5), 5)))
 /** In the middle, with a button that goes down and comes up */
 async function hit(tab: Page, one: Locator): Promise<void> {
-  const [x, y] = await one.evaluate(one => {
+  const where = (): Promise<readonly [number, number] | null> => one.evaluate(one => {
     one.scrollIntoView({ block: 'nearest' })
     const { x, y, width, height } = one.getBoundingClientRect()
-    return [x + width / 2, y + height / 2] as const
+    return one.isConnected ? [x + width / 2, y + height / 2] as const : null
   })
+  let [x, y] = [0, 0]
+  for (let at = await where(); ; at = await where()) if (at) { [x, y] = at; break } // It may be drawn anew between the question and the answer.
   await tab.mouse.move(x, y)
   await tab.mouse.down()
   await drawn(tab)
@@ -210,7 +212,9 @@ for (const browser of ['chromium', 'firefox'] as const) {
     assert.deepEqual(await tab.evaluate(() => [...editor.doc.map.things.values()].filter(({ props }) => props.originalOwner === 'Dogs').map(({ name }) => name).sort()), ['Cart', 'Cart', 'Man', 'Man'])
 
     await open('a script')
+    await press('Ambush') // It asks for a place, and he wants something else.
     await hit(tab, tab.locator('.sentence button.blank', { hasText: /^3$/ }))
+    assert.equal(await tab.locator('.edit .map').getAttribute('data-tool'), 'choose')
     await fillIn(tab.locator('.filling input'), '33')
     await hit(tab, tab.locator('.sentence', { hasText: 'goats' }).getByTitle('Take it out'))
     await fillIn(tab.getByPlaceholder('A note'), 'They count')

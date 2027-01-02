@@ -140,6 +140,10 @@ class CampaignTab implements Panel {
     this.before.push(draft)
     this.keep(next!)
   }
+  private undo(): void {
+    const old = this.before.pop()
+    if (old) this.keep(old)
+  }
   private keep(draft: Draft): void {
     this.draft = { ...draft, changed: Date.now() }
     this.all = [this.draft, ...this.all.filter(({ id }) => id !== draft.id)]
@@ -201,7 +205,7 @@ class CampaignTab implements Panel {
       others.length > 0 ? field('Add another', choice([['', 'a map of yours'], ...others.map(({ id, title }): [string, string] => [id, title])], '', id => this.attempt(() => this.add(others.find(one => one.id === id)!)))) : '',
       make('div', { className: 'row' }, Object.assign(press('Play the campaign', () => void this.play(), 'In a page beside this one'), { className: 'main' }), press('Give it to a friend', () => void this.give(), 'As one file')),
       ...this.mistakes.slice(0, 8).map(({ file, text }) => make('div', { className: 'wrong', textContent: `${file}: ${text}` })),
-      make('div', { className: 'row' }, this.before.length > 0 ? press('Take the last change back', () => this.keep(this.before.pop()!)) : null, press('Another campaign', () => this.begin()), press('Delete it', () => void this.drop())),
+      make('div', { className: 'row' }, this.before.length > 0 ? press('Take the last change back', () => this.undo()) : null, press('Another campaign', () => this.begin()), press('Delete it', () => void this.drop())),
     ]
   }
   private add(map: OnShelf): void {
