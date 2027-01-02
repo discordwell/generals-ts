@@ -1,6 +1,6 @@
 # The Spectre, America's gunship, which circles over a place and fires down out of its left side: a fat body, a broad shoulder from which the wings swing out, two engines beside a tall fin. It has the outline of the game's, which has no propellers.
 from vehicles.bombers_parts import *
-from vehicles.crusader_parts import badge
+from vehicles.crusader_parts import STEELBLUE, badge
 
 REPLACES, DAMAGED = 'avsgunship', 'avsgunship_d'
 PALE, GREEN, SPINE, DUSK, MOSS = rgb(168, 176, 171), rgb(68, 84, 68), rgb(136, 143, 138), rgb(49, 61, 50), rgb(92, 106, 92); ORANGE, BONE, GUN = rgb(190, 104, 48), rgb(214, 212, 196), rgb(128, 132, 134)
@@ -54,7 +54,7 @@ def hull(v, hurt=False):
     def bulge(c): camo_(c, .2, 6); joint(c, c.x - 2, .4, .12); joint(c, c.x + 9, .4, .12)
     v.add(body([(-19, .4, -4.8, .5, .5, 2, 2), (-15, 1.5, -4.9, 1.6, 1.5, 2, 2), (4, 1.9, -4.9, 1.9, 1.7, 2, 2), (9, .5, -4.8, .6, .5, 2, 2)], 7, 10), bulge, FLIP @ put((0, 5.2, 0)))          # on the right only: on the left are the guns
     hood(v, hurt)
-    for s in (1, -1): badge(v, put((-17.2, s * 6.28, .7), np.stack([V(-s, 0, 0), V(0, 0, 1.), V(0, s, 0)], 1)) @ put((0, 0, 0), turned(('y', -4))), 4, 4, .5)
+    for s in (1, -1): badge(v, put((-17.2, s * 6.4, .7), np.stack([V(-s, 0, 0), V(0, 0, 1.), V(0, s, 0)], 1)) @ put((0, 0, 0), turned(('y', -4))), 4, 4, .5)
 
 HOOD = ((24.4, 2.6, 6.3, 2., 7.2), (31, 3.5, 4.2, 1.95, 7.28), (34.9, 2.5, 2.3, 1.75, 3.5))          # the cockpit, a low raised block on the nose: x, and half its width and its height at its foot and at its top
 
@@ -105,8 +105,8 @@ def swinging(v, hurt):
     def top(c, hits=(), lit=(-.66, .75)):
         w = whole; out = c.b; k = camo_(c, 1.1 * step(31, 18, out + .3 * c.a) - .5, 17, .9, at=np.c_[c.a, c.b, 0 * c.a]); c.col = c.col * (1.05 + .25 * k)[:, None]          # paler than the body: he leans while he circles, and what lies flat gets less of the sun than his round back
         c.lay(.5 * step(37, 40, out + .3 * w.trail(c)), SPINE * .7); flaps(c, w, (15, 26, 37), .24, .5); joint(c, w.lead(c) - 1.7, .4, .12); streaks(c, -c.a, out, .1); sheeted(c, w.lead(c) - 1.7, out, (30, 12.2), 5, .03, .2, step(1.6, 1.8, w.lead(c)) * step(.77, .75, w.chord(c)), 0, .1)
-        # A round made-up badge: a pale star on black in an orange ring. At the tip a red lamp, and its light on the paint
-        d = np.hypot(c.a - 1.2, out - 19.4); c.lay(step(3.3, 3.1, d), rgb(26, 24, 24)); c.lay(.9 * step(.1, -.1, np.abs(d - 2.6) - .32), ORANGE); c.lay(.9 * step(.06, -.06, star(out - 19.4, c.a - 1.2, 2)), BONE)
+        # Our own badge, as all of America's aircraft have it: a pale star over a short bar on a steel blue shield, here with an orange rim. At the tip a red lamp, and its light on the paint
+        d = shield(out - 19.4, c.a - 1.2, 6.5, 7.); c.lay(step(.1, -.1, d), STEELBLUE); c.lay(.9 * step(.1, -.1, np.abs(d + .6) - .3), ORANGE); c.lay(.9 * step(.06, -.06, np.minimum(star(out - 19.4, c.a - 2.05, 1.65), np.maximum(np.abs(out - 19.4) - 1.05, np.abs(c.a + .15) - .28))), BONE)
         d = np.hypot(c.a + 12.9, out - 36.6); c.lay(.7 * step(2, .7, d), rgb(190, 24, 20)) if not hurt else None; c.lay(step(.9, .7, d), rgb(52, 16, 14) if hurt else rgb(250, 70, 48)); c.lay(step(.5, .2, d), rgb(84, 40, 36) if hurt else rgb(255, 190, 160)); c.bare = np.maximum(c.bare, step(1.4, 1, d))          # hit, it is out
         for i, (x, y, size, turn, long) in enumerate(hits): crater(c, c.a - x, c.b - y, size, 21 + i, turn=turn, long=long, lit=lit)
     def below(c, hits=(), lit=(-.66, .75)):

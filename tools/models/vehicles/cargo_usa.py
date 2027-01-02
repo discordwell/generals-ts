@@ -55,7 +55,7 @@ def make(hurt=False, fallen=False):
         return paint
     ribs = (7, 20.6, 34.6, 50.5), (), RUBBERY, .5; flown = [winged(wing, main, FLAP, *ribs, top(k), dim=.69, joint=.24) for k in (False, True)]; stubs(v, WING, flown[0], (9.6, 8.6), flown[1]) if fallen else wings(v, WING, flown[0], left, other=flown[1])
     v.add(tail.sheets, winged(tail, main, FLAP, (4.6, 19.4), (12,), RUBBERY, .45, back=.32), both=True)
-    def finned(c): winged(fins, main, FLAP * 1.1, (1.5, 17), (4,), RUBBERY, .45, back=.24, dim=FIN_LIGHT)(c); winged_star(c, c.b - 8.9, c.a + 47.2, 5.1, WHITE * 1.5, .97); edged(c, fins.tip(c), 1.1, ARMY, team=True)
+    def finned(c): winged(fins, main, FLAP * 1.1, (1.5, 17), (4,), RUBBERY, .45, back=.24, dim=FIN_LIGHT)(c); shielded_star(c, c.b - 8.3, c.a + 47.2, 4.1, WHITE * 1.5, .97); edged(c, fins.tip(c), 1.1, ARMY, team=True)
     v.add(fins.sheets, finned, fin((0, 0, 11)))
     for at in () if fallen else ENGINES: engine(v, at, 2.25, (-5.5, 1.1), main, both=True)
     return v

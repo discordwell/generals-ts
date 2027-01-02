@@ -1,10 +1,15 @@
 # The truck for prisoners: a cab with a short nose, behind it a closed box of steel plates, widest in its middle under a broad hoop in the army's colour, with four barred windows on each side and a door behind; six tyres.
 from vehicles.service_parts import *
+from vehicles.crusader_parts import STEELBLUE
 
 REPLACES, DAMAGED = 'avpowtruck', 'avpowtruck_d'
 WHEELS = {'TIRE01': (11.5, 6.04, 2.99), 'TIRE02': (11.5, -6.04, 2.99), 'TIRE03': (-4.68, 6.5, 2.99), 'TIRE05': (-4.68, -6.5, 2.99), 'TIRE04': (-12, 6.5, 2.99), 'TIRE06': (-12, -6.5, 2.99)}
 PALE_, GREY, LID = rgb(232, 230, 211), rgb(180, 181, 163), rgb(178, 194, 208)          # the box, the cab, the lid on its roof
 PANES = [-.4 - i * 2.05 for i in range(4)]                                               # the middle of each barred window
+def outline(x, y, wide, high):
+    """How far a place is from a shield whose point lies at -y, as `shield` of air.py, which this file cannot take from there: to import it changes the toolbox."""
+    q = np.array([(0, -.5), (.3, -.27), (.47, .02), (.5, .5), (-.5, .5), (-.47, .02), (-.3, -.27)]) * (wide, high); d = np.roll(q, -1, 0) - q; n = unit(np.c_[d[:, 1], -d[:, 0]]); return np.max([(x - a[0]) * m[0] + (y - a[1]) * m[1] for a, m in zip(q, n)], 0)
+
 def section(x, flat, wide, top, edge, low=8.5): return [(x, y, z) for y, z in ((flat, top), (wide, edge), (wide, low), (-wide, low), (-wide, edge), (-flat, top))]
 
 def make(hurt=False):
@@ -44,10 +49,10 @@ def make(hurt=False):
     for i, y in enumerate((-2.45, -1.15, 1.15, 2.45)): eye(v, put((20.02, y, 8.75), np.diag([1, .74, .68]) @ about('y', -12)), ('dead' if i == 0 else 'cracked') if hurt else 'lit')
     def jaw(c): cab(c); evened(c, 1.6); c.lay(step(.6, .9, c.LN[:, 0]), GREY * 1.75); [c.lay(step(.6, .9, c.LN[:, 0]) * step(.05, -.05, rounded(c.b, c.c, (y - .36, y + .36, -.42, .42), .2)), DARK * .35) for y in (-2.6, -1.3, 0, 1.3, 2.6)]
     v.box((-.9, .2), (-3.5, 3.5), (-.75, .75), jaw, w=.08, at=[put((19.15, 0, 3.95), about('y', -6))]); v.box((17.2, 19.1), (-2.1, 2.1), (2.45, 3.0), lambda c: (c.lay(c.all, GUN), worn(c, IRON, .6, 0)), w=.1)
-    # On its roof a cool grey lid with America's star in a pale ring, and three small panes
+    # On its roof a cool grey lid with America's star over a short bar on a steel blue shield with a pale rim, and three small panes
     def lid_(c):
         c.lay(c.all, camo(c, LID, LID * 1.1, LID * .84, .2, 6, .9)); up = step(.9, .97, c.N[:, 2]); c.lay(step(.5, .2, c.edge) * .35, LID * .7); c.bare = c.all; c.lay(1 - up, DARK); x, y = c.x - 8.3, c.y; q = np.hypot(x, y)
-        c.lay(up * step(.05, -.05, rounded(c.x, y, (8.6, 13.1, -2.1, 2.1), .2)), IVORY); c.lay(up * step(2.45, 2.37, q), IVORY * 1.1); c.lay(up * step(2.1, 2.02, q), DARK * .6); c.lay(up * step(.04, -.04, star(y, x, 1.95, .48)), IVORY * 1.15); c.spared = .75 * up * (q < 2.5); eaten(c, BURNT); [c.lay(up * step(.04, -.04, rounded(c.x, y, (11.3, 12.05, a - .38, a + .38), .1)), DARK * .6) for a in (-1.3, 0, 1.3)]
+        c.lay(up * step(.05, -.05, rounded(c.x, y, (8.6, 13.1, -2.1, 2.1), .2)), IVORY); d = outline(y, x, 4.9, 5.2); c.lay(up * step(.04, -.04, d), IVORY * 1.1); c.lay(up * step(.04, -.04, d + .36), STEELBLUE); c.lay(up * step(.04, -.04, np.minimum(star(y, x - .62, 1.35, .48), np.maximum(np.abs(y) - .8, np.abs(x + 1.02) - .2))), IVORY * 1.15); c.spared = .75 * up * (d < .05); eaten(c, BURNT); [c.lay(up * step(.04, -.04, rounded(c.x, y, (11.3, 12.05, a - .38, a + .38), .1)), DARK * .6) for a in (-1.3, 0, 1.3)]
     v.box((4.75, 13.5), (-4.1, 4.1), (13.35, 13.66), lid_, w=.08, fine=1.1)
     for s in (1, -1):
         if hurt and s > 0: continue

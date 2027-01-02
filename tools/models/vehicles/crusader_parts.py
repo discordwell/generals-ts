@@ -80,10 +80,11 @@ def star(x, y, r):
     q, a = np.hypot(x, y), np.abs((np.arctan2(x, y) + np.pi / 5) % (np.pi * .4) - np.pi / 5); notch = .4 * r * V(np.sin(np.pi / 5), np.cos(np.pi / 5)); d = notch - V(0, r); n = V(-d[1], d[0]) / np.hypot(*d)
     return q * np.sin(a) * n[0] + (q * np.cos(a) - r) * n[1]
 
+STEELBLUE = rgb(62, 88, 120)                                             # of America's shields: never black
 def badge(v, at, wide=2.1, high=2.2, spared=.3):
-    """A star on a dark shield, a thin plate that lies on another one. It is nobody's real one: a plain shield and an upright star. spared: how much of it is still seen where it has burnt."""
+    """A star over a short bar on a steel blue shield, a thin plate that lies on another one. It is nobody's real one: a plain shield and an upright star. spared: how much of it is still seen where it has burnt."""
     half = [(0, -.5), (.3, -.27), (.47, .02), (.5, .5)]; outline = [(x * wide, y * high) for x, y in half + [(-x, y) for x, y in half[:0:-1]]]
-    def skin(c): c.lay(c.all, rgb(13, 13, 13)); c.lay(step(.03, -.03, star(c.a, c.b - high * .07, wide * .39)), CREAM * 1.2); c.bare, c.spared = c.all, spared
+    def skin(c): c.lay(c.all, STEELBLUE); c.lay(step(.03, -.03, np.minimum(star(c.a, c.b - high * .13, wide * .33), np.maximum(np.abs(c.a) - wide * .17, np.abs(c.b + high * .2) - high * .045))), CREAM * 1.2); c.bare, c.spared = c.all, spared
     v.stack(outline, [(-.05, 0), (.05, 0)], skin, at=at, w=.02, fine=2.4)
 
 def chevron(c, x, z, wide=3.2, high=1.9, thick=.6):

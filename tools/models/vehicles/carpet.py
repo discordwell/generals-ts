@@ -1,4 +1,4 @@
-# China's carpet bomber: a long thin body, great wings swept back with the army's colour along their whole front edge and a red seal in a yellow wreath, eight jets in four pairs that hang far before the wing, a tall swept fin, two bays below. Shot down, it falls with its left wing folded back along the body.
+# China's carpet bomber: a long thin body, great wings swept back with the army's colour along their whole front edge and China's sign, a golden rhomb in a line on red in a yellow wheel with teeth, eight jets in four pairs that hang far before the wing, a tall swept fin, two bays below. Shot down, it falls with its left wing folded back along the body.
 from vehicles.cargo_parts import *
 
 REPLACES, DAMAGED = 'nvcbomber', 'nvcbomber_d'

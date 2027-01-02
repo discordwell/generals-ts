@@ -182,26 +182,26 @@ def sign(c, x, y, r, colour=CREAM, ground=None, k=.9):
     if ground is not None: c.lay(step(r * 1.22, r * 1.14, np.hypot(a, b)) * k, ground)
     c.lay(step(.08, -.08, star(b, a, r)) * k, colour)
 
-def winged_star(c, up, side, r, colour=CREAM, k=.92):
-    """America's: a star between two raised wings of three feathers each. up, side: units from its middle (arrays); r: how far the wings reach."""
-    s = np.abs(side); d = star(side, up - .03 * r, .47 * r)
-    for i in range(3): far = r * (1.02 - .17 * i); d = np.minimum(d, np.maximum(np.abs(up - (.16 - .29 * i) * r - .42 * (s - .36 * r)) * .92 - .125 * r * (1.15 - .4 * s / far), np.maximum(.38 * r - s, s - far)))
-    c.lay(step(.07, -.07, d) * k * rubbed(c, 21, .35), colour)
+def shielded_star(c, up, side, r, colour=CREAM, k=.92):
+    """America's, as its ships and its aircraft have it, in one colour: the rim of a shield, in it a star over a short bar. Between wings the star would be an air force's. up, side: units from its middle (arrays); r: half as high as it is."""
+    d = shield(side, up, 1.86 * r, 2 * r); d = np.minimum(np.abs(d + .11 * r) - .11 * r, np.minimum(star(side, up - .26 * r, .5 * r), np.maximum(np.abs(side) - .32 * r, np.abs(up + .38 * r) - .085 * r))); c.lay(step(.07, -.07, d) * k * rubbed(c, 21, .35), colour)
 
-def wreath(up, side, r, leaves=6, big=1.):
-    """How far a place is from a ring of leaves, open at the top."""
-    d = np.full(len(up), 9.)
-    for t in np.radians(np.linspace(14, 152, leaves)): p, q = up + r * np.cos(t), np.abs(side) - r * np.sin(t); u, v = p * np.sin(t) + q * np.cos(t), q * np.sin(t) - p * np.cos(t); d = np.minimum(d, (np.hypot(u / (.3 * r * big), (v - .35 * u) / (.15 * r * big)) - 1) * .15 * r * big)
-    return d
+def rhombs(u, v, r):
+    """How far a place is from a filled rhomb with one thin line round it, half as wide again as high; inside it is below 0. r: half as wide as they are. China's buildings have the same (`rhombs` of buildings/china_parts.py)."""
+    d = (np.abs(u) / 1.5 + np.abs(v) - r / 1.5) * .83; return np.minimum(np.abs(d + .065 * r) - .065 * r, d + .27 * r)
+
+def cog(up, side, r, n=18):
+    """How far a place is from a ring with teeth, r to their ends."""
+    q = np.hypot(up, side); return np.maximum(.72 * r - q, q - r * (.9 + .1 * step(-.25, .25, np.cos(np.arctan2(up, side) * n))))
 
 def crest(c, up, side, r, colour=CREAM, k=.92):
-    """China's: a star in a thick wreath, all pale."""
-    d = np.minimum(wreath(up, side, .84 * r, 7, 1.25), star(side, up - .1 * r, .6 * r)); c.lay(step(.07, -.07, d) * k * rubbed(c, 23, .3), colour)
+    """China's, as on its buildings: a filled rhomb in a thin line in a wheel with teeth, all pale. A star in a wreath is an army's."""
+    d = np.minimum(cog(up, side, r), rhombs(side, up, .62 * r)); c.lay(step(.07, -.07, d) * k * rubbed(c, 23, .3), colour)
 
 def seal(c, up, side, r, k=.9, bright=1.):
-    """China's, on the wings of its bomber: a red field in a yellow wreath, in it a star that flies on two swept wings, worn. bright: more of it on an upright plate."""
-    q = np.hypot(up, side); old = rubbed(c, 25, .55); c.lay(step(.66 * r + .06, .66 * r - .06, q) * k * old, RED * bright); c.lay(.5 * k * old * np.exp(-((q - .7 * r) / (.035 * r)) ** 2), GOLD * .6 * bright); c.lay(step(.07, -.07, wreath(up, side, .85 * r, 7, .92)) * k * old, GOLD * bright)
-    s = np.abs(side); d = np.minimum(star(side, up - .2 * r, .3 * r), np.maximum(np.abs(up + .2 * r + .5 * s) - .1 * r * (1.2 - s / (.6 * r)), s - .56 * r)); c.lay(step(.06, -.06, np.maximum(d, q - .62 * r)) * k * old, GOLD * 1.06 * bright)
+    """China's, on the wings of its bomber: a golden rhomb in a line on red in a golden wheel with teeth, worn. bright: more of it on an upright plate."""
+    q = np.hypot(up, side); old = rubbed(c, 25, .55); c.lay(step(.66 * r + .06, .66 * r - .06, q) * k * old, RED * bright); c.lay(.5 * k * old * np.exp(-((q - .7 * r) / (.035 * r)) ** 2), GOLD * .6 * bright)
+    c.lay(step(.07, -.07, cog(up, side, r)) * k * old, GOLD * bright); c.lay(step(.06, -.06, rhombs(side, up, .58 * r)) * k * old, GOLD * 1.06 * bright)
 
 def claw(c, up, side, r, colour=CREAM, k=.9):
     """The GLA's, daubed with a broad brush that ran dry: three strokes of a claw from one root. No writing."""

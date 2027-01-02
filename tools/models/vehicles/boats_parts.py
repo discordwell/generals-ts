@@ -8,7 +8,7 @@ from buildings import kit as house
 from vehicles.crusader_parts import CHAR, CREAM, GLOWED, NAKED, STAIN, hinged, sooty, star
 
 PALE, CREAM_, WALL, LOW = rgb(212, 211, 196), rgb(226, 222, 200), rgb(166, 166, 147), rgb(118, 117, 96)          # America's ships: what looks up, walls, and their foot
-WINDOW, LAMPLIGHT, BADGE = rgb(24, 31, 36), rgb(255, 200, 118), rgb(30, 33, 38)
+WINDOW, LAMPLIGHT, BADGE = rgb(24, 31, 36), rgb(255, 200, 118), rgb(62, 88, 120)
 BEAM = rgb(74, 53, 36)          # a broken beam in a hole in wood
 BENT = rgb(80, 76, 70)          # the lip of a hole in steel, where it is bent out and its paint is off: bare, but in the smoke of a fire
 shorter = house.shorter
@@ -166,9 +166,9 @@ def torn(c, wounds, lip=BENT):
 
 
 def sign(c, x, z, high=6.5, on=1.):
-    """A plain sign of our own on a side: a pale star in a dark shield with a pale rim. It is nobody's."""
+    """A plain sign of our own on a side: a pale star over a short bar in a steel blue shield with a pale rim. It is nobody's."""
     a, b = np.abs(c.t - x) / high, (c.z - z) / high; w = np.where(b > .02, .44 + .06 * step(.1, .5, b), .44 * np.sqrt(np.clip(1 - ((.02 - b) / .56) ** 2, 0, 1))); d = np.maximum(np.maximum(a - w, b - .5 + .1 * (1 - a / .5) * (a < .5)), -.54 - b) * high
-    m = on * c.wall; c.lay(m * step(.45, .3, d), CREAM * 1.05); c.lay(m * step(.06, -.06, d), BADGE); c.lay(m * step(.06, -.06, star(c.t - x, c.z - z - high * .03, high * .33)), CREAM * 1.15); c.spared = np.maximum(getattr(c, 'spared', 0), .6 * m * (d < .4))
+    m = on * c.wall; c.lay(m * step(.45, .3, d), CREAM * 1.05); c.lay(m * step(.06, -.06, d), BADGE); c.lay(m * step(.06, -.06, np.minimum(star(c.t - x, c.z - z - high * .09, high * .27), np.maximum(np.abs(c.t - x) - high * .15, np.abs(c.z - z + high * .27) - high * .04))), CREAM * 1.15); c.spared = np.maximum(getattr(c, 'spared', 0), .6 * m * (d < .4))
 
 
 # ---------------------------------------------------------------- what stands on a deck
