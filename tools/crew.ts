@@ -58,6 +58,8 @@ class Member {
   }
   static async open(browser: Browser, name: string, code: string): Promise<Member> {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } }), page = await context.newPage()
+    // The page is put together anew for each who comes, and a worker with much to do takes a minute for it.
+    context.setDefaultNavigationTimeout(180_000)
     if (!values.pictures) await context.addInitScript(() => void Object.assign(window, { isBlind: true }))
     const member = new Member(name, page, browser)
     page.on('console', message => { if (message.type() === 'error') say(`[${name}'s page] ${message.text().slice(0, 400)}`) })
@@ -125,6 +127,14 @@ class Member {
         frame: logic.getFrame(), line: G.TheNetwork?.getLastFrame() ?? 0, isInGame: logic.isInGame(), money: me.getMoney().countMoney(), player: me.getPlayerIndex(), units, buildings, differs: G.TheNetwork?.sawCRCMismatch() ?? false,
         chosen: [0, 1, 2, 3].map(seat => [...G.TheCrew?.chosenBy(seat) ?? []]), input: G.TheInGameUI!.getInputEnabled(), outcome: (self as { outcome?: string }).outcome ?? '', without: G.TheLAN?.getWithout() ?? '', behind: (({ closed, ran }) => closed - ran)(G.TheLAN?.m_lobby.progress ?? { closed: 0, ran: 0 }), seat: G.TheCrew?.m_seat ?? -1,
       }
+    })
+  }
+  /** Whether his own command center is in sight, or he has none */
+  looksHome(): Promise<boolean> {
+    return this.ask(() => {
+      const { G, Coord3D } = Engine, at = new Coord3D(), home = G.ThePlayerList!.getLocalPlayer()!.findNaturalCommandCenter()?.getPosition()
+      G.TheTacticalView!.getPosition(at)
+      return !home || Math.hypot(home.x - at.x, home.y - at.y) < 300
     })
   }
   /** Puts everybody of his part under his arm, as a click on one of them does. */
@@ -377,6 +387,8 @@ try {
     }
     await host.until('the end of the opening', async () => (await host.now()).input, 240)
     await areTogether('behind the opening')
+    // The first one's is where the map leaves it.
+    for (const it of all.slice(1, Number(values.armies))) say(`yes  ${it.name} looks at his own base, after ${await it.until('the own base', () => it.looksHome(), 10)}`)
     const chosen: number[] = []
     for (const [i, it] of all.entries()) chosen.push(await it.choosesOne(i))
     await sleep(1500)
