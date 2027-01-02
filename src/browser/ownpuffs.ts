@@ -3,9 +3,8 @@
 
 import { D3DLOCKED_RECT, D3DLOCK_READONLY, D3DSURFACE_DESC, type IDirect3DTexture8, TextureClass, MIP_LEVELS_ALL } from '../engine/all.ts'
 import { formatInfo, unpackDXT, unpackRow } from '../engine/d3dformat.ts'
+import { PUFFS } from './ownkinds.ts'
 
-/** In the order of rust/paint/src/puff.rs */
-export const PUFFS = ['smoke', 'dust', 'fire', 'earth'] as const
 /** The first words that fit count. */
 const BY_WORDS: [RegExp, (typeof PUFFS)[number] | null][] = [
   [/ring|spark|embr|ember|flare|flar|wave|snow|water|scorch|light|big|small/i, null],

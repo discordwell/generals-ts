@@ -92,13 +92,13 @@ const html = (art: readonly string[], script = 'page.js', { source } = origin())
     .replaceAll('%SOURCE%', source).replaceAll('%HOME%', home()).replace('%ART%', art.join(' ')).replace('src="page.js"', `src="${script}"`)
 }
 
-const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), art: join(page, 'art.ts'), search: join(page, 'searchworker.ts'), line: join(page, 'lineworker.ts'), host: join(page, 'hostworker.ts'), waits: join(page, 'waitsworker.ts'), alike: join(page, 'edit/alikeworker.ts') }
+export const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), art: join(page, 'art.ts'), search: join(page, 'searchworker.ts'), line: join(page, 'lineworker.ts'), host: join(page, 'hostworker.ts'), waits: join(page, 'waitsworker.ts'), alike: join(page, 'edit/alikeworker.ts') }
 /** The window of a stream (docs/streaming.md): a page of its own, at /SIGN/stream, for the browsers of streaming programs too. */
 const STREAM = { script: join(root, 'src/browser/stream/main.ts'), html: join(root, 'src/browser/stream/stream.html') }
 /** What a small net has learned that makes pictures larger: NOTICES.md. */
 const NET = join(root, 'rust/enlarge/textures.net')
 /** The worker with the engine in Rust, and what it starts for each thread. */
-const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
+export const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
 interface Names { worker?: string; picture?: string; search?: string; line?: string; waits?: string; alike?: string; host?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string; sold?: string }
 /**

@@ -2,9 +2,8 @@
 
 import { Drawing } from '../rust/drawing.ts'
 import { linkTo } from './link.ts'
-import { KINDS } from './owngrounds.ts'
 import { hasLittleMemory } from './littlememory.ts'
-import { PUFFS } from './ownpuffs.ts'
+import { KINDS, PUFFS } from './ownkinds.ts'
 
 /** Points on a side */
 export const SIZE = 1024

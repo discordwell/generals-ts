@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { KINDS, LAID, ownGrounds } from '../src/browser/owngrounds.ts'
+import { LAID, ownGrounds } from '../src/browser/owngrounds.ts'
+import { KINDS } from '../src/browser/ownkinds.ts'
 import { G, TXTextureClass, TileData, type WorldHeightMap } from '../src/engine/all.ts'
 
 type Colour = readonly [red: number, green: number, blue: number]

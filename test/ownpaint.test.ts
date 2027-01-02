@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { KINDS } from '../src/browser/owngrounds.ts'
+import { KINDS } from '../src/browser/ownkinds.ts'
 import { OwnGrounds } from '../src/browser/ownpaint.ts'
 import type { Drawing } from '../src/rust/drawing.ts'
 

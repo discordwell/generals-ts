@@ -2,9 +2,8 @@
 // middle colour, how far it goes from that and to which other colour; and how much of that picture itself stays, with only the grain from ours. All of it is worked out here, on his machine.
 
 import { G, TILE_PIXEL_EXTENT, TILE_PIXEL_EXTENT_MIP1, TILE_PIXEL_EXTENT_MIP2, type TXTextureClass, terrainTypeNames, type WorldHeightMap } from '../engine/all.ts'
+import { KINDS } from './ownkinds.ts'
 
-/** In the order of rust/paint/src/ground.rs */
-export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'grass', 'snow', 'concrete', 'asphalt', 'litter'] as const
 type Kind = (typeof KINDS)[number]
 
 /** The first words that fit count. Null: we have nothing like it, and it stays as it is. */

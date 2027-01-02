@@ -24,7 +24,7 @@ The page has both: the one in Rust (`rust/`, [rust.md](rust.md)), which people p
 
 A tool that has asked for it in the address gets the error instead. **Threads are no condition:** where a page may not share memory, or gets too little for several threads, the engine in Rust runs on one and comes to the same states. **WebGL 2 in a worker is a condition for both,** so a Safari from before macOS 14 and iOS 17 plays neither, and the start page says so.
 
-What is fetched: the program of the engine in Rust (10 MB, 3 packed) only where it plays, and as soon as the start page is there. The one in TypeScript is always there, since windows, control bar, pointer and sound are still its own. It can become a build of its own when the engine in Rust has a client.
+What is fetched: the program of the engine in Rust (14 MB, 2.7 packed) only where it plays, and as soon as the start page is there. The one in TypeScript is always there, since windows, control bar, pointer and sound are still its own: one script of 6 MB, 1.4 packed. The rules are 1.6 MB of it, 0.3 packed, and nothing is won by a file of their own: the twins are made of their classes, and what a game in Rust never calls of them is at most 1.2 MB, 0.2 packed (2 January 2027). It can become a build of its own when the engine in Rust has a client. No other script of the page has the engine in it (`test/scripts.test.ts`).
 
 ## Who can play with whom
 
