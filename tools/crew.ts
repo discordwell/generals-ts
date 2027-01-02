@@ -200,14 +200,14 @@ async function begin(hasFilm = true): Promise<void> {
   await host.presses(START)
   if (hasFilm && people > 1) {
     await Promise.all(all.map(it => it.until('the film', async () => await it.showsFilm() || await it.plays(), 60)))
-    const [guest] = guests as [Member]
-    if (await guest.showsFilm()) {
+    for (const guest of guests) {
+      if (!(await guest.showsFilm())) break
       await guest.key('Escape')
       await sleep(1500)
-      check(await guest.showsFilm(), `${guest.name} alone does not end the film`)
+      check(await guest.showsFilm(), `${guest.name} does not end the film as long as somebody else looks at it`)
       await guest.shot('film')
-      await host.key('Escape')
     }
+    await host.key('Escape')
   }
   await Promise.all(all.map(async it => say(`${it.name} plays after ${await it.until('the mission', it.plays, 300)}`)))
 }
