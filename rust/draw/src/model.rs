@@ -673,6 +673,11 @@ impl Model {
         self.animations.len() as u32 - 1
     }
 
+    /// It lies on the ground as the lawn and the ways around a house do. Sand would take its colours.
+    pub fn is_flat(&self) -> bool {
+        self.hung.iter().all(|hung| hung.high < 4.0)
+    }
+
     /// All bones in a frame of an animation. The original does not mix two frames of a file either.
     pub fn pose(&self, animation: u16, frame: f32) -> &[Pose] {
         let bones = self.skeleton.parents.len();

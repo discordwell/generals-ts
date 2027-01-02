@@ -503,7 +503,7 @@ void main() {
   c = vec4(shownAs(matter, c.rgb, light, even, mirrored), c.a * colour.a);
 #elif defined(FINE)
   vec3 mirrored, even = normalize(turned), light = min(colour.rgb + paint * lampsAt(even, mirrored), 1.);
-  float cover = coverAt(even, HIS, -1.);
+  float cover = coverAt(even, HIS, -1., c.rgb);
   mirrored *= glossOf(c.rgb) * (1. - cover);
   c = vec4(mix(c.rgb * light, snowIn(light), cover), c.a * colour.a);
 #else

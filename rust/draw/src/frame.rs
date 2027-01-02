@@ -279,11 +279,11 @@ impl Frames {
         let (was, is) = (&self.places[old], &self.places[new]);
         let at = at.map(|at| {
             move |unit: &Unit| {
+                let model = models.get(unit.look as usize);
                 // In the films of the missions an aeroplane stands somewhere on the ground as a house does, and its movement takes it through the air.
-                let is_carried =
-                    models.get(unit.look as usize).and_then(|model| model.animations.get(unit.animation as usize)).is_some_and(|animation| animation.carries);
+                let is_carried = model.and_then(|model| model.animations.get(unit.animation as usize)).is_some_and(|animation| animation.carries);
                 let here = at(unit.place, unit.marks & STANDS != 0);
-                Here { flies: here.flies || is_carried, ..here }
+                Here { flies: here.flies || is_carried, sand: if model.is_some_and(Model::is_flat) { 0.0 } else { here.sand }, ..here }
             }
         });
         self.lain.go_on(clock, (&mut units, &is.names), (&was.units, &was.names), &self.before, at);

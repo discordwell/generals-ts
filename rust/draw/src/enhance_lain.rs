@@ -179,8 +179,8 @@ vec3 snowIn(vec3 light) {
   vec3 c = snow * light;
   return mix(c, .8 + .12 * (1. - exp((.8 - c) / .12)), step(.8, c));
 }
-/// `told`: how much stays here by the word of the model itself, below 0 if it says nothing
-float coverAt(vec3 n, float his, float told) {
+/// `told`: how much stays here by the word of the model itself, below 0 if it says nothing. `below`: the colour that is there
+float coverAt(vec3 n, float his, float told, vec3 below) {
   float much = abs(lain);
   bool isSand = much > 1.5;
   snow = isSand ? lying.rgb : vec3(.99, 1.02, 1.06);
@@ -195,7 +195,9 @@ float coverAt(vec3 n, float his, float told) {
 #ifdef ALPHA_TEST
   if (isSand) return 0.;
 #endif
-  if (isSand) return (much - 2.) * .78 * smoothstep(.35, .85, n.z) * smoothstep(.1, .75, wild) * shown;
+  // Neither does what is green or blue, as the lawn around a house and the water in a well.
+  float most = max(below.g, below.b);
+  if (isSand) return (much - 2.) * .78 * smoothstep(.35, .85, n.z) * smoothstep(.1, .75, wild) * shown * smoothstep(.22, .1, (most - below.r) / max(most, .01));
   // Who painted the model has said where it lies and where it ends: there it is closed, and only a little thicker here than there.
   // On the others it lies thick where it lies, its edge is soft, and from what is flat the wind takes some of it again.
   float cover = told < 0. ? smoothstep(.0, .2, 1.15 * much * edge - .3 * much * smoothstep(.93, .99, n.z) - .95 * wild - .06) : smoothstep(.0, .6, 1.15 * much * edge - .32 * wild);
