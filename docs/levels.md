@@ -47,8 +47,9 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 | With oil sooner and the numbers of `ways.rs` | +10 ± 3 | +1 ± 3 | -1 ± 3 |
 | The same, other beginnings, and never the last ones from home | +4 ± 3 | +4 ± 2 | -4 ± 3 |
 | The same on the closed maps | +1 ± 3 | 0 ± 3 | -4 ± 3 |
+| As it landed, open maps, other beginnings | +11 ± 3 | +14 ± 4 | +1 ± 3 |
 
-All four runs together: +4 ± 2 against who waits, +3 ± 1 against who presses, and -3 ± 2 against Hard, most of that with China (-6 ± 2), whose quick ones are missing in its attacks. So raids are good against who plays as people do and cost a little against Hard. They are on since they are for people: whoever is raided sees the trucks burn at his second supply place. No person has played against them yet. The one who waits and the one who presses do not raid, so they stay what Brutal is measured by. `--ways RAIDS:0` plays without.
+All five runs together: +5 ± 1 against who waits, +4 ± 1 against who presses, and -2 ± 1 against Hard, most of that with China (-4 ± 2), whose quick ones are missing in its attacks. The runs differ by more than chance alone would have it, so the size is not sure. Raids are good against who plays as people do and cost a little against Hard, if anything. They are on since they are for people: whoever is raided sees the trucks burn at his second supply place. No person has played against them yet. The one who waits and the one who presses do not raid, so they stay what Brutal is measured by. `--ways RAIDS:0` plays without.
 
 What a raid would be worth if it cost nothing: when Hard loses one thing of a kind every so often without a fight, each supply center brings Brutal some 5 points of 100, each power plant 4 with China and 2 with America, each dozer as much, and who gathers 1 or less. From the GLA nothing of this is worth anything: its houses stand up again by themselves, and it lives by its army. But to send whole attacks, a general's strikes and superweapons at just these things brought nothing either (-1 ± 3 and -2 ± 1 in 144 battles each).
 
