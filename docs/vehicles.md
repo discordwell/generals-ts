@@ -236,6 +236,22 @@ makes all of a family, each as `FOLDER/NAME.glb` under the name of the game's mo
 - **No edge is cut off** (`w=0`), and the light on it is painted. Small on the screen the drawing shows a simpler form (`enhance_fewer.rs`), for which it folds up the narrow cut. When these were made a corner of the wall then looked where the underside or the roof does: a bright patch with a hard edge lay on the dark side of the diesel. Since then the wall keeps its own light, so new ones may have their edges cut off.
 - **Small files:** `packed` writes where a corner stands in six bytes and two of padding, where it looks in three and its place in the picture in four, which is a quarter less.
 
+### Docks, cranes and crates
+
+What is large and plain, or stands on a map by the hundred, is a few faces, and all that is fine is in one picture that a family shares ([own-models.md](own-models.md), "Pictures that several models share"). `works.py` is the toolbox for it, on top of the chunks above:
+
+    python3 tools/models/things/make.py harbour FOLDER [pmdock02 ...]
+
+makes `FOLDER/NAME.glb` for each, 2 to 18 KB, and beside them the pictures of the family: `harbour.webp`, and `harbour-facts.webp`, a quarter as large, which says how dull a place is and what lies on it. With `SHAPES=1` in the environment the pictures stay as they are. All files of a family land with its pictures, since a field may have moved.
+
+- **`harbour.py`**: quays and pier with their railings, the deep docks for warships, the red crane, the searchlight, the cleat. **`yard.py`**: packing cases, ammunition, fruit, barrels, nets, a tank on a trailer, timber, a pump, a chimney pipe, a switch box, missiles on a rack, broken concrete, a level crossing, a hose, a gallows, a tower of bamboo. **`ferry.py`** and **`rail_tunnel.py`** have a picture of their own.
+- **A `Page`** is a list of fields, each with its width and height in units, points for a unit, and a function that paints it: `slab`, `quay`, `girder`, `crate`. It finds a place for each, or says how much room is wanted. On a `Field` x and y are units from its lower left corner: `tone` (one colour with large soft fields in it), `boards`, `masonry`, `runs` (what rain has drawn down a wall), `seam`, `rim`, `spots`. `up` is how much snow and sand stay on it: .34 for what lies in the open, which is white on a snow map and has no more than a film of sand on a desert, and .05 for the floors of harbours, which are bare concrete on both (at .1 single grains of snow still glitter on what is dark).
+  `burnt(paint)` and `struck(paint)` make the field of what has been hit out of that of the whole one; it may have fewer points.
+- **A `Work`** lays faces on those fields: `box`, `bar`, `tube`, `quad`, `poly`, and `run`, a strip as long as it likes, on which the field comes again and again, each time mirrored, so that one sees no seam. A face that lies beside its field stops the program. `bent` pushes about what is there so far, for what has been hit.
+- **A railing** is two faces with holes and a narrow strip on top, which one sees from above. Holes (`holes=True`) cost the card a little for the whole model, so only what has some gets them.
+- **No more than four times the game's triangles,** and for most half of that: a quay has 32, a crate with fruit 20, the crane 370. Edges are not cut off; the light on a worn edge is painted.
+- **What the game moves keeps its name** (`on('LIGHT')`): the lamp of the searchlight turns, and its beam by night is the game's. The ferry has a third picture with its windows lit (`f.glow`).
+
 ## What flies, hangs and waves
 
 Shells, missiles, the flag of a rally point, parachutes and the net below a Chinook are seen for a moment, and in each match. They come from `tools/models/things/` too:
