@@ -51,32 +51,31 @@ const STEP = 3
 
 /** Where it is as white as this there is snow, and if so much of it is white ours lies there. */
 const WHITE = 0.66, SNOWY = 0.06
-function isSnowed({ name }: TXTextureClass, points: number[]): boolean {
+function isSnowed({ name }: TXTextureClass, points: Float64Array): boolean {
   if (!/snow/i.test(name + terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0])) return false
   let count = 0
   for (let at = 0; at < points.length; at += 3) if (Math.min(points[at]!, points[at + 1]!, points[at + 2]!) > WHITE) count++
   return 3 * count > SNOWY * points.length
 }
 
-/** All colours of a tile, at 64 or fewer points on a side */
-function coloursOf(map: WorldHeightMap, { firstTile, numTiles }: TXTextureClass, width: number, step: number): number[] {
-  const points: number[] = []
-  for (let tile = firstTile; tile < firstTile + numTiles; tile++) {
-    const bytes = map.getSourceTile(tile)?.getRGBDataForWidth(width)
-    for (let at = 0; bytes && at < bytes.length; at += 4 * step) points.push(bytes[at + 2]! / 255, bytes[at + 1]! / 255, bytes[at]! / 255)
-  }
+/** All colours of a tile, at 64 or fewer points on a side. As lists of numbers those of a map were 75 MB. */
+function coloursOf(map: WorldHeightMap, { firstTile, numTiles }: TXTextureClass, width: number, step: number): Float64Array {
+  const tiles = Array.from({ length: numTiles }, (_, i) => map.getSourceTile(firstTile + i)?.getRGBDataForWidth(width)), points = new Float64Array(tiles.reduce((sum, bytes) => sum + 3 * Math.ceil((bytes?.length ?? 0) / (4 * step)), 0))
+  let to = 0
+  for (const bytes of tiles) for (let at = 0; bytes && at < bytes.length; at += 4 * step) for (let part = 2; part >= 0; part--) points[to++] = bytes[at + part]! / 255
   return points
 }
 
 /** The middle colour, how far a point usually is from it as a part of it, the colour to which it goes when its brightness is taken away, and how far its points go to other colours at all. */
-function lookAt(points: number[], other: [number, number, number]): [middle: number[], contrast: number, tone: number[], motley: number] {
+function lookAt(points: Float64Array, other: [number, number, number]): [middle: number[], contrast: number, tone: number[], motley: number] {
   const sum = [0, 0, 0]
   for (let at = 0; at < points.length; at++) sum[at % 3]! += points[at]!
   const count = Math.max(1, points.length / 3), middle = sum.map(k => k / count), whole = Math.max(0.01, bright(middle[0]!, middle[1]!, middle[2]!))
-  const spread = new Float64Array(9)
+  const spread = new Float64Array(9), rest = [0, 0, 0]
   let far = 0
   for (let at = 0; at < points.length; at += 3) {
-    const k = bright(points[at]!, points[at + 1]!, points[at + 2]!) / whole, rest = middle.map((colour, i) => points[at + i]! - k * colour)
+    const k = bright(points[at]!, points[at + 1]!, points[at + 2]!) / whole
+    for (let i = 0; i < 3; i++) rest[i] = points[at + i]! - k * middle[i]!
     far += (k - 1) ** 2
     for (let i = 0; i < 9; i++) spread[i]! += rest[i % 3]! * rest[Math.floor(i / 3)]! / count
   }
@@ -106,17 +105,17 @@ const BROWN = [0.025, 0.08] as const
 const greenness = (r: number, g: number, b: number): number => g - r - 0.3 * b
 const isGrey = (r: number, g: number, b: number): boolean => Math.max(r, g, b) - Math.min(r, g, b) < 0.16 * Math.max(r, g, b)
 /** How many of the points, as a part of all, are so */
-function shareOf(points: number[], is: (r: number, g: number, b: number) => boolean): number {
+function shareOf(points: Float64Array, is: (r: number, g: number, b: number) => boolean): number {
   let count = 0
   for (let at = 0; at < points.length; at += 3) if (is(points[at]!, points[at + 1]!, points[at + 2]!)) count++
   return 3 * count / points.length
 }
-function stonesOf(points: number[], [r, g, b]: number[]): number {
+function stonesOf(points: Float64Array, [r, g, b]: number[]): number {
   if (g! - r! < -0.05 * g! || isGrey(r!, g!, b!)) return 0
   const limit = 0.9 * bright(r!, g!, b!)
   return shareOf(points, (r, g, b) => isGrey(r, g, b) && bright(r, g, b) > limit)
 }
-function greenOf(points: number[], [r, g, b]: number[]): number {
+function greenOf(points: Float64Array, [r, g, b]: number[]): number {
   const limit = greenness(r!, g!, b!) + 0.2 * bright(r!, g!, b!)
   return shareOf(points, (r, g, b) => greenness(r, g, b) > limit)
 }

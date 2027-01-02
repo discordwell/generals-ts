@@ -216,8 +216,8 @@ export interface Game {
   profile(time: number | (() => Promise<unknown>), isScreen?: boolean): Promise<Profile | null>
   /** All that the worker holds, one by one. Only from Chromium. */
   heap(isScreen?: boolean): Promise<Snapshot | null>
-  /** Bytes that each function of the worker makes in so many seconds, by its name and its line, without what it calls: what the garbage collector has to clear away. Only from Chromium. */
-  allocations(seconds: number): Promise<Map<string, number> | null>
+  /** Bytes that each function of the worker, or of the one that draws, makes in so many seconds, by its name and its line, without what it calls: what the garbage collector has to clear away. Only from Chromium. */
+  allocations(seconds: number, isScreen?: boolean): Promise<Map<string, number> | null>
   shot(file: string): Promise<void>
   /** Does this while the pictures are drawn, beginning with the one of this moment. Without GameOptions.isDrawn nobody draws them else. */
   lit<T>(work: () => Promise<T>): Promise<T>
@@ -583,7 +583,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
       return snapshot
     }, isScreen, (method, data) => { if (method === 'HeapProfiler.addHeapSnapshotChunk') snapshot.hear((data as { chunk: string }).chunk) })
   }
-  const allocations = (seconds: number): Promise<Map<string, number> | null> => debug(async letter => {
+  const allocations = (seconds: number, isScreen = false): Promise<Map<string, number> | null> => debug(async letter => {
     await letter('HeapProfiler.enable')
     await letter('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true })
     await sleep(seconds * 1000)
@@ -595,7 +595,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     }
     add(((await letter('HeapProfiler.stopSampling')) as { profile: { head: Node } }).profile.head)
     return sums
-  })
+  }, isScreen)
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
     ratio, page, worker, evaluate, frame, check, ask, memory, heap, profile, allocations, lit,

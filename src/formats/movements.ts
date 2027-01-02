@@ -1,5 +1,6 @@
 // The movements of our own men (docs/men.md): one .glb with the skeleton that they all have, and each movement as an animation. Read here, and given to the crate that draws as rust/draw/src/enhance_men.rs takes it.
 
+import { giveBack } from '../engine/giveback.ts'
 import { Glb } from './glb.ts'
 
 type Vector = [number, number, number]
@@ -98,34 +99,48 @@ export function readMen(file: Uint8Array): Men {
 
 /** `Men::read` of rust/draw/src/enhance_men.rs. A movement that has several names is there once, and so is a track that several movements have. */
 export function wordsOfMen({ bones, movements }: Men): Uint32Array {
-  const words: number[] = [], bits = new Float32Array(1), word = new Uint32Array(bits.buffer)
-  const float = (...values: number[]): void => {
-    for (const value of values) {
-      bits[0] = value
-      words.push(word[0]!)
+  // Two million words: as a list of numbers they took 120 MB for a moment.
+  let words = new Uint32Array(1 << 18), floats = new Float32Array(words.buffer), count = 0
+  const room = (more: number): number => {
+    if (count + more > words.length) {
+      const larger = new Uint32Array(Math.max(2 * words.length, count + more))
+      larger.set(words)
+      giveBack(words.buffer)
+      words = larger
+      floats = new Float32Array(words.buffer)
     }
+    return (count += more) - more
+  }
+  const push = (...values: number[]): void => {
+    const at = room(values.length)
+    words.set(values, at)
+  }
+  const float = (values: ArrayLike<number>): void => {
+    const at = room(values.length)
+    floats.set(values, at)
   }
   // Names that share a movement have the same list of tracks (`also`).
   const known = new Map(movements.map(movement => [movement.tracks, movement])), tracks = new Set([...known.keys()].flat())
   const numberOf = new Map([...known.keys()].map((its, number) => [its, number])), trackNumberOf = new Map([...tracks].map((track, number) => [track, number]))
   // What hangs on `other` is seen only in movements that name it.
-  words.push(bones.length, tracks.size, known.size, movements.length, bones.findIndex(({ name }) => name === 'other') >>> 0)
+  push(bones.length, tracks.size, known.size, movements.length, bones.findIndex(({ name }) => name === 'other') >>> 0)
   for (const { parent, turn, place } of bones) {
-    words.push(parent < 0 ? 0xffffffff : parent)
-    float(...turn, ...place, 1)
+    push(parent < 0 ? 0xffffffff : parent)
+    float([...turn, ...place, 1])
   }
   for (const { bone, what, times, values } of tracks) {
-    words.push(bone, what, times.length)
-    float(...times, ...values)
+    push(bone, what, times.length)
+    float(times)
+    float(values)
   }
   for (const { seconds, isRound, way, tracks } of known.values()) {
-    float(seconds)
-    words.push(isRound ? 1 : 0)
-    float(way)
-    words.push(tracks.length, ...tracks.map(track => trackNumberOf.get(track)!))
+    float([seconds])
+    push(isRound ? 1 : 0)
+    float([way])
+    push(tracks.length, ...tracks.map(track => trackNumberOf.get(track)!))
   }
-  for (const { name, tracks } of movements) words.push(...wordsOfText(name), numberOf.get(tracks)!)
-  return Uint32Array.from(words)
+  for (const { name, tracks } of movements) push(...wordsOfText(name), numberOf.get(tracks)!)
+  return words.subarray(0, count)
 }
 /** How many letters it has, and these, four in a word: `text` of rust/draw/src/enhance_men.rs */
 export function wordsOfText(text: string): number[] {

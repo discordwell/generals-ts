@@ -3,6 +3,7 @@
 
 import { pictureSize } from '../formats/picturesize.ts'
 import { sha256 } from '../formats/sha256.ts'
+import { giveBack } from '../engine/giveback.ts'
 import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../formats/ownmodel.ts'
 import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
@@ -157,7 +158,9 @@ export class OwnModels {
         } else if (one.less === undefined) continue
         this.wishes.splice(this.wishes.indexOf(one), 1)
         if (wish.men !== null && !this.hasMen) {
-          drawing.setMen(wordsOfMen(this.men!))
+          const words = wordsOfMen(this.men!)
+          drawing.setMen(words)
+          giveBack(words.buffer)
           this.hasMen = true
         }
         if (!drawing.setOwn(number, one.words, one.less, wish.isAlways)) throw new Error('It does not fit on the bones.')

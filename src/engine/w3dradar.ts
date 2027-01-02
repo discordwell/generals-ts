@@ -122,6 +122,18 @@ function drawFineBlip(surface: SurfaceClass, x: number, y: number, c: number, ce
   for (let row = Math.max(0, y - half); row <= Math.min(last, y - half + cells * FINE_THINGS - 1); row++) surface.DrawHLine(row, left, right, c)
 }
 
+/** Each point mixed with the eight around it. Blue first, as Direct3D has it */
+function paintRow(u8: Uint8Array, to: number, size: number, all: Float32Array, at: number, wide: number, up: number, down: number): void {
+  for (let x = 0; x < wide; x++, at += 3, to += size) {
+    const left = x > 0 ? 3 : 0, right = x < wide - 1 ? 3 : 0
+    for (let part = 0; part < 3; part++) {
+      const i = at + part
+      u8[to + 2 - part] = (255 / 9) * (all[i]! + all[i - left]! + all[i + right]! + all[i - up]! + all[i - up - left]! + all[i - up + right]! + all[i + down]! + all[i + down - left]! + all[i + down + right]!)
+    }
+    if (size === 4) u8[to + 3] = 255
+  }
+}
+
 /** The radar as it is drawn. */
 export class W3DRadar extends Radar {
   /** format to use for terrain texture */
@@ -793,16 +805,9 @@ export class W3DRadar extends Radar {
   }
   private paintGround(): void {
     const { all } = this.groundColors, wide = this.m_textureWidth * FINE_GROUND, high = this.m_textureHeight * FINE_GROUND
-    const surface = this.m_terrainTexture!.Get_Surface_Level()!, { u8, offset, Pitch } = surface.Lock(), size = PixelSize(this.m_terrainTextureFormat), one = 3, row = 3 * wide
-    // Blue first, as Direct3D has it
-    for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) {
-      const at = y * row + 3 * x, to = offset + y * Pitch + size * x, left = x > 0 ? one : 0, right = x < wide - 1 ? one : 0, up = y > 0 ? row : 0, down = y < high - 1 ? row : 0
-      for (let part = 0; part < 3; part++) {
-        const i = at + part
-        u8[to + 2 - part] = (255 / 9) * (all[i]! + all[i - left]! + all[i + right]! + all[i - up]! + all[i - up - left]! + all[i - up + right]! + all[i + down]! + all[i + down - left]! + all[i + down + right]!)
-      }
-      if (size === 4) u8[to + 3] = 255
-    }
+    const surface = this.m_terrainTexture!.Get_Surface_Level()!, { u8, offset, Pitch } = surface.Lock(), size = PixelSize(this.m_terrainTextureFormat), row = 3 * wide
+    // Row by row in a function of its own: as one loop the browser never got round to translating it, and each sum was an object, 170 MB of them.
+    for (let y = 0; y < high; y++) paintRow(u8, offset + y * Pitch, size, all, y * row, wide, y > 0 ? row : 0, y < high - 1 ? row : 0)
     surface.Unlock()
     surface.Release_Ref()
   }
