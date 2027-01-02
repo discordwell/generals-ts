@@ -76,6 +76,9 @@ function readImage(view: DataView): CursorImage {
 /** The size of a pointer on every screen that Windows did not call a large one. */
 const SM_CXCURSOR = 32
 
+/** What newer programs put into large pictures: a whole PNG. The smaller ones beside it have their points as ever. */
+const isPng = (view: DataView, at: number): boolean => view.getUint32(at) === 0x89504e47
+
 /** Of several pictures Windows takes the one whose size is nearest, and of those the one with the most colours. */
 function readCur(view: DataView): CursorImage {
   const count = view.getUint16(4, true)
@@ -83,7 +86,9 @@ function readCur(view: DataView): CursorImage {
   let least = Infinity
   for (let i = 0; i < count; i++) {
     const entry = 6 + 16 * i
-    const bits = view.getUint16(view.getUint32(entry + 12, true) + 14, true)
+    const at = view.getUint32(entry + 12, true)
+    if (count > 1 && isPng(view, at)) continue
+    const bits = view.getUint16(at + 14, true)
     const distance = Math.abs((view.getUint8(entry) || 256) - SM_CXCURSOR) * 64 - bits
     if (distance < least) {
       least = distance

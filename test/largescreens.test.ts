@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pointerScale } from '../src/browser/pointerscale.ts'
 import {
-  _ListboxData, _ListEntryRow, AnimateWindow, Clock, Comfort, Display, DisplayString, DisplayStringDummy, G, GadgetListBoxAddEntryText, GadgetListBoxSystem, GameWindow, GameWindowManagerDummy, GlobalLanguage, frameOf, heightAboveBar, sizeOfLine, sizeOfPart,
+  _ListboxData, _ListEntryRow, AnimateWindow, Clock, Comfort, Display, DisplayString, DisplayStringDummy, G, GadgetListBoxAddEntryText, GadgetListBoxSystem, GameWindow, GameWindowManagerDummy, GlobalLanguage, frameOf, heightAboveBar, isBarOpen, sizeOfLine, sizeOfPart,
   ProcessAnimateWindowSlideFromLeft, ProcessAnimateWindowSlideFromRight, type Ref,
 } from '../src/engine/all.ts'
 
@@ -40,6 +40,19 @@ test('nothing is smaller on a screen with more points than on a usual one of the
     // What is rounded to whole points may miss one.
     fine.forEach((size, i) => assert.ok(size >= usual[i]! * times - 1, `${i}: ${usual[i]} at ${width}x${height}, ${size} with ${times} times as many`))
   }
+})
+
+test('one sees the map through the holes of a control bar that a mod has made for a wide screen, and not behind that of the game', () => {
+  const barMadeFor = (x: number, y: number): void => void (G.TheControlBar = { getControlBarSchemeManager: () => ({ m_currentScheme: { m_ScreenCreationRes: { x, y } } }) } as unknown as typeof G.TheControlBar)
+  Comfort.m_barScale = 1
+  for (const [width, height] of SIZES) if (screen(width, height).getUILayoutOriginX() === 0) {
+    barMadeFor(800, 600)
+    assert.equal(isBarOpen(), false)
+    barMadeFor(3840, 2160)
+    assert.equal(isBarOpen(), true)
+  }
+  G.TheControlBar = null
+  Comfort.m_barScale = 0
 })
 
 test('the control bar is smaller on a large screen, in the middle of its lower edge, and has as many points for each button and letter as on one of 1080 lines', () => {

@@ -98,6 +98,11 @@ export function barFrame(aside = 0.5): Frame {
   const width = Math.round(all.width * scale), height = Math.round(all.height * scale)
   return { x: all.x + Math.round((all.width - width) * aside), y: all.height - height, width, height, scale, letters: (1 + scale) / 2 } // There is room for them, and they are small enough.
 }
+/** Whether one looks past the control bar down to the lower edge: on both sides of a small one, and through the one of a mod that was made for a wide screen, which has holes between its parts. The game's own were made for 4:3 and cover all of it. */
+export function isBarOpen(): boolean {
+  const made = G.TheControlBar?.getControlBarSchemeManager()?.m_currentScheme?.m_ScreenCreationRes
+  return barFrame().x > 0 || (made !== undefined && made.x * 3 > made.y * 4 * 1.05)
+}
 /** By the name of the file that describes them. */
 export const frameOf = (file: string): Frame => (/^(ControlBar|ReplayControl)\.wnd$/i.test(file) ? barFrame() : /^ControlBarPopupDescription\.wnd$/i.test(file) ? barFrame(0) : /^GenPowersShortcutBar/i.test(file) ? barFrame(1) : wholeFrame())
 /** So high is the view above the control bar, whose lower part has a fifth of the original's screen. */

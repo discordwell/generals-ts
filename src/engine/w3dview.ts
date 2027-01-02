@@ -30,7 +30,7 @@ import {
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay, W3DModelDraw,
   W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt, RTS,
   cameraHeightFactor, filmHeightFactor, doScriptsWait, usualHeightFactor,
-  barFrame,
+  isBarOpen,
 } from './all.ts'
 
 const fround = Math.fround
@@ -346,12 +346,12 @@ export class W3DView extends View implements SubsystemInterface {
   /**
    * Sets the height of the viewport, while maintaining original camera perspective.
    *
-   * A control bar in the middle of a wide screen leaves room on both sides. The view goes on there to the lower edge of the screen, and what the camera looks at stays where it was.
+   * A control bar in the middle of a wide screen leaves room on both sides, and that of a mod may have holes. The view goes on there to the lower edge of the screen, and what the camera looks at stays where it was.
    */
   override setHeight(height: number): void {
     const screen = G.TheDisplay!.getHeight()
     this.m_framedHeight = height
-    if (height < screen && barFrame().x > 0) height = screen
+    if (height < screen && isBarOpen()) height = screen
 
     // extend View functionality
     super.setHeight(height)
