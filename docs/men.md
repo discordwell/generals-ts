@@ -108,6 +108,8 @@ paints several of them at the size of the game, plain grey and in an army's colo
 - **`china.py`**: what all men of China wear alike: its greens, the tunic, bands, cloth round the lower legs, straps, faces. Change it there and all of them change.
 - **`FAMILY_parts.py`** (`usa_field_parts.py`, `china_parts.py` and so on): what a few men share and nobody else has, as coats, cloaks, hoses and canisters. Those of `lotus_parts.py` make a woman.
 - **`defender.py`** and its like: one man each, a list of calls. `REPLACES` names the game's models in whose place he stands, `CARRIES` the movements that are his, `WITHOUT` a part of the game's model that is not to be seen any more.
+- **`china_finds.py`**: the few of China's men who are not like the others: a hat of his own, too large a helmet, a goose in his pack, a mended elbow; and `faces`, three men for each kind.
+- **`finds.py`**: small things that only some have, as the ace of spades on a Ranger's helmet. Who has which, and how often, says `TRAITS` in each man's page, and `finds.wear(m, TRAITS)` puts them on him.
 
 What a man must have:
 
@@ -122,6 +124,23 @@ What a man must have:
 - **Differences between men of one kind:** what is made while `man.only` is `'a:1'` is one choice of the letter a, `'a:2'` the next. Each man has one of each letter, and with `'b:1/12'` one in twelve has it and the others nothing: [own-models.md](own-models.md#no-two-quite-alike). Outline and size stay the same.
 - **Some 6,500 triangles at most** with one choice of each. From farther away the game takes fewer by itself.
 
+## No two quite alike
+
+Whoever looks closely finds people: one Ranger in twelve has an ace of spades taped to his helmet, another a photograph of somebody at home. From where one plays it is at most a pale fleck.
+
+- **Each thing is a piece by itself** and sits right on every face, in every movement and beside every other thing: face, night vision, goggles, helmet or hat, sleeves, each has a letter of its own. So a black man with an ace is nobody's special case, and five faces make hundreds of men.
+- **Rare is what makes it a find.** `man.only = 'c:1/12'` is on one man in twelve, and nobody else has anything of the letter c. Most men have one or two small things, and what is funny is on one in 25 or fewer. Faces take turns, `a:1`, `a:2`, `a:3`.
+- **Skin goes with the face, in its letter:** neck, ears, lower arms and bare hands have its colour. Cloth has another letter and lies over the skin. So where a sleeve is pushed up or the helmet is gone, arm and ears are there on everybody, below what usually covers them, and no letter has to know which face he has.
+- **What everybody has in one form and some in another** takes turns in one letter: `g:1` are the sleeves as all wear them, `g:2/10` those of one in ten; `i:1` is the helmet, `i:2/25` a soft hat. They may share one picture (`like`), which then costs nothing but corners (`unlike_sleeves`).
+- **What a thing lies on it needs:** the ace is not there without the helmet. `needs` of a `Trait`, and of the man for a letter that all have, goes into the extras of the file: `{"c": "i:1"}`. How often, needs, excludes and movements stand once more in `models/traits.json5`, and what that says goes first ([own-models.md](own-models.md)).
+- **Some things change what a man does:** `BRINGS` in his page names the way to carry that comes with one. The pilot who got out of his wreck steers on with its wheel (`pilot_wheel`), who has the glove throws like a pitcher (`rifle_pitch`), and one missile defender in eight sits down on his helmet in a long quiet (`tube_seat`). **`moves_usa_traits.py`** has only what they do otherwise, with the seconds and the ways of everybody's movements, since the game's logic knows nothing of it.
+- **Found from a few steps away, without searching:** what is only right next to him nobody sees. So a photograph has a white edge and is larger than life, and glasses are dark with one bright glint.
+- **Nobody is another unit by it:** the same outline, the army's colour on as many points, found as soon as before. Nothing of it is a word, a real sign or a rank, and nobody is made fun of. Heroes stay one person.
+
+| Who | What, and one in how many |
+|---|---|
+| Red Guard | a soft hat of his own in place of the cap, which he holds on with the left hand as he runs, 28; a helmet too large that comes down over his eyes until he pushes it up, 30; a live goose in his pack, 40; a mended elbow, 10. Else China's men are alike, and so each of these is seen |
+
 ## How they move
 
 All movements are ours, made by programs out of poses, arcs and numbers. Nothing of them is recorded from a person, and nothing is taken out of the game's.
@@ -133,6 +152,7 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 - **`moves_tube.py`** has the movements of `tube`, whose man does most of his own: what the shot does to him, and how he uses strap and handle. `moves.py` takes them in among the others (`SETS`). In the same way **`moves_field.py`** has what Burton and the pathfinder do in a way of their own, **`moves_usa_crew.py`** the pilot and who cleans poison away, **`moves_china.py`** the Minigunner, hacker, secret police and officer, **`moves_lotus.py`** Black Lotus, **`moves_bomber.py`** the terrorist's charge, **`moves_march.py`** the parade and who gives himself up, **`moves_hat.py`** three of China's soldiers: who holds his hat on as he runs (`bayonet_hat`), whose helmet is too large (`bayonet_helmet`), and who has a goose in his pack (`bayonet_goose`), **`moves_usa_traits.py`** three of America's: who steers on without a car (`pilot_wheel`), who throws like a pitcher (`rifle_pitch`), who sits on his helmet (`tube_seat`).
 - **`moves_folk.py`** has who is in no army, and brings in the files beside it. `folk` are the people of the maps with empty hands: none of them stands like a guard, walks in step, sprints or falls as one who has learnt it. `skirt` and `handbag` (`moves_women.py`) do all that `folk` does, with cloth between the legs, or a bag on a strap that has weight. `yoke`, `hoe`, `sower` and `basket` (`moves_people.py`) work in the field. `angry` and `angry_throw` (`moves_mob.py`) are the mob, with a pistol, and with a stone or a bottle; `angry_rifle` is all five of them once the mob is armed: the rifle over the shoulder or high over the head, and fired from the hip. `guns`, `hip_held`, `level` and `sentry` (`moves_stances.py`) are the partisans and the guard of the United Nations, who do little but stand. `burning` and `gas` (`moves_dying.py`) die.
 - **What hangs on a man** lies on `sway`, `sway2` and `sway3` on his chest (a hose, a belt of cartridges, an aerial, the tails of a coat), and what turns on his gun on `spin`. Like the strap it is worked out while the movement is written.
+- **What slips on a head** hangs on `hat` (on `head`), and whoever travels in a pack has its head on `pet` (on `pack`). A movement that does not name them leaves them as they are at rest. **`moves_hat.py`** has the ways to carry that go with such a thing, `bayonet_hat`, `bayonet_helmet`, `bayonet_goose` and `hip_helmet`: only what those men do otherwise. Hips, legs, feet, seconds and way are those of everybody, which `test/men.test.ts` holds.
 - **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
   close. Whether it looks like a man only an eye can say.
 - **`clash.py NAME`** says in words, the worst first, what goes through what on this man in all movements of his way to carry (the sight in his body, a leg out of the skirt, a hand in the ground), with second and depth, and what `check.py` finds too: `python3 tools/models/men/clash.py defender --look FOLDER` also draws each from the side on which one sees it. It takes 5 to 30 seconds of one processor.

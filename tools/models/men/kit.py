@@ -333,8 +333,9 @@ def plain(colour, rough=.9): return lambda c: c.lay(c.all, colour, rough)
 class Mesh:
     """Corners at rest with normals, picture coordinates and weights for all bones; triangles."""
     def __init__(m, ps):
-        co, tri, nor, uvs, wts, m.count = [], [], [], [], [], {}
+        co, tri, nor, uvs, wts, m.count, m.runs = [], [], [], [], [], {}, []
         for p in ps:
+            m.runs.append((sum(map(len, co)), sum(map(len, tri))))          # where the corners and the triangles of each part begin
             net, u, v = p.net, p.ku, p.kv; fine = p.at(np.linspace(0, 1, 161), np.linspace(0, 1, 160, endpoint=not p.loop)); N = normals(fine, p.loop) * p.sign
             iu = np.rint(u * 160).astype(int); iv = np.rint(v * (160 if p.loop else 159)).astype(int) % 160; N = N[np.ix_(iu, iv)]
             if p.loop: net = np.concatenate([net, net[:, :1]], 1); N = np.concatenate([N, N[:, :1]], 1); v = np.r_[v, 1.]
@@ -363,10 +364,18 @@ class Mesh:
         for base, W in wts:
             for k, x in W.items(): full[base:base + len(x), NAMES.index(k)] += x
         cut = np.sort(full, 1)[:, -4][:, None]; full = np.where((full >= cut) & (full > .01), full, 0); m.weight = full / full.sum(1, keepdims=True)          # four bones at most
+    def pieces(m):
+        """Each part by itself."""
+        ends = m.runs[1:] + [(len(m.co), len(m.tri))]; return [Piece(m.co[a:c], m.tri[b:d] - a, m.normal[a:c], m.uv[a:c], m.weight[a:c]) for (a, b), (c, d) in zip(m.runs, ends)]
     def posed(m, pose):
         """Places and normals when the bones stand as `pose` says: {bone: matrix}"""
         D = np.array([pose[n] @ inv(REST[n]) for n in NAMES]); M = np.einsum('vb,bij->vij', m.weight, D); return np.einsum('vij,vj->vi', M[:, :3, :3], m.co) + M[:, :3, 3], unit(np.einsum('vij,vj->vi', M[:, :3, :3], m.normal))
 
+class Piece:
+    """Corners and triangles for a file. shape: all of it but the places in the picture."""
+    def __init__(p, co, tri, normal, uv, weight): p.co, p.tri, p.normal, p.uv, p.weight = co, tri, normal, uv, weight; p.shape = b''.join(a.tobytes() for a in (co, tri, normal, weight))
+    @staticmethod
+    def of(all_): first = np.cumsum([0] + [len(p.co) for p in all_]); return Piece(*(np.concatenate([p.tri + n if k == 'tri' else getattr(p, k) for p, n in zip(all_, first)]) for k in ('co', 'tri', 'normal', 'uv', 'weight')))
 def write_glb(path, meshes, colour, rough, material, extras=None):
     """meshes: {name: Mesh}. glTF has Y up: (x, y, z) -> (x, z, -y)."""
     lay = lambda P: np.c_[P[:, 0], P[:, 2], -P[:, 1]]; out = bytearray(); views, acc = [], []
@@ -384,10 +393,13 @@ def write_glb(path, meshes, colour, rough, material, extras=None):
         if kids: node['children'] = kids
         nodes.append(node)
     skin = dict(joints=list(range(len(NAMES))), skeleton=0, inverseBindMatrices=put(np.array([inv(world[n]).T.ravel() for n in NAMES]), 'MAT4', '<f4')); made = []
-    for name, m in meshes.items():
+    pieces = {name: m.pieces() for name, m in meshes.items()}; told = [p.shape for all_ in pieces.values() for p in all_ if len(p.tri) >= 100]          # below that its description in the file is longer than what it saves
+    def primitive(m):
         order = np.argsort(-m.weight, 1, kind='stable')[:, :4]; w = np.take_along_axis(m.weight, order, 1); b = np.floor(w * 255 + .5).astype(int); b[:, 0] += 255 - b.sum(1)
-        prim = dict(attributes=dict(POSITION=put(lay(m.co), 'VEC3', '<f4', True), NORMAL=put(lay(m.normal), 'VEC3', '<f4'), TEXCOORD_0=put(np.c_[m.uv[:, 0], 1 - m.uv[:, 1]], 'VEC2', '<f4'), JOINTS_0=put(np.where(b > 0, order, 0), 'VEC4', 'u1'), WEIGHTS_0=put(b, 'VEC4', 'u1', normalized=True)), indices=put(m.tri.ravel(), 'SCALAR', '<u2'), material=0)
-        made.append(dict(name=name, primitives=[prim])); nodes.append(dict(name=name, mesh=len(made) - 1, skin=0))
+        return dict(attributes=dict(POSITION=put(lay(m.co), 'VEC3', '<f4', True), NORMAL=put(lay(m.normal), 'VEC3', '<f4'), TEXCOORD_0=put(np.c_[m.uv[:, 0], 1 - m.uv[:, 1]], 'VEC2', '<f4'), JOINTS_0=put(np.where(b > 0, order, 0), 'VEC4', 'u1'), WEIGHTS_0=put(b, 'VEC4', 'u1', normalized=True)), indices=put(m.tri.ravel(), 'SCALAR', '<u2'), material=0)
+    for name, m in meshes.items():          # a form that two choices share, as one shirt in two cloths, is a piece by itself in both: then smaller.py lays its corners down once, and the second costs its places in the picture
+        alone = [p for p in pieces[name] if told.count(p.shape) < 2]; prims = [primitive(p) for p in ([m] if len(alone) == len(pieces[name]) else ([Piece.of(alone)] if alone else []) + [p for p in pieces[name] if told.count(p.shape) > 1])]
+        made.append(dict(name=name, primitives=prims)); nodes.append(dict(name=name, mesh=len(made) - 1, skin=0))
     kind, paint = webp(colour); images = [dict(name=f'{material}-colour', mimeType=kind, bufferView=store(paint), extras=dict(quality=QUALITY)), dict(name=f'{material}-rough', mimeType='image/png', bufferView=store(png(rough)))]
     json_ = dict(asset=dict(version='2.0', generator='tools/models/men'), scene=0, scenes=[dict(nodes=[0] + list(range(len(NAMES), len(nodes))), **(dict(extras=extras) if extras else {}))], nodes=nodes, skins=[skin], meshes=made, materials=[dict(name=f'{material}_army', doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=1), metallicFactor=0))],
                  textures=[dict(source=0) if kind == 'image/png' else dict(extensions=dict(EXT_texture_webp=dict(source=0))), dict(source=1)], **(dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if kind == 'image/webp' else {}), images=images, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))])

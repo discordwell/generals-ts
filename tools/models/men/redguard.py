@@ -2,9 +2,11 @@
 import china
 from body import *
 from weapons import kalashnikov, longer
+import china_finds
 
 REPLACES, CARRIES, WITHOUT = 'nicnsc_skn, nicnsc_f_skn', 'bayonet', 'bayonette'          # the game's own bayonet goes: this man has one
-CHOICES = {'a': ('head', 'a narrow face', 'a broad face', 'an older one')}
+CHOICES = {'a': ('head', 'a young one', 'a broad face, tanned', 'an older one with a moustache'), **china_finds.WHAT}
+BRINGS = china_finds.brings(CARRIES)
 
 def broad(m, wide=1.34, thick=1.16):
     """The blanket lies from shoulder to shoulder."""
@@ -24,6 +26,6 @@ def make():
     m.pack(1.9, 1.9, .95, 10.35, roll=False, army=True, side=False, above='army'); broad(m); m.pouch('belt', (-.5, 1.6, 8.75), .62, .8, .3); m.pouch('canteen', (-.9, -1.3, 8.6), .8, 1.0, .42, flap=.3, colour=china.GREEN[0] * .9)
     sleeve = m.part('sleeve'); old = sleeve.paint          # sleeves of dark cloth: on him dark lies beside light, so that one finds him
     def dark(c): old(c); c.col = mix(c.col, rgb(24, 26, 29), 1 - c.team)
-    sleeve.paint = dark; china.armband(m, .9, 3.3)
-    m.scarf(army=True); m.cap(); m.ears(); china.faces(m); kalashnikov(m, bayonet=True); longer(m, .9, blade=1.35); return m
+    sleeve.paint = dark; china.armband(m, .9, 3.3); m.scarf(army=True)
+    m.cap(); china_finds.on_his_head(m, 'cap', 'cap-peak'); m.ears(); china_finds.faces(m, 'redguard'); china_finds.hairline(m, 'head1', 'head2', 'head3'); china_finds.mended_elbow(m); china_finds.with_goose(m); kalashnikov(m, bayonet=True); longer(m, .9, blade=1.35); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('look_about', 1, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

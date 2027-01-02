@@ -50,6 +50,14 @@
     "the GLA's soldiers": { face: { mesh: "a", often: "in turns" } },
     "toxin rebel": { mask: { mesh: "a", often: "in turns" } },
     "ranger": { gear: { mesh: "b", often: "in turns" } },
+    // China is nearly alike, so that one laughs when one finds the exception.
+    "red guard": {
+      cap: { mesh: "d:1", often: "in turns" }, // all who have neither of the next two
+      hat: { mesh: "d:2", often: "1 in 28", moves: "hat" }, // he has lost his cap, and holds his own hat on as he runs
+      "large helmet": { mesh: "d:3", often: "1 in 30", moves: "helmet" },
+      goose: { mesh: "g:1", often: "1 in 40", needs: "cap", moves: "goose" },
+      "mended elbow": { mesh: "c:1", often: "1 in 10" },
+    },
     "pilot": { board: { mesh: "b", often: "in turns" } },
     "rebel": { shirt: { mesh: "b", often: "in turns" } },
   },
