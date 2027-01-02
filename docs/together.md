@@ -24,15 +24,15 @@ One alone cannot give up or begin the mission anew for all. The host ends it wit
 
 ## Each his own army
 
-Where a mission has room for it there is one more choice beside how hard it is: **Armies: One for all, or One each.** With one each the second person has a base, money and units of his own beside the first one's, in another color.
+Where a mission has room for it there is one more choice beside how hard it is: **Armies: One for all, or One each.** With one each the second person has a base, money and units of his own beside the first one's, in another color. Most of these missions have room for two armies. China 1 to 5 of Zero Hour have room for three.
 
-- **The first is whoever sits highest in the list.** He has the base that the mission gives. The second begins near him with a command center and somebody who builds, and with as much money. In missions that begin without a base the two share the people with whom the one alone would begin.
-- **You win together.** The goals count what both have. You have lost when both have nothing left: if one is beaten, the other can still win.
-- **What comes as reinforcement** goes to one and then to the other. Money, points and sciences that the mission gives are for each.
-- **The stores hold twice as much,** so each can earn what one alone could.
+- **The first is whoever sits highest in the list.** He has the base that the mission gives. The second begins near him with a command center and somebody who builds, and with as much money, and so does the third. In missions that begin without a base the two share the people with whom the one alone would begin.
+- **You win together.** The goals count what you have together. You have lost when nobody has anything left: if one is beaten, the others can still win.
+- **What comes as reinforcement** goes to one and then to another. Money, points and sciences that the mission gives are for each.
+- **The stores hold twice as much,** and for three armies three times, so each can earn what one alone could.
 - **The enemy does not grow.** Two armies make it easier: choose the next difficulty.
 - **In the Generals Challenge** the second leads a general of his own, whom the host chooses under "Second general".
-- **Three or four people** lead two armies: the third one leads the first one's with him, and the fourth the second one's.
+- **When you are more than there is room for,** the next one leads the first one's army with him, and the one after him the second one's.
 - Whoever goes for good while nobody leads his army with him leaves it to the other.
 
 How it is done, and which missions have it: [own-armies.md](own-armies.md).

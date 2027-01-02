@@ -1330,7 +1330,8 @@ export class LANRoom {
     }
     const map = toLower(mapOfCrewMission(mission))
     if (map === '') return
-    mission = { ...mission, armies: Math.min(mission.armies, mostArmies(map)) }
+    // One each: for as many as this mission has room for.
+    mission = { ...mission, armies: mission.armies > 1 ? mostArmies(map) : 1 }
     pref.set('Crew', wordOfCrew(mission))
     pref.write()
     if (values.get(ANTI_MAPHACK) === '1') this.RequestAntiMaphack(false)

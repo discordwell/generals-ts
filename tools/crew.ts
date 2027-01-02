@@ -7,11 +7,12 @@
  *   --pack NAME      on the page of a pack with a campaign (docs/campaigns.md), from the folder --packs: then --campaign is not needed
  *   --file ZIP       each of them opens this pack from his own disk, with ?pack=mine
  *   --optimized      by these rules, which the host chooses in the room
- *   --armies 2       each has an army of his own (docs/own-armies.md), in a battle of the Challenge that of the general with this --side
+ *   --armies 2       each has an army of his own (docs/own-armies.md), so many there have to be then; in a battle of the Challenge the second one that of the general with this --side
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
  *   --late           a friend comes in the middle of the mission
  *   --save           behind that the host saves it, all leave, and they go on with it in a new room
- *   --robot FILE     a program for the pages, as esbuild makes it: `self.lead(part, people)` in the worker, called when the mission runs, leads that part of the army. It plays until the end, and then the next mission until --missions are done
+ *   --robot FILE     a program for the pages, as esbuild makes it: `self.lead(part, people)` in the worker, called when the mission runs, leads that part of the army. It plays until the end, and then the next mission until --missions are done.
+ *                    With --lose or --late that happens after --after rounds of --every seconds, and whoever comes leads along
  *
  * 'rust/x wasm web' has to have made the engine before. The first thing that is not as it should be ends it with NO.
  */
@@ -23,7 +24,7 @@ import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   armies: { type: 'string', default: '1' }, optimized: { type: 'boolean', default: false }, pack: { type: 'string', default: '' }, file: { type: 'string', default: '' }, packs: { type: 'string' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
-  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
+  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, after: { type: 'string', default: '3' }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
 const folder = resolve(given), out = resolve(values.out), people = Number(values.people), begun = performance.now(), robot = values.robot && readFileSync(values.robot, 'utf8')
@@ -211,6 +212,40 @@ async function begin(hasFilm = true): Promise<void> {
   await Promise.all(all.map(async it => say(`${it.name} plays after ${await it.until('the mission', it.plays, 300)}`)))
 }
 
+/** Which of its campaign's missions stands in the room's list. */
+const chosenMission = (): Promise<{ index: number; count: number }> => all[0]!.ask(() => {
+  const { campaign, mission } = Engine.G.TheLAN!.crew()!, its = Engine.missionsInOrder(Engine.G.TheCampaignManager!.m_campaignList.find(({ m_name }) => m_name === campaign)!)
+  return { index: its.findIndex(({ m_name }) => m_name === mission), count: its.length }
+})
+const leads = (it: Member, part: number): Promise<void> => it.ask(({ robot, part, people }) => {
+  // Anew in each mission: what it remembers is of the one before.
+  (0, eval)(robot)
+  ;(self as unknown as { lead(part: number, people: number): void }).lead(part, people)
+}, { robot: robot!, part, people: all.length })
+async function comesLate(): Promise<void> {
+  const [host] = all as [Member], late = await Member.open(browser, 'Omar', await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code))
+  say(`Omar comes in the middle, and leads along after ${await late.until('the mission', () => hasCaughtUp(late), 400)}`)
+  all.push(late)
+  await late.watches()
+}
+/** The last of them closes his computer, and comes back by the same link. */
+async function isGone(seconds: number): Promise<void> {
+  const [host] = all as [Member], last = all.at(-1)!, context = last.page.context(), { line: earlier } = await host.now()
+  await sleep(5000)
+  const before = await host.now(), pace = (before.line - earlier) / 5
+  await context.setOffline(true)
+  await last.page.reload().catch(() => {})
+  say(`${last.name} is gone`)
+  await sleep(seconds * 1000)
+  const now = await host.now()
+  check(now.line - before.line > (seconds - 8) * pace * 0.7, `the others play on: ${now.line - before.line} frames in ${seconds} s, and ${pace.toFixed(0)} a second before it`)
+  await context.setOffline(false)
+  await last.page.goto(linkOf(await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)))
+  await last.enters()
+  say(`${last.name} is back after ${await last.until('the mission', () => hasCaughtUp(last), 400)}`)
+  await last.watches()
+}
+
 try {
   await makeRoom()
   const [host] = all as [Member]
@@ -225,13 +260,13 @@ try {
   await choose('Difficulty', values.level)
   if (values.optimized) await choose('Rules', 'optimized')
   await sleep(500)
-  if (values.armies !== '1') await choose('Armies', values.armies)
+  if (values.armies !== '1') await choose('Armies', '2')
   await sleep(500)
   if (values.side) await choose('"Second general"', values.side)
   await come()
   await sleep(1000)
-  for (let i = 0; i < people; i++) await host.page.locator('.crew li input').nth(i).fill(PARTS[i]!)
-  await host.page.locator('.crew li input').nth(people - 1).press('Enter')
+  for (let i = 0; i < people; i++) await host.page.locator('.crew li input:not(.name)').nth(i).fill(PARTS[i]!)
+  await host.page.locator('.crew li input:not(.name)').nth(people - 1).press('Enter')
   for (const it of all) await it.until('the list', () => it.page.locator('.crew').isVisible(), 20)
   await sleep(1000)
   for (const it of all) say(`${it.name} reads: ${await it.reads('.crew')}`)
@@ -256,25 +291,37 @@ try {
 
   for (let mission = 1; mission <= Number(values.missions); mission++) {
     if (robot) {
-      for (const [i, it] of all.entries()) await it.ask(({ robot, part, people }) => {
-        if (!('lead' in self)) (0, eval)(robot)
-        ;(self as unknown as { lead(part: number, people: number): void }).lead(part, people)
-      }, { robot, part: i, people })
+      const played = await chosenMission()
+      for (const [i, it] of all.entries()) await leads(it, i)
       const until = performance.now() + Number(values.longest) * 1000
       for (let i = 1; performance.now() < until; i++) {
         await sleep(Number(values.every) * 1000)
         const nows = await Promise.all(all.map(it => it.now()))
         if (nows.every(({ isInGame }) => !isInGame)) break
+        // It is over for the first of them, and the others are some frames behind.
+        if (nows.some(({ isInGame }) => !isInGame)) {
+          await sleep(3000)
+          continue
+        }
         await areTogether(`mission ${mission}`)
         for (const it of all) for (const line of (await it.ask(() => ((self as { said?: string[] }).said ?? []).splice(0))).slice(-6)) say(`  ${it.name}: ${line}`)
         for (const it of all) await it.shot(`m${mission}-${i}`)
+        if (mission === 1 && i === Number(values.after) && (values.lose || values.late)) {
+          if (values.lose) await isGone(Number(values.lose))
+          if (values.late) await comesLate()
+          await leads(all.at(-1)!, all.length - 1)
+          await sleep(4000)
+          await areTogether('all again')
+        }
       }
       const nows = await Promise.all(all.map(it => it.now()))
       check(nows.every(({ isInGame, outcome }) => !isInGame && outcome !== '' && outcome === nows[0]!.outcome), `it has ended for all at once: ${nows.map(({ outcome }) => outcome).join(', ')}`)
       for (const it of all) await it.shot(`m${mission}-score`)
+      const { index, count } = played
       for (const it of all) say(`${it.name} is in the room again after ${await it.presses(OK, 240)} and ${await it.until('the room', it.isInRoom)}`)
       await sleep(2000)
-      say(`next: ${await host.reads('.crew')}`)
+      const next = (await chosenMission()).index, isLost = nows[0]!.outcome.startsWith('doDefeat')
+      check(next === (isLost ? index : Math.min(index + 1, count - 1)), `chosen for all is ${isLost ? 'the same once more' : 'the next one'}: ${next + 1} of ${count}`)
       if (mission === Number(values.missions)) break
       await begin()
       continue
@@ -292,10 +339,8 @@ try {
     await sleep(Number(values.seconds) * 1000)
     await areTogether(`${values.seconds} s later`)
     if (values.late) {
-      const late = await Member.open(browser, 'Omar', await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code))
-      say(`Omar comes in the middle, and leads along after ${await late.until('the mission', () => hasCaughtUp(late), 400)}`)
-      all.push(late)
-      await late.watches()
+      await comesLate()
+      const late = all.at(-1)!
       await late.choosesOne(7)
       await sleep(1500)
       const nows = await Promise.all(all.map(it => it.now())), { seat } = nows.at(-1)!
@@ -304,17 +349,7 @@ try {
       await areTogether('with him')
     }
     if (values.lose) {
-      const last = all[people - 1]!, context = last.page.context(), before = await host.now()
-      await context.setOffline(true)
-      await last.page.reload().catch(() => {})
-      say(`${last.name} is gone`)
-      await sleep(Number(values.lose) * 1000)
-      const now = await host.now()
-      check(now.line - before.line > (Number(values.lose) - 8) * 30, `the others play on: ${now.line - before.line} frames in ${values.lose} s`)
-      await context.setOffline(false)
-      await last.page.goto(linkOf(await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)))
-      await last.enters()
-      say(`${last.name} is back after ${await last.until('the mission', () => hasCaughtUp(last), 400)}`)
+      await isGone(Number(values.lose))
       await sleep(4000)
       await areTogether('all again')
     }

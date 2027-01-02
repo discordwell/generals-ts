@@ -33,6 +33,10 @@ const STYLE = `
 /** What one can share out with a click. Anything else can be written. */
 const PARTS = ['Army', 'Base', 'Aircraft', 'Scouts', 'Everything'] as const
 const LEVELS = ['Easy', 'Normal', 'Hard'] as const
+/** In the list of the armies. How many that makes the engine says, by the mission and by who is there. */
+const FOR_ALL = '1', ONE_EACH = '2'
+const NTH = ['first', 'second', 'third', 'fourth'] as const
+const COUNTS = ['', '', 'two', 'three', 'four'] as const
 
 const make = <K extends keyof HTMLElementTagNameMap>(name: K, className = '', text = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(name), { className, textContent: text })
 const write = (element: HTMLElement, text: string): void => void (element.textContent === text || (element.textContent = text))
@@ -86,7 +90,7 @@ class Line {
     this.part.title = this.part.ariaLabel = `What ${row.name} does`
     this.mark.hidden = row.isOpen
     this.mark.className = row.isReady || row.isHost ? 'mark' : 'mark waits'
-    write(this.mark, `${row.isHost ? 'Host' : row.isReady ? 'Ready' : 'Not ready'}${row.army === null ? '' : row.army === 0 ? ', first army' : ', second army'}`)
+    write(this.mark, `${row.isHost ? 'Host' : row.isReady ? 'Ready' : 'Not ready'}${row.army === null ? '' : `, ${NTH[row.army]} army`}`)
     this.sit.hidden = !row.isOpen || row.place === me || !isOpen
   }
 }
@@ -107,7 +111,7 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   fill(level, LEVELS.map((text, i) => [String(i), text]))
   const chosen = (): void => {
     const its = campaigns.find(({ id }) => id === campaign.value), missions = its?.missions ?? [], one = (campaign.value === now?.mission.campaign ? missions.find(({ id }) => id === mission.value) : undefined) ?? missions[0]
-    send({ kind: 'mission', mission: { campaign: campaign.value, mission: one?.id ?? '', difficulty: Number(level.value) as 0, armies: Math.min(Number(armies.value || 1), one?.armies ?? 1), side: its?.isChallenge ? Number(general.value || -1) : -1 } })
+    send({ kind: 'mission', mission: { campaign: campaign.value, mission: one?.id ?? '', difficulty: Number(level.value) as 0, armies: Number(armies.value || FOR_ALL), side: its?.isChallenge ? Number(general.value || -1) : -1 } })
   }
   for (const select of [campaign, mission, level, armies, general]) select.addEventListener('change', chosen)
   const back = button('Play against each other', () => send({ kind: 'mission', mission: null }))
@@ -147,15 +151,15 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
     level.value = String(difficulty)
     rules.value = isOptimized ? 'optimized' : 'original'
     const chosen = campaigns.find(campaign => campaign.id === id), most = chosen?.missions.find(({ id }) => id === its)?.armies ?? 1
-    fill(armies, [['1', 'One for all'], ...most > 1 ? [['2', 'One each']] as const : []])
-    armies.value = String(count)
+    fill(armies, [[FOR_ALL, 'One for all'], ...most > 1 ? [[ONE_EACH, 'One each']] as const : []])
+    armies.value = count > 1 ? ONE_EACH : FOR_ALL
     withArmies.hidden = most < 2
     all.classList.toggle('each', count > 1)
     fill(general, [['-1', 'The same general'], ...generals.map(({ side, name }) => [String(side), name] as const)])
     general.value = String(side)
     withGeneral.hidden = count < 2 || !chosen?.isChallenge
     write(about, chosen?.missions.find(({ id }) => id === its)?.about ?? '')
-    write(says, count < 2 ? 'You all lead one army: the same units, the same base, one purse.' : 'Each has a base, money and units of his own, side by side. You win together, and lose when both have nothing left. The enemy does not grow: choose the next difficulty if it is too easy.')
+    write(says, count < 2 ? 'You all lead one army: the same units, the same base, one purse.' : `Each has a base, money and units of his own, side by side. There is room for ${COUNTS[count]} here, and whoever comes after them leads one with somebody. You win together, and lose when nobody has anything left. The enemy does not grow: choose the next difficulty if it is too easy.`)
     for (const select of [campaign, mission, level, armies, general, rules]) select.disabled = !isHost || !isOpen
     back.hidden = !isHost || !isOpen
     while (lines.length < rows.length) lines.push(new Line(send, () => canvas.focus(), parts.id))

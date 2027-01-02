@@ -1,6 +1,6 @@
 # Each his own army in a mission
 
-Two people play a mission of the campaign together, each with a base, money and units of his own, allied. (The other way, two to four people who lead one army, works in every mission and needs none of this.) No file of the game is changed: what a mission needs beside its map is a line of ours.
+Two people, or three, play a mission of the campaign together, each with a base, money and units of his own, allied. (The other way, two to four people who lead one army, works in every mission and needs none of this.) No file of the game is changed: what a mission needs beside its map is a line of ours.
 
 ## What the map calls "the player" are two
 
@@ -143,6 +143,10 @@ Everything else is the one table above, which is the same for all. In this order
 **Offered now,** because two robots have won them without a picture, and each had an army of his own while it lasted: Zero Hour China 1 to 5, USA 1, 2, 4, 5 and GLA 1, 2, 3; the whole Generals Challenge; Generals USA 1, 3, 6, 7, GLA 2, 5, 7, 8, China 1, 2, 3. China 1 and 3 and GLA 1 of Zero Hour were also won so by two real pages.
 
 **That it is won is not enough.** In four missions the first one won while the second had a command center, or a handful of men, and could build nothing. In the last battle of the Challenge a second base beside the first shut both armies in, and one further out was lost at once; now the second has somebody who builds and the two build one base. In Zero Hour's GLA 1 he had seven men, and now he has somebody who builds too. The first game's GLA 4 (no money at the beginning, and only the first has a place to bring supplies to) still needs another beginning.
+
+**Three armies: China 1 to 5 of Zero Hour.** The table above says "both" and holds for three as it stands: all have lost, all together have so many, whoever has least gets what comes. Each store holds three times as much. The third one's line is a second point, chosen as the first one was: 300 or more from both bases, with room around it and a store
+of his own. In China 3, which is narrow, he begins on the other side of the first one's base, near the town. In China 2 his place decides: three robots with the third one's base behind the other two won after 80,486 frames, and with it to the west, where two of the enemies come together, they had lost nearly everything after 120,000. All five were won so by three
+robots on Normal, after 59,591, 80,486, 22,978, 58,589 and 101,182 frames, and nobody was without an army at any time.
 
 ## In the engines
 

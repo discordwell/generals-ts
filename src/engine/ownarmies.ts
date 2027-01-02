@@ -1,15 +1,15 @@
-// What each mission needs beside its map so that a second person has an army of his own there (docs/own-armies.md): mostly one point. Ours, and not of the game's files. Not in the C++.
+// What each mission needs beside its map so that a second person, and in some a third, has an army of his own there (docs/own-armies.md): mostly one point. Ours, and not of the game's files. Not in the C++.
 
 import { Begins, EACH_SECOND, type Partner, toLower } from './all.ts'
 
 /** Where he begins and with what, and a store beside it where the map has none near */
 interface Place { at: readonly [x: number, y: number]; store?: readonly [x: number, y: number]; begins?: Begins; shares?: number }
 interface Mission {
-  /** For each who comes beside the first one */
+  /** For each who comes beside the first one, as many as have a good place there */
   places: readonly Place[]
   /** The map has as many players as there can be: the numbers of those whose places they take, who own nothing and do nothing in it. */
   instead?: readonly number[]
-  /** Two robots have won it to its end, and each had an army of his own while it lasted: a victory of one beside whom the other has only a command center is none. Before that nobody is offered it. */
+  /** As many robots as it has armies have won it to its end, and each had an army of his own while it lasted: a victory of one beside whom another has only a command center is none. Before that nobody is offered it. */
   isPlayed?: true
 }
 
@@ -23,11 +23,11 @@ export function signOfMap(map: string): string {
 /** By the sign of the map: where each who comes beside the first one begins. */
 const MISSIONS: Readonly<Record<string, Mission>> = {
   // Zero Hour: China 1 to 5, USA 5
-  '69ac00c6': { places: [{ at: [450, 550], store: [250, 425] }], isPlayed: true },
-  'd213697f': { places: [{ at: [1750, 1300] }], isPlayed: true },
-  '8bcf11cc': { places: [{ at: [350, 600] }], isPlayed: true },
-  'a5732865': { places: [{ at: [600, 2800], store: [375, 2725] }], isPlayed: true },
-  '131decd2': { places: [{ at: [2750, 3200] }], isPlayed: true },
+  '69ac00c6': { places: [{ at: [450, 550], store: [250, 425] }, { at: [450, 850], store: [250, 975] }], isPlayed: true },
+  'd213697f': { places: [{ at: [1750, 1300] }, { at: [1650, 2050], store: [1575, 2275] }], isPlayed: true },
+  '8bcf11cc': { places: [{ at: [350, 600] }, { at: [900, 150] }], isPlayed: true },
+  'a5732865': { places: [{ at: [600, 2800], store: [375, 2725] }, { at: [900, 3250], store: [825, 3025] }], isPlayed: true },
+  '131decd2': { places: [{ at: [2750, 3200] }, { at: [3050, 3050], store: [2825, 2975] }], isPlayed: true },
   'eb5da8bf': { places: [{ at: [2100, 500], store: [2025, 275] }], isPlayed: true },
   // The Generals Challenge: against poisons, the nuclear one, superweapons, tanks, the hidden one, lasers, the air force, the last one
   'd5fce437': { places: [{ at: [550, 400], store: [500, 150] }], isPlayed: true },
