@@ -109,19 +109,19 @@ def below(c): c.lay(c.all, rgb(30, 26, 21)); blotch(c, 1.3, .7, .15, 4); c.lies 
 def block(b, K, B, hurt, holes, scars):
     P = flatly(B['plan']); cap = B['top']; z = (-2, cap - .8); openings, frames = fitted(b, B, P, z, hurt); coat = plastered(K['wall'], cap - 1, 5, K.get('bare', .3 if K.get('stone') else .55), K['brick'], 1.22, None, .36, .5); skin = lambda c: (coat(c), (ashlar if K.get('stone') else coursed)(c)); burnt = B.get('band') and b.state == 'ruin'; skin = charred(skin) if burnt else skin; deep = min(B['roof'] - 9, 17) if b.hurt else B['roof']
     b.walls(P, z, 1.3, openings, hurt, low=deep, w=.6, paint=torn(skin, hurt, cap, K['brick'], scars) if b.hurt else skin, inside=within(plastered(K['wall'] * .7, bare=.4, brick=K['brick']), B['roof']), trim=mix(K['wall'], rgb(222, 212, 184), .55), sharp=1.25)
-    groups = {}; [groups.setdefault(id(k), (k, []))[1].append(M) for k, M, _ in frames]; same = {}
-    for k, at in groups.values(): key = (k['size'], id(k.get('skin')), k.get('one', INDIGO).tobytes(), len(k['holes']), k['holes'][0].wide); same.setdefault(key, (k, []))[1].extend(at)
-    for k, at in same.values(): surround(b, at, *k['size'], k['holes'], k.get('one', INDIGO), k.get('two', MILK), edge=k.get('edge', 1.7), skin=k.get('skin'))
-    tile = glazed_tiles(rgb(70, 72, 88), rgb(188, 180, 166), 2.2)
+    one, two = K.get('tiles', (INDIGO, MILK)); groups = {}; [groups.setdefault(id(k), (k, []))[1].append(M) for k, M, _ in frames]; same = {}
+    for k, at in groups.values(): key = (k['size'], id(k.get('skin')), k.get('one', one).tobytes(), len(k['holes']), k['holes'][0].wide); same.setdefault(key, (k, []))[1].extend(at)
+    for k, at in same.values(): surround(b, at, *k['size'], k['holes'], k.get('one', one), k.get('two', two), edge=k.get('edge', 1.7), skin=k.get('skin'))
+    tile = glazed_tiles(*K.get('tiles', (rgb(70, 72, 88), rgb(188, 180, 166))), 2.2)
     if B.get('foot'): foot_(b, P, B['foot'], .45, [q for _, _, q in frames if q], hurt, cap, tile)
-    if B.get('band'): storey(b, shrink(P, -.3), B['band'], .8, hurt, cap, paint=glazed_tiles(rgb(70, 66, 70), rgb(146, 138, 130), 2.2), w=.15)
+    if B.get('band'): storey(b, shrink(P, -.3), B['band'], .8, hurt, cap, paint=glazed_tiles(*K.get('tiles', (rgb(70, 66, 70), rgb(146, 138, 130))), 2.2), w=.15)
     if B.get('heavy'):
         for h, out, paint in (((30.6, 34.9), .9, None),): storey(b, shrink(P, -out), h, out + .6, hurt, cap, paint=lambda c: (aged(K['wall'] * 1.1)(c), ashlar(c)), w=.35)
         n = len(P); posts = []
         for i in range(n):
             d = P[(i + 1) % n] - P[i]; l = np.linalg.norm(d); k = {0: (1.7, 21), 1: (1.9, 33.7), 3: (1.9, 24.3, 46.7), 5: (1.9, 33.7), 6: (1.7, 22), 7: (1.9, 20, 38.3), 9: (1.9, 20, 38.3)}.get(i, ()) if i != 8 else (1.9, 18.6, 37.2, 55.7, 74.2, 92.6, 109.5); posts += [spot(P, z, i, a, 0) for a in k]
         posts = [M for M in posts if all(np.hypot(M[0, 3] - x, M[1, 3] - y) > r * .8 for x, y, r, h in hurt)]; standing(b, posts, (-1.7, 1.7), (-1.5, 30.8), (-.3, 1.2), lambda c: (aged(K['wall'] * 1.1)(c), ashlar(c), np.multiply(c.col, 1.22, out=c.col)), .25, fine=1.)
-    roof_of(b, P, B['roof'], cap + (.15 if B.get('band') else 0), 1.5 if not B.get('heavy') else 2., hurt, holes, (bared if burnt else lambda q: q)(tarred(B['tar'], 6, (13, 2), bare=0.)), (rgb(98, 94, 98) if B.get('band') else K['wall'] * .99 if B.get('heavy') else None), over=.35 if not B.get('heavy') else .9)
+    roof_of(b, P, B['roof'], cap + (.15 if B.get('band') else 0), 1.5 if not B.get('heavy') else 2., hurt, holes, (bared if burnt else lambda q: q)(tarred(B['tar'], 6, (13, 2), bare=0.)), (K['tiles'][0] * 1.25 if 'tiles' in K else rgb(98, 94, 98)) if B.get('band') else K['wall'] * .99 if B.get('heavy') else None, over=.35 if not B.get('heavy') else .9)
     if b.hurt: b.floor(bitten(shrink(P, 1.3), reach(hurt, deep, cap, .9), 5), deep, below, fine=.4); b.floor(shrink(P, 1.3), .4, below, fine=.3); [pile(b, (*h.mean(0), deep), np.ptp(h, axis=0) * .48, 3.6, K['wall'] * .26, 8 + i, 9) for i, h in enumerate(holes)]
 def make(house, state='whole'):
     K, H = HOUSES[house], STATES.get((house, state), {}); b = House(house, plastered(K['wall'], brick=K['brick']), state, GONE[house][state], K.get('points', 512))
@@ -129,9 +129,9 @@ def make(house, state='whole'):
     b.soot = [(x, y, z, r * (.88 if state != 'damaged' else 1)) for x, y, z, r in H.get('soot', [])]; strewn(b, [(x, y, r, high, int(n * (1 if state == 'damaged' else .62) * (.55 if b.points > 512 else 1))) for x, y, r, high, n in H.get('strewn', [])], K['wall'] * .82); scars = H.get('scars', [])
     for i, B in enumerate(K['blocks']):
         hurt = [q[1:] for q in H.get('hurt', []) if q[0] == i]; block(b, K, B, hurt, [q[1] for q in H.get('holes', []) if q[0] == i], scars); b.casts(shrink(flatly(B['plan']), .8), (0, B['top'] - 2.5))
-    {'cbthouse07': stairs_house, 'cbthouse06': low_house, 'cbthouse10': pale_cube, 'cbthouse04': ladder_house, 'cbthouse08': great_house}[house](b, K, H, state == 'ruin')
-    if b.hurt: grimy(b, K['blocks'][0]['top'] if len(K['blocks']) == 1 else lambda P: np.where((P[:, 0] > 9) == (house == 'cbthouse07'), max(B['top'] for B in K['blocks']), min(B['top'] for B in K['blocks'])), (.6 if state == 'ruin' else .5) * (.65 if K.get('stone') else 1), 1. if state == 'ruin' and not K.get('stone') else .76)
-    if state == 'ruin': collapse(b, house)
+    SPECIAL[K.get('like', house)](b, K, H, state == 'ruin')
+    if b.hurt: grimy(b, K['blocks'][0]['top'] if len(K['blocks']) == 1 else lambda P: np.where((P[:, 0] > 9) == (K.get('like', house) == 'cbthouse07'), max(B['top'] for B in K['blocks']), min(B['top'] for B in K['blocks'])), (.6 if state == 'ruin' else .5) * (.65 if K.get('stone') else 1), 1. if state == 'ruin' and not K.get('stone') else .76)
+    if state == 'ruin': collapse(b, K.get('like', house))
     return b
 
 # ---------------------------------------------------------------- what each has for itself
@@ -154,7 +154,7 @@ def canopy_(b, M, wide, deep, drop):
     stripes_ = lambda c: (c.lay(c.all, rgb(166, 124, 100), .8), c.lay(step(.45, .55, ridges(c.a, 3.)), rgb(190, 168, 138)), np.multiply(c.col, (.9 + .14 * ridges(c.a, 1.5))[:, None], out=c.col), c.lay(.4 * (c.LN[:, 1] < -.5), DARK)); b.share(solid([[(x, y, o) for o, y in ((-.3, 0), (deep, -drop), (deep, -drop - .9), (-.3, -1.4))] for x in (-wide / 2, wide / 2)], .12), stripes_, M)
 def ladder_house(b, K, H, ruin):
     P = flatly(K['blocks'][0]['plan']); z = (-2, 28.7); at = [spot(P, z, 0, 22.5, 29.2), spot(P, z, 2, 22.5, 29.2)]; canopy_(b, at if not ruin else at[:1], 26.6, 3.9, 2.5); canopy_(b, [spot(P, z, 3, 20, 20.6)], 18.6, 3.7, 2)
-    tile = glazed_tiles(pitch=2.2); standing(b, [put((x, y, 0), turned(('z', t)) @ about('x', 90)) for y, t in ((-20, 0), (20, 180)) for x in (-22.8, -4.2) if not (ruin and (x, y) == (-4.2, 20))], (-2, 2), (-1.5, 26.6), (-.3, 2.5), tile, .25, fine=1.)
+    tile = glazed_tiles(*K.get('tiles', (INDIGO, MILK)), pitch=2.2); standing(b, [put((x, y, 0), turned(('z', t)) @ about('x', 90)) for y, t in ((-20, 0), (20, 180)) for x in (-22.8, -4.2) if not (ruin and (x, y) == (-4.2, 20))], (-2, 2), (-1.5, 26.6), (-.3, 2.5), tile, .25, fine=1.)
     if not ruin: b.ladder((17.4, 0, 17.4), (7.4, 0, 31.6), 5, TIMBER * .8, 2.2); bench(b, (-21.5, 7.4, 25.5)) if not b.hurt else None
     for x, y, t in ((-31, -20, 0), (3.6, -20, 0), (3.6, 20, 180), (-31, 20, 180)): b.hurt or standing(b, [put((x, y, 7.2), turned(('z', t)) @ about('x', 90))], (-2.5, 2.5), (-1.5, 0), (-.1, 1.5), lambda c: (c.lay(c.all, TERRA * 1.1), c.lay(step(.4, .6, c.LN[:, 1]), rgb(72, 88, 44))), .15)
     if not b.hurt: washing(b, (-31, 12, 25.5), (-10, 15, 25.5), 4.4, [(2, 4.4, 3.2), (7.6, 2.6, 2.8), (12.4, 3.6, 3.)], seed=8, colours=(CREAM * .9, rgb(110, 126, 132)))
@@ -211,3 +211,4 @@ def edged(k):
     def paint(c): k['coat'](c); held = c.col.copy(); EDGING(c); m = step(20.6, 20.8, c.b)[:, None]; c.col = held * (1 - m) + c.col * m
     return k | dict(coat=paint)
 LEFT = dict(cbthouse07=left_07, cbthouse06=left_06, cbthouse10=left_10, cbthouse04=left_04, cbthouse08=left_08)
+SPECIAL = {'cbthouse07': stairs_house, 'cbthouse06': low_house, 'cbthouse10': pale_cube, 'cbthouse04': ladder_house, 'cbthouse08': great_house}

@@ -5,6 +5,7 @@
 #   mound     the heap; gives back how high it is at each place, for all that lies on it
 #   slabs, beams, sticks   what lies on it: pieces of the roof, of the edge, rafters
 from houses.arab_parts import *
+RING = rgb(52, 76, 84)          # round an arch, on the side from which one looks through it
 
 def at_wall(a, e, lean=0., twist=0., down=0.):
     """Its outer side to the right of whoever walks from a to e. lean: degrees outwards; twist: degrees in its own plane, its far end up; down: so far it has sunk"""
@@ -38,7 +39,7 @@ def shard(b, M, line, parts=(), coat=None, brick=rgb(142, 96, 66), thick=1.4, fo
     ringed_ = [l for l in through if len(l) > 6]; rings = toolbox.ways(ringed_) if ringed_ else None; inner = b.painter(inside) if inside is not None else coat
     def ringed(c):
         inner(c)
-        if rings is not None: d = rings(np.c_[c.a, c.b]); c.lay(.85 * step(2.2, 2., d), rgb(52, 76, 84)); c.lay(step(.9, .75, d), rgb(26, 30, 32))
+        if rings is not None: d = rings(np.c_[c.a, c.b]); c.lay(.85 * step(2.2, 2., d), RING); c.lay(step(.9, .75, d), rgb(26, 30, 32))
     b.add([panel(I, outline, loops), rim(I, outline, thick)], broken(coat), M, fine=fine); b.add([panel(put((0, 0, -thick)), outline, through, True)], broken(ringed), M, fine=fine * .7)
     for x, low, K in parts:
         for q in K['holes']:

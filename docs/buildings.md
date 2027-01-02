@@ -225,6 +225,8 @@ They are made in `tools/models/houses/`: a program for one house or for some tha
 - **Whatever sags** may not be asked for its own height (`c.c`) by its paint: it is another one once the roof has come down.
 - `python3 tools/models/houses/seen_through.py FILE.glb ..` says where one looks into a house from behind, below an eave or through a hole.
 - **Build a ruin as the whole house and bend it at the end,** after the heights of the original ruin, measured in cells. Hold a roof against the original at four turns of the house, not at one.
+- **For what leans or lies** arab_parts.py has `as_wall` (the paint of a wall on a piece that is none any more), `tumbled` (a storey that came down in one piece), `burnt` (black patches with sharp edges), `caved` (domes, whole or fallen in) and `apart` (what does not bend with the ruin).
+- **With soldiers inside** the original shows a level sheet in the colour of their army just below the roof: a hit house has to be closed above it, or it shines through the holes.
 
 ## What the generals have of their own, walls, and what stands alone
 
