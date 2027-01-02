@@ -18,8 +18,7 @@
 // and with its second all that gave way and came back. It ends with 1 when the game was slower than it should be, or what moves did not go evenly.
 
 import { appendFileSync, mkdirSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { BEST } from '../src/browser/page/settings.ts'
 import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
@@ -27,7 +26,7 @@ import { lookAtFight, middleOfMap, placeArmies } from './armies.ts'
 import { howEvenly, middleOf, picturesSeen, watchPictures } from './evenly/pictures.ts'
 import { below, threadsOf } from './laptop/processes.ts'
 import { kindsOf, orderMany, placeMany } from './many.ts'
-import { describeProfile, type Game, openGame } from './play.ts'
+import { describeProfile, type Game, KEPT, openGame } from './play.ts'
 
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
   card: { type: 'boolean', default: false }, takes: { type: 'string', default: '4' }, screen: { type: 'string', default: '120' }, window: { type: 'boolean', default: false }, rate: { type: 'string', default: '240' }, only: { type: 'string', default: 'march,battle' }, army: { type: 'string', default: '1000' },
@@ -82,7 +81,7 @@ for (const name of values.only.split(',')) {
   const scene = SCENES[name]
   if (!scene) throw new Error(`there is no scene ${name}: ${Object.keys(SCENES).join(', ')}`)
   const opened = performance.now(), game = await openGame(folder, {
-    isAsPlayed: true, kept: join(homedir(), '.cache/generals-ts-kept'), width: width!, height: height!, rust: values.threads, draw: 'new', ...(values.card || values.window ? { hasCard: true, hasWindow: values.window, isUnlimited: !values.window } : { isCardIdle: true, isCardCounted: true, cardName: 'Apple M4 Max', cardTakes: takes[0]! }),
+    isAsPlayed: true, kept: KEPT, width: width!, height: height!, rust: values.threads, draw: 'new', ...(values.card || values.window ? { hasCard: true, hasWindow: values.window, isUnlimited: !values.window } : { isCardIdle: true, isCardCounted: true, cardName: 'Apple M4 Max', cardTakes: takes[0]! }),
     hertz: Number(values.screen) || undefined, settings: { ...BEST, pictures: Number(values.rate) }, ...(values.enhance && { enhance: values.enhance }),
     skirmish: { map: values.map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES }, onMessage: text => { if (!/15 seconds|404|GL Driver|^\s*$/.test(text)) console.log(`[page] ${text.slice(0, 300)}`) },
   })

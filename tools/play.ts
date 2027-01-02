@@ -88,6 +88,9 @@ type EngineType = typeof import('../src/engine/all.ts')
 declare const Engine: EngineType
 declare const times: Times
 
+/** Where the larger pictures that pages have made stay for the next one. GENERALS_KEPT says another folder. */
+export const KEPT = process.env.GENERALS_KEPT ?? join(homedir(), '.cache/generals-ts-kept')
+
 export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'>> {
   /** Points of the screen in one pixel of the page. */
   ratio?: number
@@ -766,7 +769,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       'idle-card': { type: 'boolean', default: false },
       drawn: { type: 'boolean', default: false },
       draw: { type: 'string' }, rust: { type: 'string' }, match: { type: 'string' },
-      enhance: { type: 'string' }, kept: { type: 'string', default: join(homedir(), '.cache/generals-ts-kept') },
+      enhance: { type: 'string' }, kept: { type: 'string', default: KEPT },
       pictures: { type: 'string', default: '30' }, screen: { type: 'string' },
       settings: { type: 'string', default: '{}' },
       words: { type: 'string', default: '' },

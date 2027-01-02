@@ -197,6 +197,8 @@ export const filesIn = (folder: string): GameFile[] => readdirSync(folder, { rec
  */
 export async function serve(port: number, games: string | null = null, maps?: string, art: string | readonly string[] = [], models?: string, packs?: string, kept?: Kept): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
+  /** Where the two pages of src/browser/page/ten.ts meet: the one that makes the rooms writes the code behind a ?, and the other one asks. */
+  let tenRoom = ''
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
@@ -215,6 +217,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
     if (/^[a-z0-9]+\/stream$/.test(path)) return send('text/html', readFileSync(STREAM.html))
     if (/^[a-z0-9]+\/stream\.js$/.test(path)) return send('text/javascript', (await build({ ...settings(true, true), target: 'chrome103', entryPoints: { stream: STREAM.script }, write: false, outdir: root })).outputFiles![0]!.contents)
     if (path === 'sold.js') return send('text/javascript', (await build({ ...settings(true, true, built('drawpage') ? { crate: 'drawing.wasm' } : {}), entryPoints: { sold: ENTRIES.worker }, plugins: [asSold, oneByte], write: false, outdir: root })).outputFiles!.find(({ path }) => path.endsWith('.js'))!.contents) // The fonts come with it.
+    if (path === 'ten-room') return send('text/plain', tenRoom = new URL(request.url!, 'http://localhost').search.slice(1) || tenRoom)
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
     if (typeof art === 'string' && /^art\/(index|[0-9a-f]{2}\/[0-9a-f]{14})$/.test(path)) {

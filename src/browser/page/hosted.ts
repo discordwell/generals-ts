@@ -5,7 +5,7 @@ import { type Games, NO_GAME } from './folders.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 
 /** Of this tab, which gets the files again when it is loaded again. */
-const KEPT = 'files'
+export const KEPT = 'files'
 
 const [mark, port, ticket] = /~(\d+)\.([0-9a-f]{64})$/.exec(location.hash) ?? (location.hash.endsWith(NO_GAME) ? [NO_GAME] : [])
 /** The program has looked for them, and there are none. */

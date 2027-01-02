@@ -57,6 +57,7 @@ import { aboutMissions, chosenEngine, chooseEngine, isWebKit, type Which } from 
 import type { PackSaid } from './packseat.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 import { hearSound } from './packsound.ts'
+import { carryFiles, isTen, playTen } from './ten.ts'
 import { SENT, tried } from './edit/drafts.ts'
 import { unpackFile } from '../../packs/pack.ts'
 import { StoryPage } from './storypage.ts'
@@ -769,7 +770,8 @@ async function takeFromHost(): Promise<boolean> {
   say(missing)
   show()
   if (missing === '') void sayOfCopy() // Of a game that is not whole only the names of its archives have come.
-  if (DEVELOPMENT && /^#(\{|%7B)/i.test(location.hash)) {
+  if (DEVELOPMENT && isTen) await playTen(playAsTold)
+  else if (DEVELOPMENT && /^#(\{|%7B)/i.test(location.hash)) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
     if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) await playAsTold(start)
   }
@@ -780,6 +782,7 @@ hideLink()
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
+if (DEVELOPMENT && isTen) carryFiles()
 hosted = await gamesOfHost()
 if (hasOwnFolder()) await finder.findLast().catch(console.warn)
 if (finder.offers.length === 0 && !(await takeFromHost())) await finder.findLast().catch(console.warn)
