@@ -445,13 +445,14 @@ fn a_worker_gathers_when_he_has_come_out() {
 }
 
 /// Who comes out of a dock and asks for his next way at once waits a second for it, as in the original, whenever the dock answers him: workers bring the same in both orders, and in macro mode, however long its steps are.
+/// And nobody waits who does not there: between two ways lie as many steps with 60 a second as with 30, and 'at once' counted in time was twice as many. A truck stood a second behind each load and brought a twelfth less.
 #[test]
 fn workers_bring_as_much_in_both_orders() {
-    let bring = |order| {
+    let bring = |order, who: &str, places: &[f32]| {
         let mut s = skirmish(order);
         let warehouse = s.put("Warehouse", 0, 0.0, -900.0);
         let depot = s.put("Depot", 2, 0.0, -740.0);
-        let workers = [-60.0, 0.0, 60.0].map(|x| s.put("Worker", 2, x, -820.0));
+        let workers: Vec<_> = places.iter().map(|x| s.put(who, 2, *x, -820.0)).collect();
         let him = s.w.the::<PlayerList>().getNthPlayer(2);
         s.w[him].m_playerType = PlayerType::PLAYER_COMPUTER; // who knows where the warehouse is
         let money = s.w[him].m_money.countMoney();
@@ -467,11 +468,17 @@ fn workers_bring_as_much_in_both_orders() {
         (0..240 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
         s.w[him].m_money.countMoney() - money
     };
-    let brought = GAMES.map(bring);
+    let workers = |order| bring(order, "Worker", &[-60.0, 0.0, 60.0]);
+    let brought = GAMES.map(workers);
     let isLike = |it: u32, parts: u32| it > 0 && it.abs_diff(brought[0]) * parts <= brought[0];
     assert!(brought.iter().all(|it| isLike(*it, 25)), "by the original's order, by the fast one, and with 60 steps: {brought:?}");
-    let few = [15, 10, 6, 5].map(|steps| bring((FAST, steps)));
-    assert!(few.iter().all(|it| isLike(*it, 8)), "{} with 30 steps, and with 15, 10, 6 and 5 {few:?}", brought[0])
+    let few = [15, 10, 6, 5].map(|steps| workers((FAST, steps)));
+    assert!(few.iter().all(|it| isLike(*it, 8)), "{} with 30 steps, and with 15, 10, 6 and 5 {few:?}", brought[0]);
+    let [exact, half, whole] = GAMES.map(|order| bring(order, "Truck", &[0.0]));
+    assert!(
+        exact > 0 && [half, whole].iter().all(|it| it.abs_diff(exact) * 25 <= exact),
+        "one truck by the original's order {exact}, by the fast one {half}, with 60 steps {whole}"
+    )
 }
 
 /// Who gathers and is sent to build has no supply centre any more, and nobody counts him as one of its workers: else he was called back from the middle of a building.
