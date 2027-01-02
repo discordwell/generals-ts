@@ -3,6 +3,8 @@
 #![allow(clippy::unwrap_used)]
 
 mod field;
+#[path = "field/toshoot.rs"]
+mod toshoot;
 
 use bitflags::KindOfMaskType;
 use enums::*;
@@ -936,4 +938,10 @@ fn a_puddle_comes_when_the_spraying_is_over() {
         run(&mut game, 0.5);
         assert!(sprayed == 0 && more(&game) > 0, "{way:?}: {sprayed} while he sprays, {} then", more(&game))
     }
+}
+
+/// The first game does not count the last one: tests/firstgame.rs.
+#[test]
+fn a_way_to_shoot_from_counts_all_of_its_cells() {
+    assert_eq!(toshoot::cellsOfAWayToShoot(), 61)
 }

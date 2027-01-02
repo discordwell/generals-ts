@@ -340,8 +340,10 @@ impl Search<'_, '_> {
                 let isHere = parent == start || sqr(dx) + sqr(dy) < sqr(PATHFIND_CELL_SIZE_F * 0.5);
                 // check line of sight.
                 if !isHere && !(checkLOS && s.isAttackViewBlockedByObstacle(&cellCenter, victim, victimPos)) {
-                    // success - found a path to the goal
-                    self.f.close(parent);
+                    // success - found a path to the goal. The first game gives back the last cell without counting it: who is next in the queue may still have his way in this frame.
+                    if !RTS::GENERALS() {
+                        self.f.close(parent)
+                    }
                     let isVehicle = !RTS::GENERALS() && who.isVehicle;
                     let to = if isVehicle { self.stripBackwards(parent) } else { parent };
                     // construct and return path

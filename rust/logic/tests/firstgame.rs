@@ -1,6 +1,8 @@
 //! Where the first game has other rules. Which game runs is the same for all threads of a program, so its tests are a program of their own.
 
 mod field;
+#[path = "field/toshoot.rs"]
+mod toshoot;
 
 use ai::AIUpdateInterfaceMood;
 use enums::*;
@@ -491,4 +493,11 @@ End
         }
         assert_eq!(beams(&f.w), [Coord3D { x: 700.0, y: 600.0, z: 5.0 }], "{game:?}")
     }
+}
+
+/// A frame looks at 5,000 cells for all who want a way, and the first game does not count the last one of a way to shoot from. With one more for each way somebody waited a frame longer than in the original, once in some thousand frames.
+#[test]
+fn the_last_cell_of_a_way_to_shoot_from_is_not_counted() {
+    RTS::setGenerals(true);
+    assert_eq!(toshoot::cellsOfAWayToShoot(), 93)
 }
