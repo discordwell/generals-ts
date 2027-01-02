@@ -333,6 +333,13 @@
       "sheet over a hole": { mesh: "d", often: "in turns" },
       "carpet": { mesh: "e:1", often: "1 in 25", excludes: "car front, lorry front" }, // on the bonnet
       "hen": { mesh: "f:1", often: "1 in 25" },
+      "half painted": { mesh: "a:5", often: "1 in 9" }, // the new coat stops on its bonnet, and the empty bucket hangs at its side
+      "laced up": { mesh: "d:4", often: "1 in 10" }, // a crack in its side, with rope and a bow
+      "cat": { mesh: "e:2", often: "1 in 14", stood: 60, excludes: "car front, lorry front" }, // on the warm bonnet
+      "bedstead": { mesh: "g:1", often: "1 in 10" }, // at the stern
+      "somebody under it": { mesh: "i:1", often: "1 in 30", stood: 60 }, // his legs and his toolbox
+      "masked": { mesh: "j:1", often: "1 in 11", excludes: "car front, lorry front" }, // for painting: paper over panes, lamps and grille
+      "mended with the kitchen table": { mesh: "k:1", often: "1 in 3", when: "healed" }, // its top with the oilcloth, and the stumps of four legs
       "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
       "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
     },
@@ -437,6 +444,10 @@
       "workshop": { mesh: "b", often: "in turns" },
       "carpet": { mesh: "e:1", often: "1 in 25" },
       "armchair": { mesh: "i:1", often: "1 in 25" },
+      "laced up": { mesh: "e:2", often: "1 in 10" }, // a crack along its bonnet, with rope and a bow
+      "cat": { mesh: "e:3", often: "1 in 14", stood: 60 }, // on the warm bonnet
+      "four odd socks": { mesh: "k:1", often: "1 in 25", stood: 20 }, // over its muzzles, until it moves or fires
+      "somebody under it": { mesh: "l:1", often: "1 in 30", stood: 60 }, // his legs and his toolbox
       "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
       "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
     },
@@ -448,14 +459,19 @@
       "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
     },
     "rocket buggy": {
+      "paint": { mesh: "p", often: "in turns" }, // eight patchworks of washed-out paints, which cost the file nothing
       "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
       "workshop": { mesh: "b", often: "in turns" },
+      "kite": { mesh: "c:1", often: "1 in 4" }, // a child's, caught in the bars of the cage
       "horns": { mesh: "h:1", often: { heroic: "1 in 2" } },
       "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
     },
     "toxin tractor": {
+      "paint": { mesh: "p", often: "in turns" }, // eight patchworks of washed-out paints, which cost the file nothing
       "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
       "workshop": { mesh: "b", often: "in turns" },
+      "prize pumpkin": { mesh: "c:1", often: "1 in 3" },
+      "carpet": { mesh: "e:1", often: "1 in 4" }, // on its bonnet
       "horns": { mesh: "h:1", often: { heroic: "1 in 2" } },
       "fins of a jet": { mesh: "h:2", often: { heroic: "1 in 2" } },
     },
@@ -477,13 +493,20 @@
       "fins of a jet": { mesh: "h:1", often: { heroic: "all" } },
     },
     "radar van": {
+      "paint": { mesh: "p", often: "in turns" }, // eight patchworks of washed-out paints, which cost the file nothing
       "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
       "workshop": { mesh: "b", often: "in turns" },
-      "nest": { mesh: "i:1", often: "1 in 8" }, // of a bird, in the dish
+      "laced up": { mesh: "b:4", often: "1 in 5" }, // a crack along its sides
+      "tugboat beard": { mesh: "c:1", often: "1 in 3" }, // a fender of old rope
+      "still masked": { mesh: "j:1", often: "1 in 6" }, // paper over its panes
+      "nest": { mesh: "i:1", often: "1 in 3" }, // of a stork, on the aerial
     },
     "bomb truck": {
+      "paint": { mesh: "p", often: "in turns" }, // eight patchworks of washed-out paints, which cost the file nothing
       "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
       "workshop": { mesh: "b", often: "in turns" },
+      "mattresses": { mesh: "c:1", often: "1 in 3" }, // for the bomb
+      "still masked": { mesh: "j:1", often: "1 in 6" }, // paper over its panes
     },
     "gattling tank": {
       "plate in primer": { mesh: "a:1", often: "1 in 8" },
@@ -504,6 +527,7 @@
     },
     "emperor": {
       "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+      "bumper from the car park": { mesh: "j:1", often: "1 in 2", when: "crushed" }, // of a car that it has rolled flat
     },
     "inferno cannon": {
       "own fender": { mesh: "a:1", often: "in turns" },

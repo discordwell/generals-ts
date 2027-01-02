@@ -50,8 +50,8 @@ def bus(v, hurt, lean):
 
     # Walls below the belt, with the cuts for the wheels; ahead of the door they draw in
     for s, M in ((1, np.eye(4)), (-1, FLIP)):
-        main = [(-20.3, BELT), (8.6, BELT + .1), (8.6, 6.3), *arch(8.64, 2.95, 3.3, 6.3)[3:], *arch(-9.25, 2.95, 3.3, 6.3), (-19.7, 3.3)]; v.hull(main, (4.7, 6.9), burnt(striped(wall(s, hurt))), at=M, w=.12)
-        fore = [(8.6, 9.95), (15.4, 9.15), (15.4, 4.2), (15, 3.3), *arch(8.64, 2.95, 3.3, 6.3)[:3], (8.6, 6.3)]; v.add(solid([[(x, 4.2, z) for x, z in fore], [(x, 6.9 - (x - 8.6) * .2, z) for x, z in fore]], .12), burnt(striped(wall(s, hurt))), M)
+        main = [(-20.3, BELT), (8.6, BELT + .1), (8.6, 6.3), *arch(8.64, 2.95, 3.3, 6.3)[3:], *arch(-9.25, 2.95, 3.3, 6.3), (-19.7, 3.3)]; v.hull(main, (4.7, 6.9), burnt(wall(s, hurt)), at=M, w=.12); v.hull([(-20.28, 8.05), (8.6, 8.05), (8.6, BELT + .1), (-20.3, BELT)], (6.7, 6.94), burnt(striped(wall(s, hurt))), at=M, w=.04)          # the strip is a skin of its own, so that the wall below it may have any paint
+        fore = [(8.6, 9.95), (15.4, 9.15), (15.4, 4.2), (15, 3.3), *arch(8.64, 2.95, 3.3, 6.3)[:3], (8.6, 6.3)]; v.add(solid([[(x, 4.2, z) for x, z in fore], [(x, 6.9 - (x - 8.6) * .2, z) for x, z in fore]], .12), burnt(wall(s, hurt)), M); strip_ = [(8.6, 9.95), (15.38, 9.15), (15.38, 8.05), (8.6, 8.05)]; v.add(solid([[(x, 6.9 - (x - 8.6) * .2 + k, z) for x, z in strip_] for k in (-.2, .04)], .04), burnt(striped(wall(s, hurt))), M)
         for i, (x, z, half, tone, turn) in enumerate(PLATES[s]):
             hang = hinge((-half[0] + .3, 0, half[1] - .3), ('y', 24), ('z', -4)) if hurt and i == 2 and s > 0 else np.eye(4); v.box((-half[0], half[0]), (-.12, .1), (-half[1], half[1]), burnt(riveted(half, tone, 10 * i + s, i == 0)), w=0, at=[M @ put((x, 7, z), about('y', turn)) @ hang])
         v.box((8.35, 8.75), (6.85, 8.1), (9.3, 11.9), lambda c: (c.lay(c.all, rgb(150, 138, 106)), c.lay(step(.5, .8, -c.LN[:, 0]) * step(.15, .3, c.edge), IRON * 1.3, .3)), turn=turned(('y', -6)), w=0, at=[M @ hinge((8.5, 6.9, 9.3), ('x', -9), ('z', 62)) if hurt and s < 0 else M])
@@ -78,7 +78,7 @@ def bus(v, hurt, lean):
         for y in (-4.6, 4.6):
             for z in (10.9, 14.4): r = np.hypot(c.b - y * (1 - (z - 10) * .035), c.c - z); c.lay(on_ * step(.36, .28, r), BLACK); c.lay(on_ * step(.2, .12, r), IRON)
         if hurt: shots(c, [(AHEAD(14) + .15, -2.6, 14), (AHEAD(11.3) + .15, .8, 11.3), (AHEAD(11) + .15, 3.9, 11)], .42)
-    v.add(raised(leaf([(-6.3, 10), (6.3, 10), (5.1, 15.1), (-5.1, 15.1)], AHEAD, .25, .6, 'x', .12), .45, lambda n: n[:, 0] > .6), dull(striped(armoured, 9.9, 11.6, 95, lambda c: step(.1, .3, c.LN[:, 0])))); v.add(leaf([(-3.6, 13.5), (3.6, 13.5), (3.5, 13.95), (-3.5, 13.95)], AHEAD, .7, .5, 'x', 0), dull(weathered(CREAM, SIDE, .3, 24)))
+    v.add(raised(leaf([(-6.3, 10), (6.3, 10), (5.1, 15.1), (-5.1, 15.1)], AHEAD, .25, .6, 'x', .12), .45, lambda n: n[:, 0] > .6), dull(armoured)); v.add(raised(leaf([(-6.3, 10), (6.3, 10), (5.86, 11.85), (-5.86, 11.85)], AHEAD, .31, .2, 'x', .03), .45, lambda n: n[:, 0] > .6), dull(striped(armoured, 9.9, 11.6, 95, lambda c: step(.1, .3, c.LN[:, 0])))); v.add(leaf([(-3.6, 13.5), (3.6, 13.5), (3.5, 13.95), (-3.5, 13.95)], AHEAD, .7, .5, 'x', 0), dull(weathered(CREAM, SIDE, .3, 24)))
     roof_(v, hurt, burnt); bonnet(v, hurt, burnt); front(v, hurt)
     checker = lambda c: (tread_plate(c, c.b, np.where(np.abs(c.LN[:, 2]) > .6, c.a, c.c), .72, rgb(206, 206, 204) * (1 if fallen else 1.2), rgb(92, 92, 92)), c.lay(.5 * step(.5, .66, cloud(c.P, .5, 31, 2)), RUST))
     sunk = hinge((-20.4, 7, 4.8), ('x', 4)) if hurt else np.eye(4); v.box((-20.75, -20.1), (-7.1, 7.1), (4, 5.7), checker, w=.12, at=[sunk]); v.box((-20.86, -20.6), (-1.55, 1.55), (4.3, 5.35), lambda c: (c.lay(c.all, rgb(206, 208, 204) * 1.3), c.lay(step(.16, .08, c.edge), BLACK), c.lay(.5 * step(.5, .66, cloud(c.P, .8, 32, 2)), RUST)), w=0, at=[sunk])
@@ -161,11 +161,12 @@ def bonnet(v, hurt, burnt):
     v.add(solid([[(9.95, y, z) for y, z in ((6.5, 9), (6.5, 10.05), (-6.5, 10.05), (-6.5, 9))], [(8, y, z) for y, z in ((6.75, 9), (6.75, 10.25), (-6.75, 10.25), (-6.75, 9))]], .12), cowl); top = [(10, 5.75, 10.1), (15.45, 4.65, 9.25), (15.45, -4.65, 9.25), (10, -5.75, 10.1)]; M = hinge((10, 0, 10), *((('y', -38), ('x', 4)) if hurt == 2 else (('y', -5), ('z', 2)) if hurt else (('y', 0),)))
     for side in (1, -1): v.add(solid([[(10, side * 6.55, z), (15.45, side * 5.5, z - .85), (15.45, side * 4.4, z - .85), (10, side * 5.4, z)] for z in (9, 9.98)], 0), burnt(coat_))
     if hurt: v.box((10.2, 15.2), (-4.5, 4.5), (8, 8.9), lambda c: (c.lay(c.all, BLACK * .9), c.lay(step(.5, .62, cloud(c.P, .7, 44, 2)) * .5, IRON * .6)), w=0); hurt == 2 and [v.box(x, y, (8.7, 9.3), IRON * .45, w=.15) for x, y in (((10.9, 14.2), (-1.6, 1.6)), ((11.5, 13), (2.4, 4)))]
-    def paint(c):
+    def paint(c, field=False):
         weathered(SUN * 1.04, SIDE, .8, 41)(c); up = c.LN[:, 2] > .7; t = (c.a - 10) / 5.45
         for s in (1, -1): c.lay(up * step(.2, .1, np.abs(c.b - s * (4.7 - 2.6 * (1 - t)))) * .8, CREAM * 1.08); seam(c, up, c.b - s * (4.45 - 2.6 * (1 - t)), .09, .45)
-        d = rounded(c.a, c.b, (11.3, 14.3, -2.7, 2.7), .15); seam(c, up, d, .1, .6); c.lay(up * step(-.05, -.15, d) * (1 - .8 * step(.62, .72, cloud(c.P, .8, 97, 3))), ARMY, team=True); slots(c, up * step(-.2, -.3, d), c.b, c.a - 12.8, (1.7, .85), 5); [c.lay(up * step(.2, .12, np.hypot(c.a - x, np.abs(c.b) - 2.25)), BLACK) for x in (11.8, 13.8)]
+        d = rounded(c.a, c.b, (11.3, 14.3, -2.7, 2.7), .15); seam(c, up, d, .1, .6); field and c.lay(up * step(-.05, -.15, d) * (1 - .8 * step(.62, .72, cloud(c.P, .8, 97, 3))), ARMY, team=True); slots(c, up * step(-.2, -.3, d), c.b, c.a - 12.8, (1.7, .85), 5); [c.lay(up * step(.2, .12, np.hypot(c.a - x, np.abs(c.b) - 2.25)), BLACK) for x in (11.8, 13.8)]
     v.add(solid([top, [(x, y, z - .35) for x, y, z in top]], .12), burnt(paint), M)
+    plate = [(x, y, 10.1 - (x - 10) * .156) for x, y in ((11.15, 2.85), (14.45, 2.85), (14.45, -2.85), (11.15, -2.85))]; v.add(solid([[(x, y, z + k) for x, y, z in plate] for k in (.05, -.1)], .02), burnt(lambda c: paint(c, True)), M, fine=1.4)          # the field in the army's colour is a plate of its own, so that the bonnet may have any paint
 def front(v, hurt):
     """Two lamps behind bars of chrome, and before them the spare wheel, leaning on the bumper."""
     def grille(c): coat_(c); ahead = step(.5, .8, c.LN[:, 0]); c.lay(ahead * step(.05, -.05, rounded(c.b, c.c + 6.25, (-5.1, 5.1, 6.5, 8.8), .2)), BLACK * .8); c.lay(ahead * (np.abs(c.b) < 3.2) * band(.3, .75, (c.c / .72) % 1, .1) * band(.4, 2.4, c.c, .05), IRON * 1.35)
@@ -233,4 +234,4 @@ def fenders(v):
     """Mudguards of bent sheet iron over its wheels, which only the bus of the films has."""
     for part, x in (('OBJECT02', 8.64), ('OBJECT03', -9.25)): v.on(part); v.add(guard((x, 2.78), 3.45, (6.6, 7.95), 8, 172), weathered(SUN, SUN * .8, .6, 71), both=True)
 
-def various(hurt=False, high=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.battlebus(make(hurt, high), hurt); gla_mended.battlebus(v); return finds.dealt(v)
+def various(hurt=False, high=False): from vehicles import finds, gla_mended, ideas_gla2, rank_finds; v = rank_finds.battlebus(make(hurt, high), hurt); gla_mended.battlebus(v); ideas_gla2.battlebus(v, hurt); return finds.dealt(v)

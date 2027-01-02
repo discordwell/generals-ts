@@ -10,3 +10,4 @@ def make(hurt):
     v.on('BOX01', set=('b0', 'b1', 'b2'))
     for at, turn in (((-9.25, 5.75, 2.9), ('z', 84)), ((-9.25, -5.75, 2.7), ('z', -96)), ((8.7, 5.2, 1.9), ('z', 112))): spare(v, put(at, turned(('x', 5), turn)), 2.95, 2.3, lugs=14)
     spare(v, put((8.6, -8.15, 1.25), turned(('y', -90), ('x', 9))), 2.9, 2.2, lugs=14); v.without = ['OBJECT01']; return v
+def various(hurt): from vehicles import finds, ideas_gla2; v = make(hurt); ideas_gla2.bunker(v, put((0, 0, -1.95), turned(('y', 5.5), ('x', -1)))); return finds.dealt(v)

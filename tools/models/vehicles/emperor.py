@@ -19,7 +19,7 @@ def hoods(v, gone=()):
         shape = solid([[(b, 12.75, 5.4), (a, 12.75, 5.4), (a, 7.2, 5.4), (b, 7.2, 5.4)], [(b - 3.4, 11, 9.9), (a + 3.4, 11, 9.9), (a + 3.4, 7.2, 9.9), (b - 3.4, 7.2, 9.9)]], .28)
         sides = [s for s in (1, -1) if (n, s) not in gone]; sides and v.add(shape, panels, [FLIP if s < 0 else np.eye(4) for s in sides])
         for s in sides:
-            def top(c, s=s, x=a + 15.9, front=n == 0): light(c); red_star(c, c.y - s * 9.3, x - c.x, 1.7, (c.N[:, 2] > .9) * front)
+            def top(c, s=s, x=a + 15.9, front=n == 0): (light if front else army)(c); red_star(c, c.y - s * 9.3, x - c.x, 1.7, (c.N[:, 2] > .9) * front)
             v.box((a + 12.6, a + 19.2), tuple(sorted((s * 7.4, s * 11))), (9.7, 10.1), top, top=.1, fine=1.4)
         if not n: [plate(v, (b - 1.7, s * 9.6, 7.65), (1.5, 1.8), bars(4, BLACK, colour=CREAM * 1.1), (.8, 0, .6), .16) for s in sides]
         if n: [plate(v, (a + 1.66, s * 9.3, 7.5), (1.15, 1.75), bars(4, BLACK, colour=GREEN * 1.5), (-.8, 0, .6), .16) for s in sides]

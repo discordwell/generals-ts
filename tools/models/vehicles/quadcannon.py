@@ -181,4 +181,4 @@ def jacket(v, places, a, b, r, paint):
     def skin(c): v.painter(paint)(c); [c.lay(.55 * band(t - .13, t + .13, c.a, .03), BROWN * .7) for t in (.5, long - .6)]; c.lay(step(long - .12, long - .05, c.a) * step(r * .86, r * .78, np.hypot(c.b, c.c)), DARK * .7)
     v.round([(0, r), (long - .2, r), (long, r * .92), (long, r * .5)], [put((a, y, z)) for y, z in places], skin, 12, w=0)
 
-def various(hurt=False): from vehicles import finds, gla_mended, ideas, rank_finds; v = rank_finds.quadcannon(make(hurt), hurt); gla_mended.quadcannon(v); ideas.armchair(v, hurt); return finds.dealt(v)
+def various(hurt=False): from vehicles import finds, gla_ideas, gla_mended, ideas, rank_finds; v = rank_finds.quadcannon(make(hurt), hurt); gla_mended.quadcannon(v); ideas.armchair(v, hurt); gla_ideas.quadcannon(v, hurt); return finds.dealt(v)

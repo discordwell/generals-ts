@@ -5,6 +5,7 @@
 from vehicles import technical as cars
 from vehicles.technical import *
 from vehicles.welded_parts import *
+from vehicles import gla_ideas as idea
 
 WHITE, SOOTY = rgb(208, 216, 218), rgb(120, 116, 106)          # a cold white, or the light of the desert makes sand of it
 TURQ, BRICK, MUSTARD = rgb(108, 153, 147), rgb(148, 90, 75), rgb(198, 158, 66)          # washed out, each far from the next and none as strong as an army's
@@ -71,7 +72,7 @@ def pickup(hurt=False, v=None):
     with choice(v, 'a:4'): turq = old(TURQ * (k + .18), .16, 31); graft(v, lorry(hurt, turq, -1.97, 4.12, rgb(172, 166, 145)), Fit([(-1.97, -1.45), (10.36, 9.89), (13, 12.95)], .93, 1.005), ALL); sleeve(v, x, -1.3, 5.3, 6.08, 2.25, 6.42, turq)
     with choice(v, 'a:3', 'a:4'):
         bead(v, [(x, 5.86, 2.2), (x, 5.88, 6.42), (x, 5.22, 6.44), (x, 5.2, 3.05), (x, -5.2, 3.05), (x, -5.22, 6.44), (x, -5.88, 6.42), (x, -5.86, 2.2)], .4); scorch(v, x - 1.7, x, x, (5.3, 6.02), (2.25, 6.36), None)
-    doors(v, (-1, 4.55), (2.7, 6.75), 5.98, hurt, (BRICK, WHITE, MUSTARD)); sheets(v, (1.5, 7.9, 5.42, 14), (-9.4, 5.2, 5.97, 0), hurt, TURQ); odd_wheels(v); carpet(v, (6.0, 13.0), (-4.5, 4.5)); hen(v, (-2.6, 3.5, 3)); belly(v, (-14.3, 13.5), 5.75, (2.35, 4.25), ((9.89, 1.91), (-7.39, 1.91))); return v
+    doors(v, (-1, 4.55), (2.7, 6.75), 5.98, hurt, (BRICK, WHITE, MUSTARD)); sheets(v, (1.5, 7.9, 5.42, 14), (-9.4, 5.2, 5.97, 0), hurt, TURQ); odd_wheels(v); carpet(v, (6.0, 13.0), (-4.5, 4.5)); hen(v, (-2.6, 3.5, 3)); belly(v, (-14.3, 13.5), 5.75, (2.35, 4.25), ((9.89, 1.91), (-7.39, 1.91))); idea.technical(v, hurt, 'pickup'); return v
 
 
 def van(hurt=False, v=None):
@@ -84,7 +85,7 @@ def van(hurt=False, v=None):
     with choice(v, 'a:3', 'a:4'):
         for s in (1, -1): bead(v, [(x, s * 6.45, 2.1), (x, s * 6.5, 6.8), (x, s * 6.05, 8.1), (x, s * 5.72, 8.9)], .4, 2)
         scorch(v, x - 1.7, x, x, (6.3, 6.5), (2.3, 6.85), None); scorch(v, x, x + 1.1, x, (6.3, 6.5), (2.3, 6.6), old(SOOTY, .2))
-    doors(v, (1.1, 6.6), (2.75, 6.55), 6.47, hurt, (TURQ, MUSTARD, WHITE)); sheets(v, (3.9, 8.15, 5.9, 17), (-5.6, 7.95, 6.08, 20), hurt, MUSTARD); odd_wheels(v); carpet(v, (8.6, 12.5), (-4.8, 4.8)); hen(v, (-1.7, 3.6, 7.1)); belly(v, (-12.2, 12.7), 6.2, (2.35, 4.6), ((10.36, 2.12), (-7.58, 2.12))); return v
+    doors(v, (1.1, 6.6), (2.75, 6.55), 6.47, hurt, (TURQ, MUSTARD, WHITE)); sheets(v, (3.9, 8.15, 5.9, 17), (-5.6, 7.95, 6.08, 20), hurt, MUSTARD); odd_wheels(v); carpet(v, (8.6, 12.5), (-4.8, 4.8)); hen(v, (-1.7, 3.6, 7.1)); belly(v, (-12.2, 12.7), 6.2, (2.35, 4.6), ((10.36, 2.12), (-7.58, 2.12))); idea.technical(v, hurt, 'van'); return v
 
 
 def jeep(hurt=False, v=None):
@@ -96,4 +97,4 @@ def jeep(hurt=False, v=None):
     with choice(v, 'a:4'): graft(v, lorry(hurt, turq, .67, 5.76), Fit([(.67, -1.8), (10.36, 8.28), (12.9, 10.92), (13, 11.3)], .905, 1.12), ALL); sleeve(v, x, -1.75, 5.2, 5.95, 2.75, 7.15, turq, 3.5)
     with choice(v, 'a:3', 'a:4'):
         bead(v, [(x, 5.66, 2.7), (x, 5.68, 7.0)], .4, 3); bead(v, [(x, 5.1, 7.1), (x, 5.1, 3.65), (x, -5.1, 3.65), (x, -5.1, 7.1)], .36, 4); bead(v, [(x, -5.66, 2.7), (x, -5.68, 7.0)], .4, 5); scorch(v, x - 1.7, x, x, (5.2, 5.88), (2.8, 7.12), None)
-    doors(v, (-1.3, 3.7), (3.2, 7.5), 5.85, hurt, (MUSTARD, WHITE, BRICK)); sheets(v, (.5, 8.85, 5.28, 11), (-7.1, 5.9, 5.84, 0), hurt, TURQ); odd_wheels(v); carpet(v, (4.7, 10.9), (-3.6, 3.6)); hen(v, (-3.2, 3.6, 3.65)); belly(v, (-9.9, 11.2), 5.6, (2.85, 4.9), ((8.28, 2.21), (-6.95, 2.21))); return v
+    doors(v, (-1.3, 3.7), (3.2, 7.5), 5.85, hurt, (MUSTARD, WHITE, BRICK)); sheets(v, (.5, 8.85, 5.28, 11), (-7.1, 5.9, 5.84, 0), hurt, TURQ); odd_wheels(v); carpet(v, (4.7, 10.9), (-3.6, 3.6)); hen(v, (-3.2, 3.6, 3.65)); belly(v, (-9.9, 11.2), 5.6, (2.85, 4.9), ((8.28, 2.21), (-6.95, 2.21))); idea.technical(v, hurt, 'jeep'); return v

@@ -11,7 +11,7 @@ if hasattr(who, 'ALL'):          # many small things in one file, each by the na
     from vehicles import wreck_parts
     model = os.path.basename(out)[:-4]; triangles, size = wreck_parts.finish(who.ALL[model](), out, model, '--grey' in words); print(f'{model}: {triangles} triangles, {" x ".join(f"{q:.1f}" for q in size)}, {os.path.getsize(out)} bytes, {time.time() - start:.1f} s'); sys.exit()
 # `various` only where the program has one of its own, and not that of a vehicle from which it has taken everything over (battlebus_hulk.py)
-v = (who.various if getattr(getattr(who, 'various', None), '__module__', '') == who.__name__ else who.make)(damaged); picture, facts = kit.finish(v, '--grey' in words); parts = kit.meshes(v); extras = kit.extras(v, who.DAMAGED if damaged else who.REPLACES); kit.write(out, parts, picture, facts, name, extras); smaller.file(out)
+v = (who.various if getattr(getattr(who, 'various', None), '__module__', '') == who.__name__ else who.make)(damaged); picture, facts = kit.finish(v, '--grey' in words); parts = kit.meshes(v); extras = kit.extras(v, who.DAMAGED if damaged else who.REPLACES); kit.write(out, parts, picture, facts, name, extras, getattr(v, 'tight', False)); smaller.file(out)
 at = np.concatenate([q[0] for q in parts.values()]); print('size', *(f'{a:.1f} to {b:.1f}' for a, b in zip(at.min(0), at.max(0)))); print('triangles', sum(len(q[3]) for q in parts.values()), {k: len(q[3]) for k, q in parts.items()}); print('extras', extras); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start, 1), 's')
 
 if '--look' in words:

@@ -342,19 +342,38 @@ def extras(v, replaces):
     treads = [{k: near(q) if isinstance(q, float) else q for k, q in t.items()} for t in v.treads] + [dict(width=near(wide), apart=near(2 * y), link=near(r * math.pi / 12), pattern='tyre', axles=sorted(at, reverse=True)) for (wide, y, r), at in tyres.items()]
     return dict(replaces=replaces, lies='red', **({'without': v.without} if v.without else {}), **({'tread': treads[0]} if len(treads) == 1 else {'treads': treads} if treads else {}))
 
-def write(path, parts, picture, facts, name, extras):
-    """glTF has Y up: (x, y, z) -> (x, z, -y). The tracks are no parts of the game's model, so they hang on the bone at its foot, which all of them have."""
+TINTS = {}          # {name of a mesh: three numbers by which its picture is multiplied}: finds.py, `patchwork`
+def write(path, parts, picture, facts, name, extras, tight=False):
+    """glTF has Y up: (x, y, z) -> (x, z, -y). The tracks are no parts of the game's model, so they hang on the bone at its foot, which all of them have. tight: where a corner stands takes eight bytes and not twelve, a thousandth of a unit beside it at most: a fifth less of a file with many things to choose from; and wheels that are alike lie in it once."""
     lay = lambda P: np.c_[P[:, 0], P[:, 2], -P[:, 1]]; out = bytearray(); views, acc = [], []
     def store(b): views.append(dict(buffer=0, byteOffset=len(out), byteLength=len(b))); out.extend(b); out.extend(bytes(-len(out) % 4)); return len(views) - 1
     def put_(a, kind, dtype, **k): a = np.ascontiguousarray(a, dtype); acc.append(dict(bufferView=store(a.tobytes()), componentType={'<f4': 5126, '<u2': 5123}[dtype], count=len(a), type=kind, **k)); return len(acc) - 1
-    made = []
+    far = math.ceil(max(np.abs(q[0]).max() for q in parts.values()) * 8) / 8          # a short number, since each mesh says it
+    def places(P):
+        if not tight: P = P.astype('<f4'); return put_(P, 'VEC3', '<f4', min=P.min(0).tolist(), max=P.max(0).tolist())
+        q = np.rint(P / far * 32767).astype('<i2'); acc.append(dict(bufferView=store(np.pad(q, ((0, 0), (0, 1))).tobytes()), componentType=5122, normalized=True, count=len(q), type='VEC3', min=q.min(0).tolist(), max=q.max(0).tolist())); views[-1]['byteStride'] = 8; return len(acc) - 1
+    made, nodes, had = [], [], []; tints = [None, *dict.fromkeys(TINTS[k] for k in parts if k in TINTS)]
+    if len(tints) > 8: raise ValueError(f'{len(tints) - 1} paints by `patchwork`: a file may have 8 materials, one of them the plain one, or the drawing leaves it out and the original stands there')
+    def again(at, normal, uv, tri, tint):
+        """(which mesh, how it lies) if these corners are there already, elsewhere or as in a mirror across the vehicle, as those of one wheel are those of all: then they lie in the file once."""
+        mid = (at.min(0) + at.max(0)) / 2
+        for i, (P, N, U, T, C, _) in enumerate(had):
+            if C != tint or len(P) != len(at) or len(T) != len(tri) or np.abs(U - uv).max() > 1e-6 or (np.sort(T, 1) != np.sort(tri, 1)).any(): continue
+            for side in (1, -1):
+                if np.abs(P * (1, side, 1) - (at - mid)).max() < 2e-3 and np.abs(N * (1, side, 1) - normal).max() < 1e-3: return i, mid, side
+        had.append((at - mid, normal, uv, tri, tint)); return None, mid, 1
     for part, (at, normal, uv, tri) in parts.items():
-        P = lay(at).astype('<f4'); made.append(dict(name=part, primitives=[dict(attributes=dict(POSITION=put_(P, 'VEC3', '<f4', min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put_(lay(normal), 'VEC3', '<f4'), TEXCOORD_0=put_(np.c_[uv[:, 0], 1 - uv[:, 1]], 'VEC2', '<f4')), indices=put_(tri.ravel(), 'SCALAR', '<u2'), material=0)]))
+        i, mid, side = again(at, normal, uv, tri, TINTS.get(part)) if tight and len(tri) > 99 and not part.startswith('track_') else (None, None, 1); x, y, z = (0, 0, 0) if mid is None else mid
+        if i is None:
+            made.append(dict(name=part, primitives=[dict(attributes=dict(POSITION=places(lay(at - (x, y, z))), NORMAL=put_(lay(normal), 'VEC3', '<f4'), TEXCOORD_0=put_(np.c_[uv[:, 0], 1 - uv[:, 1]], 'VEC2', '<f4')), indices=put_(tri.ravel(), 'SCALAR', '<u2'), material=tints.index(TINTS.get(part)))])); i = len(made) - 1
+            if mid is not None: had[-1] += (i,)
+        else: i = had[i][5]
+        nodes.append(dict(name=part, mesh=i, **(dict(scale=[far, far, far * side]) if tight else {}), **({'translation': [round(float(q), 4) for q in (x, z, -y)]} if mid is not None else {})))
     kind, paint = men.webp(picture, QUALITY); _, other = men.webp(facts, 80); is_webp = kind == 'image/webp'; webp = dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if is_webp else {}
-    free = [i for i, m in enumerate(made) if m['name'].startswith('track_')]; foot = len(made)
-    nodes = [dict(name=m['name'], mesh=i) for i, m in enumerate(made)] + ([dict(name='ROOTTRANSFORM', children=free)] if free else []); skins = dict(skins=[dict(joints=[foot])]) if free else {}
+    free = [i for i, m in enumerate(nodes) if m['name'].startswith('track_')]; foot = len(nodes)
+    nodes += [dict(name='ROOTTRANSFORM', children=free)] if free else []; skins = dict(skins=[dict(joints=[foot])]) if free else {}
     text = json.dumps(dict(asset=dict(version='2.0', generator='tools/models/vehicles'), scene=0, scenes=[dict(nodes=[i for i in range(len(nodes)) if i not in free], extras=extras)], nodes=nodes, meshes=made, **skins,
-                           materials=[dict(name=f'{name}_army', pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=1), metallicFactor=0, roughnessFactor=1))], textures=[dict(extensions=dict(EXT_texture_webp=dict(source=i))) if is_webp else dict(source=i) for i in (0, 1)], **webp,
+                           materials=[dict(name=f'{name}{i or str()}_army', pbrMetallicRoughness=dict(**({'baseColorFactor': [*map(float, t), 1]} if t else {}), baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=1), metallicFactor=0, roughnessFactor=1)) for i, t in enumerate(tints)], textures=[dict(extensions=dict(EXT_texture_webp=dict(source=i))) if is_webp else dict(source=i) for i in (0, 1)], **webp,
                            images=[dict(name=f'{name}-colour', mimeType=kind, bufferView=store(paint), extras=dict(quality=QUALITY)), dict(name=f'{name}-facts', mimeType=kind, bufferView=store(other))], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))]), separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(text) + len(out) + 28) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))

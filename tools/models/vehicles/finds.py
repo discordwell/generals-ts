@@ -43,13 +43,29 @@ def repaint(v, pick, colour, here, *there, part='CHASSIS'):
             paint(c); grey = c.col.mean(1); usual = np.median(grey); k = step(.35, .55, grey / usual) * step(.1, .05, np.abs(c.col.max(1) - c.col.min(1)) < .02) * (1 - c.team); c.col = mix(c.col, colour * np.clip(grey / usual, .5, 1.25)[:, None], k)
         q.paint = skin
 
+# Paints that cover most of it, so that one sees from afar that no two are alike: each is a number by which the picture is multiplied in the drawing (`baseColorFactor`), so a whole patchwork costs no point of the picture and no corner. On sand they come out washed out, so grey that none is taken for the colour of an army, which has to be seen first
+TURQUOISE, BRICKRED, CHALKWHITE, OLDOLIVE, SKYGREY, ROSE, CHOCOLATE = (.72, .84, .98), (.80, .70, .84), (1.04, 1.12, 1.42), (.70, .80, .84), (.76, .84, 1.14), (.98, .88, 1.16), (.66, .60, .68)
+SANDY, CLAY, MOSS = (.96, .84, .62), (.80, .64, .54), (.62, .68, .50)          # for what is nearly white or bare metal: there the seven above would be lilac and sky blue
+def patchwork(v, groups, mixes, rare='', letter='p', part='CHASSIS'):
+    """Everybody has one of these mixtures in turns (`p:1`, `p:2`, ..). groups: {its name: pick(their corners)}, the first that fits has a piece; '' takes what is left. mixes: for each {name: tint}; a name that is not there stays as it is. What wears the army's colour is left alone. rare: a choice of the same letter with paint of its own,
+    for which `half_painted` is called after this: what that does not take it has untinted."""
+    keys = [f'{letter}:{i + 1}' for i in range(len(mixes))]; part = (part,) if isinstance(part, str) else part
+    for p in v.pieces:
+        if not set(getattr(p, 'of', [p.part])) & set(part) or tags(p) or getattr(p, 'tints', ()): continue
+        P = places(p); name = next((n for n, pick in groups.items() if pick(P)), None)
+        if name is not None: p.tints = tuple((k, m.get(name)) for k, m in zip(keys, mixes)) + (((rare, None),) if rare else ())
+    return keys
+
 def dealt(v):
     """To be said last."""
     drop, sky, meshes = kit.drop_hidden, kit.Sky, kit.meshes; all_ = list(dict.fromkeys(k for p in v.pieces for k in tags(p))); first = {}
     for k in all_: '/' in k or first.setdefault(k[0], k)
-    other = [None, *(k for k in all_ if k not in first.values())]; group = lambda p: None if not tags(p) or set(tags(p)) & set(first.values()) else tags(p)[0]
+    group = lambda p: None if not tags(p) or set(tags(p)) & set(first.values()) else next(k for k in tags(p) if k in other)
     def those(pieces, **k): one = copy.copy(v); one.pieces = list(pieces); vars(one).update(k); return one
     def dressed(k): want = {**first, **({k[0]: k} if k else {})}.values(); return [p for p in v.pieces if not tags(p) or set(tags(p)) & set(want)]          # all that one sees of a vehicle that has this thing and else what is usual
+    other, had = [None], {frozenset(map(id, dressed(None)))}          # what dresses it as another choice does, as paints that are only tints, is worked out once
+    for k in all_:
+        if k not in first.values() and (d := frozenset(map(id, dressed(k)))) not in had: other.append(k); had.add(d)
     def drop_(v, _):
         whole = {sh: sh.tri for p in v.pieces for sh in p.sheets}; seen = {sh: np.zeros(len(t), bool) for sh, t in whole.items()}; code = lambda t: (t * (1, 1 << 20, 1 << 40)).sum(1)
         for k in other:
@@ -61,11 +77,13 @@ def dealt(v):
         for p in v.pieces:
             if getattr(p, 'keep', False):
                 for sh in p.sheets: seen[sh][:] = True
+        twins = {}; [twins.setdefault(id(getattr(sh, 'twin', sh)), []).append(sh) for sh in whole]
+        for q in twins.values(): on = np.any([seen[sh] for sh in q], 0); seen.update({sh: on for sh in q})          # a shape in several paints stays one shape (`coats` of gla_ideas.py), or the file has its corners more than once
         for sh, t in whole.items(): sh.tri = t[seen[sh]]
         for p in v.pieces: p.sheets = [sh for sh in p.sheets if len(sh.tri)]
         v.pieces = [p for p in v.pieces if p.sheets]
         for p in v.pieces:
-            def counted(c, p=p, paint=p.paint): p.count = len(c.P); paint(c)
+            def counted(c, p=p, paint=p.paint): p.count = len(c.P); paint(c); p.teamed = bool((c.team > .05).any())
             p.paint = counted
     class Skies:
         def __init__(s, _): s.skies = {}
@@ -76,10 +94,17 @@ def dealt(v):
                 if on.any(): s.skies[k] = s.skies.get(k) or sky(those(dressed(k), painted=[q for q in getattr(v, 'painted', []) if group(q[0]) == k])); out[on] = s.skies[k].of(at[on], normal[on], turns, *a, **k_)
             return out
     def meshes_(v):
-        out = meshes(those(p for p in v.pieces if not tags(p)))
-        for group_ in dict.fromkeys(filter(None, map(tags, v.pieces))):          # what several choices share is a mesh of its own for each, `a:1 CHASSIS.001`, and smaller.py keeps its corners once
-            for part, q in meshes(those([p for p in v.pieces if tags(p) == group_], tracks=[])).items():
-                for k in group_: out[next(name for n in range(99) if (name := f'{k} {part}' + (f'.{n:03d}' if n else '')) not in out)] = q
+        kit.TINTS.clear(); out, whose = {}, lambda p: tuple(dict.fromkeys(getattr(p, 'of', [p.part]))) if getattr(v, 'tight', False) else ('',); tints = lambda p: () if getattr(p, 'teamed', False) else getattr(p, 'tints', ())          # the army's colour is never tinted
+        def lay(pieces, which=('',), tint=(), **k):
+            for part, q in meshes(those(pieces, **k)).items():
+                for w in which:
+                    name = next(name for n in range(99) if (name := f'{w} {part}'.strip() + (f'.{n:03d}' if n else '')) not in out); out[name] = q
+                    if (t := dict(tint).get(w)) is not None: kit.TINTS[name] = tuple(t)
+        plain = [p for p in v.pieces if not tags(p) and not tints(p)]; shared = [w for w in dict.fromkeys(map(whose, plain)) if len(w) > 1]; lay([p for p in plain if whose(p) not in shared])
+        for w in shared: lay([p for p in plain if whose(p) == w], tracks=[])          # what several parts of the game's share, as the three cradles of a rocket: a mesh of its own in each, and the file has its corners once (kit.write)
+        for t in dict.fromkeys(tints(p) for p in v.pieces if not tags(p) and tints(p)): lay([p for p in v.pieces if not tags(p) and tints(p) == t], [k for k, _ in t], t, tracks=[])
+        like = lambda p: (tags(p), tints(p), getattr(p, 'form', None))
+        for g in dict.fromkeys(like(p) for p in v.pieces if tags(p)): lay([p for p in v.pieces if like(p) == g], g[0], g[1], tracks=[])          # what several choices share is a mesh of its own for each, `a:1 CHASSIS.001`, and smaller.py keeps its corners once; so is what has one form in several paints (`coats` of gla_ideas.py)
         return out
     for p in v.pieces: p.v = v
     kit.drop_hidden, kit.Sky, kit.meshes = drop_, Skies, meshes_; return v
@@ -244,7 +269,7 @@ def carpet(v, x, y):
     with choice(v, 'e:1/25'): canvas(v, Skin(v), x, y, woven, high=.1, hang=.7)
 def hen(v, at):
     """A cage of laths with a white hen in it."""
-    lath = lambda c: (c.lay(c.all, rgb(186, 152, 102)), np.multiply(c.col, (.8 + .4 * cloud(c.P, .9, 3, 2))[:, None], out=c.col)); M = put(at, turned(('z', 8))); a, b, h = 1.35, 1.5, 2.35; bar = lambda x, y, z: v.box(x, y, z, lath, w=0, at=[M], fine=.8)
+    lath = lambda c: (c.lay(c.all, rgb(186, 152, 102)), np.multiply(c.col, (.8 + .4 * cloud(c.P, .9, 3, 2))[:, None], out=c.col)); M = put(at, turned(('z', 8))); a, b, h = 1.35, 1.5, 2.35; bar = lambda x, y, z: (lambda m, k, r: v.add(soft(men.pipe([m - k, m + k], [r, r], 4, up=(.01, .02, 1), close=(False, False), turn=45), True), lath, M, fine=.6))(V(sum(x), sum(y), sum(z)) / 2, (V(x[1] - x[0], y[1] - y[0], z[1] - z[0]) / 2) * (np.arange(3) == np.argmax([x[1] - x[0], y[1] - y[0], z[1] - z[0]])), .09)
     with choice(v, 'f:1/25'):
         v.box((-a, a), (-b, b), (0, .16), rgb(150, 124, 72), w=0, at=[M])
         for z in (.1, h - .2): [v.box((-a, a), (s * b - .1, s * b + .1), (z, z + .2), lath, w=0, at=[M]) for s in (1, -1)]; [v.box((s * a - .1, s * a + .1), (-b, b), (z, z + .2), lath, w=0, at=[M]) for s in (1, -1)]

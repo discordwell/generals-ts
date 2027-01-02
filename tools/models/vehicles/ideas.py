@@ -9,44 +9,47 @@ def limb(v, path, r, paint, cols=5): v.tube(path, r, paint, cols, fine=.7)
 
 
 def armchair(v, hurt=False):
-    """The gunner of the plain Quad cannon sits deep in an armchair from somebody's living room, with wings, big faded flowers and a fringe, on a shelf behind the box of his mount, and turns round with his four barrels. Not on the mounts that scrap brings: there is no room behind them."""
+    """The gunner of the Quad cannon sits high in a fat wing chair from somebody's living room, pale with big flowers and a fringe, its back higher than his head, and turns round with his four barrels. It stands behind his mount, out of the way of the breeches, which swing down there when the guns rise, and so high that it passes
+    over the roof of the cab; on the two mounts that scrap brings it stands on the box behind them."""
     from vehicles import quadcannon as quad
-    CREAM, FLOWER, DEEP = rgb(232, 214, 174) * 1.25, rgb(166, 112, 78) * 1.15, rgb(112, 74, 52)
+    PALE_, FLOWER, LEAF, DEEP = rgb(244, 232, 204) * 1.3, rgb(196, 84, 78) * 1.1, rgb(92, 128, 78), rgb(122, 70, 48)
     def cloth_(c):
-        c.lay(c.all, CREAM); u, w = [np.where(np.abs(c.N[:, 2]) > .6, c.x, c.z), np.where(np.abs(c.N[:, 1]) > .6, c.x, c.y)]; p, q = u / 1.25, w / 1.25; i = np.floor(q); p = p + .5 * (i % 2); a, b = (p % 1 - .5) * 1.25, (q % 1 - .5) * 1.25; d, t = np.hypot(a, b), np.arctan2(b, a)
-        c.lay(step(.03, -.03, d - .36 - .1 * np.cos(5 * t)) * .8, FLOWER); c.lay(step(.14, .09, d) * .9, DEEP); c.col = c.col * (.86 + .26 * cloud(c.P, .8, 31, 2))[:, None]; c.lay(.5 * np.exp(-(c.edge / .12) ** 2), DEEP); c.bare = c.all * .5; c.lies -= .6
-    def fringe(c): c.lay(c.all, DEEP * 1.2); c.lay(step(.2, .3, np.abs((c.x + c.y) / .3 % 1 - .5)) * .8, CREAM)
-    v.on('TURRET', turns=True, lean=quad.leaning(quad.RING, hurt), set='one'); shelf = lambda c: (c.lay(c.all, quad.IRON * .8), c.lay(.5 * step(.5, .7, cloud(c.P, .6, 8, 2)), quad.RUSTY))
+        """Flowers as large as a head, a hand's breadth apart, so that they are still flowers from where one plays."""
+        n = np.abs(c.LN); u = np.where(n[:, 1] > .7, c.a, c.b); w = np.where(n[:, 2] > .7, c.a, c.c); p, q = u / 2.0, w / 1.9; i = np.floor(q); p = p + .5 * (i % 2) + .2; a, b = (p % 1 - .5) * 2.0, (q % 1 - .5) * 1.9; d, t = np.hypot(a, b), np.arctan2(b, a) + i * 1.3
+        c.lay(c.all, PALE_); c.lay(step(.08, -.02, np.abs(d - .86) - .1) * step(.1, .5, np.cos(3 * t + 1)), LEAF); c.lay(step(.04, -.04, d - .6 - .13 * np.cos(5 * t)), FLOWER); c.lay(step(.24, .17, d), rgb(246, 206, 96) * 1.1); c.col = c.col * (.92 + .16 * cloud(c.L, .8, 31, 2))[:, None]; c.lay(.35 * np.exp(-(c.edge / .12) ** 2), DEEP); c.bare = c.all * .5; c.lies -= .6
+    def fringe(c): c.lay(c.all, DEEP * 1.2); c.lay(step(.2, .3, np.abs((c.a + c.b) / .42 % 1 - .5)) * .85, PALE_)
+    def shelf(c): c.lay(c.all, quad.IRON * .8); c.lay(.5 * step(.5, .7, cloud(c.P, .6, 8, 2)), quad.RUSTY)
+    def chair_(M, legs):
+        n = len(v.pieces); box = lambda x, y, z, paint=cloth_, w=.2, **k: v.add(solid([[(x[1], y[1], q), (x[0], y[1], q), (x[0], y[0], q), (x[1], y[0], q)] for q in z], w), paint, M, **k)
+        box((-4.2, -.3), (-3.05, 3.05), (0, .75), fringe, 0, fine=.6); box((-3.5, 0), (-2.1, 2.1), (.7, 2.3), w=.3)          # the seat
+        dome = [(-2.75, .8), (2.75, .8), (2.95, 5.4), (2.3, 6.8), (1., 7.5), (-1., 7.5), (-2.3, 6.8), (-2.95, 5.4)]; v.add(solid([[(x - .11 * z, y, z) for y, z in dome] for x in (-4.1, -3.1)], .22), cloth_, M, fine=.72)          # its back
+        for s in (1, -1):
+            box((-3.9, -.5), tuple(sorted((s * 1.9, s * 3.1))), (.7, 2.7), w=0); v.round([(0, .8), (3.5, .8), (3.55, 0)], M @ put((-4.0, s * 2.5, 2.8)), cloth_, 7, w=0)          # arms, rolled at the top
+            v.add(solid([[(x, y, z) for x, z in ((-3.9, 3.0), (-1.7, 3.3), (-1.6, 4.9), (-2.5, 6.3), (-4.3, 6.6))] for y in (s * 2.25, s * 3.05)], 0), cloth_, M, fine=.72)          # wings
+        coat_, trousers, skin, shawl, boots = rgb(104, 88, 62), rgb(88, 82, 70), rgb(170, 122, 88), rgb(206, 196, 168), rgb(52, 46, 40); at = lambda *q: tuple((M @ V(*q, 1))[:3])          # who sits in it: leaning back, his hands on its arms
+        v.add(solid([[(-2.9, y, 2.3), (-1.6, y, 2.3), (-1.9, y * .95, 4.6), (-3.1, y * .95, 4.6)] for y in (-.95, .95)], 0), coat_, M, fine=.5); ball(v, at(-2.45, 0, 5.35), (.62, .62), skin, cols=6, fine=.6); ball(v, at(-2.6, 0, 5.6), (.7, .7), shawl, cols=6, fine=.6)
+        for s in (1, -1):
+            limb(v, [at(-2.5, s * .95, 4.3), at(-2.1, s * 1.8, 3.9), at(-1.1, s * 2.3, 3.75)], [.4, .34, .3], coat_, 4)
+            limb(v, [at(-1.7, s * .5, 2.65), at(.05, s * .7, 2.75), at(.45, s * .75, 1.6), at(.5, s * .75, legs)], [.48, .44, .36, .3], trousers, 4); v.add(solid([[(.95, s * .75 + .28, z), (.2, s * .75 + .28, z), (.2, s * .75 - .28, z), (.95, s * .75 - .28, z)] for z in (legs - .35, legs + .05)], 0), boots, M, fine=.5)
+        for sh in {id(sh): sh for p in v.pieces[n:] for sh in p.sheets}.values(): sh.normal = unit(sh.normal * .62 + V(0, 0, .38))          # so that its back is no black board on the side away from the sun
     with choice(v, 'i:1/25'):
-        v.box((-13.2, -9.3), (-2.1, 2.1), (10.7, 11), shelf, w=.05); v.tube([(-12.8, 0, 10.7), (-10.3, 0, 8.6)], .28, shelf, 4, fine=.5)
-        v.box((-13, -10.5), (-1.95, 1.95), (11, 11.35), fringe, w=0); v.box((-12.9, -10.45), (-1.5, 1.5), (11.3, 12.6), cloth_, w=.22)          # seat
-        v.hull([(-13.15, 12.1), (-12.35, 12.3), (-12.5, 15.4), (-12.8, 16.1), (-13.15, 15.9)], 1.95, cloth_, w=.24)          # back
-        for s in (1, -1):
-            v.round([(0, .0), (.02, .5), (2.5, .5), (2.55, .0)], put((-12.9, s * 1.72, 13.25)), cloth_, 8, w=0); v.box((-12.9, -10.5), tuple(sorted((s * 1.4, s * 2.05))), (11.3, 13.2), cloth_, w=.12)          # arms, rolled at the top
-            v.hull([(-12.6, 13.4), (-11.75, 13.5), (-11.7, 14.9), (-12.1, 15.6), (-12.6, 15.7)], tuple(sorted((s * 1.5, s * 2.0))), cloth_, w=.14)          # wings
-        # who sits in it: leaning back, his hands on the arms, his boots on the shelf
-        coat_, trousers, skin, shawl, boots = rgb(116, 100, 72), rgb(88, 82, 70), rgb(170, 122, 88), rgb(206, 196, 168), rgb(52, 46, 40)
-        v.add(solid([[(-12.25, y, 12.6), (-11.35, y, 12.6), (-11.55, y * .95, 14.6), (-12.4, y * .95, 14.6)] for y in (-.85, .85)], .2), coat_)
-        ball(v, (-11.95, 0, 15.25), (.55, .55), skin, cols=7); ball(v, (-12.08, 0, 15.45), (.62, .62), shawl, cols=7); v.round([(0, .78), (.35, .7), (.5, .45)], put((-12.02, 0, 14.5), UP), shawl, 8, w=0)
-        for s in (1, -1):
-            limb(v, [(-12.0, s * .85, 14.3), (-11.7, s * 1.5, 13.95), (-10.9, s * 1.65, 13.95)], [.34, .28, .24], coat_); ball(v, (-10.75, s * 1.65, 13.95), (.26, .22), skin, cols=5)
-            limb(v, [(-11.6, s * .45, 12.95), (-10.35, s * .62, 13.1), (-10.1, s * .66, 12.2), (-9.95, s * .66, 11.3)], [.42, .38, .32, .26], trousers); v.box((-10.15, -9.4), tuple(sorted((s * .45, s * .9))), (11, 11.4), boots, w=.06)
+        v.on('TURRET', turns=True, lean=quad.leaning(quad.RING, hurt), set='one'); M = put((-10.9, 0, 11.5)); v.box((-15.2, -9.3), (-2.6, 2.6), (11.15, 11.5), shelf, w=.05); [v.tube([(-14.6, y, 11.15), (-10.3, y, 8.4)], .3, shelf, 4, fine=.5) for y in (-1.8, 1.8)]; chair_(M, .0)
+        v.on(('OBJECT01', 'OBJECT02'), turns=True, lean=quad.leaning(quad.RING2, hurt), ring=quad.RING2, set=('two', 'three')); v.box((-16.0, -11.1), (-2.6, 2.6), (15.5, 15.75), shelf, w=.05); chair_(put((-11.05, 0, 15.75)), 2.5)
 
 def nest(v, hurt=False):
-    """A big white bird has built its nest of thick sticks in the hollow of the aerial and turns round and round with it. When the van is hit it has flown, and the nest is left."""
-    from vehicles import radarvan as van
-    lean = put((8.2, 0, 17), turned(('y', -32), *((('x', 9), ('z', 6)) if hurt else ()))); at = (lean @ V(1.15, 2.35, -1.0, 1))[:3]; g = np.random.default_rng(6)
-    def sticks(c): t = np.abs((np.arctan2(c.b, c.c) * 9 / np.pi + c.a * 2.2 + 3 * cloud(c.P, 1.2, 3, 2)) % 1 - .5) * 2; c.lay(c.all, mix(rgb(70, 52, 36), rgb(158, 128, 88), step(.25, .7, t))); c.col = c.col * (.8 + .4 * cloud(c.P, 1.6, 5, 2))[:, None]; c.lies -= .5
+    """A big white bird has built its nest of thick pale sticks on the upper edge of the aerial, half as broad as that is, stands in it on long red legs, and turns round and round with it (the owner's side, 2 January 2027: as large as this, or only its maker finds it). When the van is hit it has flown, and the nest is left."""
+    at, g = V(7.5, 0, 19.55), np.random.default_rng(6); tip = put(at, turned(('x', 7), ('z', 5)) if hurt else None)
+    def sticks(c): t = np.abs((np.arctan2(c.b, c.c) * 9 / np.pi + c.a * 2.2 + 3 * cloud(c.P, .8, 3, 2)) % 1 - .5) * 2; c.lay(c.all, mix(rgb(96, 72, 48), rgb(214, 190, 146), step(.3, .6, t))); c.col = c.col * (.8 + .4 * cloud(c.P, 1.2, 5, 2))[:, None]; c.lies -= .5; c.lay(step(1.5, 1.2, np.hypot(c.b, c.c)) * step(.2, .0, c.a) * .5, rgb(84, 62, 42))
     v.on('RADAR', set='a')
     with choice(v, 'i:1/8'):
-        v.round([(-.55, .5), (-.2, 1.25), (.15, 1.62), (.45, 1.55), (.5, 1.2), (.15, .8), (.1, 0)], put(at, UP), sticks, 11, w=0)
-        for i in range(9): a = i * 2.4 + g.uniform(-.3, .3); p = V(math.cos(a), math.sin(a), 0); q = V(-p[1], p[0], 0); m = V(*at) + p * 1.35 + V(0, 0, g.uniform(-.15, .4)); d = q * g.uniform(.8, 1.15) + p * g.uniform(.1, .5) + V(0, 0, g.uniform(-.2, .3)); limb(v, [tuple(m - d), tuple(m + d)], .09, rgb(140, 110, 74), 3)
+        v.round([(-.95, .7), (-.5, 2.0), (.1, 2.75), (.6, 2.7), (.75, 2.2), (.2, 1.5), (.1, 0)], tip @ put(turn=UP), sticks, 13, w=0)
+        for i in range(20): a = i * 2.4 + g.uniform(-.3, .3); p = V(math.cos(a), math.sin(a), 0); q = V(-p[1], p[0], 0); m = p * g.uniform(2.0, 2.5) + V(0, 0, g.uniform(-.45, .75)); d = q * g.uniform(1.2, 1.9) + p * g.uniform(.3, 1.2) + V(0, 0, g.uniform(-.25, .5)); v.tube([tuple(m - d), tuple(m + d)], .15, rgb(224, 202, 160) * g.uniform(.8, 1.05), 3, at=tip, fine=.5)
         if hurt: return
-        white, black, red = rgb(240, 238, 230) * 1.15, rgb(34, 32, 32), rgb(216, 96, 50); B = put(V(*at) + V(0, 0, .95), turned(('z', 150)))
-        def body_(c): c.lay(c.all, white); c.lay(step(-.5, -.75, c.a) * step(.2, .0, np.abs(c.b) - .7), black); c.bare = c.all * .6; c.lies -= 1
-        v.round([(-1.35, 0), (-1.2, .2), (-.6, .6), (.1, .72), (.65, .5), (.95, .22)], B @ put(turn=turned(('y', 12))), body_, 8, w=0)
-        neck = [(B @ V(*q, 1))[:3] for q in ((.75, 0, .05), (1.05, 0, .55), (.95, 0, 1.15), (1.15, 0, 1.55))]; limb(v, [tuple(q) for q in neck], [.3, .2, .17, .2], lambda c: (body_(c), c.lay(c.all, white)), 5); ball(v, tuple((B @ V(1.22, 0, 1.6, 1))[:3]), (.34, .27), white, cols=6)
-        v.round([(0, .13), (1.05, .0)], B @ put((1.45, 0, 1.58), turned(('y', 18))), red, 5, w=0)
+        white, black, red = rgb(246, 244, 238) * 1.2, rgb(30, 28, 28), rgb(232, 84, 40); B = put(at + V(-.2, 0, 2.55), turned(('z', 160)))
+        def body_(c): c.lay(c.all, white); c.lay(step(-.7, -1.0, c.a + .25 * np.abs(c.b)) * step(-.5, -.1, c.c + .1), black); c.bare = c.all * .8; c.lies -= 1
+        v.round([(-2.3, 0), (-2.0, .32), (-1.0, .95), (.2, 1.15), (1.1, .8), (1.6, .36)], B @ put(turn=turned(('y', 14))), body_, 9, w=0)
+        limb(v, [(B @ V(*q, 1))[:3] for q in ((1.25, 0, .1), (1.85, 0, .9), (1.75, 0, 1.8), (2.05, 0, 2.5))], [.5, .33, .28, .34], white, 6); ball(v, tuple((B @ V(2.15, 0, 2.6, 1))[:3]), (.56, .45), white, put(turn=B[:3, :3]), cols=6); v.round([(0, .24), (1.9, .0)], B @ put((2.5, 0, 2.58), turned(('y', 20))), red, 5, w=0)
+        for s in (1, -1): limb(v, [(B @ V(*q, 1))[:3] for q in ((-.1, s * .4, -.7), (.15, s * .45, -1.5), (0, s * .45, -2.3))], .15, red, 4)
 
 def sunflower(v):
     """Behind the cabin of the dozer a dented bucket with a tall sunflower and its clod of earth: dug out with care by a man who flattens everything else. Large dark disc, narrow yellow ring, so that it stays a flower also when the player is yellow."""

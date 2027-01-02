@@ -95,8 +95,9 @@ def hung(share):
         first = len(j['nodes']); at = [(x, z, -y) for _, (x, y, z) in (STEERS, LEANS)]; j['nodes'] += [dict(name=name, translation=p) for (name, _), p in zip((STEERS, LEANS), at)]; j['scenes'][0]['nodes'] += [first, first + 1]
         j.setdefault('skins', []).append(dict(joints=[first, first + 1], inverseBindMatrices=store([[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1] for x, y, z in at], '<f4', 5126, 'MAT4')))
         for node in j['nodes']:
-            if node['name'] not in ('HANDLEBAR', 'HOUSECOLOR02', 'HOUSECOLOR03') or 'mesh' not in node: continue
-            P = parts[node['name']][0]; side = P[:, 1] - MID; w = (1 - np.where(side > 0, *share)) * np.interp(np.abs(side), [1.05, 2.4], [0, 1]) * (P[:, 2] > 9.6) if node['name'] != 'HOUSECOLOR03' else np.ones(len(P)); node['skin'] = len(j['skins']) - 1
+            part = node['name'].split(' ')[-1]          # `c:1/6 HANDLEBAR` is what only some have
+            if part not in ('HANDLEBAR', 'HOUSECOLOR02', 'HOUSECOLOR03') or 'mesh' not in node: continue
+            P = parts[node['name']][0]; side = P[:, 1] - MID; w = (1 - np.where(side > 0, *share)) * np.interp(np.abs(side), [1.05, 2.4], [0, 1]) * (P[:, 2] > 9.6) if part != 'HOUSECOLOR03' else np.ones(len(P)); node['skin'] = len(j['skins']) - 1
             j['meshes'][node['mesh']]['primitives'][0]['attributes'].update(JOINTS_0=store(np.tile([0, 1, 0, 0], (len(P), 1)), 'u1', 5121, 'VEC4'), WEIGHTS_0=store(np.c_[1 - w, w, 0 * w, 0 * w], '<f4', 5126, 'VEC4'))
         out.extend(bytes(-len(out) % 4)); j['buffers'][0]['byteLength'] = len(out); text = json.dumps(j, separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4)
         with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(text) + len(out) + 28) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))

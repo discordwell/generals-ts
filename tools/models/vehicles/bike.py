@@ -124,4 +124,6 @@ def rocket(v, hurt):
     v.on('HOUSECOLOR01'); k = half + .05
     v.add(raised(solid([[(x, k, .2), (x, k, .64 * k), (x, .64 * k, k), (x, -.64 * k, k), (x, -k, .64 * k), (x, -k, -.62 * k), (x, -k * .9, -.6 * k), (x, k * .9, .2)] for x in (.5, 2.6)], 0), .25), bright(1.15), lean)
 
-def various(hurt=False, load='bomb', bend=''): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.bike(make(hurt, load, bend=bend), hurt); gla_mended.bike(v); return finds.dealt(v)
+def various(hurt=False, load='bomb', bend=''):
+    from vehicles import finds, gla_mended, ideas_gla2, rank_finds
+    v = rank_finds.bike(make(hurt, load, bend=bend), hurt); gla_mended.bike(v); ideas_gla2.bike(v, hurt); return finds.dealt(v)

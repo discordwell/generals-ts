@@ -2,7 +2,7 @@
 # So he has the bones of the game's rider, and no movement of ours. His body is that of our man, who stands with his arms out as the game's does at rest, made to the other one's measure, his hands closed round the grips, and without the faces that nobody sees while he rides. Shade is that of the man as he sits on our bike.
 #
 # A rider is a file of some lines (bike_terrorist.py) with REPLACES and `make = ride(...)`; make.py makes him like a vehicle.
-import copy
+import copy, math
 import numpy as np
 import kit as men, rig
 from kit import ARMY, V, about, inv, move, place, rgb, step, unit
@@ -59,11 +59,37 @@ def shoes(man, colour, team=False):
         man.part(n).paint = paint
 
 
+def brought(man, cover=(), name='brought'):
+    """What only some who ride have (the owner's ideas, 2 January 2027), each by a letter of its own. `c:1/6`: shaggy white mittens, the sheepskin on the handlebars, in which their arms vanish to the elbow: on the bike they would stand beside the fists in a bend, since the game's riders do not follow the fork. `k:1/7`: a big round crash helmet in
+    the army's colour with one broad white stripe, its strap done up under the chin; cover: what he wears on his head else, which everybody else has (`k:2`)."""
+    WOOL, LINING, STRAP = rgb(240, 236, 224), rgb(66, 54, 44), rgb(58, 46, 38); g = np.random.default_rng(21); a = np.arange(12) * np.pi / 6; on = men.chain(('forearm_l', None), ('hand_l', men.Y, 5.0, 6.0))
+    way = np.array([(7.85, .1, .1), (7.6, .85, .75), (7.0, 1.36, 1.2), (6.1, 1.54, 1.38), (5.1, 1.42, 1.28), (4.6, 1.26, 1.14)]); rings = lambda rows: np.array([np.c_[-.05 + w * np.cos(a), np.full(12, y), 11.45 + h * np.sin(a)] for y, w, h in rows])
+    def wool(c): q = men.cloud(c.P, 1.5, 5, 2); c.lay(c.all, WOOL, 1.); c.col = c.col * (.66 + .6 * q)[..., None]; c.lay(.4 * step(.42, .28, q), rgb(190, 170, 136))
+    def lock(c): c.lay(c.all, WOOL * 1.04, 1.); c.col = c.col * (.86 + .2 * step(0, .7, c.u))[..., None]; c.lay(.25 * step(.3, .0, c.u), rgb(190, 170, 136))
+    made = [man.add('mitten', rings(way), on, wool, both=True, fine=.8), man.add('mitten-cuff', rings([(4.66, 1.2, 1.08), (4.62, 1.38, 1.24), (4.1, 1.36, 1.22), (4.0, 1.18, 1.05), (4.3, 1.0, .9), (5.0, .5, .45)]), on, lambda c: (c.lay(c.all, LINING * .5), c.lay(c.rows(0, 3, .002), ARMY, .9, team=True)), both=True, fine=.7)]
+    for i in range(52):          # shaggy locks, each a narrow ridge that grows out of it and points back to his elbow
+        y, t, k = np.interp((i + g.uniform(.1, .9)) / 52, [0, 1], [7.7, 4.75]), i * 2.4 + g.uniform(-.3, .3), g.uniform(.8, 1.2); at = lambda y, t, up=0.: V(-.05 + (np.interp(y, way[::-1, 0], way[::-1, 1]) + up) * math.cos(t), y, 11.45 + (np.interp(y, way[::-1, 0], way[::-1, 2]) + up) * math.sin(t)); tip = at(max(y - .95 * k, 4.3), t + g.uniform(-.15, .15), .42 * k)
+        made.append(man.add(f'mitten-lock{i}', np.array([[at(y, t - .32 * k, -.06), at(y + .3, t, .12), at(y, t + .32 * k, -.06)], [tip] * 3]), on, lock, both=True, loop=False, inside=(-.05, y, 11.45), **({'like': 'mitten-lock0'} if i else {'fine': 1.2})))
+    for p in made: p.rare = 'c:1/6'
+    if not cover: return
+    m, r = V(-.12, 0, 13.5), 1.42; t = np.radians(men.round_(18)); front = np.abs((t + np.pi) % (2 * np.pi) - np.pi); ends = np.radians(np.interp(np.degrees(front), [0, 40, 62, 80, 180], [66, 70, 112, 126, 128])); net = []
+    for k, q in ((0, 1), (.2, 1), (.42, 1), (.64, 1), (.84, 1), (1, 1), (1.01, .88), (.9, .84)): f = ends * k; net.append(m + np.c_[r * q * 1.06 * np.sin(f) * np.cos(t), r * q * np.sin(f) * np.sin(t), r * q * 1.02 * np.cos(f)])
+    def shell(c):
+        c.lay(c.all, ARMY, .35, team=True); d = np.abs(c.y); c.lay(step(.40, .36, d), rgb(238, 236, 228), .35); c.col = c.col * (1 - .35 * np.exp(-((d - .41) / .03) ** 2))[..., None]; rim = step(c.row(5) - .05, c.row(5) - .035, c.u); c.lay(rim, rgb(226, 222, 212), .5); c.lay(step(c.row(5) - .002, c.row(5) + .002, c.u), LINING)
+    for q in (man.add('helmet', np.array(net), men.solid('head'), shell, fine=1.1), man.add('helmet-strap', men.pipe([(.1, 1.16, 13.1), (.24, 1.0, 12.55), (.42, .55, 12.2), (.46, 0, 12.1), (.42, -.55, 12.2), (.24, -1.0, 12.55), (.1, -1.16, 13.1)], [(.1, .13)] * 7, 4), men.solid('head'), lambda c: c.lay(c.all, STRAP, .7), fine=.7),
+              man.add('helmet-peak', peak(m, r), men.solid('head'), lambda c: c.lay(c.all, rgb(50, 46, 42), .5), loop=False)): q.rare = 'k:1/7'
+    for q in man.parts:
+        if q.name.startswith(tuple(cover)) and q.only and q.only.endswith(':1'): q.rare = 'k:2'
+def peak(m, r):
+    """The short dark peak over his brow."""
+    a = np.radians(np.linspace(-52, 52, 7)); at = lambda reach, drop: m + np.c_[(r * .96 + reach * np.cos(a * 1.4)) * np.cos(a), (r * .96 + reach * .4) * np.sin(a), np.full(7, r * .36 - drop) - .1 * np.sin(a) ** 2]; return np.array([at(-.06, 0), at(.3, .06), at(.55, .2), at(.5, .27), at(-.06, .1)])
+
+
 class Rider:
     """who: the module of our man. bones: what the names of the game's bones begin with. off: parts he has not got here. slung: what he shoots with hangs on his back, a matrix in the space of the man at rest. without: parts of the game's that go. few: a skeleton without elbows, knees, spine and neck. fix: f(man), what is other about him here than on foot.
     grasp: so far his fists, the left and the right one, lie from where his hands end, and are turned there about z and then y, so that the handlebar goes through them. up: his head is so many degrees further back than the game's, whose face is a flat one that is seen from everywhere. pose, below: for whoever does not ride: how he stands most of the time, and the triangles of what stands beside him (`gunner.py` of the small things). whole: he turns over in the air, so no face of him goes."""
-    def __init__(s, who, bones, size, off=(), slung=None, without=(), few=False, fix=None, grasp=((0, 0, 0, 0, 0),) * 2, up=0, pose=None, below=None, whole=False):
-        man = who.make(); fix and fix(man); s.bones, s.size, s.without, s.few, s.grasp, s.up, s.parts = bones, size, list(without), few, dict(zip((1, -1), grasp)), up, []
+    def __init__(s, who, bones, size, off=(), slung=None, without=(), few=False, fix=None, grasp=((0, 0, 0, 0, 0),) * 2, up=0, pose=None, below=None, cover=None, whole=False):
+        man = who.make(); fix and fix(man); cover is None or brought(man, cover); s.bones, s.size, s.without, s.few, s.grasp, s.up, s.parts = bones, size, list(without), few, dict(zip((1, -1), grasp)), up, []
         for p in man.parts:
             held = p.space in ('weapon', 'load')
             if p.name.startswith(tuple(off)) or p.space == 'other' or p.only and not p.only.endswith(':1') or held and slung is None: continue
@@ -107,16 +133,22 @@ class Light:
         return np.where(all_ > 0, light / np.maximum(all_, 1e-9), 0)
 
 
+def rare(p): return getattr(p, 'rare', '')
 def body(s):
-    """His mesh where he stands at rest to the game's measure, and where he sits."""
-    M = men.Mesh([s.thinner(p) for p in s.parts]); sits, _ = M.posed(s.pose); b = np.array([(i, j, 4 - i - j) for i in range(5) for j in range(5 - i)]) / 4 * .9 + 1 / 30; see = lambda A: np.einsum('sk,tkj->tsj', b, A[M.tri]).reshape(-1, 3)
+    """{letter: his mesh where he stands at rest to the game's measure}, '' for what everybody has; and where he sits (`sitting`, by the same letters). What one sees of a piece with any choice beside it is there."""
+    b = np.array([(i, j, 4 - i - j) for i in range(5) for j in range(5 - i)]) / 4 * .9 + 1 / 30; see = lambda A, tri: np.einsum('sk,tkj->tsj', b, A[tri]).reshape(-1, 3); keys = list(dict.fromkeys(['', *map(rare, s.parts)])); M = {k: men.Mesh([s.thinner(p) for p in s.parts if rare(p) == k]) for k in keys}
     s.under = s.below
     if s.under is None: from vehicles import bike; under = bike.make(load=''); s.under = np.concatenate([(sh.at @ m[:3, :3].T + m[:3, 3])[sh.tri] for p in under.pieces for sh in p.sheets for m in p.places])
-    def seen_in(pose):
-        sits, turned = M.posed(pose); T = sits[M.tri]; flat = unit(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])); flat *= np.sign((flat * turned[M.tri].sum(1)).sum(1))[:, None]; return Light(T).of(see(sits), np.repeat(flat, len(b), 0), 120, -.45, .02, np.inf).reshape(len(T), -1).max(1) > 0
-    seen = np.ones(len(M.tri), bool) if s.whole else np.any([seen_in(q) for q in looks(s.pose)], 0)
-    M.tri = M.tri[seen]; use, tri = np.unique(M.tri, return_inverse=True); M.tri = tri.reshape(-1, 3); M.co, M.normal, M.uv, M.weight = M.co[use], M.normal[use], M.uv[use], M.weight[use]; s.sitting = sits[use]
-    M.co, M.normal = M.posed(closed(s.up)); return fitted(s, M)
+    usual = [k for k in keys if '/' not in k]; s.worn = {k: [k, *(q for q in usual if not q or q[0] != k[:1])] if '/' in k else usual for k in keys}; seen = {k: np.full(len(m.tri), s.whole) for k, m in M.items()}
+    for pose in looks(s.pose):
+        at = {k: m.posed(pose) for k, m in M.items()}
+        for worn in {tuple(w): w for w in s.worn.values()}.values():
+            light_ = Light(np.concatenate([at[k][0][M[k].tri] for k in worn]))
+            for k in worn: sits, turned = at[k]; tri = M[k].tri; T = sits[tri]; flat = unit(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])); flat *= np.sign((flat * turned[tri].sum(1)).sum(1))[:, None]; seen[k] |= light_.of(see(sits, tri), np.repeat(flat, len(b), 0), 120, -.45, .02, np.inf).reshape(len(T), -1).max(1) > 0
+    s.sitting = {}
+    for k, m in M.items():
+        sits, _ = m.posed(s.pose); m.tri = m.tri[seen[k]]; use, tri = np.unique(m.tri, return_inverse=True); m.tri = tri.reshape(-1, 3); m.co, m.normal, m.uv, m.weight, m.runs = m.co[use], m.normal[use], m.uv[use], m.weight[use], [(0, 0)]; s.sitting[k] = sits[use][m.tri]; m.co, m.normal = m.posed(closed(s.up)); M[k] = fitted(s, m)
+    return M
 
 TILT = {1: (38, 26), -1: (62, 40)}          # left, right: below the knee, above the ankle
 def tilted(P, N, a, b, by):
@@ -144,7 +176,7 @@ def fitted(s, M):
             if lo is None: continue
             d = J(z, e) - J(a, e); t = np.clip((along_ - J(a, e)) @ d / max(d @ d, 1e-9), 0, 1); del hung[b, e]
             for q, k in ((lo, 1 - t), (hi, t)): key = (q, e if q + '_l' in men.REST else 0); hung[key] = hung.get(key, 0) + w * k
-    there = [(b, e) for b in NAMED for e in ((1, -1) if b + '_l' in men.REST else (0,)) if (b, e) in hung or not s.few]; name = lambda b, e: f"{s.bones} {'L ' if e > 0 else 'R ' if e < 0 else ''}{NAMED[b]}" if not (s.few and b == 'hips') else s.bones
+    there = s.there = getattr(s, 'there', None) or [(b, e) for b in NAMED for e in ((1, -1) if b + '_l' in men.REST else (0,)) if (b, e) in hung or not s.few]; name = lambda b, e: f"{s.bones} {'L ' if e > 0 else 'R ' if e < 0 else ''}{NAMED[b]}" if not (s.few and b == 'hips') else s.bones
     def above(b, e):
         q = ON[b]
         while q and (q, e if q + '_l' in men.REST else 0) not in there: q = ON[q]
@@ -157,7 +189,7 @@ def fitted(s, M):
 def ride(who, bones, size, **k):
     """`make` of a rider's file. He is painted, shaded and written by the men's toolbox and not by that of the vehicles."""
     def make(hurt=False):
-        r = Rider(who, bones, size, **k); kit.finish, kit.meshes, kit.extras, kit.write = (lambda v, grey=False: finish(r, grey)), (lambda v: {'body': [r.mesh.co, r.mesh.normal, r.mesh.uv, r.mesh.tri]}), (lambda v, replaces: dict(replaces=replaces, **({'without': r.without} if r.without else {}))), (lambda *a: write(r, *a)); return r
+        r = Rider(who, bones, size, **k); kit.finish, kit.meshes, kit.extras, kit.write = (lambda v, grey=False: finish(r, grey)), (lambda v: {f'{k} body'.strip(): [m.co, m.normal, m.uv, m.tri] for k, m in r.mesh.items()}), (lambda v, replaces: dict(replaces=replaces, **({'without': r.without} if r.without else {}))), (lambda *a: write(r, *a[:6])); return r
     return make
 def finish(s, grey=False):
     men.pack_rects(s.parts); s.mesh, cs, out, shade = body(s), [], [], []
@@ -165,7 +197,8 @@ def finish(s, grey=False):
         if not p.like: c = men.Canvas(p, p.rect[2], p.rect[3]); p.paint(c); cs.append(c)
     for c in cs:          # the shade is worked out for each third point
         i, j = (np.unique(np.r_[np.arange(0, n, 3), n - 1]) for n in (c.h, c.w)); P, N = (q[np.ix_(i, j)].reshape(-1, 3) for q in (c.L, c.LN)); at, R = s.sits(c.p, P); out.append((i, j, at, unit(np.einsum('vij,vj->vi', R, N))))
-    sky = Light(np.concatenate([s.sitting[s.mesh.tri], s.under])); a = np.split(sky.of(np.concatenate([q[2] for q in out]), np.concatenate([q[3] for q in out])), np.cumsum([len(q[2]) for q in out])[:-1])
+    skies = {}; a = []
+    for c, (_, _, at, no) in zip(cs, out): worn = tuple(s.worn[rare(c.p)]); skies[worn] = skies.get(worn) or Light(np.concatenate([*(s.sitting[k] for k in worn), s.under])); a.append(skies[worn].of(at, no))
     for c, (i, j, *_), q in zip(cs, out, a): q = np.stack([np.interp(np.arange(c.w), j, row) for row in q.reshape(len(i), len(j))]); q = np.stack([np.interp(np.arange(c.h), i, col) for col in q.T], 1); shade.append(men.blur(np.where(q < .05, .35, q), 1.5))
     men.occlusion = lambda cs: shade; C, T, R = men.finish(cs, s.pose); R = R.reshape(SKETCH, 2, SKETCH, 2).mean((1, 3)); return np.dstack([C * 0 + .55, T * 0] if grey else [C, T]), np.dstack([0 * R, R, 0 * R, 0 * R + 1])
-def write(s, path, parts, picture, facts, name, extras): men.NAMES, men.PARENT, men.REST = s.names, s.parent, s.rest; men.write_glb(path, {'body': s.mesh}, picture, facts[..., 1], name, extras)
+def write(s, path, parts, picture, facts, name, extras): men.NAMES, men.PARENT, men.REST = s.names, s.parent, s.rest; men.write_glb(path, {f'{k} body'.strip(): m for k, m in s.mesh.items()}, picture, facts[..., 1], name, extras)

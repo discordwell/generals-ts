@@ -2,6 +2,7 @@
 from vehicles.crusader import BARREL, DRIVE, IDLER, OLIVE, PALE, ROAD, SAND
 from vehicles.crusader_parts import CHAR, STAIN, chevron, panel, rivets, worn
 from vehicles.kit import *
+from vehicles.hits_parts import hangs, torn_hole
 from vehicles.paladin_parts import Burnt, askew, breach, joints, lens, slot
 
 REPLACES, DAMAGED = 'avlasertnk', 'avlasertnk_d'
@@ -48,6 +49,7 @@ def make(hurt=False, wreck=False):
     skirt(-11.7, -4.2, both=True); skirt(4, 11.7, at=askew((4, 8.3, 5.4), (.1, .05, -.3), ('y', 8), ('x', -4)) if hurt else None)
     if not hurt: skirt(4, 11.7, at=FLIP)
     skirt(-3.8, 3.6, both=not wreck)
+    if hurt and not wreck: hangs(v, (-11.9, 8.75, 5.5), 7.8, 2.9, lambda c: (side(c), np.multiply(c.col, 1.25, out=c.col)), 20, 30); torn_hole(v, put((7.3, -2.6, 6.3)), 1.6, 6, 4, 1.2)
     def disc(c): c.lay(c.all, PALE * (1 if wreck else 1.6)); c.spared = 0 if wreck else .7
     v.wheel([(x, 6.9, z) for x, z in ROAD], 1.42, 2.4, disc, cols=12, tyre=.3, deep=.14); v.wheel([(IDLER[0], 6.9, IDLER[1])], 1.1, 2.4, cols=12); v.cog((DRIVE[0], 6.9, DRIVE[1]), 1.15, 2.4, 9)
     v.track(('TREADSL01', 'TREADSR01'), [(x, z, 1.42) for x, z in ROAD] + [IDLER, DRIVE], (5.6, 8.1))
@@ -107,7 +109,8 @@ def make(hurt=False, wreck=False):
     # The emitter, which slides back between its rails
     if not wreck: v.on('BARREL01', turns=True, lean=beam)
     else: v.on('BOX01', lean=beam)
-    def neck(c): cream(c); c.lay((c.LN[:, 0] < -.5) * 1. * wreck, CHAR); c.spared = .85 * wreck; c.lay(band(2.1, 3.3, c.a, .05), OLIVE * .8); c.lay(band(3.3, 3.5, c.a, .04) + band(1.92, 2.1, c.a, .04), DARK)
+    # In front, up to the dish, in the army's colour: with the black fins behind it one sees which end is which
+    def neck(c): cream(c); wreck or c.lay(band(2.3, 9, c.a, .05), ARMY, team=True); c.lay((c.LN[:, 0] < -.5) * 1. * wreck, CHAR); c.spared = .85 * wreck; c.lay(band(1.92, 2.3, c.a, .04), DARK)
     v.add(solid([slab(-.6 if wreck else -1.5, 1.14, .94), slab(2, .86, .7), slab(5.9, .48, .42)], .12), neck)                                                                                          # thin and pale in front
     def black(c): c.lay(c.all, DARK * .75); c.lay(.4 * step(.5, .9, c.N[:, 2]), STEEL * .7); c.lies -= 1; c.spared = .5 * wreck
     v.add(solid([slab(-.25, 1.42, 1.2), slab(-.1, 1.6, 1.38), slab(.6, 1.6, 1.38), slab(.75, 1.42, 1.2)], .08), black)                                                             # the black ring

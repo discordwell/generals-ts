@@ -183,4 +183,4 @@ def make(hurt=False):
         v.hull([(-4.15, .55), (-2.2, .55), (-3.3, 1.25), (-4.25, 1.25)], .07, mine, at=[M @ put(turn=turned(('x', a))) for a in (45, 135, 225, 315)], w=0); v.round([(.3, .5), (.3, .77), (1.7, .77), (1.7, .5)], M, mine, 10, w=.04)
     return v
 
-def various(hurt=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.scorpion(make(hurt), hurt); gla_mended.scorpion(v); return finds.dealt(v)
+def various(hurt=False): from vehicles import finds, gla_ideas, gla_mended, rank_finds; v = rank_finds.scorpion(make(hurt), hurt); gla_mended.scorpion(v); gla_ideas.scorpion(v, hurt); return finds.dealt(v)

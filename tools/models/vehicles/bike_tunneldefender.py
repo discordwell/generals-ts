@@ -4,4 +4,4 @@ import tunneldefender
 
 REPLACES = DAMAGED = 'uitunf_skn2'
 def here(man): shoes(man, rgb(104, 62, 36)); lower(man, ('pack', 'spare'), (-.15, 0, -1.55))          # his rockets end below his turban
-make = ride(tunneldefender, 'UITUNF', measure(**HIGH), without=('warhead',), fix=here)
+make = ride(tunneldefender, 'UITUNF', measure(**HIGH), without=('warhead',), fix=here, cover=('wrap', 'fall'))

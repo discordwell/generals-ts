@@ -20,13 +20,13 @@ def faces(v, at, tubes, r, long, plate, white, places, cols=6):
 def crates(v, at, tubes, r, long, plate, white=WHITE):
     """Closed boxes of sheet metal, full of rockets: a broad pale lid that reaches a little over its sides, with a strap in the army's colour round it, and a plain back. at: matrices whose X is the axis, from its end behind."""
     grey, x = worn(SHEET, SHEET * 1.1, SHEET * .86, .12, 15, .2), long * .5
-    def strap(c, k): c.lay(band(x - .36, x + .36, c.a, .04), ARMY * k, team=True)
+    strap_ = bright(1.25)          # a band round it of its own, so that the sheet below may have any paint
     def lid(c):          # one pressed field in its middle, calm, so that one reads it as a lid from afar
-        grey(c); up = step(.7, .9, c.LN[:, 2]); d = rounded(c.a, c.b, (.55, long - .95, -1.45, 1.45), .3); c.col = c.col * (1.1 - .07 * up * step(.12, -.12, d) - .3 * up * np.exp(-(d / .1) ** 2))[:, None]; strap(c, 1.25)
-    def side(c): grey(c); c.col = c.col * (.9 * (1 - .4 * np.exp(-((c.c - .62) / .16) ** 2)))[:, None]; strap(c, 1.25)
+        grey(c); up = step(.7, .9, c.LN[:, 2]); d = rounded(c.a, c.b, (.55, long - .95, -1.45, 1.45), .3); c.col = c.col * (1.1 - .07 * up * step(.12, -.12, d) - .3 * up * np.exp(-(d / .1) ** 2))[:, None]
+    def side(c): grey(c); c.col = c.col * (.9 * (1 - .4 * np.exp(-((c.c - .62) / .16) ** 2)))[:, None]
     def back(c): side(c); on = step(-.7, -.9, c.LN[:, 0]); d = rounded(c.b, c.c, (-1.4, 1.4, -.85, .4), .2); c.col = c.col * (1 + .45 * on - .35 * on * np.exp(-(d / .09) ** 2))[:, None]; c.lay(on * step(.06, -.02, rounded(np.abs(c.b), c.c, (.82, 1.14, .05, .8), .08)), STEEL * .55)          # two hinges
     box = lambda y, lo, hi, a, b: [[(a, y, lo), (a, y, hi), (a, -y, hi), (a, -y, lo)], [(b, y, lo), (b, y, hi), (b, -y, hi), (b, -y, lo)]]
-    v.add(solid(box(1.84, -1.2, .7, .1, long - .35), .1), back, at); v.add(solid(box(1.95, .66, 1.25, 0, long - .42), .13), lid, at); faces(v, at, tubes, r, long, plate, white, [(long - .45, .45)], 5)
+    v.add(solid(box(1.84, -1.2, .7, .1, long - .35), .1), back, at); v.add(solid(box(1.95, .66, 1.25, 0, long - .42), .13), lid, at); v.add(solid(box(1.88, -1.24, .74, x - .36, x + .36), .03), strap_, at, fine=.6); v.add(solid(box(1.99, .64, 1.29, x - .36, x + .36), .03), strap_, at, fine=.8); faces(v, at, tubes, r, long, plate, white, [(long - .45, .45)], 5)
 
 def rockets(v, at, tubes, r, long, plate, skin, white=WHITE):
     """Open tubes that lie side by side between two white plates. at: matrices whose X is the axis, from its end behind. plate: its corners, (y, z)."""
@@ -35,8 +35,7 @@ def rockets(v, at, tubes, r, long, plate, skin, white=WHITE):
     for a, b in zip(dents, dents[1:] + [dents[0] + 360]):
         i = np.arange(a, b + 1) % 360; P = np.c_[np.cos(t[i]), np.sin(t[i])] * k[i][:, None]; way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; n = max(round(way[-1] / r / .75), 3); o += [P[np.searchsorted(way, way[-1] * j / n)] for j in range(n)]
     o = np.array(o); d = np.roll(o, -1, 0) - np.roll(o, 1, 0); n = unit(np.c_[np.zeros(len(o)), d[:, 1], -d[:, 0]]); ring = lambda x: np.c_[np.full(len(o), x), o]; loop = lambda q: np.r_[q, q[:1]]
-    def body(c): skin(c); c.lay(band(long * .46 - .3, long * .46 + .3, c.a, .04), ARMY * 1.25, team=True)          # the strap has the army's colour
-    v.add([grid(np.array([loop(ring(.2)), loop(ring(long - .2))]), np.array([loop(n)] * 2))], body, at)
+    v.add([grid(np.array([loop(ring(.2)), loop(ring(long - .2))]), np.array([loop(n)] * 2))], skin, at); wider = lambda x: ring(x) * (1, 1.03, 1.03); v.add([grid(np.array([loop(wider(long * .46 - .3)), loop(wider(long * .46 + .3))]), np.array([loop(n)] * 2))], bright(1.25), at, fine=.8)          # the strap has the army's colour
     faces(v, at, tubes, r, long, plate, white, [(0, .35), (long - .45, .45)])
 
 def line(x, y, path):
@@ -136,4 +135,4 @@ def make(hurt=False):
     tyres(v, {'TIRE01': (6.7, 5.25, 2.4), 'TIRE02': ((6.7, -5.2, 2.46), turned(('x', 4))) if hurt else (6.7, -5.25, 2.4), 'TIRE03': (-6.5, 5.25, 2.4), 'TIRE04': (-6.5, -5.25, 2.4)}, 2.6, 2.8, dish, lugs=13, across=True, dust=LUG * (.75 if hurt else 1))
     return v
 
-def various(hurt=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.rocketbuggy(make(hurt), hurt); gla_mended.rocketbuggy(v); return finds.dealt(v)
+def various(hurt=False): from vehicles import finds, gla_mended, ideas_gla2, rank_finds; v = rank_finds.rocketbuggy(make(hurt), hurt); gla_mended.rocketbuggy(v); ideas_gla2.rocketbuggy(v, hurt); return finds.dealt(v)

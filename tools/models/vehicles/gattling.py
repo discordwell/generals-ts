@@ -1,6 +1,7 @@
 # The Gattling tank, China's light tank against men and aircraft: a low hull, on it an ochre tub whose thick wall with its cream rim is closed behind and open in front, and high above it one thick bundle of six barrels, which turns.
 from vehicles.kit import *
 from vehicles.gattling_parts import *
+from vehicles.hits_parts import hangs, open_lid, torn_hole
 
 REPLACES, DAMAGED = 'nvgatttank', 'nvgatttank_d'
 ROAD, IDLER, DRIVE, SIDE = (-7.6, -2.9, 1.8, 6.5), (11.5, 3.75, 1.6), (-11.9, 3.45, 1.5), (5.95, 9.35)
@@ -13,7 +14,7 @@ def make(hurt=False):
     if hurt:
         v.hits = [(12.1, -4.4, 6, 2.7), (-4.9, 6.2, 12.9, 1.8), (-10.8, -2.9, 12.8, 2.6), (-7.2, 5.6, 7.6, 2.6), (-10.4, -7.3, 6.5, 2.6), (5.3, -2.9, 8.3, 1.8), (-6.8, 8, 6.5, 2)]
         v.shots, v.singed = [(12, -3.6, 6.2, .6), (-1.95, 4.95, 11.9, .62), (5.3, -2.6, 8.3, .5)], .22
-        hull = put((0, 0, .05), turned(('x', 1.2))); turret = put((-.1, .1, -.1), turned(('x', 2), ('y', -1)))
+        hull = put((0, 0, .1), turned(('x', 4.5))); turret = put((-.1, .2, .25), turned(('x', 5.5), ('y', -2)))          # he hangs to the right
     v.leans = dict(hull=hull)                                            # for what it has earned
 
     # The hull: a tub between the tracks, a cab with two slits, a low nose, and a raised place for the turret
@@ -29,7 +30,9 @@ def make(hurt=False):
     guards(v, (-12.9, 5.6), (5.3, 8.6), 6.5, (-9.3, -4.6, .9), ((-8.7, -5.2), (1.5, 5)))
     running(v, ('TREADSL01', 'TREADSR01'), ROAD, IDLER, DRIVE, 1.72, SIDE, lost=1.8 if hurt else None); v.on('CHASSIS', lean=hull)
     slot(v, (1.75, .42), [put((8.6, s * 2.4, 7.55), turned(('y', -40))) for s in (1, -1)])
-    v.hatch((4.2, 0, 8.3), 1.65, .25, pale)
+    if hurt:                                                             # what one sees through smoke: the crew's hatch thrown open, the nose torn up, and a mudguard that hangs over the track
+        open_lid(v, (4.2, 0, 8.3), 1.75, pale, 98, 180); torn_hole(v, put((11.9, -3.5, 6.3), turned(('y', 9))), 1.5, 6, 4, 1.2); hangs(v, (-9.4, 9.5, 6.6), 8.6, 3.3, lambda c: (pale(c), np.multiply(c.col, 1.35, out=c.col)), 20, 30)
+    else: v.hatch((4.2, 0, 8.3), 1.65, .25, pale)
     for s in (1, -1): vent(v, (-1.55, 1.3), (-1.1, 1.1), (-.1, .2), True, at=[put((11.5, s * 3.85, 6.28), turned(('y', 9.3)))])
     v.box((14, 14.5), (-2.2, 2.2), (4.5, 5), dark)                       # what it may push with, hooks and housings of the lamps
     v.hull([(13.2, 3.6), (14.3, 3.6), (14.3, 4.1), (13.2, 4.4)], (2.4, 2.9), STEEL, both=True)
@@ -47,7 +50,7 @@ def make(hurt=False):
     v.on('HOUSECOLOR01', lean=hull)
     flap = [(5.7, 6.1), (5.7, 6.55), (10.6, 6.5), (11.6, 6.25), (11.5, 5.95), (10.5, 6.15)]
     def lid(*rows): return solid([[(x - back * (i in (3, 4)), y, z + up * (0, 0, .35, 1, 1, .35)[i]) for i, (x, z) in enumerate(flap)] for y, up, back in rows])        # up, back: how far its front corners are bent
-    v.add(lid((5.4, 0, 0), (8.7, 0, .7)), army); v.add(lid((5.4, 0, 0), (7.1, .1, 0), (8.7, 1, .9)) if hurt else lid((5.4, 0, 0), (8.7, 0, .7)), army, FLIP)
+    v.add(lid((5.4, 0, 0), (8.7, 0, .7)), army); v.add(lid((5.4, 0, 0), (7.1, 1.1, .5), (8.9, 3.4, 2.2)) if hurt else lid((5.4, 0, 0), (8.7, 0, .7)), army, FLIP)
 
     # The turret: a tub. Behind, a high thick wall with a cream rim goes round from side to side; before it a lower one that is open under the gun, with a shield on each side of it. In it a block, a post and two arms that hold the gun, and its cartridges
     v.on('TURRET01', turns=True, lean=turret)
@@ -96,6 +99,7 @@ def make(hurt=False):
     v.round([(-1.8, 1.5), (-1.5, 1.72), (1.3, 1.72), (1.4, 1.82), (2.05, 1.82), (2.2, 1.66), (2.2, 0)], put((0, Y, Z)), rotor, 18, w=.05)
     v.round([(0, .55), (8, .55)], put((2, Y, Z)), IRON * .7, 8, w=0, fine=.4)
     bundle(v, (2, Y, Z), (10.5, Y, Z), .42, 1.18, lambda c: c.lay(c.all, GUN * 1.35, .4), cols=8)
+    if hurt: v.tube([(3.6, Y, Z + 1.3), (6.2, Y, Z + 2), (9.4, Y, Z + 3.5)], .46, lambda c: (c.lay(c.all, GUN * 1.35, .4), c.lay(1. * (c.x > 9), FLASH)), 8)          # one of the six has split off from the bundle
     clasp(v, (8.1, Y, Z), (9, Y, Z), .72, 1.18, lambda c: (c.lay(c.all, np.where((c.LN[:, 0] > .8)[:, None], IRON, BLUE), .45), c.lay((c.LN[:, 0] > .3) * step(.5, .3, c.edge), FLASH * .85)))
     return v
 

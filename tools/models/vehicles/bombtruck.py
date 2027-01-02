@@ -178,4 +178,4 @@ def loads(v):
     def cover(c): r = np.hypot(c.b, c.c); weathered(MINE * 1.1, MINE * .7, .7, 77)(c); up = c.LN[:, 0] > .8; [seam(c, up, r - q, .12, .6) for q in (3.1, 4.1)]; seam(c, up, c.b, .12, .6); [c.lay(up * step(.28, .2, np.hypot(c.b - 3.6 * np.cos(q), c.c - 3.6 * np.sin(q))), BLACK) for q in (np.arange(8) + .5) * np.pi / 4]; c.bare = c.all * .8
     v.round([(-.1, 4.5), (.28, 4.5), (.28, 0)], put((-10.15, 0, 13.45), UP), cover, 20, w=0); v.box((-13, -11.4), (-.8, .8), (13.6, 13.85), BLACK * .6, w=0); v.box((-9, -7), (-1, 1), (13.65, 14), lambda c: (c.lay(c.all, rgb(120, 14, 10)), c.lay(step(.9, .2, np.hypot(c.x + 8, c.y)) * (c.LN[:, 2] > .8), V(2.2, .5, .36), .3), np.maximum(c.bare, 1, out=c.bare)), w=.1)
 
-def various(hurt=False): from vehicles import gla_mended, finds; v = make(hurt); gla_mended.bombtruck(v); return finds.dealt(v)
+def various(hurt=False): from vehicles import finds, gla_mended, ideas_gla2; v = make(hurt); gla_mended.bombtruck(v); ideas_gla2.bombtruck(v, hurt); return finds.dealt(v)

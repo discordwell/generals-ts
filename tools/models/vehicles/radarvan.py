@@ -116,4 +116,4 @@ def tower(v, hurt):
         v.on(part, set='a'); M = axle @ put((a, 0, 0), turned(('y', 11), ('z', 7)) if hurt and a < 0 else None); v.round([(-.82, 0), (-.82, 2.45), (-.6, 2.72), (.6, 2.72), (.82, 2.45), (.82, 0)], M @ put(turn=about('x', 22.5)), drum, 16, w=0)
         v.round([(0, .7), (.35, .55), (.35, 0)], M @ put((.8 if a > 0 else -.8, 0, 0), None if a > 0 else about('z', 180)), IRON * 1.2, 8, w=0)
 
-def various(hurt=False): from vehicles import gla_mended, finds, ideas; v = make(hurt); gla_mended.radarvan(v, hurt); ideas.nest(v, hurt); return finds.dealt(v)
+def various(hurt=False): from vehicles import finds, gla_mended, ideas, ideas_gla2; v = make(hurt); gla_mended.radarvan(v, hurt); ideas_gla2.radarvan(v, hurt); ideas.nest(v, hurt); return finds.dealt(v)
