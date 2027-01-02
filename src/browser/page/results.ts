@@ -41,15 +41,15 @@ function rowOf(match: MatchFile): HTMLElement {
   return item
 }
 
-/** `plate`: where the other things of a room lie that one seldom needs. Gives back what has to hear when a battle begins and ends: meanwhile it has no button over the picture. */
-export function watchResults(link: Link, plate: HTMLElement, signal: AbortSignal): (isPlaying: boolean) => void {
+/** `plate`: where the other things of a room lie that one seldom needs. Its button alone is no reason for "More": that would lie over every battle and mission of the evening. */
+export function watchResults(link: Link, plate: HTMLElement, signal: AbortSignal): void {
   const dialog = make('dialog'), list = make('ol'), buttons = make('div')
   dialog.className = 'results'
   buttons.className = 'buttons'
   let all = (ofBrowser.read<MatchFile[]>(KEY) ?? []).filter(({ began }) => Date.now() - Date.parse(began) < LASTS)
-  let isPlaying = false
   const open = button('', () => dialog.showModal()), done = button('Done', () => dialog.close())
   done.className = 'main'
+  open.className = 'alsothere'
   const save = button('Save as a file', () => saveFile(`results ${new Date().toISOString().slice(0, 10)}.json`, new Blob([`${JSON.stringify({ form: FORM, matches: all }, null, 2)}\n`], { type: 'application/json' })))
   buttons.append(save, sureButton(() => {
     ofBrowser.set(CLEARED, all.at(-1)?.began ?? null)
@@ -62,7 +62,7 @@ export function watchResults(link: Link, plate: HTMLElement, signal: AbortSignal
   plate.append(open)
   function write(): void {
     ofBrowser.set(KEY, all.length > 0 ? JSON.stringify(all) : null)
-    open.hidden = all.length === 0 || isPlaying
+    open.hidden = all.length === 0
     open.textContent = `Results ${all.length}`
     list.replaceChildren(...all.toReversed().map(rowOf))
   }
@@ -76,8 +76,4 @@ export function watchResults(link: Link, plate: HTMLElement, signal: AbortSignal
     dialog.remove()
     open.remove()
   })
-  return now => {
-    isPlaying = now
-    open.hidden = all.length === 0 || isPlaying
-  }
 }

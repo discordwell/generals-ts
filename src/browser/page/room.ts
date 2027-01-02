@@ -240,8 +240,6 @@ export interface Room {
   readonly delay: number | null
   /** For where the settings are in a running game. */
   readonly menu: HTMLElement
-  /** When a battle begins and when it ends */
-  onPlaying: (isPlaying: boolean) => void
   /** `isFault`: the link of the room stays. Says whether the player was in it already. */
   end(isFault: boolean): boolean
 }
@@ -603,7 +601,6 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     if (said.isHost && isAtSecond !== now.isAtSecond) moved.hidden = !isAtSecond
     without.hidden = said.without === ''
     without.textContent = said.without
-    if (said.isPlaying !== now.isPlaying) page.onPlaying(said.isPlaying)
     now = said
     copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = hide.hidden = own.hidden = now.code === '' || now.isPlaying
     if (now.isPlaying) menu.prepend(people.element)
@@ -665,8 +662,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     const seat: Seat = [now.code, await token!]
     keepSeat(...seat)
   })
-  const page: Room = {
-    onPlaying: () => {},
+  return {
     get delay() {
       return now.isPlaying ? now.delay : null
     },
@@ -683,5 +679,4 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
       return false
     },
   }
-  return page
 }
