@@ -51,18 +51,18 @@ These are public recordings of Zero Hour 1.04, of two to eight players, with and
 **With the engine as it is every one differs at the first checksum.** The reference does too, and in all 57 its value is the one of the port: both calculate in doubles and with the sine of GameMath, so that all machines agree. The program that was sold was made with Visual C++ 6 for the processor's old
 unit, at 24 bits, and its last bits are others. The numbers that do not depend on that are the original's: the checksum of the rules, and those of all maps.
 
-**In a copy of the engine that calculates as Visual C++ made it, 56 of the 57 are the same to the end.** `judge/retail/arithmetic.ts` writes this copy: some general rules of rounding, and a list of places where the compiler had its own order. No rule of the game is changed.
+**In a copy of the engine that calculates as Visual C++ made it, all 57 are the same to the end.** `judge/retail/arithmetic.ts` writes this copy: some general rules of rounding, and a list of places where the compiler had its own order. No rule of the game is changed.
 
 | Recordings | Number | The same to the end | Checksums that are the same |
 | --- | ---: | ---: | ---: |
 | From the collection for tests | 10 | 10 | 5,513 of 5,513 |
-| Of one day | 41 | 40 | 14,905 of 15,126 |
+| Of one day | 41 | 41 | 15,126 of 15,126 |
 | Of one day, written by other programs | 6 | 6 | 2,714 of 2,714 |
 
-The longest took 98 minutes, with seven people, and several have computer players. The one that is left is the same for 32 minutes; then a soldier of ours sees an enemy whom he does not see there, which is no rounding, and its cause is being looked for. In seven of all these games the players' own programs lost their step shortly before the end; from there on there is nothing to compare with.
+The longest took 98 minutes, with seven people, and several have computer players. In one of them arithmetic is not enough: soldiers sit in a transport that was destroyed, and the program reads what lies in its place in the memory by then. So the copy has the original's pool of objects too (`judge/retail/pool.ts`). In seven of all these games the players' own programs lost their step shortly before the end; from there on there is nothing to compare with.
 
-The recordings have also shown three faults, which the free build of the C++ has as well or which were ours alone, and which are repaired: a player's order is carried out also when the dozer that it was for has died; a supply drop zone can be sold in a game against others; and a tank that stands exactly on its
-goal while it brakes slows down on its next short way.
+The recordings have also shown four faults, which the free build of the C++ has as well or which were ours alone, and which are repaired: a player's order is carried out also when the dozer that it was for has died; a supply drop zone can be sold in a game against others; a tank that stands exactly on its
+goal while it brakes slows down on its next short way; and, by the rules Optimized, a transport that is destroyed with its parachute no longer makes soldiers who would sit in it for ever.
 One of the last bits is a whole frame: a script's timer of 20 seconds counts 600 frames in the program that was sold, and 601 in the reference and here.
 
 **What nobody has recorded:** TheSuperHackers' build for Visual C++ is in step with the program that was sold, and plays anything. It and the copy play the same games side by side, and every hundredth checksum is compared, word by word: `judge/retail/battles.ts`.
