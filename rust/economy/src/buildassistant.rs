@@ -648,9 +648,7 @@ pub fn getCommandSetString<'a>(w: &'a Now, object: Obj) -> &'a AsciiString {
 /// The buttons that a player sees when he has selected it
 pub fn buttonsOf<'a>(w: &Now<'a>, object: Obj) -> impl Iterator<Item = &'a CommandButton> {
     let rules = rules(w);
-    let set = rules.TheNameKeyGenerator.findKey(getCommandSetString(w, object)).map(|key| rules.TheControlBar.m_commandSets.find(key));
-    let buttons = set.filter(|set| set.is_some()).map(|set| rules.commandSet(set).m_command);
-    buttons.into_iter().flatten().filter(|button| button.is_some()).map(|button| rules.commandButton(button))
+    commandsOf(w, getCommandSetString(w, object)).into_iter().filter(|button| button.is_some()).map(|button| rules.commandButton(button))
 }
 /// Object::canProduceUpgrade: We need to have the button to make the upgrade. In the first game one that only needs the upgrade, as that for another weapon, is none.
 pub fn canProduceUpgrade(w: &Now, object: Obj, upgrade: UpgradeTemplateRef) -> bool {

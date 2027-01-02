@@ -1582,9 +1582,7 @@ pub(crate) fn doRemoveCommandBarButton(w: &mut Now, p: &[Parameter]) {
     let Some(thing) = findTemplate(w, p[1].getString()) else { return };
     let rules = rules(w);
     let set = &rules.thing(thing).m_commandSetString;
-    let found = rules.TheNameKeyGenerator.findKey(set).map(|key| rules.TheControlBar.m_commandSets.find(key)).filter(|set| set.is_some());
-    let buttons = found.map(|set| rules.commandSet(set).m_command);
-    if let Some(slot) = buttons.and_then(|all| all.iter().position(|it| it.is_some() && rules.commandButton(*it).m_name == *p[0].getString())) {
+    if let Some(slot) = commandsOf(w, set).iter().position(|it| it.is_some() && rules.commandButton(*it).m_name == *p[0].getString()) {
         setControlBarOverride(w, set, slot, AsciiString::new())
     }
 }

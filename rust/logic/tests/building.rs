@@ -183,7 +183,11 @@ fn baseWhere(order: Order, known: bool) -> Base {
     let (constructs, trains) = (GUICommandType::GUI_COMMAND_DOZER_CONSTRUCT, GUICommandType::GUI_COMMAND_UNIT_BUILD);
     let improves = CommandButton { m_command: GUICommandType::GUI_COMMAND_PLAYER_UPGRADE, m_upgradeTemplate: better, ..Default::default() };
     let buttons = [build(trains, soldier), improves, build(constructs, plant), build(constructs, barracks), build(constructs, center)];
-    let buttons = Vec::from_iter((1..).zip(buttons).map(|(name, button)| rules.TheControlBar.m_commandButtons.put(NameKeyType(name), button, false)));
+    let names = ["train", "improve", "build a plant", "build a barracks", "build a center"];
+    let buttons = Vec::from_iter(names.into_iter().zip(buttons).map(|(name, button)| {
+        let button = CommandButton { m_name: name.into(), ..button };
+        rules.TheControlBar.m_commandButtons.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), button, false)
+    }));
     for (name, buttons) in [("soldiers", &buttons[..2]), ("buildings", &buttons[2..])] {
         let mut set = CommandSet::default();
         set.m_command[..buttons.len()].copy_from_slice(buttons);
@@ -519,6 +523,27 @@ fn an_upgrade_is_for_all() {
         assert!(!b.w[b.me].hasUpgradeInProduction(mask) && b.health(soldier) == 150.0, "{}", b.health(soldier));
         let later = b.put(b.soldier, 1, 60.0, 60.0);
         assert_eq!(b.health(later), 150.0)
+    }
+}
+
+/// A script can give a kind of thing another button or take one away, and then it can make what its buttons say now. That counted for the page alone: in a mission whose command center researches something by a button that the map gives it nothing came of it.
+#[test]
+fn a_button_from_a_script_counts() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let (plant, barracks) = (b.have(b.plant, -200.0, 0.0), b.have(b.barracks, 0.0, 0.0));
+        let name = b.w.rules::<Rules>().TheNameKeyGenerator.findKey(b"better").unwrap();
+        let puts = |b: &mut Base, place: &str, button: &str| b.w.the_mut::<GameLogic>().m_controlBarOverrides.insert(place.into(), button.into());
+        puts(&mut b, "1soldiers", "");
+        b.w.now(barracks, |w| AIGroup_queueUpgrade(w, &[barracks, plant], name));
+        assert_eq!(b.money(), 5000, "{order:?}: nobody has the button");
+        puts(&mut b, "7soldiers", "improve");
+        b.w.now(barracks, |w| AIGroup_queueUpgrade(w, &[barracks], name));
+        assert_eq!(b.money(), 4100, "{order:?}: in another place");
+        b.train(barracks, 1);
+        puts(&mut b, "0soldiers", "improve");
+        b.train(barracks, 2);
+        assert_eq!(b.money(), 4000, "{order:?}: soldiers only as long as it had the button for them")
     }
 }
 

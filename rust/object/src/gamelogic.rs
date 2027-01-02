@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: of GameLogic.h and CaveSystem.h who is there, and what the room and the scripts have said of this one game. What happens in a frame stands in the crate `logic`.
 
 use crate::*;
-use enums::{BuildableStatus, KindOfType};
+use enums::{BuildableStatus, KindOfType, MAX_COMMANDS_PER_SET};
 use math::basetype::Coord3D;
 use std::collections::BTreeMap;
 use text::AsciiString;
@@ -72,6 +72,19 @@ pub fn forgetCounts(w: &mut Now, player: Option<u8>) {
     if let Some(kinds) = player.and_then(|player| w.the_mut::<GameLogic>().m_counted.get_mut(player as usize)) {
         *kinds = None
     }
+}
+/// CommandSet::getCommandButton for each place of a set: with what scripts have put there or taken away (GameLogic::findControlBarOverride)
+pub fn commandsOf(w: &W, set: &[u8]) -> [CommandButtonRef; MAX_COMMANDS_PER_SET as usize] {
+    let (rules, overrides) = (rules(w), &w.the::<GameLogic>().m_controlBarOverrides);
+    let known = rules.TheNameKeyGenerator.findKey(set).map(|key| rules.TheControlBar.m_commandSets.find(key)).filter(|set| set.is_some());
+    let Some(known) = known else { return [CommandButtonRef::NONE; MAX_COMMANDS_PER_SET as usize] };
+    let mut buttons = rules.commandSet(known).m_command;
+    for (key, button) in overrides.iter().filter(|(key, _)| key[1..] == *set) {
+        if let Some(place) = buttons.get_mut((key[0] - b'0') as usize) {
+            *place = rules.TheNameKeyGenerator.findKey(button).map_or(CommandButtonRef::NONE, |key| rules.TheControlBar.m_commandButtons.find(key))
+        }
+    }
+    buttons
 }
 impl Default for GameLogic {
     fn default() -> Self {

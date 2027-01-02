@@ -208,10 +208,8 @@ fn myButton(w: &W, name: &AsciiString) -> CommandButtonRef {
     let (me, rules) = (w.me(), rules(w));
     let own = w[me].m_more.map(|more| &w[w.mine(more)].m_commandSetStringOverride).filter(|set| !set.is_empty());
     let set = own.unwrap_or(&Object::getTemplate(w, me.idx()).m_commandSetString);
-    let set = rules.TheNameKeyGenerator.findKey(set).map_or(CommandSetRef::NONE, |key| rules.TheControlBar.m_commandSets.find(key));
-    if name.is_empty() || set.is_none() {
+    if name.is_empty() {
         return CommandButtonRef::NONE;
     }
-    let buttons = rules.commandSet(set).m_command;
-    buttons.into_iter().find(|it| it.is_some() && rules.commandButton(*it).m_name == *name).unwrap_or(CommandButtonRef::NONE)
+    commandsOf(w, set).into_iter().find(|it| it.is_some() && rules.commandButton(*it).m_name == *name).unwrap_or(CommandButtonRef::NONE)
 }
