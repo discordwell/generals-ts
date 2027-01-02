@@ -95,7 +95,7 @@ The examples in `packs/` come with the page: `?pack=examples/wizards`.
 
 ## While one makes it
 
-A pack need not lie anywhere to be played. **`?pack=mine`** behind the address of the page is the door for whoever makes one: Open folder, or Open ZIP, and the page is that game. A folder or ZIP with a `pack.json5` in it can also be dropped onto any start page. It is read anew each time somebody presses Play, so after a change one goes back to the start page and presses it again. What is wrong stands there by file and line, and so does what of its pictures, models and sounds is left out and why. Nothing of it leaves the machine but to those who come into the room: they get it from there.
+A pack need not lie anywhere to be played. **`?pack=mine`** behind the address of the page is the door for whoever makes one: Open folder, or Open ZIP, and the page is that game. A folder or ZIP with a `pack.json5` in it can also be dropped onto any start page. **`?pack=sent`** is the door for a friend who has got the ZIP from you: it asks for the file, and has it in his browser from then on. It is read anew each time somebody presses Play, so after a change one goes back to the start page and presses it again. What is wrong stands there by file and line, and so does what of its pictures, models and sounds is left out and why. Nothing of it leaves the machine but to those who come into the room: they get it from there.
 
 From a menu of the game the same goes by More, "Rule set", "Write one…" and Open, with a ZIP.
 

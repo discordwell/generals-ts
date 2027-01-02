@@ -54,7 +54,7 @@ import { aboutMissions, chosenEngine, chooseEngine, type Which } from './which.t
 import type { PackSaid } from './packseat.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 import { hearSound } from './packsound.ts'
-import { tried } from './edit/drafts.ts'
+import { SENT, tried } from './edit/drafts.ts'
 import { unpackFile } from '../../packs/pack.ts'
 import { StoryPage } from './storypage.ts'
 
@@ -87,11 +87,11 @@ const claim = new Claim(() => write(), () => {
 let pack: PackPage | null = packOfPage()
 const opening = pack?.open(showPack)
 function packOfPage(): PackPage | null {
-  const words = new URLSearchParams(location.search), address = packIn(words)
-  return address !== '' ? new PackPage(address) : words.get('pack') === 'mine' ? ownPack() : null
+  const words = new URLSearchParams(location.search), address = packIn(words), word = words.get('pack')
+  return address !== '' ? new PackPage(address) : word === 'mine' || word === SENT ? ownPack(word === SENT) : null
 }
-function ownPack(): OwnPack {
-  const own = new OwnPack(() => finder.games)
+function ownPack(isSent: boolean): OwnPack {
+  const own = new OwnPack(() => finder.games, isSent)
   own.onShown = () => {
     packFile = null
     showPack()
@@ -173,6 +173,7 @@ const copyLink = button('Copy link', () => void copyText(location.href).then(() 
 /** By whatever he writes to himself with, where the browser has a window for it. */
 const sendLink = 'share' in navigator ? button('Send link', () => void navigator.share({ title: document.title, url: location.href }).catch(() => {})) : copyLink // He may close that window again.
 
+const OPEN_SENT = 'Open the file you were sent'
 /** Who opens the link of a room, or of the check before it. */
 const isGuest = (): boolean => codeOfLink() !== '' || isCheck
 /** `?edit`: the editor of maps and missions */
@@ -186,9 +187,9 @@ function show(): void {
   const isInvited = isGuest()
   const offers = (isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all).filter(game => pack?.isFor(game) ?? true)
   element('play').hidden = !offers.includes('zeroHour')
-  element('first').hidden = !offers.includes('generals')
-  element('play').textContent = isCheck ? 'Check my computer' : isEditor ? 'Open the editor' : isInvited ? 'Join' : pack?.shelf ? 'Play' : 'Play Zero Hour'
-  element('first').textContent = isEditor ? 'Editor for Generals' : isInvited ? 'Join' : pack?.shelf && pack.shelf.for !== 'both' ? 'Play' : 'Play Generals'
+  element('first').hidden = !offers.includes('generals') || (asking() !== null && offers.includes('zeroHour'))
+  element('play').textContent = asking() ? OPEN_SENT : isCheck ? 'Check my computer' : isEditor ? 'Open the editor' : isInvited ? 'Join' : pack?.shelf ? 'Play' : 'Play Zero Hour'
+  element('first').textContent = asking() ? OPEN_SENT : isEditor ? 'Editor for Generals' : isInvited ? 'Join' : pack?.shelf && pack.shelf.for !== 'both' ? 'Play' : 'Play Generals'
   const isReady = offers.length > 0
   const hadFocus = element('none').contains(document.activeElement)
   element('games').hidden = element('row').hidden = !isReady
@@ -224,11 +225,16 @@ addEventListener('drop', event => {
   area.classList.remove('over')
   if (element('start').hidden || !canDraw) return // A game runs, or none can.
   const items = [...(event.dataTransfer?.items ?? [])].filter(({ kind }) => kind === 'file'), own = dropped(items)
-  void finder.drop(items, own?.then(source => source !== null))
-  void own?.then(source => {
-    if (!source) return
-    if (!(pack instanceof OwnPack)) pack = ownPack()
-    return (pack as OwnPack).take(source)
+  void finder.drop(items, own?.then(own => own !== null))
+  void own?.then(own => {
+    if (!own) return
+    if (!(pack instanceof OwnPack)) {
+      pack = ownPack(own.isFile)
+      const words = new URLSearchParams(location.search)
+      words.set('pack', SENT)
+      if (own.isFile && !isGuest() && !isEditor) history.replaceState(history.state, '', `?${words}${location.hash}`) // So it is there again when he comes back.
+    }
+    return (pack as OwnPack).take(own.source)
   })
 })
 
@@ -331,8 +337,11 @@ function toStage(is: boolean, isGenerals = false): void {
   if (!is && document.fullscreenElement) void document.exitFullscreen()
 }
 
+/** The page waits for a file that somebody was sent. */
+const asking = (): OwnPack | null => (pack instanceof OwnPack && pack.isAsking ? pack : null)
 async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<void> {
   say('')
+  if (asking()) return asking()!.choose()
   if (!(await finder.isReady(isGenerals ? 'generals' : 'zeroHour'))) return // Before the full screen, which the browser leaves for its question.
   toStage(true, isGenerals)
   // A browser that wants another click for it gets the first one in the game.

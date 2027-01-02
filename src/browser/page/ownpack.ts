@@ -1,10 +1,11 @@
 // The door for whoever makes a pack (docs/pack-brand.md): `?pack=mine` is the page of a pack that lies on his own disk, as a folder or as a ZIP, or one that he drops onto the page. It is that game like any other pack, is read anew
 // each time he presses Play, and what is wrong with it stands there by file and line. Nothing of it leaves his machine but to those who come into his room.
+// `?pack=sent` is the same page for a friend to whom he has given the file: it asks for it, and keeps it in the browser.
 
 import { brandIn } from '../../packs/brand.ts'
 import { LARGEST, openPack, type Pack, packFile, type Said, sumOf, unpackFile } from '../../packs/pack.ts'
 import { PackPage } from './brand.ts'
-import type { Tried } from './edit/drafts.ts'
+import { keepSent, sent, type Tried } from './edit/drafts.ts'
 import { Theirs } from './edit/theirs.ts'
 import { theirsIn, theirSounds } from './edit/theirprints.ts'
 import { button } from './fault.ts'
@@ -49,11 +50,11 @@ async function inEntry(entry: FileSystemDirectoryEntry, files = new Files(), bef
 }
 const ofZip = (file: File): Source => async () => unpackFile(new Uint8Array(await file.arrayBuffer().catch(() => { throw new Error(`${file.name} has changed or is gone. Choose it once more.`) })))
 
-/** A pack among what was dropped onto the page, or null. It has to be asked at once: the browser forgets what it was. */
-export function dropped(items: readonly DataTransferItem[]): Promise<Source | null> | null {
+/** A pack among what was dropped onto the page, or null. It has to be asked at once: the browser forgets what it was. `isFile`: one file, as somebody gets it from a friend, and not the folder of whoever makes it */
+export function dropped(items: readonly DataTransferItem[]): Promise<{ source: Source; isFile: boolean } | null> | null {
   for (const item of items) {
     const entry = item.webkitGetAsEntry(), file = item.getAsFile()
-    if (entry?.isFile && file && /\.zip$/i.test(file.name)) return Promise.resolve(ofZip(file))
+    if (entry?.isFile && file && /\.zip$/i.test(file.name)) return Promise.resolve({ source: ofZip(file), isFile: true })
   }
   const [folder] = items.flatMap(item => {
     const entry = item.webkitGetAsEntry()
@@ -62,7 +63,7 @@ export function dropped(items: readonly DataTransferItem[]): Promise<Source | nu
   if (!folder) return null
   return new Promise<boolean>(done => folder.entry.getFile('pack.json5', {}, () => done(true), () => done(false))).then(async is => {
     const handle = is ? await folder.handle : null
-    return !is ? null : handle ? () => inFolder(handle as FileSystemDirectoryHandle) : () => inEntry(folder.entry)
+    return !is ? null : { source: handle ? () => inFolder(handle as FileSystemDirectoryHandle) : () => inEntry(folder.entry), isFile: false }
   })
 }
 
@@ -76,19 +77,24 @@ export class OwnPack extends PackPage {
   private theirs: { readonly of: Games; readonly ask: Theirs } | null = null
   /** The page shows it: main.ts */
   onShown = (): void => {}
-  constructor(games: () => Games) {
-    super('mine')
+  /** He has it from a friend. */
+  private declare readonly isSent: boolean
+  constructor(games: () => Games, isSent: boolean) {
+    super(isSent ? 'sent' : 'mine')
     this.games = games
+    this.isSent = isSent
   }
   override async open(shown: () => void): Promise<void> {
-    await null // The page is not whole yet.
-    shown()
+    const kept = this.isSent ? await sent().catch(() => null) : await null // The page is not whole yet.
+    if (kept && !this.source) await this.take(() => unpackFile(kept))
+    else shown()
   }
 
   async take(source: Source, tried: Tried | null = null): Promise<void> {
     this.source = source
     this.tried = tried
-    await this.read(true)
+    const file = await this.read(true)
+    if (file && this.isSent) await keepSent(file).catch(error => console.warn('This browser does not keep the file.', error))
   }
   /** Null when it cannot be played, and then he reads why. */
   private async read(isNew = false): Promise<Bytes | null> {
@@ -149,19 +155,25 @@ export class OwnPack extends PackPage {
     })
     return input
   }
+  /** He comes by the link of a friend, and has not yet given the page the file: there is nothing to play. */
+  get isAsking(): boolean { return this.isSent && !this.source }
+  /** Asks for the file */
+  choose(): void { this.pick(false).click() }
   override get words(): (string | HTMLElement)[] {
     if (this.tried) return ['Out of the editor, as it was when you pressed "Play the campaign".']
+    if (this.isAsking) return this.games().generals ? ['Or drop it onto this page.'] : ['You were sent a file? Drop it onto this page, or', button('Open it', () => this.choose())]
+    if (this.isSent) return ['It stays in your browser.', button('Open another file', () => this.choose())]
     const open = button('Open folder', async () => {
       if (!window.showDirectoryPicker) return this.pick(true).click()
       const folder = await window.showDirectoryPicker({ id: 'pack' }).catch(() => null)
       if (folder) await this.take(() => inFolder(folder))
     })
-    return [this.source ? 'Read from your disk, anew each time you press Play.' : 'Your own pack:', open, button('Open ZIP', () => this.pick(false).click())]
+    return [this.source ? 'Read from your disk, anew each time you press Play.' : 'Your own pack:', open, button('Open ZIP', () => this.choose())]
   }
   override async get(): Promise<Bytes | null> {
     this.why = ''
     const file = await this.read()
-    if (!file) this.why = this.source ? 'Your pack cannot be played yet.' : 'First open your pack.'
+    if (!file) this.why = this.source ? 'Your pack cannot be played yet.' : this.isSent ? 'First open the file that you were sent.' : 'First open your pack.'
     return file
   }
 }

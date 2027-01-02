@@ -1,10 +1,10 @@
 // The game of a pack (docs/packs.md) as people come to it, in the page: its start page, the way of its file into the browser, its rules in the skirmish menu, its pictures, voices and models in the game, and a room of two in which the guest has
 // nothing of it before. Says yes or NO to each thing that it looks at, and leaves pictures.
 //
-//   node tools/packpages.ts FOLDER [--packs packs] [--pack wizards] [--only start,github,mine,skirmish,room] [--rust 1] [--browser chromium] [--enhance 000] [--out .audit/packs]        FOLDER as for tools/play.ts
+//   node tools/packpages.ts FOLDER [--packs packs] [--pack wizards] [--only start,github,mine,sent,skirmish,room] [--rust 1] [--browser chromium] [--enhance 000] [--out .audit/packs]        FOLDER as for tools/play.ts
 
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, type Page, webkit } from 'playwright'
 import { NAME } from '../src/name.ts'
@@ -167,6 +167,55 @@ async function mine(): Promise<void> {
   }
 }
 
+/** The door for a friend, ?pack=sent: the file that he has got, and the next evening without it. And who drops it onto the usual page comes to the same place. */
+async function sent(): Promise<void> {
+  const browser = await { chromium, firefox, webkit }[values.browser as 'chromium'].launch(), zip = resolve(values.out, 'sent.zip')
+  try {
+    writeFileSync(zip, packFile(filesOf(join(values.packs, values.pack))))
+    const newPage = async (words: string): Promise<Page> => {
+      const it = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage()
+      it.on('console', message => said.push(message.text()))
+      await it.goto(`${address}${words}#${ticket}`)
+      return it
+    }
+    const it = await newPage('?pack=sent'), note = it.locator('#note')
+    await note.getByText('Or drop it onto this page').waitFor()
+    await it.screenshot({ path: join(values.out, 'sent-empty.png') })
+    const choosing = it.waitForEvent('filechooser')
+    await it.locator('#play', { hasText: 'Open the file you were sent' }).click()
+    await (await choosing).setFiles(zip)
+    await it.locator('#start.brand').waitFor()
+    const name = await it.title()
+    await sleep(500)
+    await it.reload()
+    await it.locator('#start.brand').waitFor()
+    check(name !== NAME && await it.title() === name, `a friend opens the file, and it is there again the next evening: "${name}", ${await note.textContent()}`)
+    await it.screenshot({ path: join(values.out, 'sent.png') })
+    await it.locator('#play').click()
+    await until('game', async () => (await it.locator('#stage').isVisible()) && (await it.locator('#progress').isHidden()), 120)
+    check(true, 'and he plays it')
+    await it.close({ runBeforeUnload: false })
+
+    const stranger = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage()
+    await stranger.goto(`${address}?pack=sent`)
+    await stranger.locator('#note button', { hasText: 'Open it' }).waitFor()
+    await stranger.screenshot({ path: join(values.out, 'sent-stranger.png') })
+    check(await stranger.locator('#choose').isVisible(), `who has no folder of the game here yet is asked for both: "${await stranger.locator('#note').textContent()}"`)
+
+    if (values.browser !== 'chromium') return // Playwright drops files into no other one.
+    const plain = await newPage(''), session = await plain.context().newCDPSession(plain)
+    await plain.locator('#play').waitFor()
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await session.send('Input.dispatchDragEvent', { type, x: 640, y: 400, data: { items: [], files: [zip], dragOperationsMask: 1 } })
+    await plain.locator('#start.brand').waitFor()
+    await sleep(500)
+    await plain.reload()
+    await plain.locator('#start.brand').waitFor()
+    check(await plain.title() === name, 'dropped onto the usual page it stays too')
+  } finally {
+    await browser.close()
+  }
+}
+
 async function press(game: Game, name: string): Promise<void> {
   for (let tries = 0; ; tries++) {
     const window = (await game.windows()).find(it => it.name === name)
@@ -302,7 +351,7 @@ for (const [name, play] of Object.entries({
     await start('empty', 1440, 900, false)
     await start('phone', 390, 760, false)
   },
-  github, mine, skirmish, room,
+  github, mine, sent, skirmish, room,
 })) if (values.only.split(',').includes(name)) {
   console.log(`-- ${name}`)
   await play().catch((error: unknown) => {

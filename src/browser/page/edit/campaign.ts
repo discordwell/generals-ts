@@ -15,7 +15,8 @@ import { SORTS } from '../../../packs/assets.ts'
 import { saveFile } from '../../desktop-page.ts'
 import { pictureFor } from '../brand.ts'
 import { type Desk, folderOf, type Origin, type Panel, type PanelKind } from './desk.ts'
-import { allDrafts, dropDraft, keepDraft, keepTried, type Tried } from './drafts.ts'
+import { copyText } from '../room.ts'
+import { allDrafts, dropDraft, keepDraft, keepTried, SENT, type Tried } from './drafts.ts'
 import { check, choice, field, make, press, said, text, wear } from './look.ts'
 import { renew, soon } from './renew.ts'
 import type { OnShelf, Shelf } from './shelf.ts'
@@ -198,7 +199,7 @@ class CampaignTab implements Panel {
       make('h3', { textContent: 'Missions' }), make('ol', {}, ...draft.missions.map((mission, n) => make('li', {}, make('button', { type: 'button', ariaPressed: String(mission.key === this.key), data: { key: mission.key }, onclick: () => this.show(mission.key) }, `${n + 1}. ${mission.name}`, make('small', { textContent: ways(mission) }))))),
       make('div', { className: 'row' }, earlier, later, press('Add this map', () => this.attempt(() => this.add(kept)))),
       others.length > 0 ? field('Add another', choice([['', 'a map of yours'], ...others.map(({ id, title }): [string, string] => [id, title])], '', id => this.attempt(() => this.add(others.find(one => one.id === id)!)))) : '',
-      make('div', { className: 'row' }, Object.assign(press('Play the campaign', () => void this.play(), 'In a page beside this one'), { className: 'main' }), press('Save as a pack', () => void this.save(), 'One file, for whoever shall play it')),
+      make('div', { className: 'row' }, Object.assign(press('Play the campaign', () => void this.play(), 'In a page beside this one'), { className: 'main' }), press('Give it to a friend', () => void this.give(), 'As one file')),
       ...this.mistakes.slice(0, 8).map(({ file, text }) => make('div', { className: 'wrong', textContent: `${file}: ${text}` })),
       make('div', { className: 'row' }, this.before.length > 0 ? press('Take the last change back', () => this.keep(this.before.pop()!)) : null, press('Another campaign', () => this.begin()), press('Delete it', () => void this.drop())),
     ]
@@ -248,12 +249,22 @@ class CampaignTab implements Panel {
       return null
     }
   }
-  private async save(): Promise<void> {
+  private async give(): Promise<void> {
     const { draft } = this, pack = draft && await this.making(draft, true)
     if (!draft || !pack) return
-    saveFile(`${pathName(draft.name, 'campaign')}.zip`, new Blob([pack.file], { type: 'application/zip' }))
+    const name = `${pathName(draft.name, 'campaign')}.zip`, save = (): void => saveFile(name, new Blob([pack.file], { type: 'application/zip' }))
+    save()
     if (this.draft?.id === draft.id) this.keep({ ...this.draft, version: draft.version + 1 })
-    this.desk.say('Whoever opens this file with ?pack=mine behind the address of the page can play it. docs/pack-brand.md says how it gets an address.')
+    // Nobody else comes to a page of this machine.
+    const link = /^(localhost|127\.|\[::1)/.test(location.hostname) ? '' : new URL(`?pack=${SENT}`, location.href).href
+    const copy: HTMLButtonElement = press('Copy link', () => void copyText(link).then(() => { copy.textContent = 'Copied' }))
+    const dialog = make('dialog', { className: 'give', onclose: () => dialog.remove() }, make('h2', { textContent: 'Give it to a friend' }),
+      make('p', {}, 'Send him the file ', make('b', { textContent: name }), ', which lies with your downloads now', link === '' ? '. He drops it onto the start page of the game, and plays.' : ', and this link:'),
+      ...link === '' ? [] : [make('div', { className: 'link' }, make('output', { textContent: link }), copy), make('p', { textContent: 'The page behind it asks him for the file, and he plays. It stays in his browser.' })],
+      make('p', {}, make('small', { textContent: 'To play it together you need not send the file: press "Play the campaign", then MULTIPLAYER, ONLINE and CREATE GAME, and send the link of the room.' })),
+      make('div', { className: 'buttons' }, press('Save the file again', save), Object.assign(press('Good', () => dialog.close()), { className: 'main' })))
+    this.left.closest('.edit')!.append(dialog)
+    dialog.showModal()
   }
   private async play(): Promise<void> {
     // Who has not clicked a moment ago may open no other page, so it is opened first.

@@ -31,3 +31,8 @@ const TRIED = 'pack'
 export interface Tried { readonly file: Uint8Array<ArrayBuffer>; readonly staysHere: boolean }
 export const keepTried = async (pack: Tried): Promise<void> => void (await done((await store('tried', 'readwrite')).put(pack, TRIED)))
 export const tried = async (): Promise<Tried | null> => await done((await store('tried', 'readonly')).get(TRIED) as IDBRequest<Tried | undefined>) ?? null
+
+/** `?pack=sent` is the page for a pack that somebody has got from a friend: it asks for the file, and has it from here the next evening. */
+export const SENT = 'sent'
+export const keepSent = async (file: Uint8Array<ArrayBuffer>): Promise<void> => void (await done((await store('tried', 'readwrite')).put(file, SENT)))
+export const sent = async (): Promise<Uint8Array<ArrayBuffer> | null> => await done((await store('tried', 'readonly')).get(SENT) as IDBRequest<Uint8Array<ArrayBuffer> | undefined>) ?? null

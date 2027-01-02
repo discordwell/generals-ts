@@ -258,7 +258,7 @@ Twelve of the twenty people have to live.`)
   await field('right', 'Armies').locator('select').selectOption('own')
   await page.waitForTimeout(400)
   await e.shot('campaign')
-  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), e.button('Save as a pack').click()]), path = join(out, 'wolves.zip')
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), e.button('Give it to a friend').click()]), path = join(out, 'wolves.zip')
   await file.saveAs(path)
   return path
 }

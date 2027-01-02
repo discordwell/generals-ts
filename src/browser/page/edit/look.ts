@@ -27,6 +27,9 @@ const STYLE = `
 .edit .kinds { flex: 1 0 10rem; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 0 .5rem; border-top: 1px solid #3b3a31 }
 .edit .strokes { display: grid; gap: .35rem }
 .edit dialog.newmap { width: 24rem; font-size: 1rem }
+.edit dialog.give { width: 32rem; font-size: 1rem }
+.edit dialog.give .link { display: flex; align-items: center; gap: .6rem }
+.edit dialog.give output { flex: 1; min-width: 0; padding: .35rem .6rem; border: 1px solid var(--edge); border-radius: .25rem; background: #131310; overflow-wrap: anywhere; user-select: all }
 .edit .tools.head { padding-bottom: .6rem; border-bottom: 1px solid #3b3a31 }
 .edit input[type=range] { padding: 0; accent-color: var(--mark) }
 .edit .swatches { flex: 1 0 10rem; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 .7rem .7rem; border-top: 1px solid #3b3a31 }
