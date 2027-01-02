@@ -258,6 +258,14 @@ test('the first game gets sentences by their numbers, and is offered none that c
   assert.ok(find(THEN, '', true).length > 30)
 })
 
+test('of a wave one reads where it goes, and not that it stands there at once', () => {
+  const { doc, ground } = field()
+  put(doc, ground, 'wave', [200, 200], [700, 700])
+  const wave = [...doc.map.scripts.values()].find(({ name }) => name === 'Wave 1')!
+  assert.equal(sayAll(THEN, wave.then[0]!), 'Wave 1 arrives, and goes to Wave 1: to.')
+  assert.ok(find(THEN, 'spawn').some(({ name }) => name === 'CREATE_REINFORCEMENT_TEAM'), 'by the word of the original one finds it still')
+})
+
 test('what is said at the beginning comes one behind the other, so that one can read it', () => {
   const { doc, ground } = field(), { map } = doc
   put(doc, ground, 'talk')

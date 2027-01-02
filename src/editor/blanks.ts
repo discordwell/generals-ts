@@ -119,12 +119,12 @@ export type Piece = string | { readonly blank: number; readonly kind: KindOfBlan
 /** A condition or a deed as the original knows it. `menu` is where its editor has it: the last one is its short name. */
 export interface Kind { readonly number: number; readonly name: string; readonly menu: readonly string[]; readonly pieces: readonly Piece[]; readonly kinds: readonly KindOfBlank[] }
 
-/** The original's words here are 'True.' and 'False.' */
-const AT_ONCE: ReadonlyMap<string, string> = new Map([['CONDITION_TRUE', 'At once.'], ['CONDITION_FALSE', 'Never.']])
+/** In place of the original's words: 'True.', 'False.', and 'Spawn an instance of .. at ..', though who comes begins at the way point of his group and goes to this one (ScriptActions::doCreateReinforcements). */
+const PLAINER: ReadonlyMap<string, string> = new Map([['CONDITION_TRUE', 'At once.'], ['CONDITION_FALSE', 'Never.'], ['CREATE_REINFORCEMENT_TEAM', '{TEAM} arrives, and goes to {WAYPOINT}.']])
 function kindsOf(rows: readonly Row[]): ReadonlyMap<string, Kind> {
   return new Map(rows.map(([number, name, menu, sentence]) => {
     const kinds: KindOfBlank[] = []
-    const pieces = (AT_ONCE.get(name) ?? sentence).split(/(\{\w+\})/).filter(piece => piece !== '').map((piece): Piece => {
+    const pieces = (PLAINER.get(name) ?? sentence).split(/(\{\w+\})/).filter(piece => piece !== '').map((piece): Piece => {
       if (!/^\{\w+\}$/.test(piece)) return piece
       kinds.push(piece.slice(1, -1) as KindOfBlank)
       return { blank: kinds.length - 1, kind: kinds.at(-1)! }

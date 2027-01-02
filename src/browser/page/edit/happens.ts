@@ -50,7 +50,7 @@ const STYLE = `
 .edit .happens .who { display: grid; grid-template-columns: 4.2rem 1fr; gap: .4rem; margin: .3rem 0 }
 .edit .happens .who .pick { grid-column: 1 / -1 }
 .edit .happens.over { padding: .4rem .8rem .5rem; background: #1b1b16f0 }
-.edit .happens .time { position: relative; height: 3.4rem; margin: .1rem .3rem 0; border-top: 2px solid #55533f }
+.edit .happens .time { position: relative; height: 4.65rem; margin: .1rem .3rem 0; border-top: 2px solid #55533f }
 .edit .happens .time button { position: absolute; border: 0; padding: 0; background: none; font-size: .78rem; font-weight: 400; color: inherit }
 .edit .happens .time button::before { content: ''; position: absolute; left: -4px; bottom: 100%; margin-bottom: .1rem; width: 8px; height: 8px; border-radius: 50%; background: var(--mark) }
 .edit .happens .time button.left { transform: translateX(-100%) }
@@ -189,11 +189,12 @@ class Happens implements Panel {
     const { played } = this.desk, { map } = this
     if (!played || map.scripts.size === 0) return this.below.replaceChildren()
     const seen = new Set(played.scripts.map(({ id }) => id)), not = inOrder(map.scripts).filter(({ id }) => !seen.has(id)), end = endOf(map, played), line = make('div', { className: 'time' })
-    /** Where the last name ends in each of two rows, in parts of the whole: names do not lie over each other. */
-    const ends = [0, 0]
+    /** Where the last name ends in each row, in parts of the whole: names do not lie over each other. */
+    const ends = [0, 0, 0]
     for (const { id, at: [first = 0], count } of played.scripts.toSorted((a, b) => a.at[0]! - b.at[0]!)) {
-      const script = map.scripts.get(id), part = Math.min(1, first / Math.max(1, played.seconds)), wide = ((script?.name.length ?? 0) + 6) * 0.011, row = ends.findIndex(end => end <= part)
+      const script = map.scripts.get(id), part = Math.min(1, first / Math.max(1, played.seconds)), wide = ((script?.name.length ?? 0) + 6) * 0.011
       if (!script) continue
+      const row = script.then.every(({ name }) => name === 'SET_MILLISECOND_TIMER') ? -1 : ends.findIndex(end => end <= part) // Who only sets a clock has a point and no name: what happens then is the news.
       const point = make('button', { type: 'button', title: `${clock(first)} ${script.name}${count > 1 ? `, ${count} times in all` : ''}`, onclick: () => this.show(id) }, ...row < 0 ? [] : [`${clock(first)} ${script.name}`])
       point.style.left = `${part * 100}%`
       point.style.top = `${Math.max(0, row) * 1.25 + 0.7}rem`
