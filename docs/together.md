@@ -58,6 +58,7 @@ A mission stays what it is, the game of one player (`GAME_SINGLE_PLAYER`), and i
 | A unit that a script wants to be chosen | By any of them |
 | A window that stops the time | The time stands until all there have read it, or the host |
 | The film before a mission | Until all there have pressed Escape, or the host |
+| The chances of a mission | Those with which it begins for one alone, each time the same. With others its scripts do what nobody has tried: one game in sixty of one mission was won in its first second |
 | Trees and small things that the options switch off | As in any game over a line: they are there |
 | The menu with the Escape key | The game goes on behind it. Shift P asks for a pause |
 | Giving up | Does nothing: it would be for all |

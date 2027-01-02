@@ -381,7 +381,7 @@ export function setCrewMission({ campaign, mission, difficulty, rankPoints }: Cr
 }
 
 /**
- * Begins a mission over a line for all who sit in the room. The mission itself is the same as when one plays it alone: GameLogic has the mode of a single player. `game` is the room, of which the mission knows nothing but the seed of its chances.
+ * Begins a mission over a line for all who sit in the room. The mission itself is the same as when one plays it alone: GameLogic has the mode of a single player. `game` is the room, of which the mission knows nothing.
  */
 export function startCrewGame(game: GameInfo, localSlot: number, line: Line, mission: CrewMission): void {
   if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
@@ -390,6 +390,9 @@ export function startCrewGame(game: GameInfo, localSlot: number, line: Line, mis
 
   for (let i = 0; i < MAX_SLOTS; ++i) if (game.getConstSlot(i)!.isHuman()) game.getSlot(i)!.setIP(i + 1)
   game.m_inGame = true
+  // Whoever plays a mission alone begins with these chances each time, and so its makers have tried it. With those of the room one game in sixty of the GLA's fourth one was won in its first second: a script that looks for the
+  // money of a load came before the one that takes the money of the beginning away.
+  game.setSeed(0)
   game.setLocalIP(localSlot + 1)
   G.TheNetwork = new Network(line, game, localSlot)
   const seats = Array.from({ length: MAX_SLOTS }, (_, slot) => slot).filter(slot => game.getConstSlot(slot)!.isHuman())
