@@ -10,7 +10,7 @@ def plate(b, up):
     def level(paint):
         def skin(c): at = c.P, c.z; c.P = c.P - (0, 0, up); c.z = c.P[:, 2]; paint(c); c.P, c.z = at      # the shade is reckoned from where it lies
         return skin
-    b.on('ABSDILINK2', lean=put((0, 0, up))); b.round([(.1, 32), (1.9, 30.7), (1.9, 22.3), (.2, 21.8)], put((MID, 0, 0), UP), level(lambda c: skirt(c, False)), 36, fine=.8); b.floor(circle(23, 30), .5, level(shaft_floor))
+    b.on('ABSDILINK2', lean=put((0, 0, up))); b.round([(.1, 31.8), (1.9, 30.5), (1.9, 22.3), (.2, 21.8)], put((MID, 0, 0), UP), level(lambda c: skirt(c, False)), 36, fine=.8); b.floor(circle(23, 30), .5, level(shaft_floor))
     for plan, high in ((box(-56.7, -12.7, 2.8, 29.6), 1.3), (box(-38.6, -13.8, -26.2, -3.9), 1.3), (box(-21, 2, -15.5, 18.5), .95)): b.stack(plan, [(.1, 0), (high, 0)], level(yard), fine=.8)
     b.on('body')
 

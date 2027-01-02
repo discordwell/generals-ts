@@ -67,16 +67,49 @@ def scrap(b, M, size, paint, back, seed=1, curve=.05):
 def bare_iron(c): c.lay(c.all, IRON_, .9); c.lay(.55 * step(.5, .66, cloud(c.P, .5, 4, 2)), RUST * .9); c.col = c.col * (.62 + .5 * step(-.2, .9, c.N[:, 2]))[:, None]; c.lies -= .8
 def torn_edge(c): c.lay(c.all, BRIGHT); c.col = c.col * (.62 + .6 * cloud(c.P, .9, 5, 2))[:, None]; c.lies -= .8; c.edge = c.edge * 0 + 9
 def cave(c): c.lay(c.all, CAVE); c.lay(.35 * step(.5, .7, cloud(c.P, .35, 8, 3)), IRON_ * .7); c.lies -= 1; c.bare = c.all * .6
-def struck(b, fires, holes=(), much=1., seed=7, lit=0.):
-    """All that has been built: burnt at `fires` (x, y, z, radius), each drawn out to the same side, and shot through at `holes` (x, y, z, radius): black, with a bright torn edge and a grey splash. What lies between stays clean, and so does the army's colour. lit: so much of its light by night what shines keeps under the soot, as windows that are whole."""
+def pierced(c, holes):
+    """Where shells have gone through: a small dark middle of no clean form, out of which the bare metal is torn in splinters, far to one side and hardly to the other. Each is another one, by its number."""
+    for i, (x, y, z, r) in enumerate(holes):
+        q = c.P - (x, y, z); near = np.nonzero((q * q).sum(1) < (4.4 * r) ** 2)[0]
+        if not len(near): continue
+        g = np.random.default_rng(900 + i); n = unit(c.N[near].mean(0) + 1e-9); u = unit(np.cross(V(.02, .01, 1), n)); v = np.cross(n, u); q = q[near]; t = np.arctan2(q @ v, q @ u); w = g.uniform(0, 2 * np.pi, 8); d = np.linalg.norm(q, axis=1) / r + .3 * (cloud(c.P[near], 1.3, 11 + i, 2) - .5)
+        edge = .7 * (1 + .22 * np.sin(2 * t + w[0]) + .16 * np.sin(3 * t + w[1])); side = (.5 + .5 * np.cos(t - w[3])) ** 1.2; ray = cloud(np.c_[np.cos(t) * 2.1 + 9 * i, np.sin(t) * 2.1, d * .22], 1., 50 + i, 3); far = edge + .2 + (.22 + 1.6 * side) * step(.3, .7, ray)
+        on = lambda k: np.bincount(near, k, len(c.P)); c.lay(on(.5 * step(3.9, 1.4, d + .9 * (cloud(c.P[near], .8, 7, 2) - .5))), SOOT)
+        c.lay(on(step(far + .12, far - .22, d) * (.98 - .6 * np.clip((d - edge) / (far - edge), 0, 1)) * step(.26, .48, cloud(c.P[near], 2.3, 31 + i, 2) + .2 * side)), BRIGHT * .94); c.lay(on(step(edge + .1, edge - .14, d)), DARK * .4); c.lies -= on(1.2 * step(2.4, 1.6, d))
+def apart(spots, more=2.5):
+    """Of these places of shells (x, y, z, radius) those that do not touch one that came before"""
+    out = []
+    for p in spots:
+        if all(math.dist(p[:3], q[:3]) > more * (p[3] + q[3]) for q in out): out.append(p)
+    return out
+def calibre(g, n): return .4 + 1. * g.uniform(0, 1, n) ** 2.          # many small holes and few large ones
+
+def struck(b, fires, holes=(), much=1., seed=7, spare=()):
+    """All that has been built: burnt at `fires` (x, y, z, radius), each drawn out to the same side, and shot through at `holes` (x, y, z, radius). What lies between stays clean, and so does the army's colour. spare: paints that no soot reaches, as of windows that are whole and lit."""
     def over(paint):
         def skin(c):
-            paint(c); team, col, glow = c.team.copy(), c.col.copy(), c.glow.copy(); charred(c, fires, much, seed); c.glow = np.maximum(c.glow, glow * lit)
-            for x, y, z, r in holes:
-                q = c.P - (x, y, z); d = np.linalg.norm(q, axis=1) / r
-                if d.min() > 3.4: continue
-                turn = np.arctan2(q[:, 2] + .3 * q[:, 0], q[:, 1] - .3 * q[:, 0]); d = d * (1 + .13 * np.sin(3 * turn + x) + .1 * np.sin(5 * turn + 2 * y)); c.lay(.45 * step(3., 1.5, d + 1.2 * (cloud(c.P, .8, 7, 2) - .5)), SOOT); c.lay(.85 * band(.95, 1.42, d, .14), BRIGHT * .95); c.lay(step(1.05, .85, d), DARK * .5); c.lies -= step(2., 1.5, d)
-            k = np.clip(team, 0, 1); c.col = mix(c.col, col, .88 * k); c.team = np.maximum(c.team, .92 * team)
+            paint(c); team, col = c.team.copy(), c.col.copy(); charred(c, fires, much, seed); pierced(c, holes); k = np.clip(team, 0, 1); c.col = mix(c.col, col, .88 * k); c.team = np.maximum(c.team, .92 * team)
         return skin
     for p in b.pieces:
-        if p.paint not in (bare_iron, torn_edge, cave): p.paint = over(p.paint)
+        if p.paint not in (bare_iron, torn_edge, cave, *spare): p.paint = over(p.paint)
+def frosted(pieces, much=1., seed=61):
+    """Ragged patches on slanting steel, most of them high up, where no soot is: paler and cooler, and with a thin frost in the snow (more, and the same number would lay a brown film of sand on them in the desert); between them fine ragged soot. After `struck`"""
+    def over(paint):
+        def skin(c):
+            paint(c); team = np.clip(c.team, 0, 1); ragged = cloud(c.P, .15, seed, 4); black = step(.5, .6, cloud(c.P, .27, seed + 9, 5) - .5 * (ragged - .5)) * (1 - team); c.lay(.78 * black, SOOT * .8); c.lies -= black
+            k = much * step(.34, .55, c.N[:, 2]) * step(.38, .5, ragged + .012 * (c.z - 6)) * step(.07, .14, c.col.mean(1)) * step(.66, .52, c.col.mean(1)) * (1 - team); c.col = c.col * (1 + k[:, None] * V(.16, .26, .36)); c.lies += k * (.6 - .22 * step(.8, .95, c.N[:, 2]) - c.lies)
+        return skin
+    for p in pieces: p.paint = over(p.paint)
+def domed(pieces, mid, by=16):
+    """What is level in these pieces has the light of something that falls away on all sides, by so many degrees: from what is quite level the wind takes half of the snow in the drawing"""
+    for p in pieces:
+        R = p.places[0][:3, :3]
+        for sh in p.sheets: n = np.array(sh.normal, float) @ R.T; out = unit((p.places[0] @ np.c_[sh.at, np.ones(len(sh.at))].T).T[:, :3] * (1, 1, 0) - (*mid, 0)); k = (n[:, 2] > .97)[:, None]; t = math.radians(by); sh.normal = np.where(k, out * math.sin(t) + V(0, 0, math.cos(t)), n) @ R
+def within(c, mask, *paints):
+    """Lays these paints, but only where the mask says so"""
+    old = {k: np.copy(getattr(c, k)) for k in ('col', 'lies', 'rough', 'glow', 'team', 'bare')}
+    for paint in paints: paint(c)
+    for k, was in old.items(): m = mask if was.ndim == 1 else mask[:, None]; setattr(c, k, was * (1 - m) + getattr(c, k) * m)
+def indoors(paint, dark=.4):
+    """What one sees through a hole in a roof or a wall: no sun, no sand and no snow comes there"""
+    return lambda c: (paint(c), np.multiply(c.col, dark, out=c.col), setattr(c, 'bare', c.all * 1.), setattr(c, 'lies', c.all * -2.))
