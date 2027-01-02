@@ -77,6 +77,9 @@ export class Letters {
     }
     if (!letter) return
     if (letter.number === guest.newest) this.newestAt = cameAt
+    // `at` is a time of the match. While its clock stands, or goes slowly since the machine has too much to do, each letter comes later by what it has lost, and not since its way was longer. Else this page took itself for so much ahead for up to a
+    // minute, and its pictures were of long ago for the worker that draws: it showed 30 a second in place of 60 behind a pause and at the beginning, and in a large battle hardly any.
+    if (speed < 100) this.pace.restart()
     this.answers.confirm(...guest.confirmation(), this.newestAt)
     this.events.push(...letter.events)
     for (const cell of letter.cells) this.cells.push(cell)

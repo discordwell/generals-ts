@@ -111,3 +111,25 @@ test('when the host goes back in the match, or a page was away for long, it goes
     assert.equal(letters.backTo, jump < 0 ? 1000 + 451 + jump : null)
   }
 })
+
+// Behind a pause the page took itself for so much ahead for up to a minute, and its pictures were of long ago for the worker that draws: 30 a second in place of 60, and hardly any in a large battle. So it was at each beginning, while the clock waits for all.
+test('when the clock of the match has stood still, or went slowly for a while, what is shown is of now again at once', () => {
+  for (const [name, clockAt, speedAt] of [
+    ['stood', (time: number) => time < 5000 ? time : Math.max(5000, time - 3000), (time: number) => time < 5000 || time >= 8000 ? 100 : 0],
+    ['went slowly', (time: number) => time < 5000 ? time : time < 15_000 ? 5000 + (time - 5000) * 0.7 : time - 3000, (time: number) => time < 5000 || time >= 15_000 ? 100 : 70],
+  ] as const) {
+    const world = small(), viewer = new Viewer(0, SETTINGS), letters = new Letters(0, { across: 400, cells: CELLS }, { confirm: (newest, before) => viewer.confirm(newest, before), again: () => assert.fail('a letter did not fit') })
+    for (let n = 0; n < 900; n++) {
+      const time = n * PERIOD, clock = clockAt(time), now = time + 50
+      world.frame = 1000 + Math.round(clock / PERIOD)
+      world.see()
+      viewer.look(world)
+      letters.read({ bytes: viewer.letter(world, { x: 0, y: 0, across: 300, up: 200 }), at: clock, speed: speedAt(time), cameAt: now, isFirst: n === 0 }, now)
+      for (let left = letters.isReady ? letters.due(now, 1000) : 0; left > 0; left--) letters.next()
+      // So old is the last frame by the time of the line: FramePacer.takeNetworkPicture says it to the worker that draws.
+      const old = (letters.time(now) - letters.ran) * PERIOD
+      assert.ok(time < 1000 || old < 200, `${name}: ${(time / 1000).toFixed(1)} s, a frame of ${old.toFixed(0)} ms ago`)
+    }
+    assert.ok(Math.abs(letters.ran - 27 * 30) < 8, `${name}: ${letters.ran} frames`)
+  }
+})
