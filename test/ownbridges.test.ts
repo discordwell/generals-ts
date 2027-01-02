@@ -2,7 +2,7 @@
 // in the same way: a tank drives where the engine has the way, so ours has to lie there too, and nobody may look through a gap between two spans.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CrateBridges } from '../src/browser/bridges.ts'
+import { CrateBridges, RESTS } from '../src/browser/bridges.ts'
 import { CrateModels, type OwnAddress, type Sink } from '../src/browser/cratemodels.ts'
 import { type CrateHere, Player } from '../src/browser/d3d8play.ts'
 import { Recorder } from '../src/browser/d3d8record.ts'
@@ -35,11 +35,13 @@ const own: OwnModel = {
   materials: [{ name: 'stone', isArmy: false, isTwoSided: false, holes: 0, colour: [1, 1, 1], metal: 0, rough: 1, shade: 0, bend: 1, lies: false, glow: [0, 0, 0], pictures: [-1, -1, -1, -1] }],
   meshes: [piece('bridge_left', -50, -30), piece('bridge_span', -30, 30), piece('bridge_right', 30, 50), piece('bridge_span shadow', -30, 30)],
 }
+/** It lies there for as many pictures as ours wait for. */
+const rest = (bridges: CrateBridges, one: W3DBridge): void => { for (let i = 0; i < RESTS; i++) bridges.show([one]) }
 /** What the crate is told of it */
 function told(one: W3DBridge, ours: string[]): { bridges: CrateBridges; theirs: Theirs[] } {
   const theirs: Theirs[] = [], sink: Sink = { addModel: () => 7, addAnimation: () => 0, addSkin: () => true, addOwn: (_, __, them) => void theirs.push(them) }
   const bridges = new CrateBridges(new CrateModels([], sink, new Map<string, OwnAddress>(ours.map(name => [name, { address: `${name}.glb`, men: null, treads: [] }]))))
-  bridges.show([one])
+  rest(bridges, one)
   return { bridges, theirs }
 }
 const near = (a: number[], b: number[]): void => a.forEach((value, i) => assert.ok(Math.abs(value - b[i]!) < 1e-3, `${a} and not ${b}`))
@@ -69,8 +71,21 @@ test('a bridge is ours by its model, or by its model with one picture, and it is
   const { bridges, theirs } = told(one, ['stone grey', 'stone_d'])
   assert.equal(bridges.lookOf(one), 7)
   Object.assign(one, { m_modelName: 'stone_d', m_changes: 2 })
-  bridges.lookOf(one)
-  bridges.lookOf(one)
+  rest(bridges, one)
+  assert.equal(theirs.length, 2)
+})
+
+// Each place is a model of its own on the graphics card: with the mouse a bridge would come to hundreds of them.
+test('a bridge that goes along with the mouse in the editor is ours again when it lies still, and those beside it are ours all the time', () => {
+  const [moves, lies] = [bridge(new Vector3(0, 0, 0), new Vector3(100, 0, 0)), bridge(new Vector3(0, 90, 0), new Vector3(100, 90, 0))], { bridges, theirs } = told(lies, ['stone'])
+  for (let x = 0; x < 200; x++) {
+    moves.m_end.X++
+    for (const one of [moves, lies]) one.m_changes++
+    bridges.show([moves, lies])
+    assert.deepEqual([bridges.lookOf(moves), bridges.lookOf(lies)], [null, 7])
+  }
+  rest(bridges, moves)
+  assert.equal(bridges.lookOf(moves), 7)
   assert.equal(theirs.length, 2)
 })
 

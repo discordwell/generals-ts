@@ -9,9 +9,11 @@ import type { CrateModels } from './cratemodels.ts'
 const DEEPER = 5
 /** So many places along it are asked how low the ground is, and three across. */
 const LOOKS = 24
+/** So many pictures long it has to lie where it lies, and then ours is put together for it: each place is a model of its own, and in the editor the end of a bridge goes along with the mouse. */
+export const RESTS = 10
 
-/** One of them as the crate has it. Null: there is none of ours. */
-interface Laid { changes: number; look: number | null; place: [number, number, number]; reach: number }
+/** One of them as the crate has it. `look` is null when there is none of ours, or not yet: it still has to rest for so many pictures. */
+interface Laid { changes: number; where: string; rests: number; look: number | null; place: [number, number, number]; reach: number }
 
 export class CrateBridges {
   private readonly models: CrateModels
@@ -23,6 +25,10 @@ export class CrateBridges {
 
   /** These are drawn in this picture. True if there are some for which we have a file. */
   show(bridges: readonly W3DBridge[]): boolean {
+    for (const bridge of bridges) {
+      const known = this.of(bridge)
+      if (known.rests > 0 && --known.rests === 0) Object.assign(known, this.meet(bridge))
+    }
     this.shown = bridges.filter(bridge => this.lookOf(bridge) !== null)
     return this.shown.length > 0
   }
@@ -40,14 +46,17 @@ export class CrateBridges {
   }
 
   private of(bridge: W3DBridge): Laid {
-    let known = this.known.get(bridge)
-    if (known?.changes !== bridge.m_changes) this.known.set(bridge, (known = this.meet(bridge)))
-    return known
+    const known = this.known.get(bridge), { m_changes: changes, m_start: from, m_end: to } = bridge
+    if (known?.changes === changes) return known
+    // The editor lays all of them anew when one has moved.
+    const where = [bridge.m_modelName, bridge.m_textureName, from.X, from.Y, from.Z, to.X, to.Y, to.Z].join(), now = known?.where === where ? Object.assign(known, { changes }) : { changes, where, rests: RESTS, look: null, place: [0, 0, 0] as Laid['place'], reach: 0 }
+    this.known.set(bridge, now)
+    return now
   }
-  private meet(bridge: W3DBridge): Laid {
-    const { m_start: from, m_end: to, m_changes: changes } = bridge, pieces = bridge.getPieces()
+  private meet(bridge: W3DBridge): Pick<Laid, 'look' | 'place' | 'reach'> {
+    const { m_start: from, m_end: to } = bridge, pieces = bridge.getPieces()
     const place: Laid['place'] = [(from.X + to.X) / 2, (from.Y + to.Y) / 2, (from.Z + to.Z) / 2]
-    if (!pieces) return { changes, look: null, place, reach: 0 }
+    if (!pieces) return { look: null, place, reach: 0 }
     const { x, y, z, list } = pieces, axes = ['X', 'Y', 'Z'] as const, short = (value: number): number => Math.round(value * 1e5) / 1e5
     // Around all of it: where its corners lie along X, Y and Z of its model
     const least = [Infinity, Infinity, Infinity], most = [-Infinity, -Infinity, -Infinity]
@@ -67,7 +76,7 @@ export class CrateBridges {
     const look = this.models.bridge([`${model} ${picture}`, model], corners, list.map(({ name, offset }) => ({
       name: `bridge_${name}`, way: axes.flatMap((axis, i) => [x[axis], y[axis], z[axis], from[axis] - place[i]! + x[axis] * offset]).map(short),
     })))
-    return { changes, look, place, reach: look === null ? 0 : place[2] - this.lowestBelow(spot, place, least, most) + DEEPER }
+    return { look, place, reach: look === null ? 0 : place[2] - this.lowestBelow(spot, place, least, most) + DEEPER }
   }
   private lowestBelow(spot: (at: readonly number[]) => number[], place: readonly number[], least: readonly number[], most: readonly number[]): number {
     const ground = G.TheTerrainRenderObject
