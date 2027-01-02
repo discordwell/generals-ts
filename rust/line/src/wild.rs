@@ -559,7 +559,7 @@ fn settingsOf(seed: u32, maps: &[(String, usize)], words: &Words) -> (String, Ve
     (start::withBalance(&text, words.get("balance")).unwrap_or_else(|error| panic!("{error}")), (0..people as u8).collect())
 }
 
-/// Each game is played by three machines: one thread, several from the end of every batch, and one that again and again goes on from the state of the first. By Optimized on a fourth nobody dozes.
+/// Each game is played by three machines: one thread, several from the end of every batch, and one that again and again goes on from the state of the first, every eighth time as somebody who comes late and has nothing of the game yet. By Optimized on a fourth nobody dozes.
 fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
     let (text, slots) = settingsOf(seed, maps, words);
     let isOptimized = words.get("rules") != Some("original");
@@ -590,6 +590,9 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
         let (mut known, mut owners) = (std::collections::BTreeSet::new(), crate::whole::Owners::new());
         for step in 0..steps {
             if step % every == 0 {
+                if step > 0 && step % (every * 8) == 0 {
+                    third = begin(1)
+                }
                 third.take(&first.state()).unwrap_or_else(|error| panic!("the state: {}", error.0))
             }
             let mut orders = orders(&mut first.world, dice, &people, &mut away, pace);
