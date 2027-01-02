@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Even, everyOf, isUnseen, LEVELS, shownOf, sixtyOf, Sparing, TELLS } from '../src/browser/sparing.ts'
+import { Even, everyOf, isPictureDue, isUnseen, LEVELS, shownOf, sixtyOf, Sparing, TELLS } from '../src/browser/sparing.ts'
 import { StepDown } from '../src/browser/stepdown.ts'
 import { WITHOUT } from '../src/rust/enhance.ts'
 
@@ -36,6 +36,15 @@ test('what went comes back some seconds after the battle, one thing after the ot
   assert.equal(level.at(-1), 0)
   assert.ok(level[28]! === LEVELS.length - 1 && level[34]! < LEVELS.length - 1)
   assert.equal(changes, 2 * (LEVELS.length - 2)) // That of 60 pictures is none on a screen with 60.
+})
+
+// Seen on a slow laptop in a war of eight: for twenty minutes all that had gone stayed away, though the rules needed a seventh of their time, since one long frame in some seconds began the waiting anew.
+test('it comes back in a war too, where some frames take long and most are short', () => {
+  let frame = 0
+  const war = (): number => ++frame % 400 === 0 ? 150 : frame % 20 === 0 ? 30 : 7
+  const { level } = play(300, (_, second) => second < 30 ? 36 : war())
+  assert.deepEqual([level[30], level.at(-1)], [LEVELS.length - 1, 0])
+  assert.ok(level.findLastIndex(it => it > 0) < 130, String(level.findLastIndex(it => it > 0)))
 })
 
 test('nothing goes to and fro where one thing more is always too much', () => {
@@ -82,6 +91,27 @@ test('pictures that take longer than a turn of the screen come evenly after two,
   const slow = new Even(), fast = new Even()
   for (let now = 0; now < 30_000; now += 50) (slow.took({ ...COST, worker: 90 }, STEP, now), fast.took({ ...COST, worker: 90 }, 1000 / 144, now))
   assert.deepEqual([slow.turns, fast.turns], [3, 7])
+})
+
+// The page tells of a turn of the screen only when the worker has answered the last one. Counted by turns a picture of 40 ms came each 83 ms, 12 a second and not 20.
+test('whoever needs several turns of the screen for a picture shows the next one as soon as that one has stood for them', () => {
+  const STEP = 1000 / 60
+  const inASecond = (took: number): number => {
+    const even = new Even()
+    let drawnAt = -Infinity, pictures = 0
+    for (let now = 0; now < 30_000;) {
+      let work = 0.1
+      if (isPictureDue(now, drawnAt, even.turns, STEP)) {
+        drawnAt = now
+        work = took
+        even.took({ ...COST, worker: took }, STEP, now)
+        if (now >= 20_000) pictures++
+      }
+      now = (Math.floor((now + work) / STEP + 1e-6) + 1) * STEP // The next turn behind the answer
+    }
+    return Math.round(pictures / 10)
+  }
+  assert.deepEqual([5, 20, 40, 70].map(inASecond), [60, 30, 20, 12])
 })
 
 test('pictures do not come sooner and later all the time where two turns are too much room and one is too little', () => {

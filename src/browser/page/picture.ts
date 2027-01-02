@@ -11,7 +11,7 @@ import { type Order, paintHere } from '../ownpaint.ts'
 import { linkTo } from '../link.ts'
 import { hasLittleMemory } from '../littlememory.ts'
 import { Camera, Turns } from '../pictureclock.ts'
-import { Even, everyOf, LEVELS, sixtyOf, type Spared } from '../sparing.ts'
+import { Even, everyOf, isPictureDue, LEVELS, sixtyOf, type Spared } from '../sparing.ts'
 import { type Chosen, Graphics, isWeak } from './graphics.ts'
 import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
@@ -92,7 +92,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   /** A map was loaded since the last picture of a game, or there was a film. */
   let isOther = false
   const even = new Even()
-  let isSettled = true, isNew = false, taken = 0, ticks = 0, tickedAt = 0, between = 1000 / 60
+  let isSettled = true, isNew = false, taken = 0, lastDrawn = -Infinity, tickedAt = 0, between = 1000 / 60
   /** Tools on a machine without a graphics card draw only the pictures that somebody asks for (tools/play.ts). All else goes on as if they were drawn. */
   let isAsked = true, drawn = 0
   const shown = (every: number): void => {
@@ -182,7 +182,8 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
       graphics.rest()
       shown(every)
     } else if (!isDue || player.isRehearsing && now < nextLoading) graphics.rest()
-    else if (++ticks % every === 0) {
+    else if (isPictureDue(now, lastDrawn, every, step)) {
+      lastDrawn = now
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
       if (!what.isAtOnce && isOther) (even.begin(), graphics.begin())

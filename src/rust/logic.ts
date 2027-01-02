@@ -736,7 +736,7 @@ export class RustLogic {
   goes(period: number): boolean {
     const logic = G.TheGameLogic!, network = G.TheNetwork
     const may = this.isApart && !this.isCalled && this.frame > 0 && !this.isFirst && !this.isChanged && !this.loaded && !this.hasGivenUp && !this.isHealing && this.least === 0 && logic.isInGame() && !logic.isInSinglePlayerGame() && !logic.m_startNewGame && logic.getFrame() === this.frame &&
-      !logic.isInReplayGame() && (network ? this.isFreeInRooms && network.isInGame() && network.m_line.until !== undefined && !network.isCatchingUp() : !isNetworkGame()) && !messagesIn(G.TheCommandList!).some(msg => ENDS.has(msg.getType()))
+      !logic.isInReplayGame() && (network ? this.isFreeInRooms && network.isInGame() && network.m_line.until !== undefined : !isNetworkGame()) && !messagesIn(G.TheCommandList!).some(msg => ENDS.has(msg.getType()))
     if (!may) {
       this.rest()
       return false

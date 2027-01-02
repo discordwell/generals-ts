@@ -309,7 +309,9 @@ export abstract class GameEngine extends SubsystemInterface {
     }
 
     // Whoever comes late to a game over a network shall not wait longer for the pictures of what has been.
-    if (G.TheNetwork?.isInGame() && G.TheNetwork.isCatchingUp() && Clock.QueryPerformanceCounter() - this.m_pictureBegun < HURRIED_PICTURE) return this.updateUnseen()
+    // Rules with a thread of their own wait for no picture, and a slow machine that is some seconds behind shows what it can.
+    const isHurried = this.m_logicElsewhere?.isFree ? G.TheNetwork?.isFarBehind() : G.TheNetwork?.isCatchingUp()
+    if (isHurried && G.TheNetwork!.isInGame() && Clock.QueryPerformanceCounter() - this.m_pictureBegun < HURRIED_PICTURE) return this.updateUnseen()
 
     // As in the C++ nothing else goes on while a loaded game waits for the others. Alone it waits for the card.
     if (G.TheGameLogic!.m_isWaitingForOthers) return (G.TheNetwork ? G.TheGameLogic! : this.m_logicElsewhere ?? G.TheGameLogic!).UPDATE()
@@ -385,6 +387,7 @@ export abstract class GameEngine extends SubsystemInterface {
     catchUp?(): void
     /** Whether its rules go by a clock of their own from now on, or still: a frame each `period` milliseconds. Then nobody calls for one, and `news` reads what has become of them since and says how many there were. */
     goes?(period: number): boolean
+    readonly isFree?: boolean
     /** They stand still when this returns. */
     rest?(): void
     news?(): number

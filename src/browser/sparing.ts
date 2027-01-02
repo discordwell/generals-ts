@@ -100,6 +100,9 @@ export class Sparing {
 export const everyOf = (step: number, pictures: number, spared: number): number =>
   Math.max(1, Math.floor(1000 / step / (Math.min(pictures, Math.max(spared, 60)) * 0.9)), spared < 60 ? Math.ceil(1000 / step / (spared * 1.1)) : 1)
 
+/** Whether it is time for the next picture, when each shall stand for so many turns of the screen. By the time and not by counting: while a picture is drawn the turns go by unheard. */
+export const isPictureDue = (now: number, drawnAt: number, every: number, step: number): boolean => now - drawnAt > (every - 0.5) * step
+
 /**
  * Whether a game that somebody plays alone stands still since nobody sees the page. The browser says when it is hidden. Where it does not, a page that is covered is only asked for no picture any more, and a slow computer asks for the next one late:
  * its clock goes on. `unasked`: so many milliseconds this thread has been free without being asked for one.

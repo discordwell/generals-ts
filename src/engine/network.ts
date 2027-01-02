@@ -135,6 +135,8 @@ export class Network extends SubsystemInterface {
   getLate(): number { return this.m_line.behind?.(Clock.QueryPerformanceCounter()) ?? 0 }
   /** Whoever comes back runs thousands of frames in a hurry, and nobody wants to hear them. A machine that is only too slow is not so far behind: the relay slows the clock for it. */
   isCatchingUp(): boolean { return this.m_due > 3 * LOGICFRAMES_PER_SECOND }
+  /** So far that a computer leads his army until he is here again (FAR in src/net/game.ts): all that his machine has is for the way there. */
+  isFarBehind(): boolean { return this.m_due > 15 * LOGICFRAMES_PER_SECOND }
   /** For whom the clock of the game stands still, or null. */
   getHeld(): Held | null { return this.m_held }
 

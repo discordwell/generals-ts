@@ -457,7 +457,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       LANRoomFile.strengths = () => (starting.m_logicElsewhere === logic ? logic.strengths() : [])
       if (hasEyes) Object.assign(self, { rust: logic })
       if (hasEyes || trial) measure(logic, 'UPDATE', times.logic)
-      const isCrowded = processors < logic.threads + 4 // The rules, this worker, the one that draws, and two halves for the page and what the browser does for it
+      isCrowded = processors < logic.threads + 4 // The rules, this worker, the one that draws, and two halves for the page and what the browser does for it
       let ranTo = 0
       logic.onTook = (ruled, told, late) => {
         keep(times.logic, ruled + told)
@@ -908,6 +908,12 @@ function isUnlimited(): boolean {
     (TheGlobalData.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
 }
 
+/** Milliseconds of the last round */
+let lastTook = 0
+/** So long from one round to the next while the rules have a clock of their own. Where there are too few processors this thread leaves half of its time to the rules and to who draws. */
+const untilNext = (): number => (sparing.level === 0 ? 0 : Math.max(sparing.now.rounds, isCrowded ? Math.min(2 * lastTook, LONGEST_ROUNDS) : 0))
+const LONGEST_ROUNDS = 250
+
 /** Whether it is time for the next frame. GameEngine::execute waits for that, a worker may not. */
 function isDue(now: number, screenStep: number): boolean {
   if (isUnlimited()) {
@@ -916,7 +922,7 @@ function isDue(now: number, screenStep: number): boolean {
   }
   if (isDivided && !G.TheFramePacer!.isCoupled()) {
     due = now
-    if (rules?.isFree) return (rules.hasNews && now - last >= sparing.now.rounds - 1) || now - last > UNSEEN
+    if (rules?.isFree) return now - last >= (rules.hasNews ? untilNext() - 1 : Math.max(UNSEEN, untilNext()))
     return G.TheNetwork?.isInGame() ? G.TheFramePacer!.isRoundDue(now - last) : now - last > G.TheFramePacer!.getWait(engine!.getFramesPerSecondLimit()) - 0.5
   }
   if (!G.TheFramePacer!.isCoupled()) {
@@ -950,7 +956,8 @@ function frame(now: number, screenStep: number): boolean {
   running.serviceWindowsOS() // Else what the player has done waits for the round behind this one.
   running.update()
   stage?.passed()
-  keep(times.frames, performance.now() - begun)
+  lastTook = performance.now() - begun
+  keep(times.frames, lastTook)
   faults.round()
   if (errands.hear(begun, G.TheNetwork?.hasGame() ? G.TheNetwork.getLate() : null)) tellErrand()
   tellPage()
@@ -993,6 +1000,8 @@ function runDue(): void {
 
 /** What gives way while the processors have not enough time for all. */
 let sparing = new Sparing()
+/** Whether there are fewer processors than threads that work. */
+let isCrowded = false
 let tellSpared = (): void => {}
 /** What is fetched beside a match over a line, and how the worker that draws hears of it */
 let errands = new Errands(0), tellErrand = (): void => {}
@@ -1023,7 +1032,7 @@ function ownRound(): void {
     }
     garbage.look(isReading, isInMenu())
     const stands = still.behind(G.TheGameLogic?.getFrame() ?? -1)
-    const next = isUnlimited() ? (stands ? now + STEP / 2 : 0) : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? sparing.now.rounds : UNSEEN)) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
+    const next = isUnlimited() ? (stands ? now + STEP / 2 : 0) : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? untilNext() : Math.max(UNSEEN, untilNext()))) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()
     // Rounds that follow each other at once let no timer in: now and then they wait for those.
     if (wait > 1 || ++atOnce % 4 === 0) nextRound = setTimeout(ownRound, Math.max(0, wait))
