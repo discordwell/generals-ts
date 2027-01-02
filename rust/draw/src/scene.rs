@@ -1178,6 +1178,7 @@ impl Scene {
 
     /// The shade of trees, over the ground and its roads
     pub fn shade_trees(&mut self, turn: &ground::Turn) {
+        self.dress_trees(); // Their spots come before they do.
         let [r, g, b, _] = self.weather.shade;
         let shade = self.shade([r, g, b]);
         let (Some(ground), Some(trees)) = (&self.ground, &mut self.trees) else { return };
