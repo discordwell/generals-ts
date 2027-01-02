@@ -35,6 +35,21 @@ test('an order that waits while a script stops the time does not go out again as
   assert.equal(waiting?.next(), null)
 })
 
+// Everybody sat before the loading screen for ever when the host had ended the match while it loads, or a map had stopped the engines of the others.
+test('whoever still waits for the others when the match is over waits no longer, and can leave it', () => {
+  for (const kind of ['over', 'closed'] as const) {
+    let events: unknown[] = []
+    const line = { slot: 0, take: () => null, due: () => 0, send() {}, leave() {}, events: () => events.splice(0), loaded() {} } as unknown as Line, network = new Network(line, { getConstSlot: () => ({ isHuman: () => true, isOccupied: () => false }) } as unknown as GameInfo, 0)
+    network.loadProgressComplete()
+    assert.equal(network.isProgressComplete(), false)
+    events = [{ kind }]
+    assert.equal(network.isProgressComplete(), true)
+    G.TheCommandList!.appendMessage(new GameMessage(GameMessage_Type.MSG_CLEAR_GAME_DATA))
+    network.update()
+    assert.ok(network.isFrameDataReady() && !network.hasGame())
+  }
+})
+
 test('an army that stands still hears no orders until its player is back, but he can give up', () => {
   const giveUp = new GameMessage(GameMessage_Type.MSG_SELF_DESTRUCT)
   giveUp.appendBooleanArgument(true)

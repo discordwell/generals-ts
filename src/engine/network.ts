@@ -71,6 +71,8 @@ export class Network extends SubsystemInterface {
   /** Rounds of the logic in which nothing happened, since others were still loading. */
   m_waits = 0
   private m_sawCRCMismatch = false
+  /** The line has said that the game is over, or that it is closed for good. */
+  private m_isOver = false
   /** The logic's random numbers behind its last frame. Whatever the client of this machine takes meanwhile does not count. */
   private readonly m_seed = [0, 0, 0, 0, 0, 0]
   private m_hasSeed = false
@@ -149,6 +151,7 @@ export class Network extends SubsystemInterface {
     this.restoreSeed()
     this.framesDue() // The line has to be asked all the time.
     this.readEvents()
+    if (this.m_isOver) return true // No first frame comes any more, and only a game that has begun can be left.
     this.m_nextFrame ??= this.m_line.take(1)
     if (this.m_nextFrame === null) this.m_waits++
     return this.m_nextFrame !== null
@@ -255,6 +258,7 @@ export class Network extends SubsystemInterface {
         NetworkFile.difference = { ...event, steps: this.m_steps.find(({ frame }) => frame === event.frame)?.steps ?? [] }
         G.TheRecorder!.logCRCMismatch()
       }
+      if (event.kind === 'over' || event.kind === 'closed') this.m_isOver = true
       if (event.kind === 'loads') G.TheGameLogic!.processProgress(event.slot, event.percent)
       else if (event.kind === 'held') this.m_held = event
       else if (event.kind === 'goes on') this.m_held = null
