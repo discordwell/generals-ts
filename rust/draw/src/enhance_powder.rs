@@ -7,7 +7,7 @@ use paint::field::Dice;
 
 use crate::effects::{ALPHA, Puff};
 use crate::enhance_snow::WIND;
-use crate::pose::{Vector, add, dot};
+use crate::pose::{Vector, add};
 
 /// The number of our own picture of powder among those of effects.rs, far behind the game's
 pub const PICTURE: u16 = 126;
@@ -15,6 +15,8 @@ pub const PICTURE: u16 = 126;
 const MOST: usize = 1400;
 /// Steps of the world in a frame of the logic, 30 a second: below that one throws up nothing, and above the other one it is all there is.
 const SPEEDS: [f32; 2] = [0.25, 1.6];
+/// From here on what lay on somebody falls off him.
+const STARTS: f32 = 0.02;
 /// Of dust there are so many puffs beside those of powder, each lasts so many times as long, and the wind carries it so far in a frame.
 const LESS: f32 = 0.5;
 const HANGS: f32 = 3.2;
@@ -58,6 +60,13 @@ pub struct Mover {
     pub snow: f32,
     /// The colour of the dust that he throws up, and how much there is of it, as a part of what sand gives. None: it is snow.
     pub dust: Option<(Vector, f32)>,
+}
+impl Mover {
+    /// How fast he goes over the ground, and where to. Who sinks as a wreck, rises or is set down has no way, and nothing falls to the sides of it.
+    fn way(&self) -> (f32, [f32; 2]) {
+        let speed = self.step[0].hypot(self.step[1]);
+        (speed, [0, 1].map(|k| self.step[k] / speed.max(1e-3)))
+    }
 }
 
 /// A gun has fired: where its mouth is, which way it points, how long its tube is.
@@ -116,11 +125,10 @@ impl Powder {
 
     /// Snow slides off somebody who starts, over his sides and behind him.
     fn shed(&mut self, mover: &Mover) {
-        if self.dice.part() > 0.9 * mover.snow.sqrt() {
+        let (speed, way) = mover.way();
+        if speed < STARTS || self.dice.part() > 0.9 * mover.snow.sqrt() {
             return;
         }
-        let speed = dot(mover.step, mover.step).sqrt().max(1e-3);
-        let way = mover.step.map(|k| k / speed);
         let (along, side) = (mover.long * self.dice.between(-0.8, 0.6), self.dice.between(-1.0, 1.0));
         let (aside, big, life) = (0.9 * mover.wide * side, self.dice.between(0.7, 1.3), self.dice.between(14.0, 24.0));
         self.throw(Grain {
@@ -139,7 +147,7 @@ impl Powder {
 
     /// Powder behind somebody who drives, as much as he is large and fast
     fn drive(&mut self, mover: &Mover, crowd: f32) {
-        let speed = dot(mover.step, mover.step).sqrt();
+        let (speed, way) = mover.way();
         let much = ((speed - SPEEDS[0]) / (SPEEDS[1] - SPEEDS[0])).clamp(0.0, 1.0);
         if much == 0.0 {
             self.owes.remove(&mover.name);
@@ -149,7 +157,6 @@ impl Powder {
         *owes += (0.16 + 0.5 * much) * (mover.wide / 7.0).clamp(0.5, 1.6) * crowd * mover.dust.map_or(1.0, |(_, dusty)| LESS * dusty);
         let count = *owes as u32;
         *owes -= count as f32;
-        let way = mover.step.map(|k| k / speed);
         for _ in 0..count {
             let side = if self.dice.part() < 0.5 { -1.0 } else { 1.0 } * mover.wide * self.dice.between(0.45, 0.95);
             let back = -mover.long * self.dice.between(0.55, 1.05);
@@ -402,9 +409,15 @@ mod tests {
             powder.puffs.len()
         };
         assert_eq!((0..90).map(|frame| go_on(frame + 1, vec![stands])).sum::<usize>(), 0);
+        // A wreck that sinks with sand on it, and a load that is set down: a bright spot hung over the middle of each.
+        for down in [-0.1, -2.0] {
+            let sinks = Mover { step: [0.0, 0.0, down], snow: 1.0, ..stands };
+            assert_eq!((90..180).map(|frame| go_on(frame + 1, vec![sinks])).sum::<usize>(), 0);
+        }
+        assert!((180..270).map(|frame| go_on(frame + 1, vec![Mover { step: [0.1, 0.0, 0.0], snow: 1.0, ..stands }])).sum::<usize>() > 0);
         let crowd: Vec<Mover> = (0..2000).map(|number| Mover { name: (number, 1), step: [2.0, 0.0, 0.0], ..stands }).collect();
-        let many = (90..180).map(|frame| go_on(frame + 1, crowd.clone())).max().unwrap();
+        let many = (270..360).map(|frame| go_on(frame + 1, crowd.clone())).max().unwrap();
         assert!(many > 300 && many <= MOST, "{many}");
-        assert_eq!(go_on(240, Vec::new()), 0);
+        assert_eq!(go_on(420, Vec::new()), 0);
     }
 }
