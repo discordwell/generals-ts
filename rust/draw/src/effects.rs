@@ -321,7 +321,8 @@ OWN_WIDE
   float doubled = exp2(float((look >> 26) & 7u));
   points = 256. / (((look >> 29) & 1u) != 0u ? vec2(1., doubled) : vec2(doubled, 1.));
   float half_ = length(fromHalf);
-  depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * half_, .5, 8. + (LONG ? mix(.25, .1, smoothstep(30., 60., half_)) : 0.) * half_);
+  // What lies flat has 0, and a sign that shines less than that.
+  depth = ((look >> 25) & 1u) != 0u ? (which.w == 0. && from.z != to.z ? -1. : 0.) : clamp(.6 * half_, .5, 8. + (LONG ? mix(.25, .1, smoothstep(30., 60., half_)) : 0.) * half_);
 #ifdef GLOWS
   // Poison and what shines lie on the ground at its own height, and each wave of it would cut stripes out of them.
   if (((look >> 25) & 1u) != 0u) place += 1.5 * normalize(eye.xyz - place);
@@ -359,6 +360,8 @@ OWN_END
     float near = clamp((farAt(gl_FragCoord.xy) - 1. / gl_FragCoord.w) / depth, 0., 1.);
     pixel *= LONG ? near * near * (3. - 2. * near) : near;
   }
+  // On snow there is no room for more light: a sign takes away some of what is behind it, so that one sees its colour there too.
+  if (depth < 0. && !TEST) pixel.a = max(pixel.a, .45 * max(pixel.r, max(pixel.g, pixel.b)));
   shed = vec4(pixel.rgb * (1. - which.w), TEST ? 1. : pixel.a);
 #endif
 }
