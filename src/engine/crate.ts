@@ -35,6 +35,8 @@ export interface Rows {
   learn(robj: RenderObjClass, thing: ThingTemplate, isHeld: boolean): boolean
   /** Whether the crate will draw this model and put the color of its player in by itself. Then one model does for all players, and nobody here has to make one in each color. */
   putsColorIn(robj: RenderObjClass): boolean
+  /** These models may be seen soon, all at once and for a moment, and there is time now to fetch what we have of our own for them. Names of anything else are among them. */
+  expect(names: Iterable<string>): void
   /** An animation of a model that it has learnt. */
   learnAnimation(robj: RenderObjClass, anim: HAnimClass): void
   /**

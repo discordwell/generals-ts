@@ -2,7 +2,7 @@
 
 import type { Player } from '../d3d8play.ts'
 import { type FromLarger, type LargerWorkers, needsNet, type ToLarger } from '../larger.ts'
-import type { Errand } from '../../net/errands.ts'
+import { type Errand, savesData } from '../../net/errands.ts'
 import { type Link, linkTo } from '../link.ts'
 import type { ToArt } from './art.ts'
 import { Hand } from './hand.ts'
@@ -10,9 +10,6 @@ import type { Tools } from './larger.ts'
 
 /** The script of such a worker, what its net has learned, and the script that gets the set on the net, or null when the page was built without the crate. */
 declare const LARGER: { worker: string; net: string; art: string } | null
-
-/** Whoever has told his browser to save data gets nothing from there. */
-const savesData = (): boolean => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
 
 /** `crate` is the program of the one that draws, `addresses` are those of the set, once the page has said them. `isWeak`: what the card is, once one knows it. */
 export function largerWorkers(player: () => Player, crate: Promise<WebAssembly.Module | null> | null, addresses: () => string[], isWeak: () => boolean): LargerWorkers | null {

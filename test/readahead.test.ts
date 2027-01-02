@@ -1,7 +1,7 @@
 // Pictures of what stands on the map are read while the game runs, a few in each round. The list of it is made once, and whoever had died by the time his turn came ended the whole game.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Crate, Drawable, G, type RenderObjClass, ThingTemplate, W3DDisplay, W3DModelDraw, readAhead, startReadingAhead } from '../src/engine/all.ts'
+import { Crate, Drawable, G, ModuleData, type RenderObjClass, ThingTemplate, W3DDisplay, W3DModelDraw, readAhead, startReadingAhead } from '../src/engine/all.ts'
 
 test('whoever dies while pictures are still read does not end the game', () => {
   const read: string[] = []
@@ -30,18 +30,18 @@ test('whoever dies while pictures are still read does not end the game', () => {
 
 // All that the players of a game can come to have was on the graphics card after a minute, in each state and with each movement: nine parts in ten of it nobody ever saw.
 test('the crate learns what somebody has in all its states, and what he can build as it is new', t => {
-  const learnt: string[] = [], looks = ['new', 'hit', 'ruin']
-  const thing = (name: string, builds: string[] = []): ThingTemplate => {
+  const learnt: string[] = [], expected: string[] = [], looks = ['new', 'hit', 'ruin']
+  const thing = (name: string, builds: string[] = [], leaves: string[] = []): ThingTemplate => {
     const states = looks.map(look => ({ m_modelName: `${name} ${look}`, m_animations: [], m_turrets: [], m_weaponRecoilBoneName: [], readFiles: () => ({ name: `${name} ${look}`, Get_Material_Info: () => null, Get_Num_Sub_Objects: () => 0 }) }))
     const data = { getAsW3DModelDrawModuleData: () => data, getStatesForTimeAndWeather: () => states, findBestInfo: () => states[0], m_okToChangeModelColor: false }
     return Object.assign(Object.create(ThingTemplate.prototype) as ThingTemplate, {
-      m_weaponTemplateSets: [], m_buildVariations: [], getName: () => name, getAssetScale: () => 1, friend_getCommandSetString: () => builds.join(), getDrawModuleInfo: () => ({ getCount: () => 1, getNthData: () => data }), getBehaviorModuleInfo: () => ({ getCount: () => 0 }),
+      m_weaponTemplateSets: [], m_buildVariations: [], getName: () => name, getAssetScale: () => 1, friend_getCommandSetString: () => builds.join(), getDrawModuleInfo: () => ({ getCount: () => 1, getNthData: () => data }), getBehaviorModuleInfo: () => ({ getCount: () => 1, getNthData: () => Object.assign(new ModuleData(), { leaves }) }), isBuildableItem: () => name !== 'wreck',
     })
   }
-  const things = new Map([thing('builder', ['house']), thing('house', ['tank']), thing('tank')].map(it => [it.getName(), it]))
+  const things = new Map([thing('builder', ['house'], ['wreck', 'wheel']), thing('house', ['tank']), thing('tank'), thing('wreck', [], ['tower', 'tank'])].map(it => [it.getName(), it]))
   let first: unknown = null, last = 0
   const comes = (name: string): void => { const next = first, id = ++last; first = { getID: () => id, getTemplate: () => things.get(name), getControllingPlayer: () => ({ isPlayableSide: () => true, getPlayerColor: () => 0 }), getNextObject: () => next } }
-  Object.assign(Crate, { rows: { putsColorIn: () => true, learn: ({ name }: { name: string }) => { learnt.push(name); return true }, learnAnimation() {} } })
+  Object.assign(Crate, { rows: { putsColorIn: () => true, expect: (names: Iterable<string>) => void expected.push(...names), learn: ({ name }: { name: string }) => { learnt.push(name); return true }, learnAnimation() {} } })
   t.after(() => void Object.assign(Crate, { rows: null }))
   Object.assign(G, {
     TheGameLogic: { isInGame: () => true, isInShellGame: () => false, getFirstObject: () => first }, TheThingFactory: { findTemplate: (name: string) => things.get(name) ?? null },
@@ -51,7 +51,9 @@ test('the crate learns what somebody has in all its states, and what he can buil
   comes('builder')
   startReadingAhead()
   while (readAhead());
-  assert.deepEqual(learnt.splice(0), ['builder new', 'builder hit', 'builder ruin', 'house new'])
+  assert.deepEqual(learnt.splice(0), ['builder new', 'builder hit', 'builder ruin', 'house new', 'wreck new'])
+  // All of a wreck's pieces lie there at once, and the files of ours for them came when they had gone again.
+  assert.deepEqual(expected, ['wreck', 'wreck new', 'tower', 'tank', 'wheel'])
   comes('house')
   while (readAhead());
   assert.deepEqual(learnt, ['house hit', 'house ruin', 'tank new'])

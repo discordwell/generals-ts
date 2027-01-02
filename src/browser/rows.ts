@@ -10,7 +10,7 @@ import { TELL } from './d3d8tape.ts'
 import { lookOf, MARK, numberOfLight, RowWriter, type Shown, washNow, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR, type OwnAddress } from './cratemodels.ts'
 import { EffectRows, pictureOf } from './effectrows.ts'
-import type { OwnWish } from './ownmodels.ts'
+import type { OwnFile, OwnWish } from './ownmodels.ts'
 import { ownPuff } from './ownpuffs.ts'
 import { CrateGround } from './ground.ts'
 import { CrateTracks } from './tracks.ts'
@@ -82,6 +82,10 @@ export class CrateRows implements Rows {
   }
 
   learn(robj: RenderObjClass, thing: ThingTemplate, isHeld: boolean): boolean { return this.models.know(robj, thing, isHeld).look !== null }
+  expect(names: Iterable<string>): void {
+    const files = this.models.filesAhead(names)
+    if (files.length > 0) this.tape.tellCrate(TELL.AHEAD, 0, new TextEncoder().encode(JSON.stringify(files satisfies OwnFile[])))
+  }
   putsColorIn(robj: RenderObjClass): boolean { return this.models.canDraw(robj) }
   learnAnimation(robj: RenderObjClass, anim: HAnimClass): void {
     const known = robj.Crate_Model as Known | null

@@ -303,6 +303,7 @@ function* teach(isRead: ReadonlySet<ThingTemplate>): Generator<boolean> {
     if (coming && !met.has(coming)) yield* teachModels(coming, true, known)
     if (thing) {
       yield* teachModels(thing, false, known)
+      Crate.rows?.expect(modelsBehind(thing))
       for (const other of [...builtBy(thing), ...namedBy(thing)]) for (const one of [other, ...other.getBuildVariations().map(name => G.TheThingFactory!.findTemplate(name))]) if (one && !met.has(one) && !next.includes(one)) next.push(one)
     }
     if (!thing && !coming) yield false
@@ -324,22 +325,39 @@ function* readStates(thing: ThingTemplate, isNew = false): Generator<void> {
   }
 }
 
-/** Every kind of object that a definition names: what a building sends out, a weapon fires, a special power brings and a wreck leaves. */
-function* namedIn(value: unknown, seen: Set<unknown>): Generator<ThingTemplate> {
-  if (typeof value === 'string') {
-    const thing = G.TheThingFactory!.findTemplate(value, false)
-    if (thing) yield thing
-  } else if (typeof value === 'object' && value !== null && !seen.has(value)) {
+/** Every name in a definition, and every kind of object that stands there by itself. */
+function* namesIn(value: unknown, seen: Set<unknown>): Generator<string | ThingTemplate> {
+  if (typeof value === 'string') yield value
+  else if (typeof value === 'object' && value !== null && !seen.has(value)) {
     seen.add(value)
     if (value instanceof ThingTemplate) yield value
-    else if ([Array, ModuleData, ObjectCreationList, ObjectCreationNugget, WeaponTemplateSet, WeaponTemplate].some(kind => value instanceof kind)) for (const part of Object.values(value)) yield* namedIn(part, seen)
+    else if ([Array, ModuleData, ObjectCreationList, ObjectCreationNugget, WeaponTemplateSet, WeaponTemplate].some(kind => value instanceof kind)) for (const part of Object.values(value)) yield* namesIn(part, seen)
   }
 }
 
 /** The same of a thing: what it does and what it shoots with */
-function* namedBy(thing: ThingTemplate): Generator<ThingTemplate> {
+function namesOf(thing: ThingTemplate): Generator<string | ThingTemplate> {
   const behaviors = thing.getBehaviorModuleInfo()
-  yield* namedIn([Array.from({ length: behaviors.getCount() }, (_, i) => behaviors.getNthData(i)), thing.m_weaponTemplateSets], new Set())
+  return namesIn([Array.from({ length: behaviors.getCount() }, (_, i) => behaviors.getNthData(i)), thing.m_weaponTemplateSets], new Set())
+}
+const thingOf = (name: string | ThingTemplate): ThingTemplate | null => (typeof name === 'string' ? G.TheThingFactory!.findTemplate(name, false) : name)
+/** What a building sends out, a weapon fires, a special power brings and a wreck leaves. */
+function* namedBy(thing: ThingTemplate): Generator<ThingTemplate> {
+  for (const name of namesOf(thing)) {
+    const other = thingOf(name)
+    if (other) yield other
+  }
+}
+/** The models of what it fires, sends and leaves behind, and of what these leave behind, but not of what somebody builds. A piece of debris is no kind of thing: its model alone has a name. */
+function* modelsBehind(thing: ThingTemplate, seen = new Set([thing])): Generator<string> {
+  for (const name of namesOf(thing)) {
+    if (typeof name === 'string') yield name
+    const other = thingOf(name)
+    if (!other || seen.has(other) || other.isBuildableItem()) continue
+    seen.add(other)
+    for (const state of modelsIn(other).flatMap(newStates)) yield state.m_modelName
+    yield* modelsBehind(other, seen)
+  }
 }
 
 function* scripts(): Generator<Script> {

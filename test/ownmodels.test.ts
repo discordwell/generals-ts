@@ -136,8 +136,8 @@ test('the drawing goes on without a file that is of no use', async () => {
 
 // The first sight of each of our models held up the picture for as long as it takes to make its simpler forms.
 test('a model comes when a worker beside has made its simpler forms, and without them when none does', async () => {
-  const before = [globalThis.fetch, globalThis.self] as const, asked: ((less: Uint32Array | null) => void)[] = [], taken: [number, number | undefined][] = []
-  Object.assign(globalThis, { self: { location: { href: 'http://localhost/picture.js' } }, fetch: async () => new Response(file() as Uint8Array<ArrayBuffer>) })
+  const before = [globalThis.fetch, globalThis.self] as const, asked: ((less: Uint32Array | null) => void)[] = [], taken: [number, number | undefined][] = [], many = file({ corners: Array.from({ length: 3000 }, (_, k) => k % 3) })
+  Object.assign(globalThis, { self: { location: { href: 'http://localhost/picture.js' } }, fetch: async () => new Response(many as Uint8Array<ArrayBuffer>) })
   try {
     const models = new OwnModels({} as WebGL2RenderingContext, [0]), drawing = { setOwn: (number: number, _: Uint32Array, less: Uint32Array | null) => taken.push([number, less?.length]) > 0 } as unknown as Drawing
     const beside = { pack: () => {}, simplify: (_: Uint32Array, done: (less: Uint32Array | null) => void) => void asked.push(done) }
@@ -150,7 +150,8 @@ test('a model comes when a worker beside has made its simpler forms, and without
     assert.deepEqual([asked.length, models.waiting, taken.length], [2, 2, 0])
     asked[0]!(null)
     asked[1]!(new Uint32Array(7))
-    assert.ok(models.look(drawing, beside) && models.look(drawing, beside) && !models.look(drawing, beside))
+    assert.ok(models.look(drawing, beside))
+    while (models.look(drawing, beside));
     assert.deepEqual([taken, models.waiting], [[[0, undefined], [1, 7]], 0])
   } finally {
     Object.assign(globalThis, { fetch: before[0], self: before[1] })
@@ -220,7 +221,7 @@ async function withLine(files: Record<string, Uint8Array>, play: (asked: string[
   }
 }
 // What was gone before its pictures were unpacked kept one of three turns, and after three of them no other model of ours came until the game was over.
-test('models whose things are gone from the map before their pictures are unpacked keep nobody waiting, and come when there is such a thing again', async () => {
+test('models whose things are gone from the map before their pictures are unpacked keep nobody waiting, and are there when there is such a thing again', async () => {
   const before = [globalThis.fetch, globalThis.self, globalThis.createImageBitmap] as const, taken: number[] = []
   let open = 0
   Object.assign(globalThis, {
@@ -238,10 +239,8 @@ test('models whose things are gone from the map before their pictures are unpack
     for (let number = 0; number < 5; number++) models.want(number, { address: `${number}.glb`, men: null, ...theirs })
     models.look(drawing, null, number => number < 3)
     await settle(() => false)
-    assert.deepEqual([taken, open], [[], 3])
+    assert.deepEqual([taken.toSorted(), open], [[0, 1, 2], 0])
     await settle(number => number >= 3)
-    assert.deepEqual([taken.sort(), open, models.waiting], [[3, 4], 0, 0])
-    await settle(() => true)
     assert.deepEqual([taken.sort(), open, models.waiting], [[0, 1, 2, 3, 4], 0, 0])
   } finally {
     Object.assign(globalThis, { fetch: before[0], self: before[1], createImageBitmap: before[2] })
@@ -330,6 +329,53 @@ test('on a line that the letters of a match need the models are asked for behind
     models.turn.is = 'stop'
     await plays()
     assert.deepEqual([asked, taken], [[name], [1]])
+  })
+})
+
+// Our tank was hit, turned into the game's old one, and then into our hit one.
+test('what is hit goes on as it was until its next form has come, and if that takes long it is the game\'s', async t => {
+  const names = ['whole.glb', 'hit.glb', 'lost.glb'], files = Object.fromEntries(names.slice(0, 2).map((name, i) => [name, file({ corners: Array.from({ length: 3 * (i + 1) }, (_, k) => k % 3) })]))
+  await withLine(files, async () => {
+    let now = 1
+    t.mock.method(performance, 'now', () => now)
+    const models = new OwnModels({} as WebGL2RenderingContext, [0]), said: string[] = [], there = new Set([0])
+    const drawing = { setOwn: (number: number, words: Uint32Array) => said.push(`${number} has ${words[1]}`) > 0, dropOwn: (number: number) => void said.push(`${number} has none`) } as unknown as Drawing
+    const look = (): boolean => models.look(drawing, null, number => there.has(number)), settle = async (): Promise<void> => { do { look(); await new Promise(resolve => setTimeout(resolve, 1)) } while (models.waiting > 0 || look()) }
+    const until = [{ address: names[0]! }]
+    names.forEach((address, number) => models.want(number, { address, men: null, ...(number > 0 && { until }), ...theirs }))
+    await settle()
+    there.add(1)
+    assert.equal(look(), true)
+    assert.deepEqual(said, ['0 has 2', '1 has 2'], 'in the first picture in which it is hit')
+    await settle()
+    assert.deepEqual(said.splice(0), ['0 has 2', '1 has 2', '1 has 4'])
+    there.add(2)
+    await settle()
+    now = 5000
+    await settle()
+    assert.deepEqual(said, ['2 has 2', '2 has none'])
+  })
+})
+
+test('what may fall apart is fetched before it does, one file at a time and behind all that is wanted now', async () => {
+  const names = ['tank', 'gun', 'wheel', 'tower'].map(name => `${name}.glb`), card = new CardCount(new IdleCard(true).gl)
+  await withLine(Object.fromEntries(names.map(name => [name, file({ hasPicture: true })])), async asked => {
+    const models = new OwnModels(card.gl, [0], 0), taken: number[] = [], drawing = { setOwn: (number: number) => taken.push(number) > 0, addTexture() {} } as unknown as Drawing, most: number[] = []
+    let unpacked = 0
+    Object.assign(globalThis, { createImageBitmap: async () => { unpacked++; return { width: 64, height: 64, close() {} } } })
+    models.want(0, { address: names[0]!, men: null, ...theirs })
+    models.expect(names.map(address => ({ address })))
+    models.look(drawing)
+    assert.deepEqual(asked, ['tank.glb'])
+    for (let i = 0, before = 0; i < 40; i++, await new Promise(resolve => setTimeout(resolve, 1))) {
+      models.look(drawing)
+      most.push(asked.length - before)
+      before = asked.length
+    }
+    assert.deepEqual([asked, Math.max(...most), taken, unpacked, card.look().kinds.textures.alive], [names, 1, [0], 1, 1])
+    models.want(1, { address: 'gun.glb', men: null, ...theirs })
+    for (let i = 0; i < 4; i++, await new Promise(resolve => setTimeout(resolve, 1))) models.look(drawing)
+    assert.deepEqual([asked.length, taken], [4, [0, 1]])
   })
 })
 

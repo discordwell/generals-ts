@@ -2,8 +2,8 @@
 
 import {
   Crate, AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
-  D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
-  RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
+  D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, ModelConditionFlagType, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
+  RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager, toLower,
 } from '../engine/all.ts'
 import { asksOf } from '../formats/conditions.ts'
 import type { OwnTread, Theirs } from '../formats/ownmodel.ts'
@@ -105,8 +105,8 @@ export interface Sink {
 }
 
 /** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md. `isAlways`: out of a pack, and seen with the original's graphics too. `pictures`: the addresses of those that lie beside it, by
- * the names that it has for them. `traits`: what the table of traits says of it (models/traits.json5), and `thing` the name of the thing, if that asks for it */
-export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean; pictures?: Readonly<Record<string, string>>; traits?: readonly TraitLine[]; thing?: string }
+ * the names that it has for them. `traits`: what the table of traits says of it (models/traits.json5), and `thing` the name of the thing, if that asks for it. `until`: those of the thing when it is less hurt (`lessHurt`), which stand there until this one has come */
+export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean; pictures?: Readonly<Record<string, string>>; traits?: readonly TraitLine[]; thing?: string; until?: readonly OwnAddress[] }
 /** The models of the pack that is played, by the names of the things that have them: src/packs/looks.ts */
 export const ofPack = new Map<string, OwnAddress>()
 /** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he has a file of his own (`RIDER`), or stays the game's. */
@@ -120,6 +120,26 @@ export function ownFor(ours: ReadonlyMap<string, OwnAddress>, name: string, temp
   if (fits(named, template)) return named
   return template && !template.isKindOf(KindOfType.KINDOF_INFANTRY) ? ours.get(name + RIDER) : undefined
 }
+
+const HURT = [ModelConditionFlagType.MODELCONDITION_DAMAGED, ModelConditionFlagType.MODELCONDITION_REALLY_DAMAGED, ModelConditionFlagType.MODELCONDITION_RUBBLE]
+/** The models that such a thing has in the place of this one while it is less hurt, the nearest first. All else is the same: hour, weather, upgrades. */
+export function lessHurt(template: Pick<ThingTemplate, 'getDrawModuleInfo'> | null, name: string): string[] {
+  const modules = template?.getDrawModuleInfo(), found = new Set<string>()
+  for (let i = 0; modules && i < modules.getCount(); i++) {
+    const data = modules.getNthData(i)!.getAsW3DModelDrawModuleData()
+    for (const state of data?.m_conditionStates ?? []) if (toLower(state.m_modelName) === name) for (const flags of state.m_conditionsYesVec) {
+      for (let step = HURT.findLastIndex(flag => flags.test(flag)); step >= 0; step--) {
+        const less = flags.clone()
+        HURT.forEach((flag, at) => less.set(flag, at === step - 1))
+        found.add(toLower(data!.findBestInfo(less)?.m_modelName ?? ''))
+      }
+    }
+  }
+  found.delete(name)
+  return [...found]
+}
+
+const hasKinds = ({ traits }: OwnAddress): boolean => traits?.some(({ kind }) => kind !== '') === true
 
 export class CrateModels {
   private readonly known = new Map<string, Known>()
@@ -136,6 +156,19 @@ export class CrateModels {
     this.ours = ours
     this.palette = [0, ...palette.map(colour => colour & 0xffffff)]
     this.sink = sink
+  }
+
+  private readonly expected = new Set<OwnAddress>()
+  /** Our own files for these models of the game's, each once. */
+  filesAhead(names: Iterable<string>): { address: string; pictures?: OwnAddress['pictures'] }[] {
+    const files = []
+    for (const name of names) {
+      const own = this.ours.get(toLower(name))
+      if (!own || this.expected.has(own)) continue
+      this.expected.add(own)
+      files.push({ address: own.address, pictures: own.pictures })
+    }
+    return files
   }
 
   private trees(robj: RenderObjClass): HTreeClass | null { return (robj as Animatable3DObjClass).Get_HTree?.() ?? null }
@@ -189,7 +222,8 @@ export class CrateModels {
     if (own !== undefined && known.look !== null) {
       known.isMan = own.men !== null
       known.asks = asksOf(own.traits ?? [])
-      this.sink.addOwn?.(known.look, own.traits?.some(({ kind }) => kind !== '') ? { ...own, thing: template?.getName() ?? '' } : own, this.theirs(robj, tree))
+      const until = known.isMan ? [] : lessHurt(template, robj.Get_Name().toLowerCase()).map(name => ownFor(this.ours, name, template)).filter((one): one is OwnAddress => one !== undefined && one.men === null && one.address !== own.address)
+      this.sink.addOwn?.(known.look, { ...own, ...([own, ...until].some(hasKinds) && { thing: template?.getName() ?? '' }), ...(until.length > 0 && { until }) }, this.theirs(robj, tree))
     }
     return known
   }

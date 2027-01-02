@@ -4,6 +4,9 @@
 /** `free`: no match comes over the line, and it bears more than one at once. `one`: one file after the other. `wait`: no new one. `stop`: and what is on its way is broken off. */
 export type Errand = 'free' | 'one' | 'wait' | 'stop'
 
+/** Whoever has told his browser to save data gets nothing that he can play without, and nothing ahead. */
+export const savesData = (): boolean => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
+
 /** Kilobits a second. A page that came no faster fetches nothing beside a match. */
 const THIN = 4000
 /** Letters that are so many milliseconds longer on their way than over the line when it is free are late. */

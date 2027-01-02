@@ -9,13 +9,17 @@ import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../
 import { byTable, type TraitLine } from '../formats/traitstable.ts'
 import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
-import { Turn } from '../net/errands.ts'
+import { savesData, Turn } from '../net/errands.ts'
 import { collect } from './garbage.ts'
 import type { Larger } from './larger.ts'
 
 /** What the engine says of a model of the game: the addresses of our file, from where the scripts of the page lie, with a blank between them, that of the movements if it is one of our men, those of the pictures that lie beside it by
- * their names, what the table of traits says of it, and on what it has to fit. `thing`: the name of the thing that has it, if that table asks for it. */
-export interface OwnWish extends Theirs { address: string; men: string | null; isAlways?: boolean; pictures?: Readonly<Record<string, string>>; traits?: readonly TraitLine[]; thing?: string }
+ * their names, what the table of traits says of it, and on what it has to fit. `thing`: the name of the thing that has it, if that table asks for it. `until`: OwnAddress in cratemodels.ts */
+export interface OwnWish extends Theirs { address: string; men: string | null; isAlways?: boolean; pictures?: Readonly<Record<string, string>>; traits?: readonly TraitLine[]; thing?: string; until?: readonly Pick<OwnWish, 'address' | 'traits'>[] }
+/** One that nobody has asked for yet */
+export type OwnFile = Pick<OwnWish, 'address' | 'pictures'>
+/** `words` once it is laid on the game's, and `less` its simpler forms: undefined as long as they are on their way. `isBegun`: somebody has had it. `stands`: since when another form of ours stands there, and 0 when none shall any more. */
+interface Waiting { number: number; wish: OwnWish; words?: Uint32Array; less?: Uint32Array | null; isBegun?: boolean; stands?: number }
 
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
@@ -29,6 +33,11 @@ const sumOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
 const BEHIND = 2000, AT_ONCE = 2
 /** So many models have their pictures unpacked and wait for their turn. A picture has 4 to 16 MB of points then, a model has three, and with a battle thirty models come. */
 const UNPACKED = 3
+/** But debris is small, and a dozen kinds of it are there at once for a second or two. What has no more points in all its pictures than this waits for nobody, and what has no more faces than that has its simpler forms made here, in less time than a letter takes.
+ * So many milliseconds of a picture are for models that come: the last one begins within them. */
+const SMALL_PICTURES = 1 << 19, SMALL_SHAPE = 500, A_LOOK = 3
+/** So many milliseconds what was not hit yet may stand for what is: whoever is nearly done has to look like it, if need be as the game's own. */
+const STANDS = 4000
 
 /** One for each picture, however many models have it. */
 class Picture {
@@ -46,7 +55,6 @@ class Picture {
   private coming: Promise<void> | null = null
 
   constructor(bytes: Uint8Array<ArrayBuffer>, type: string) { this.source = new Blob([bytes], { type }) }
-  get isComing(): boolean { return this.coming !== null }
   /** Once, whoever asks. */
   unpack(): Promise<void> { return (this.coming ??= this.make().finally(() => (this.coming = null))) }
   private async make(): Promise<void> {
@@ -59,7 +67,7 @@ class Picture {
     this.bitmap = null
   }
 }
-interface Ready { model: OwnModel; pictures: Picture[]; /** Out of a pack: also with the original's graphics */ isAlways: boolean }
+interface Ready { model: OwnModel; pictures: Picture[]; /** Of its own pictures together */ points: number; /** Out of a pack: also with the original's graphics */ isAlways: boolean }
 
 export class OwnModels {
   private readonly gl: WebGL2RenderingContext
@@ -84,12 +92,14 @@ export class OwnModels {
   readonly turn = new Turn()
   /** With Original nobody sees them, so their pictures are not on the card, and the crate draws the game's own: until they are unpacked again. */
   private away: 'gone' | 'coming' | 'there' | null = null
-  /** `words` once it is laid on the game's, and `less` its simpler forms: undefined as long as they are on their way. */
-  private readonly wishes: { number: number; wish: OwnWish; words?: Uint32Array; less?: Uint32Array | null }[] = []
+  private readonly wishes: Waiting[] = []
   /** So many files and pictures are on their way, and so many models wait for the pictures of others to go to the card. */
   private due = 0
   private queued = 0
   get waiting(): number { return this.due + this.queued }
+  /** What may be wanted soon, and whether one of these is on its way: `expect` */
+  private readonly ahead: OwnFile[] = []
+  private isAhead = false
   private last = SKINS
   /** The movements of our men. Null: they are on their way, or of no use. */
   private men: Men | null | undefined
@@ -108,9 +118,19 @@ export class OwnModels {
 
   /** The crate has got this model of the game, for which we have one. */
   want(number: number, wish: OwnWish): void { this.wishes.push({ number, wish }) }
+  /** Debris and wrecks are there all at once and are gone again in seconds, so their files come ahead: one at a time, and only while nothing else is on its way and no letter of a match is late. Nothing of them goes to the card before somebody has one. */
+  expect(files: readonly OwnFile[]): void { if (!savesData()) this.ahead.push(...files) }
+  private fetchAhead(): void {
+    if (this.isAhead || this.waiting > 0 || this.turn.is === 'wait' || this.turn.is === 'stop' || performance.now() - this.seenAt < this.behind) return
+    let next = this.ahead.shift()
+    while (next && this.files.has(next.address)) next = this.ahead.shift()
+    if (!next) return
+    this.isAhead = true
+    void this.fetch(next, true).finally(() => (this.isAhead = false))
+  }
   /** It begins anew, and with it the numbers of its models. */
   restart(): void {
-    this.wishes.length = this.queued = 0
+    this.wishes.length = this.ahead.length = this.queued = 0
     this.hasMen = false
     this.seenAt = Infinity
     this.unpacked.clear()
@@ -132,19 +152,24 @@ export class OwnModels {
   }
   private *pictures(isOfAll = true): Generator<Picture> { for (const ready of this.files.values()) if (ready && (isOfAll || !ready.isAlways)) yield* ready.pictures }
 
-  /** Between two pictures: what has come goes to the crate, one model at a time. Its simpler forms (enhance_fewer.rs) take many milliseconds, so a worker beside makes them, if there is one.
-   * `isThere`: somebody on the map has this model. What the engine has only read, whatever may be built in this game, stays where it lies. True if there was something.
+  /** Between two pictures: what has come goes to the crate, as much as there is time for. Its simpler forms (enhance_fewer.rs) take many milliseconds, so a worker beside makes them, if there is one.
+   * `isThere`: somebody on the map has this model. What the engine has only read, whatever may be built in this game, stays where it lies. But what somebody has had comes to its end also when he is gone: debris lives for a second or two,
+   * and the next one wants it as well. True if there was something.
    * Without `isBetter` the graphics are the original's, and only what a pack brings is looked at. `isSeen`: somebody will see this picture, and it is none that is drawn behind the loading screen. */
   look(drawing: Drawing, beside: Pick<Larger, 'pack' | 'simplify'> | null = null, isThere: (number: number) => boolean = () => true, isBetter = true, isSeen = true): boolean {
     this.queued = 0
     this.seenAt = isSeen ? Math.min(this.seenAt, performance.now()) : Infinity
     if (isBetter && this.away) return this.comeBack(drawing, beside?.pack ?? null)
     for (const picture of this.pictures()) if (picture.packed) this.change(picture, drawing)
-    const asked = new Set<Ready>()
+    const begun = performance.now()
+    let hasChanged = false
+    for (const one of this.wishes) if (isBetter || one.wish.isAlways) {
+      one.isBegun ||= isThere(one.number)
+      if (one.isBegun && one.wish.until && this.standIn(one, one.wish.until, drawing)) hasChanged = true
+    }
     for (const one of [...this.wishes]) {
       const { number, wish } = one
-      if (!isBetter && !wish.isAlways) continue
-      if (!one.words && !isThere(number)) continue
+      if (!one.isBegun || (!isBetter && !wish.isAlways)) continue
       const ready = this.files.get(wish.address)
       if (ready === undefined && (sumIn(wish.address) === null || (this.coming < AT_ONCE && performance.now() - this.seenAt >= this.behind))) void this.fetch(wish)
       if (wish.men !== null && this.men === undefined) void this.fetchMen(wish.men)
@@ -153,7 +178,6 @@ export class OwnModels {
       try {
         if (!one.words) {
           if (!this.isUnpacked(ready, wish.address)) {
-            asked.add(ready)
             this.queued++
             continue
           }
@@ -164,13 +188,14 @@ export class OwnModels {
             console.warn(`${wish.address} has its traits as the names of its meshes say: ${(error as Error).message}`)
           }
           one.words = fitOwnModel(model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men, wish.isAlways)
-          if (beside) {
+          if (beside && one.words[1]! > SMALL_SHAPE) {
             this.due++
             beside.simplify(one.words, less => {
               this.due--
               one.less = less
             })
-            return false
+            if (performance.now() - begun > A_LOOK) return hasChanged
+            continue
           }
         } else if (one.less === undefined) continue
         this.wishes.splice(this.wishes.indexOf(one), 1)
@@ -181,23 +206,38 @@ export class OwnModels {
           this.hasMen = true
         }
         if (!drawing.setOwn(number, one.words, one.less, wish.isAlways)) throw new Error('It does not fit on the bones.')
-        return true
+        hasChanged = true
+        if (performance.now() - begun > A_LOOK) return true
       } catch (error) {
         const at = this.wishes.indexOf(one)
         if (at >= 0) this.wishes.splice(at, 1)
+        if (one.stands) drawing.dropOwn(number)
         console.warn(`${wish.address} is not shown: ${(error as Error).message}`)
       }
     }
-    if (this.queued > 0) this.makeRoom(asked)
-    return false
+    if (isBetter) this.fetchAhead()
+    return hasChanged
   }
 
-  /** Others wait for their turn, and nobody on the map has these any more: they are unpacked again when somebody has. */
-  private makeRoom(asked: ReadonlySet<Ready>): void {
-    for (const ready of this.unpacked) if (!asked.has(ready) && !ready.pictures.some(({ isComing }) => isComing)) {
-      this.unpacked.delete(ready)
-      const others = new Set([...this.unpacked].flatMap(({ pictures }) => pictures))
-      for (const picture of ready.pictures) if (!others.has(picture)) picture.drop()
+  /** Whoever is hit goes on as he was until the file of his next form is there: with the game's own in between he would turn into that and back. True if it changes something. */
+  private standIn(one: Waiting, until: NonNullable<OwnWish['until']>, drawing: Drawing): boolean {
+    if (one.stands) {
+      if (performance.now() - one.stands < STANDS) return false
+      one.stands = 0
+      drawing.dropOwn(one.number)
+      return true
+    }
+    const before = one.stands === undefined ? until.find(({ address }) => { const ready = this.files.get(address); return ready && this.used.has(ready) && ready.pictures.every(({ texture }) => texture) }) : undefined
+    if (!before) return false
+    one.stands = 0
+    const ready = this.files.get(before.address)!
+    try {
+      const words = fitOwnModel(byTable(ready.model, before.traits ?? [], one.wish.thing), one.wish, this.skinsOf(ready, drawing, null))
+      if (!drawing.setOwn(one.number, words)) return false
+      one.stands = performance.now()
+      return true
+    } catch {
+      return false // It does not fit on these bones, so the game's own stands there.
     }
   }
 
@@ -205,7 +245,8 @@ export class OwnModels {
   private isUnpacked(ready: Ready, address: string): boolean {
     const rest = ready.pictures.filter(({ bitmap, texture }) => !bitmap && !texture)
     if (rest.length === 0) return true
-    if (this.unpacked.has(ready) || this.unpacked.size >= UNPACKED) return false
+    const isSmall = ready.points <= SMALL_PICTURES
+    if (this.unpacked.has(ready) || (!isSmall && [...this.unpacked].filter(({ points }) => points > SMALL_PICTURES).length >= UNPACKED)) return false
     this.unpacked.add(ready)
     this.due++
     void Promise.all(rest.map(picture => picture.unpack())).catch((error: unknown) => {
@@ -278,9 +319,9 @@ export class OwnModels {
     return answer?.ok ? new Uint8Array(await answer.arrayBuffer()) : null
   }
   /** Without them, or if they cannot be read, the game's own model stays. */
-  private async bytes(address: string, read: (bytes: Uint8Array<ArrayBuffer>) => void | Promise<void>): Promise<void> {
+  private async bytes(address: string, read: (bytes: Uint8Array<ArrayBuffer>) => void | Promise<void>, isAhead = false): Promise<void> {
     const isOfStore = sumIn(address) !== null
-    this.due++
+    if (!isAhead) this.due++
     if (isOfStore) this.coming++
     try {
       await read(await this.get(address.split(' ')))
@@ -288,26 +329,28 @@ export class OwnModels {
       this.failed.add(address)
       console.warn(`${address} is not shown: ${(error as Error).message}`)
     } finally {
-      this.due--
+      if (!isAhead) this.due--
       if (isOfStore) this.coming--
-      if (this.due === 0) collect() // To read a model makes much that nobody needs then, and this worker makes little else.
+      if (this.due === 0 && !isAhead) collect() // To read a model makes much that nobody needs then, and this worker makes little else.
     }
   }
   private fetchMen(address: string): Promise<void> {
     this.men = null
     return this.bytes(address, bytes => void (this.men = readMen(bytes)))
   }
-  private fetch({ address, pictures: lying = {} }: OwnWish): Promise<void> {
+  private fetch({ address, pictures: lying = {} }: OwnFile, isAhead = false): Promise<void> {
     this.files.set(address, null)
     return this.bytes(address, async bytes => {
       const model = readOwnModel(address.endsWith('.gz') ? await through(bytes, new DecompressionStream('gzip'), MOST.bytes) : bytes, address)
       const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type))))
+      const points = model.pictures.reduce((sum, one) => { const size = 'bytes' in one ? pictureSize(one.bytes) : null; return sum + (size ? size.width * size.height : 0) }, 0)
       model.pictures.length = 0 // Each has its own by now, and nobody reads them in the file once more.
-      const ready = { model, pictures, isAlways: false }
+      const ready = { model, pictures, points, isAlways: false }
       this.files.set(address, ready)
+      if (isAhead) return
       this.fresh.add(ready)
       this.isUnpacked(ready, address) // Somebody wants it: if there is room it begins now.
-    })
+    }, isAhead)
   }
   /** A picture that lies beside models, once for all of them */
   private share(name: string, address: string | undefined): Promise<Picture> {
