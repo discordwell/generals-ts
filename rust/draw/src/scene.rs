@@ -7,7 +7,7 @@ use paint::puff::Kind;
 use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_below;
-use crate::enhance_curves::Bent;
+use crate::enhance_curves::{Bent, Span};
 use crate::enhance_desert;
 use crate::enhance_green::{Green, Hour};
 use crate::enhance_holes::Hole;
@@ -22,6 +22,7 @@ use crate::enhance_shapes::Shapes;
 use crate::enhance_snow::{self, Foot, Winter};
 use crate::enhance_tracks::{Pressed, Tracks, flattened};
 use crate::enhance_windows;
+use crate::enhance_worn::{Piece, calls};
 use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
@@ -172,6 +173,16 @@ impl Runs {
     fn theirs(&self) -> Run {
         Run { first: self.first, count: self.counts[..OURS].iter().sum() }
     }
+}
+
+/// What of one of our models is drawn with one call, and for whom: enhance_worn.rs
+#[derive(Clone, Copy)]
+struct Call {
+    material: usize,
+    span: Span,
+    run: Run,
+    /// They stand in `Scene::worn`, and come into the list of instances behind all others.
+    is_chosen: bool,
 }
 
 /// Something that has to be drawn after what stands behind it.
@@ -334,6 +345,13 @@ pub struct Scene {
     items: Vec<Item>,
     board: Vec<(u32, u32)>,
     casters: Vec<Runs>,
+    /// What is drawn of our models, and where the calls begin and end of each group, by how they are seen and by the level
+    calls: Vec<Call>,
+    calls_of: Vec<[[(u32, u32); ALL - OURS]; SEEN.len()]>,
+    /// The same for the walls of their shadows
+    casts_of: Vec<[(u32, u32); ALL - OURS]>,
+    /// Who shows something that not all of his kind show
+    worn: Vec<Instance>,
     /// Room for `choose`: the instances of the higher levels, until those of the lower ones are all there
     later: [Vec<Instance>; ALL - 1],
     pub visible: usize,
@@ -428,6 +446,10 @@ impl Scene {
             items: Vec::new(),
             board: Vec::new(),
             casters: Vec::new(),
+            calls: Vec::new(),
+            calls_of: Vec::new(),
+            casts_of: Vec::new(),
+            worn: Vec::new(),
             later: Default::default(),
             visible: 0,
             view: View::default(),
@@ -891,6 +913,69 @@ impl Scene {
         ]
     }
 
+    /// For tools: what the card works out for the last picture, a row for each pass, 0 the picture and 1 the shadows, each kind and each level: the number of the model, the pass, the level, units, calls, corners, triangles, and triangles
+    /// of these that anybody shows. Silhouettes, heat, glass and lamps are left out.
+    pub fn account(&self) -> Vec<[u32; 8]> {
+        let mut all = Vec::new();
+        for (number, group) in self.frames.groups.iter().enumerate() {
+            let model = group.model;
+            let batches = || self.models[model].batches.iter().enumerate().filter(|(_, batch)| batch.look.stage < Stage::Sorted);
+            for (seen, level) in SEEN.into_iter().filter(|seen| *seen != Seen::Glowing).flat_map(|seen| (0..ALL).map(move |level| (seen, level))) {
+                let run = self.runs[number][seen as usize].of(level);
+                if run.count == 0 {
+                    continue;
+                }
+                let spans = batches().map(|(at, batch)| match level {
+                    0 => (batch.first, batch.count),
+                    OURS.. => self.ours.kept(model, at),
+                    _ => self.shapes.span(model, at, level),
+                });
+                let theirs: Vec<u32> = spans.map(|span| span.1).filter(|&count| count > 0).collect();
+                let count = theirs.iter().sum::<u32>() * run.count;
+                // Of a corner of theirs two and a half triangles have some, as of ours.
+                let mut row = [model as u32, 0, level as u32, run.count, theirs.len() as u32, count / 4, count / 3, count / 3];
+                if level >= OURS {
+                    let (from, to) = self.calls_of[number][seen as usize][level - OURS];
+                    self.calls[from as usize..to as usize]
+                        .iter()
+                        .for_each(|call| self.account_for(call, &self.ours.pieces(model, level)[call.material], 1, &mut row));
+                }
+                all.push(row);
+            }
+            for level in (0..ALL).filter(|_| number < self.casters.len()) {
+                let run = self.casters[number].of(level);
+                let walls = match level {
+                    0 => self.models[model].walls.1,
+                    OURS.. => 0,
+                    _ => self.shapes.walls(model, level).1,
+                };
+                let mut row = [model as u32, 1, level as u32, run.count, 1, 4 * walls * run.count, 2 * walls * run.count, 2 * walls * run.count];
+                if level >= OURS {
+                    row[4] = 0;
+                    let (from, to) = self.casts_of[number][level - OURS];
+                    // A wall has two triangles, and six numbers of corners.
+                    self.calls[from as usize..to as usize].iter().for_each(|call| self.account_for(call, self.ours.walls(model, level), 6, &mut row));
+                }
+                if row[5] > 0 {
+                    all.push(row);
+                }
+            }
+        }
+        all
+    }
+
+    /// What one of `calls` adds to a row of `account`, whose spans are `by` corners long for each of their numbers
+    fn account_for(&self, call: &Call, pieces: &[Piece], by: u32, row: &mut [u32; 8]) {
+        row[4] += 1;
+        for &Piece { part, span, corners } in pieces.iter().filter(|piece| (call.span.0..call.span.0 + call.span.1).contains(&piece.span.0)) {
+            let units = &self.instances[call.run.first as usize..(call.run.first + call.run.count) as usize];
+            let shows = |instance: &&Instance| self.frames.hidden(instance).get(part as usize / 32).is_none_or(|bits| bits >> (part % 32) & 1 == 0);
+            row[5] += corners * call.run.count;
+            row[6] += by * span.1 / 3 * call.run.count;
+            row[7] += by * span.1 / 3 * units.iter().filter(shows).count() as u32;
+        }
+    }
+
     /// The card gets what has been added since the last picture.
     fn send_new(&mut self) {
         self.poses.send();
@@ -1151,25 +1236,28 @@ impl Scene {
             gl::active_texture(gl::TEXTURE0 + shader::WALLS);
             gl::bind_texture(gl::TEXTURE_2D, if is_round { self.shapes.wall_table() } else { self.geometry.walls.texture() });
             for number in 0..self.casters.len() {
-                let run = self.casters[number].of(level);
-                let kind = self.frames.groups[number].model;
+                let (run, kind) = (self.casters[number].of(level), self.frames.groups[number].model);
                 let model = &self.models[kind];
-                let one;
-                let walls = match level {
-                    OURS.. => self.ours.walls(kind, level),
-                    _ => {
-                        one = [if is_round { self.shapes.walls(kind, level) } else { model.walls }];
-                        &one[..]
-                    }
+                let one = [match level {
+                    0 => model.walls,
+                    OURS.. => (0, 0),
+                    _ => self.shapes.walls(kind, level),
+                }]
+                .map(|span| Call { material: 0, span, run, is_chosen: false });
+                let calls = match level {
+                    OURS.. => &self.calls[self.casts_of[number][level - OURS].0 as usize..self.casts_of[number][level - OURS].1 as usize],
+                    _ => &one,
                 };
-                if run.count == 0 || walls.iter().all(|span| span.1 == 0) {
+                if run.count == 0 || calls.iter().all(|call| call.span.1 == 0) {
                     continue;
                 }
                 let traits = Traits(if model.is_controlled { CONTROLLED } else { 0 });
-                self.point_to(run);
                 let program = self.wall_programs.entry(traits).or_insert_with(|| shader::wall_program(traits));
                 gl::use_program(program.number);
-                walls.iter().for_each(|&span| shadow::draw(program, span, run.count));
+                for call in calls {
+                    gl::vertex_attrib_i_pointer(8, 4, gl::UNSIGNED_INT, size_of::<Instance>() as u32, call.run.first * size_of::<Instance>() as u32);
+                    shadow::draw(program, call.span, call.run.count);
+                }
             }
         }
         self.leave_points(0);
@@ -1313,7 +1401,7 @@ impl Scene {
                         if marks {
                             gl::stencil_mask(if group.marks & SHINES_THROUGH != 0 { 255 } else { 0 });
                         }
-                        self.draw_ours(group.model, level, false, runs[Seen::Whole as usize].of(level));
+                        self.draw_ours(number, level, Seen::Whole);
                         state = State::default();
                     }
                 }
@@ -1380,11 +1468,11 @@ impl Scene {
         Traits(shader::OURS | FINE | self.bones_of(model) | traits.into_iter().filter(|&(is_so, _)| is_so).map(|(_, bit)| bit).sum::<u32>())
     }
 
-    /// A model of our own, a call for each of its materials
-    fn draw_ours(&mut self, model: usize, level: usize, is_veiled: bool, run: Run) {
+    /// Those of this group whose model is our own, by its materials and by what they show
+    fn draw_ours(&mut self, group: usize, level: usize, seen: Seen) {
+        let (model, is_veiled, (from, to)) = (self.frames.groups[group].model, seen == Seen::Veiled, self.calls_of[group][seen as usize][level - OURS]);
         gl::bind_vertex_array(self.ours.array(model));
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-        self.point_to(run);
         gl::depth_mask(1);
         gl::depth_func(gl::LEQUAL);
         if is_veiled {
@@ -1393,32 +1481,39 @@ impl Scene {
             gl::blend_func(gl::ONE, gl::ZERO)
         }
         self.leave_points(level);
-        for (material, (first, count)) in self.ours.parts(model, level) {
-            let is_sampled = self.light.is_sampled() && material.holes > 0.0 && !is_veiled;
-            let traits = self.traits_of_ours(model, &material, is_sampled, self.is_glowing, self.is_glaring, is_veiled);
-            let program = self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
-            gl::use_program(program.number);
-            gl::uniform4fv(program.matter, &material.numbers());
-            gl::uniform4f(program.scroll, 0.0, 0.0, 0.0, 0.0);
-            if self.light.is_open {
-                if is_sampled { gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE) } else { gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE) }
+        let mut last = None;
+        for at in from..to {
+            let Call { material, span: (first, count), run, .. } = self.calls[at as usize];
+            if last.replace(material) != Some(material) {
+                self.take_material(model, &self.ours.material(model, material), is_veiled);
             }
-            if material.marks & enhance_own::TWO_SIDED != 0 {
-                gl::disable(gl::CULL_FACE)
-            } else {
-                gl::enable(gl::CULL_FACE)
-            }
-            let units = [shader::OWN_PICTURES, shader::OWN_PICTURES + 1, shader::OWN_PICTURES + 2, shader::OWN_GLOW];
-            for (unit, (number, none)) in units.into_iter().zip(material.pictures.into_iter().zip([0, 1, 0, 0])) {
-                gl::active_texture(gl::TEXTURE0 + unit);
-                gl::bind_texture(
-                    gl::TEXTURE_2D,
-                    self.skins.get(&number).filter(|skin| number > 0 && skin.is_flat).map_or(self.ours.plain[none], |skin| skin.texture),
-                );
-            }
+            self.point_to(run);
             gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
         }
         self.leave_points(0);
+    }
+
+    fn take_material(&mut self, model: usize, material: &enhance_own::Material, is_veiled: bool) {
+        let is_sampled = self.light.is_sampled() && material.holes > 0.0 && !is_veiled;
+        let traits = self.traits_of_ours(model, material, is_sampled, self.is_glowing, self.is_glaring, is_veiled);
+        let program = self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
+        gl::use_program(program.number);
+        gl::uniform4fv(program.matter, &material.numbers());
+        gl::uniform4f(program.scroll, 0.0, 0.0, 0.0, 0.0);
+        if self.light.is_open {
+            if is_sampled { gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE) } else { gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE) }
+        }
+        if material.marks & enhance_own::TWO_SIDED != 0 {
+            gl::disable(gl::CULL_FACE)
+        } else {
+            gl::enable(gl::CULL_FACE)
+        }
+        let units = [shader::OWN_PICTURES, shader::OWN_PICTURES + 1, shader::OWN_PICTURES + 2, shader::OWN_GLOW];
+        for (unit, (number, none)) in units.into_iter().zip(material.pictures.into_iter().zip([0, 1, 0, 0])) {
+            gl::active_texture(gl::TEXTURE0 + unit);
+            let skin = self.skins.get(&number).filter(|skin| number > 0 && skin.is_flat);
+            gl::bind_texture(gl::TEXTURE_2D, skin.map_or(self.ours.plain[none], |skin| skin.texture));
+        }
     }
 
     /// Enemies who hide and were detected
@@ -1437,7 +1532,7 @@ impl Scene {
             for level in (0..ALL).filter(|&level| runs.counts[level] > 0) {
                 // What is left of the game's comes behind ours: the light of a lamp that hangs in an entrance would lie below our walls.
                 if level >= OURS {
-                    self.draw_ours(model, level, true, runs.of(level));
+                    self.draw_ours(number, level, Seen::Veiled);
                     state = State::default();
                 }
                 for at in 0..self.models[model].order.len() {
@@ -1491,9 +1586,12 @@ impl Scene {
         let (enhance, step) = (self.enhance, self.enhance.shapes);
         let is_original = self.enhance.is_original();
         let forward = view.camera[3];
-        let mut level_of = |model: usize, ball: &[f32; 4], scale: f32| {
+        let points_at = |ball: &[f32; 4], scale: f32| {
             let depth = dot([forward[0], forward[1], forward[2]], [ball[0], ball[1], ball[2]]) + forward[3];
-            let points = points * scale / if depth > 1.0 { depth } else { 1.0 };
+            points * scale / if depth > 1.0 { depth } else { 1.0 }
+        };
+        let mut level_of = |model: usize, ball: &[f32; 4], scale: f32| {
+            let points = points_at(ball, scale);
             let own = ours.level(model, points, step).filter(|_| enhance.has(0, Without::Ours));
             own.map_or_else(
                 || shapes.level(model, ball[3] / scale, points, step),
@@ -1501,6 +1599,9 @@ impl Scene {
             )
         };
         self.has_level = [false; ALL];
+        self.calls.clear();
+        self.calls_of.clear();
+        self.casts_of.clear();
         self.levels.clear();
         self.levels.resize(self.frames.instances.len(), 0);
         for group in &self.frames.groups {
@@ -1561,6 +1662,19 @@ impl Scene {
                 (0..ALL).for_each(|level| self.has_level[level] |= runs.counts[level] > 0);
                 runs
             });
+            let mut of_group = [[(0, 0); ALL - OURS]; SEEN.len()];
+            for (seen, level) in [Seen::Whole, Seen::Veiled].into_iter().flat_map(|seen| (OURS..ALL).map(move |level| (seen, level))) {
+                let run = runs[seen as usize].of(level);
+                if run.count == 0 {
+                    continue;
+                }
+                let from = self.calls.len() as u32;
+                for (material, pieces) in ours.pieces(model, level).iter().enumerate() {
+                    gather(pieces, material, run, &self.instances, &self.frames, &mut self.calls, &mut self.worn);
+                }
+                of_group[seen as usize][level - OURS] = (from, self.calls.len() as u32);
+            }
+            self.calls_of.push(of_group);
             self.runs.push(runs);
         }
         self.visible = self.instances.len();
@@ -1593,13 +1707,25 @@ impl Scene {
                 let end = shadow::end_of(&ball, shadow::own_sun([x, y, z], unit.sun), ball[2] - unit.reach);
                 let is_near = |plane: &[f32; 4], place: Vector| dot([plane[0], plane[1], plane[2]], place) + plane[3] > -ball[3];
                 if planes.iter().all(|plane| is_near(plane, [ball[0], ball[1], ball[2]]) || is_near(plane, end)) {
-                    let level = level_of(model, &ball, self.frames.unit(at).scale);
+                    let level = match level_of(model, &ball, unit.scale) {
+                        OURS.. => Ours::shade(points_at(&ball, unit.scale)),
+                        level => level,
+                    };
                     if level == 0 { &mut self.instances } else { &mut self.later[level - 1] }.push(self.frames.instances[at]);
                 }
             }
-            self.casters.push(in_levels(start, &mut self.instances, &mut self.later));
+            let runs = in_levels(start, &mut self.instances, &mut self.later);
+            self.casts_of.push(std::array::from_fn(|at| {
+                let (level, from) = (OURS + at, self.calls.len() as u32);
+                gather(ours.walls(model, level), 0, runs.of(level), &self.instances, &self.frames, &mut self.calls, &mut self.worn);
+                (from, self.calls.len() as u32)
+            }));
+            self.casters.push(runs);
         }
         self.choose_behind(wide);
+        let first = self.instances.len() as u32;
+        self.instances.append(&mut self.worn);
+        self.calls.iter_mut().filter(|call| call.is_chosen).for_each(|call| call.run.first += first);
     }
 
     /// Who may stand behind a building. Most of the time nobody does, and then no more is done about it.
@@ -1828,6 +1954,23 @@ fn in_levels(first: usize, instances: &mut Vec<Instance>, later: &mut [Vec<Insta
         instances.append(later);
     }
     runs
+}
+
+/// The calls that draw these pieces for the units of this run. `worn` gets those of each call that not all of them need.
+fn gather(pieces: &[Piece], material: usize, run: Run, instances: &[Instance], frames: &Frames, all: &mut Vec<Call>, worn: &mut Vec<Instance>) {
+    if run.count == 0 || pieces.is_empty() {
+        return;
+    }
+    let its = &instances[run.first as usize..(run.first + run.count) as usize];
+    let hidden: Vec<Hidden> = its.iter().map(|instance| frames.hidden(instance)).collect();
+    calls(pieces, &hidden, |(span, who)| {
+        let first = worn.len();
+        if let Some(who) = who {
+            worn.extend(its.iter().enumerate().filter(|(at, _)| who[at / 64] >> (at % 64) & 1 != 0).map(|(_, instance)| *instance));
+        }
+        let chosen = Run { first: first as u32, count: (worn.len() - first) as u32 };
+        all.push(Call { material, span, run: if who.is_some() { chosen } else { run }, is_chosen: who.is_some() });
+    });
 }
 
 /// What lies where in a vertex of the buffer that is bound, for the array that is

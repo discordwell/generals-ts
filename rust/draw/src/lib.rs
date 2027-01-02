@@ -30,6 +30,7 @@ pub mod enhance_tracks;
 pub mod enhance_water;
 pub mod enhance_wind;
 pub mod enhance_windows;
+pub mod enhance_worn;
 pub mod format;
 pub mod frame;
 pub mod gl;

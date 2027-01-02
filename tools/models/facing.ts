@@ -22,6 +22,8 @@ const root = resolve(import.meta.dirname, '../..'), folder = values.folder ? res
 const FAR = Math.cos((20 * Math.PI) / 180)
 /** Points of the picture for a step of the world, and how many of them a form may be off: `OFF` of rust/draw/src/enhance_shapes.rs */
 const POINTS = 3, OFF = 0.5
+/** The full one and the simpler ones: `FEWER` of rust/draw/src/enhance_own.rs. Behind them come those that throw the shadow. */
+const FORMS = 4
 /** So many places are looked at on a form, for `other`. */
 const PLACES = 4000
 /** Six places of a triangle with the same share of it */
@@ -103,7 +105,7 @@ function formsOf(words: Uint32Array): { forms: Form[]; corners: number[] } {
   const forms: Form[] = [{ place, normal, triangles: words.slice(corners, corners + 3 * Math.min(seen, triangles)), error: 0 }]
   // Behind the corners of the file those that only the simpler forms have: `Turned` of rust/draw/src/enhance_fewer.rs
   const less = simplerOf(words), errors = new Float32Array(less.buffer), turned = less[0]!, as = (corner: number, which: 0 | 1): number => (corner < count ? corner : less[1 + 2 * (corner - count) + which]!)
-  for (let at = 1 + 2 * turned; at < less.length;) {
+  for (let at = 1 + 2 * turned; forms.length < FORMS;) {
     const [error, size] = [errors[at]!, less[at + 1]!], own = new Uint32Array(3 * size)
     for (let i = 0; i < size; i++) own.set(less.subarray(at + 3 + 4 * i, at + 6 + 4 * i), 3 * i)
     forms.push({ place: corner => place(as(corner, 0)), normal: corner => normal(as(corner, 1)), triangles: own, error })

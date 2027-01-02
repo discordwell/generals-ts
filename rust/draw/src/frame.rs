@@ -1,7 +1,7 @@
 //! A frame of the logic, made ready for the pictures between it and the one before: who was where before, whose bones stand how, and all in the order in which it is drawn.
 
 use crate::enhance_lain::{Here, Lain};
-use crate::format::{CASTS, Frame, GLOWS_ONLY, HIDE_MESH, HIDES, LIT, Light, SHINES_THROUGH, STANDS, Unit};
+use crate::format::{CASTS, Frame, GLOWS_ONLY, HIDE_MESH, HIDES, Hidden, LIT, Light, SHINES_THROUGH, STANDS, Unit};
 use crate::gl;
 use crate::model::Model;
 use crate::pose::{Pose, Vector, add, dot, rotate};
@@ -211,6 +211,10 @@ impl Frames {
     /// Where the rows of this frame begin in the tables, in rows of these, and how many a table has
     pub fn rows(&self) -> (u32, u32) {
         ((self.now * self.unit_rows) as u32, (PLACES * self.unit_rows) as u32)
+    }
+    /// What the unit of one of `instances` does not show
+    pub fn hidden(&self, instance: &Instance) -> Hidden {
+        self.places[self.now].units[(instance.now as usize) - self.now * self.unit_rows * UNITS_A_ROW].all_hidden()
     }
     /// The number of its thing that came with its row
     pub fn id(&self, at: usize) -> u32 {

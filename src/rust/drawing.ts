@@ -27,6 +27,7 @@ interface Exports {
   set_enhance(number: number, strength: number): void
   prepare(number: number): number
   prepare_more(): void
+  account(): number
   give_back(): void
   own_back(): void
   open_world(width: number, height: number): number
@@ -127,6 +128,12 @@ export class Drawing {
       else if (object instanceof WebGLRenderbuffer) gl.deleteRenderbuffer(object)
     }
     this.objects.length = 1
+  }
+
+  /** For tools: what the card works out for the last picture, eight words for each pass, kind and level: `Scene::account` of rust/draw/src/scene.rs */
+  account(): Uint32Array {
+    const count = this.crate.account(), at = this.crate.room(count)
+    return new Uint32Array(this.crate.memory.buffer, at, count).slice()
   }
 
   private put(...parts: (Uint32Array | Float32Array | Uint8Array)[]): void {

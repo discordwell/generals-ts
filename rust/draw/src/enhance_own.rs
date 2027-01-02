@@ -3,20 +3,20 @@
 //!
 //! Ours are levels of their own behind those of enhance_shapes.rs: all faces of the file, and then fewer and fewer of them (enhance_fewer.rs). A unit gets the one with the fewest that is off by less than one sees.
 
-use std::cell::LazyCell;
 use std::collections::BTreeMap;
 
 use crate::enhance_curves::{Span, on_bone, turned_back};
 use crate::enhance_drive::{LEFT, Sides, sides};
-use crate::enhance_fewer::{Fewer, Surface, Turned, fewer};
+use crate::enhance_fewer::{Fewer, Goal, Surface, Turned, fewer};
 use crate::enhance_men::{Hung, Man, Men};
 use crate::enhance_shapes::{LEVELS, OFF};
 use crate::enhance_windows::{Face, Wall, walls};
+use crate::enhance_worn::Piece;
 use crate::format::{Hidden, Plain, rows};
 use crate::gl;
 use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, TREADS, Vertex};
 use crate::pose::{NO_BONE, Vector, add, rotate};
-use crate::shadow::{self, edges_of, same_places};
+use crate::shadow::{Edge, edges_of, same_places};
 use crate::store::Growing;
 use crate::traits::Traits;
 
@@ -38,8 +38,11 @@ pub const SHADOW: u32 = 8;
 const ALWAYS: u32 = 24;
 /// What belongs to a trait, a card on a helmet, and is smaller than so many times what a level may be off, nobody sees from there: it would be a point or two.
 const SPECK: f32 = 2.0;
-/// With more triangles than these the shadow is that of a simpler form, if the file brings none of its own.
-const SHADES: usize = 8000;
+/// How far off what throws the shadow may be, in steps of the world, and in points of the picture. A shadow has no paint and a soft edge, and the card works out each wall of it: three for two triangles.
+const SHADES: [f32; FEWER] = [0.1, 0.2, 0.4, 0.8];
+const SHADE_OFF: f32 = 2.5;
+/// Nobody misses the shadow of a handle on a hull: what hangs together and is smaller than so many times as much throws none.
+const SHADE_SPECK: f32 = 5.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
@@ -128,6 +131,8 @@ impl<'a> Words<'a> {
 struct Simpler {
     levels: Vec<Fewer>,
     turned: Vec<Turned>,
+    /// What throws the shadow: `Words::shades`
+    shades: Vec<Fewer>,
 }
 
 impl Words<'_> {
@@ -171,8 +176,29 @@ impl Words<'_> {
             let both: u32 = (0..4).map(|k| (self.weights[a][k] as u32).min(hold(b, self.bones[a][k]))).sum();
             1.0 - both as f32 / 255.0
         };
-        let (levels, turned) = fewer(&Surface { places: self.places, normals: self.normals, apart: &apart }, seen, &goals[1..]);
-        Simpler { levels, turned }
+        let goals: Vec<Goal> = goals[1..].iter().map(|&triangles| Goal { triangles, error: f32::MAX, speck: 0.0 }).collect();
+        let (levels, turned) = fewer(&Surface { places: self.places, points: &same_places(self.places), normals: self.normals, apart: &apart }, seen, &goals);
+        Simpler { levels, turned, shades: self.shades() }
+    }
+    /// What throws the shadow, one for each of `SHADES`: the body that the file brings for it, or else what is seen. Each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there.
+    fn shades(&self) -> Vec<Fewer> {
+        let (seen, body) = self.split();
+        let (same, of) = (same_places(self.places), |corner: u32| (self.parts[corner as usize], self.bones[corner as usize][0]));
+        let is_stiff = |t: &&[u32; 3]| t.iter().all(|&corner| self.weights[corner as usize][0] == 255 && of(corner) == of(t[0]));
+        // Of all corners with one place the first one stands for all: there is no light and no paint, so there are no seams either.
+        let mut first = BTreeMap::new();
+        let stiff = if body.is_empty() { seen } else { body }.as_chunks().0.iter().filter(is_stiff).flatten();
+        let corners: Vec<u32> = stiff.map(|&corner| *first.entry((of(corner), same[corner as usize])).or_insert(corner)).collect();
+        let points: Vec<u32> = (0..self.places.len() as u32).collect();
+        let (mut shades, turned) = fewer(
+            &Surface { places: self.places, points: &points, normals: self.normals, apart: &|_, _| 0.0 },
+            &corners,
+            &SHADES.map(|error| Goal { triangles: 0, error, speck: SHADE_SPECK * error }),
+        );
+        for corner in shades.iter_mut().flat_map(|shade| &mut shade.triangles).flat_map(|(_, t)| t) {
+            *corner = (*corner as usize).checked_sub(self.places.len()).map_or(*corner, |at| turned[at].corner);
+        }
+        shades
     }
     /// The same out of `less`. None if it is not there or not of this file.
     fn known(&self) -> Option<Simpler> {
@@ -180,7 +206,7 @@ impl Words<'_> {
         let (turned, mut rest) = rows::<Turned>(rest, count as usize)?;
         let own = self.places.len() as u32;
         let count = own + count;
-        let levels = (1..FEWER).map(|_| {
+        let mut all = (1..FEWER + SHADES.len()).map(|_| {
             let (&[error, triangles], next) = rest.split_first_chunk()?;
             let (from, next) = next.split_at_checked((triangles as usize).checked_mul(4)?)?;
             rest = next;
@@ -188,23 +214,21 @@ impl Words<'_> {
             let fits = triangles.iter().all(|&(number, t)| (number as usize) < self.corners.len() / 3 && t.iter().all(|&corner| corner < count));
             fits.then_some(Fewer { triangles, error: f32::from_bits(error) })
         });
-        let levels = levels.collect::<Option<_>>()?;
-        turned.iter().all(|turned| turned.corner.max(turned.normal_of) < own).then(|| Simpler { levels, turned: turned.to_vec() })
+        let levels = all.by_ref().take(FEWER - 1).collect::<Option<_>>()?;
+        let shades = all.collect::<Option<_>>()?;
+        turned.iter().all(|turned| turned.corner.max(turned.normal_of) < own).then(|| Simpler { levels, turned: turned.to_vec(), shades })
     }
-    /// The walls that these triangles throw: each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there.
-    fn shade(&self, triangles: &[(u32, [u32; 3])], turned: &[Turned], corners: &[Corner], (places, same): &(Vec<Vector>, Vec<u32>)) -> Vec<shadow::Edge> {
+    /// The walls that these triangles of `shades` throw, part by part
+    fn walls(&self, triangles: &[(u32, [u32; 3])], corners: &[Corner]) -> BTreeMap<u32, Vec<Edge>> {
         let mut stiff: BTreeMap<(u32, u16), Vec<u32>> = BTreeMap::new();
         for (_, t) in triangles {
-            let t = t.map(|corner| (corner as usize).checked_sub(self.places.len()).map_or(corner, |at| turned[at].corner));
-            let of = |corner: u32| (self.parts[corner as usize], corners[corner as usize].vertex.bone);
-            if t.iter().all(|&corner| self.weights[corner as usize][0] == 255 && of(corner) == of(t[0])) {
-                stiff.entry(of(t[0])).or_default().extend(t);
-            }
+            stiff.entry((self.parts[t[0] as usize], corners[t[0] as usize].vertex.bone)).or_default().extend(t);
         }
-        let mut all = Vec::new();
+        let (places, same): (Vec<Vector>, Vec<u32>) = corners.iter().map(|corner| corner.vertex.place).zip(0..).unzip();
+        let mut all: BTreeMap<u32, Vec<Edge>> = BTreeMap::new();
         for ((part, bone), triangles) in stiff {
             let top = triangles.iter().map(|&corner| self.places[corner as usize][2]).fold(f32::MIN, |top, z| if z > top { z } else { top });
-            all.extend(edges_of(places, same, &triangles, bone as u32 | part << 16, top));
+            all.entry(part).or_default().extend(edges_of(&places, &same, &triangles, bone as u32 | part << 16, top));
         }
         all
     }
@@ -212,10 +236,10 @@ impl Words<'_> {
 
 /// What takes longest of all that a new model needs, its simpler forms, for whoever works it out beside the one who draws (rust/drawpage/src/larger.rs): words that come behind those of the model.
 pub fn less_of(words: &[u32]) -> Option<Vec<u32>> {
-    let Simpler { levels, turned } = Words::read(words)?.fewer();
+    let Simpler { levels, turned, shades } = Words::read(words)?.fewer();
     let mut all = vec![turned.len() as u32];
     all.extend(crate::format::words(&turned));
-    for Fewer { triangles, error } in levels {
+    for Fewer { triangles, error } in levels.into_iter().chain(shades) {
         all.extend([error.to_bits(), triangles.len() as u32]);
         all.extend(triangles.iter().flat_map(|&(number, [a, b, c])| [number, a, b, c]));
     }
@@ -269,35 +293,47 @@ impl<T: Copy> Heap<T> {
             array: gl::create_vertex_array(),
         }
     }
-    /// For each level, by the materials and then of all: where its triangles lie among these. `is_speck` says of a corner whether its part is left out of a level that is so far off.
+    /// For each level, by the materials and their parts and then of all: where its triangles lie among these. `is_speck` says of a part whether it is left out of a level that is so far off.
     fn lay(
         &mut self,
         corners: impl Iterator<Item = T>,
         materials: &[Material],
         levels: &[&Fewer],
+        part_of: impl Fn(u32) -> u32,
         is_speck: impl Fn(u32, f32) -> bool,
-    ) -> ([Vec<Span>; FEWER], [Span; FEWER]) {
+    ) -> ([Vec<Vec<Piece>>; FEWER], [Span; FEWER]) {
         let first = self.gone[0] + self.corners.len() as u32;
         self.corners.extend(corners);
-        let (mut spans, mut whole): ([Vec<Span>; FEWER], [Span; FEWER]) = Default::default();
+        let (mut pieces, mut whole): ([Vec<Vec<Piece>>; FEWER], [Span; FEWER]) = Default::default();
         for (level, Fewer { triangles, error }) in levels.iter().enumerate() {
             let here = |indices: &Vec<u32>| self.gone[1] + indices.len() as u32;
             let begin = here(&self.indices);
             let (mut at, mut until) = (0, 0);
             for material in materials {
                 until += material.count;
-                let start = here(&self.indices);
-                while let Some(&(_, corners)) = triangles.get(at).filter(|&&(number, _)| number < until) {
-                    if !is_speck(corners[0], *error) {
-                        self.indices.extend(corners.map(|corner| corner + first));
+                let (from, mut own): (usize, Vec<Piece>) = (at, Vec::new());
+                at += triangles[from..].partition_point(|&(number, _)| number < until);
+                // The parts as they come in the file, so those of a letter lie behind one another.
+                let mut parts: Vec<u32> = Vec::new();
+                triangles[from..at].iter().map(|(_, corners)| part_of(corners[0])).for_each(|part| {
+                    if !parts.contains(&part) {
+                        parts.push(part)
                     }
-                    at += 1;
+                });
+                for part in parts.into_iter().filter(|&part| !is_speck(part, *error)) {
+                    let (start, before) = (here(&self.indices), self.indices.len());
+                    let its = triangles[from..at].iter().filter(|(_, corners)| part_of(corners[0]) == part);
+                    self.indices.extend(its.flat_map(|(_, corners)| corners.map(|corner| corner + first)));
+                    let mut corners = self.indices[before..].to_vec();
+                    corners.sort_unstable();
+                    corners.dedup();
+                    own.push(Piece { part, span: (start, here(&self.indices) - start), corners: corners.len() as u32 });
                 }
-                spans[level].push((start, here(&self.indices) - start));
+                pieces[level].push(own);
             }
             whole[level] = (begin, here(&self.indices) - begin);
         }
-        (spans, whole)
+        (pieces, whole)
     }
     fn send(&mut self, lay: impl FnOnce()) {
         if self.corners.is_empty() {
@@ -318,18 +354,18 @@ impl<T: Copy> Heap<T> {
 struct Laid {
     /// Something of it hangs on several bones: it lies among the corners of these.
     bends: bool,
-    /// For each level, by the materials and then of all
-    spans: [Vec<Span>; FEWER],
+    /// For each level, by the materials and their parts, and then of all
+    pieces: [Vec<Vec<Piece>>; FEWER],
     whole: [Span; FEWER],
-    /// The walls that each level throws, as far as they are made, and behind them those of its own body for shadows
-    walls: [Option<shadow::Span>; FEWER + 1],
+    /// The walls of each of its shadows, part by part, if somebody has asked for them
+    walls: Option<[Vec<Piece>; SHADES.len()]>,
 }
 
 struct Own {
     materials: Vec<Material>,
     laid: Laid,
-    /// The walls of its shadow among those of all models, with what is left of the game's
-    walls: [Vec<shadow::Span>; FEWER],
+    /// The walls of its shadow among those of all models, behind what is left of the game's
+    walls: [Vec<Piece>; SHADES.len()],
     errors: [f32; FEWER],
     /// What is left of each batch of the game's model, among the corners of all models
     kept: Vec<Span>,
@@ -466,26 +502,22 @@ impl Ours {
         }
 
         // Fewer and fewer faces, by the materials
-        let (seen, shadow) = own.split();
-        let [all, body] = [seen, shadow].map(|corners| Fewer { triangles: (0..).zip(corners.as_chunks().0.iter().copied()).collect(), error: 0.0 });
+        let all = Fewer { triangles: (0..).zip(own.split().0.as_chunks().0.iter().copied()).collect(), error: 0.0 };
         let levels: Vec<&Fewer> = std::iter::once(&all).chain(&simpler.levels).collect();
-        // The last level that the shadow was made of, and its walls
-        let lean = levels.iter().position(|level| level.triangles.len() <= SHADES).unwrap_or(FEWER - 1);
-        let mut shaded: Option<(usize, Vec<shadow::Span>)> = None;
         let counts: Vec<u32> = own.materials.iter().map(|material| material.count).collect();
         let sizes: Vec<(u32, f32)> = own.traits.parts.iter().map(|part| (part.number, own.size_of(part.number))).collect();
-        let is_speck =
-            |corner: u32, error: f32| sizes.iter().any(|&(number, size)| number == corners[corner as usize].vertex.mesh as u32 && size < SPECK * error);
+        let is_speck = |part: u32, error: f32| sizes.iter().any(|&(number, size)| number == part && size < SPECK * error);
+        let part_of = |corner: u32| corners[corner as usize].vertex.mesh as u32;
         let small: Vec<u32> = sizes.iter().flat_map(|&(number, size)| [number, size.to_bits()]).collect();
         let sum = sum_of(&[crate::format::words(&corners), own.corners, &counts, &small]);
         let bends = corners.iter().any(|corner| corner.holds != [0; 3]);
         let laid = self.laid.get(&sum).cloned().unwrap_or_else(|| {
-            let (spans, whole) = if bends {
-                self.bending.lay(corners.iter().copied(), own.materials, &levels, is_speck)
+            let (pieces, whole) = if bends {
+                self.bending.lay(corners.iter().copied(), own.materials, &levels, part_of, is_speck)
             } else {
-                self.stiff.lay(corners.iter().map(|&Corner { vertex, side, .. }| Stiff { vertex, side }), own.materials, &levels, is_speck)
+                self.stiff.lay(corners.iter().map(|&Corner { vertex, side, .. }| Stiff { vertex, side }), own.materials, &levels, part_of, is_speck)
             };
-            Laid { bends, spans, whole, walls: [None; FEWER + 1] }
+            Laid { bends, pieces, whole, walls: None }
         });
         let mut made = Own {
             materials: own.materials.to_vec(),
@@ -501,41 +533,22 @@ impl Ours {
             lit: walls(&own.shining()),
             is_always,
         };
-        // Each of its parts throws walls of its own, in each level, and all of them ask which corners lie in one place.
-        let spots = LazyCell::new(|| {
-            let places: Vec<Vector> = corners.iter().map(|corner| corner.vertex.place).collect();
-            let same = same_places(&places);
-            (places, same)
-        });
         let hung: &[Hung] = man.as_ref().map_or(&[], |man| &man.hung);
         let hung_of = |part: u8| hung.iter().position(|hung| hung.part == part as u32);
         let mut bones = vec![0; hung.len()];
         let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
         let range = |(first, count): Span| first as usize..(first + count) as usize;
-        for (level, Fewer { error, .. }) in levels.iter().enumerate() {
-            made.errors[level] = *error;
-
-            let of = if shadow.is_empty() { level.max(lean) } else { FEWER };
-            made.walls[level] = shaded.filter(|(was, _)| *was == of).map_or_else(
-                || {
-                    let mut spans: Vec<shadow::Span> = Vec::new();
-                    let ours = (model.walls.1 > 0).then(|| {
-                        *made.laid.walls[of].get_or_insert_with(|| {
-                            geometry.walls.add(own.shade(&levels.get(of).unwrap_or(&&body).triangles, &simpler.turned, &corners, &spots))
-                        })
-                    });
-                    for next in model.casts.iter().filter(|cast| !is_gone((cast.bone >> 16) as u8)).map(|cast| cast.walls).chain(ours).filter(|span| span.1 > 0)
-                    {
-                        match spans.last_mut().filter(|last| last.0 + last.1 == next.0) {
-                            Some(last) => last.1 += next.1,
-                            None => spans.push(next),
-                        }
-                    }
-                    spans
-                },
-                |(_, spans)| spans,
-            );
-            shaded = Some((of, made.walls[level].clone()));
+        levels.iter().zip(&mut made.errors).for_each(|(level, error)| *error = level.error);
+        if model.walls.1 > 0 {
+            let piece = |part: u32, span: Span| Piece { part, span, corners: 4 * span.1 };
+            let ours = made.laid.walls.get_or_insert_with(|| {
+                std::array::from_fn(|shade| {
+                    own.walls(&simpler.shades[shade].triangles, &corners).into_iter().map(|(part, edges)| piece(part, geometry.walls.add(edges))).collect()
+                })
+            });
+            let kept = model.casts.iter().filter(|cast| !is_gone((cast.bone >> 16) as u8)).map(|cast| piece(cast.bone >> 16, cast.walls));
+            let kept: Vec<Piece> = kept.collect();
+            made.walls = std::array::from_fn(|shade| kept.iter().chain(&ours[shade]).filter(|piece| piece.span.1 > 0).copied().collect());
         }
 
         // What of the game's model stays beside ours
@@ -590,6 +603,11 @@ impl Ours {
         Some(OURS + (0..FEWER).rev().find(|&level| own.errors[level] * points <= off).unwrap_or(0))
     }
 
+    /// Which of its shadows, among the levels that are ours: `points` as above
+    pub fn shade(points: f32) -> usize {
+        OURS + (0..SHADES.len()).rev().find(|&shade| SHADES[shade] * points <= SHADE_OFF).unwrap_or(0)
+    }
+
     /// The numbers of the models that have one of ours
     pub fn models(&self) -> Vec<usize> {
         self.known.keys().copied().collect()
@@ -636,15 +654,16 @@ impl Ours {
         own.is_moving = own.man.is_some();
         own.man.as_mut()
     }
-    /// The walls of its shadow
-    pub fn walls(&self, model: usize, level: usize) -> &[shadow::Span] {
+    /// The walls of its shadow, part by part, for a level by `shade`
+    pub fn walls(&self, model: usize, level: usize) -> &[Piece] {
         self.known.get(&model).map_or(&[], |own| &own.walls[level - OURS])
     }
-    /// Each material and its corners
-    pub fn parts(&self, model: usize, level: usize) -> impl Iterator<Item = (Material, Span)> + use<> {
-        let parts: Vec<_> =
-            self.known.get(&model).map_or(Vec::new(), |own| own.materials.iter().copied().zip(own.laid.spans[level - OURS].iter().copied()).collect());
-        parts.into_iter().filter(|(_, span)| span.1 > 0)
+    /// The pieces of each material
+    pub fn pieces(&self, model: usize, level: usize) -> &[Vec<Piece>] {
+        self.known.get(&model).map_or(&[], |own| &own.laid.pieces[level - OURS])
+    }
+    pub fn material(&self, model: usize, number: usize) -> Material {
+        self.known[&model].materials[number]
     }
     /// All of it in one colour
     pub fn whole(&self, model: usize, level: usize) -> Span {

@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 use crate::format::Plain;
 use crate::pose::{Vector, cross, dot};
-use crate::shadow::same_places;
 
 /// What a fold may turn a face by: a third of a right angle is the cosine of 60 degrees.
 const TURNS: f32 = 0.5;
@@ -72,11 +71,20 @@ fn name_in(renamed: &[[u32; 2]], corner: u32) -> Option<u32> {
 }
 
 pub struct Surface<'a> {
-    /// Corners with the same place belong together, whatever else differs in them.
     pub places: &'a [Vector],
+    /// Corners with the same number here belong together, whatever else differs in them: `same_places`, or each by itself.
+    pub points: &'a [u32],
     pub normals: &'a [Vector],
     /// How differently two corners go with their bones, from 0 to 1: an elbow is not flat, though it is at rest.
     pub apart: &'a dyn Fn(u32, u32) -> f32,
+}
+
+/// How far to go: to so many triangles, or as far as the surface is off by no more than this, whichever comes first. What hangs together and is nowhere as long as `speck` falls away.
+#[derive(Clone, Copy)]
+pub struct Goal {
+    pub triangles: usize,
+    pub error: f32,
+    pub speck: f32,
 }
 
 /// What is left of the triangles, and how far it is from where all of them were. Each keeps its number.
@@ -121,13 +129,12 @@ fn turned(surface: &Surface, corners: &[u32], levels: &mut [Fewer]) -> Vec<Turne
     all
 }
 
-/// One after the other with at most so many triangles, or as few as it goes without tearing anything.
-pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> (Vec<Fewer>, Vec<Turned>) {
-    let Surface { places, apart, .. } = *surface;
-    let point_of = same_places(places);
+/// One after the other for each goal, or as few as it goes without tearing anything.
+pub fn fewer(surface: &Surface, corners: &[u32], goals: &[Goal]) -> (Vec<Fewer>, Vec<Turned>) {
+    let Surface { places, points: point_of, apart, .. } = *surface;
     let points = point_of.iter().max().map_or(0, |&most| most as usize + 1);
     let mut place_of = vec![[0.0; 3]; points];
-    places.iter().zip(&point_of).for_each(|(&place, &point)| place_of[point as usize] = place);
+    places.iter().zip(point_of).for_each(|(&place, &point)| place_of[point as usize] = place);
     let point = |corner: u32| point_of[corner as usize];
     let normal_of = |[a, b, c]: [u32; 3]| cross(minus(places[b as usize], places[a as usize]), minus(places[c as usize], places[a as usize]));
     let mut triangles: Vec<(u32, [u32; 3])> = corners.chunks_exact(3).enumerate().map(|(number, t)| (number as u32, [t[0], t[1], t[2]])).collect();
@@ -179,7 +186,8 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> (Vec<Fewer>
 
     let mut error = 0.0_f32;
     let mut done = Vec::new();
-    for &goal in goals {
+    for &Goal { triangles: goal, error: most, speck } in goals {
+        leave_specks(&mut triangles, point_of, places, speck);
         while triangles.len() > goal {
             let before = triangles.len();
             let edges = edges_of(&triangles);
@@ -228,7 +236,7 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> (Vec<Fewer>
             let mut is_touched = vec![false; points];
             let mut left = triangles.len();
             for &(cost, from, to) in &folds[..count] {
-                if left <= goal {
+                if left <= goal || cost.sqrt() > most {
                     break;
                 }
                 if is_touched[from as usize] || is_touched[to as usize] {
@@ -258,6 +266,39 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> (Vec<Fewer>
     }
     let turned = turned(surface, corners, &mut done);
     (done, turned)
+}
+
+/// Takes away what hangs together and is nowhere as long as this.
+fn leave_specks(triangles: &mut Vec<(u32, [u32; 3])>, point_of: &[u32], places: &[Vector], size: f32) {
+    if size <= 0.0 {
+        return;
+    }
+    fn first_of(first: &mut [u32], mut point: u32) -> u32 {
+        while first[point as usize] != point {
+            first[point as usize] = first[first[point as usize] as usize];
+            point = first[point as usize];
+        }
+        point
+    }
+    let points = point_of.iter().max().map_or(0, |&most| most + 1);
+    let mut first: Vec<u32> = (0..points).collect();
+    for (_, t) in &*triangles {
+        let [a, b, c] = t.map(|corner| first_of(&mut first, point_of[corner as usize]));
+        (first[b as usize], first[c as usize]) = (a, a);
+    }
+    let mut ends = vec![[[f32::MAX; 3], [f32::MIN; 3]]; points as usize];
+    for &corner in triangles.iter().flat_map(|(_, t)| t) {
+        let place = places[corner as usize];
+        let [least, most] = &mut ends[first_of(&mut first, point_of[corner as usize]) as usize];
+        for k in 0..3 {
+            least[k] = if place[k] < least[k] { place[k] } else { least[k] };
+            most[k] = if place[k] > most[k] { place[k] } else { most[k] };
+        }
+    }
+    triangles.retain(|(_, t)| {
+        let [least, most] = ends[first_of(&mut first, point_of[t[0] as usize]) as usize];
+        (0..3).any(|k| most[k] - least[k] >= size)
+    });
 }
 
 /// Which corner takes the place of which when the edge goes up into `to`. None if it would tear a seam, turn a face over or leave two faces lying on each other.
@@ -318,6 +359,25 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::shadow::same_places;
+
+    fn to(triangles: usize) -> Goal {
+        Goal { triangles, error: f32::MAX, speck: 0.0 }
+    }
+
+    #[test]
+    fn it_is_off_by_no_more_than_it_may_and_a_speck_falls_away() {
+        let (mut places, mut corners) = ball(24);
+        let (many, speck) = (places.len() as u32, ball(4));
+        places.extend(speck.0.iter().map(|place| [0.05 * place[0] + 3.0, 0.05 * place[1], 0.05 * place[2]]));
+        corners.extend(speck.1.iter().map(|corner| corner + many));
+        let goals = [0.01, 0.1].map(|error| Goal { triangles: 0, error, speck: 2.0 * error });
+        let (levels, _) = fewer(&Surface { places: &places, points: &same_places(&places), normals: &places, apart: &|_, _| 0.0 }, &corners, &goals);
+        let specks = levels.iter().map(|level| level.triangles.iter().filter(|(_, t)| places[t[0] as usize % places.len()][0] > 2.0).count());
+        assert_eq!(specks.map(|count| count > 0).collect::<Vec<_>>(), [true, false]);
+        assert!(levels.iter().zip(goals).all(|(level, goal)| level.error <= goal.error && level.error > 0.5 * goal.error));
+        assert!(levels[1].triangles.len() > 30 && levels[1].triangles.len() < 200, "{}", levels[1].triangles.len());
+    }
 
     /// A ball of so many rings, with a seam from pole to pole as an unfolding has it
     fn ball(rings: u32) -> (Vec<Vector>, Vec<u32>) {
@@ -346,7 +406,8 @@ mod tests {
     #[test]
     fn a_ball_stays_one_and_whole() {
         let (places, corners) = ball(24);
-        let (levels, turned) = fewer(&Surface { places: &places, normals: &places, apart: &|_, _| 0.0 }, &corners, &[700, 250, 80]);
+        let (levels, turned) =
+            fewer(&Surface { places: &places, points: &same_places(&places), normals: &places, apart: &|_, _| 0.0 }, &corners, &[700, 250, 80].map(to));
         // A normal of a ball is the place where it stands.
         assert!(turned.iter().all(|turned| dot(places[turned.corner as usize], places[turned.normal_of as usize]) > 0.8), "its light has edges");
         let place_of = |corner: u32| turned.get((corner as usize).wrapping_sub(places.len())).map_or(corner, |turned| turned.corner) as usize;
@@ -376,7 +437,7 @@ mod tests {
         let places: Vec<Vector> = [0.0, 9.0].into_iter().flat_map(|x| across.iter().map(move |&[y, z]| [x, y, z])).collect();
         let normals = [normals.clone(), normals].concat();
         let corners: Vec<u32> = (0..8).flat_map(|k| [k, (k + 1) % 8, k + 8, k + 8, (k + 1) % 8, (k + 1) % 8 + 8]).collect();
-        let (levels, turned) = fewer(&Surface { places: &places, normals: &normals, apart: &|_, _| 0.0 }, &corners, &[8]);
+        let (levels, turned) = fewer(&Surface { places: &places, points: &same_places(&places), normals: &normals, apart: &|_, _| 0.0 }, &corners, &[to(8)]);
         assert_eq!(levels[0].triangles.len(), 8);
         for (_, t) in &levels[0].triangles {
             let lies =
@@ -396,8 +457,8 @@ mod tests {
         let corners: Vec<u32> = (0..3).flat_map(|x| [2 * x, 2 * x + 2, 2 * x + 3, 2 * x, 2 * x + 3, 2 * x + 1]).collect();
         let bend = |a: u32, b: u32| if (a / 2 < 2) == (b / 2 < 2) { 0.0 } else { 1.0 };
         let normals = vec![[0.0, 0.0, 1.0]; places.len()];
-        let stiff = &fewer(&Surface { places: &places, normals: &normals, apart: &|_, _| 0.0 }, &corners, &[2]).0[0];
-        let bent = &fewer(&Surface { places: &places, normals: &normals, apart: &bend }, &corners, &[2]).0[0];
+        let stiff = &fewer(&Surface { places: &places, points: &same_places(&places), normals: &normals, apart: &|_, _| 0.0 }, &corners, &[to(2)]).0[0];
+        let bent = &fewer(&Surface { places: &places, points: &same_places(&places), normals: &normals, apart: &bend }, &corners, &[to(2)]).0[0];
         assert!(stiff.triangles.len() == 2 && stiff.error < 1e-3, "{}", stiff.error);
         assert!(bent.triangles.len() > 2 || bent.error > 0.3, "{} {}", bent.triangles.len(), bent.error);
     }

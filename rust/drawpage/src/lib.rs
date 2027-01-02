@@ -50,6 +50,15 @@ pub extern "C" fn weigh() {
     });
 }
 
+/// For tools: `Scene::account`, eight words for each row, in the block. How many words
+#[unsafe(no_mangle)]
+pub extern "C" fn account() -> usize {
+    PAGE.with_borrow_mut(|page| {
+        page.block = page.scene.account().into_flattened();
+        page.block.len()
+    })
+}
+
 fn with<T>(act: impl FnOnce(&mut Scene, &[u32]) -> T) -> T {
     PAGE.with_borrow_mut(|Page { scene, block }| act(scene, block))
 }
