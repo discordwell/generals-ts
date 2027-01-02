@@ -358,7 +358,8 @@ impl World {
 }
 impl Now<'_> {
     /// Questions to the world as it is now that take long, one for each number below `count`, on all threads at once. The answers come in the order of the numbers, and are the same on any number of threads, since nobody changes anything meanwhile.
-    pub fn ask_each<T: Send>(&self, count: usize, ask: impl Fn(&W, usize) -> T + Sync) -> Vec<T> {
+    /// Who asks sees what only its owner knows too, as in any deed.
+    pub fn ask_each<T: Send>(&self, count: usize, ask: impl Fn(&Now, usize) -> T + Sync) -> Vec<T> {
         // By the original's order a search leaves marks behind for the next one (partition/src/search.rs): on several threads each would pass by whom another has met.
         if self.isExact() {
             return (0..count).map(|i| ask(self, i)).collect();
@@ -371,7 +372,7 @@ impl Now<'_> {
         self.0.world().threads.each(&mut answers[..], 1, |i, answer| {
             let mut out = Out::default();
             // SAFETY: as above.
-            let w = unsafe { W::in_batch(shared.0, &mut out, 0, Mode::Alone) };
+            let w = unsafe { Now(W::in_batch(shared.0, &mut out, 0, Mode::Alone)) };
             answer[0] = Some(ask(&w, i))
         });
         answers.into_iter().flatten().collect()

@@ -24,7 +24,7 @@ impl AISkirmishPlayer {
     /// What its own see now
     pub fn lookAround(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let (now, me, own) = (w.getFrame(), w[this].m_playerIndex, w[this].m_player);
-        let isOne = |it: &Obj| {
+        let isOne = |w: &W, it: &Obj| {
             let nothing = bitflags::KindOfMaskType::of([
                 KindOfType::KINDOF_PROJECTILE,
                 KindOfType::KINDOF_MINE,
@@ -34,9 +34,7 @@ impl AISkirmishPlayer {
             // Scripts may say of a team what its player does not say of himself, so each is asked and not only whose he is.
             !w[*it].isEffectivelyDead() && !Object::isAnyKindOf(w, *it, nothing) && isSeen(w, me, *it) && getRelationship(w, own, *it) == Relationship::ENEMIES
         };
-        let all = w.the::<PlayerList>().m_players.iter().copied().filter(|player| *player != own && w[*player].m_isPlayableSide);
-        let seen = all.flat_map(|player| Player::objects(w, player).filter(isOne).map(move |it| (player, it)));
-        let note = |(player, it): (Idx<Player>, Obj)| {
+        let note = |w: &W, player: Idx<Player>, it: Obj| {
             let health = Object::getActiveBody(w, it).map_or(1.0, |body| w[body].m_currentHealth / w[body].m_maxHealth);
             Sighting {
                 m_id: w.getID(it),
@@ -48,7 +46,11 @@ impl AISkirmishPlayer {
                 ..Default::default()
             }
         };
-        let mut known: Vec<Sighting> = seen.map(note).collect();
+        // Among sixty-four that is to look at ten thousand things whether one of its own sees them.
+        let others = w.the::<PlayerList>().m_players.iter().copied().filter(|player| *player != own && w[*player].m_isPlayableSide).collect::<Vec<_>>();
+        let seen =
+            w.ask_each(others.len(), |w, i| Player::objects(w, others[i]).filter(|it| isOne(w, it)).map(|it| note(w, others[i], it)).collect::<Vec<_>>());
+        let mut known: Vec<Sighting> = seen.into_iter().flatten().collect();
         known.sort_by_key(|it| it.m_id);
         let isSeenNow = |id: ObjectID| known.binary_search_by_key(&id, |it| it.m_id).is_ok();
         let long = seconds(w, SECONDS_TO_REMEMBER) as u32;

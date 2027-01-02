@@ -304,24 +304,20 @@ pub(crate) fn removeObjectType(w: &mut Now, p: &[Parameter]) {
 }
 /// Sets an Attack Priority Set value for a thing, or for all of a list
 pub(crate) fn setPriorityThing(w: &mut Now, p: &[Parameter]) {
-    for name in typesNamed(w, p[1].getString()) {
-        // The first that there is not ends it.
-        let Some(thing) = findTemplate(w, &name) else { return };
-        setPriority(w, p[0].getString(), thing, p[2].getInt())
+    // The first that there is not ends it.
+    let things: Vec<ThingTemplateRef> = typesNamed(w, p[1].getString()).iter().map_while(|name| findTemplate(w, name)).collect();
+    if !things.is_empty() {
+        setPriorities(w, p[0].getString(), &things, p[2].getInt())
     }
 }
-fn setPriority(w: &mut Now, list: &AsciiString, thing: ThingTemplateRef, priority: i32) {
-    let thing = rules(w).TheThingFactory.getFinalOverride(thing).index() as u32;
-    w.the_mut::<ScriptEngine>().findAttackInfo(list).m_priorityMap.insert(thing, priority);
+/// Sixty-four computers have hundreds of such lists, so each is looked for once.
+fn setPriorities(w: &mut Now, list: &AsciiString, things: &[ThingTemplateRef], priority: i32) {
+    let all = &rules(w).TheThingFactory;
+    let things = things.iter().map(|thing| (all.getFinalOverride(*thing).index() as u32, priority));
+    w.the_mut::<ScriptEngine>().findAttackInfo(list).m_priorityMap.extend(things)
 }
 pub(crate) fn setPriorityKind(w: &mut Now, p: &[Parameter]) {
-    let kind = KindOfType(p[1].getInt());
-    w.the_mut::<ScriptEngine>().findAttackInfo(p[0].getString());
-    for (thing, template) in rules(w).TheThingFactory.iter() {
-        if template.m_kindof.test(kind) {
-            setPriority(w, p[0].getString(), thing, p[2].getInt())
-        }
-    }
+    setPriorities(w, p[0].getString(), rules(w).thingsOfKind(KindOfType(p[1].getInt())), p[2].getInt())
 }
 pub(crate) fn setPriorityDefault(w: &mut Now, p: &[Parameter]) {
     w.the_mut::<ScriptEngine>().findAttackInfo(p[0].getString()).m_defaultPriority = p[1].getInt()
@@ -846,6 +842,12 @@ fn canPlayerGarrison(w: &W, player: Idx<Player>, target: Obj) -> bool {
     Object::getControllingPlayer(w, target) == Some(player)
         || relationTo(w, player, target) == Relationship::NEUTRAL && ContainModuleInterface::getContainCount(w, contain) == 0
 }
+/// Is there one for him anywhere, among what is his or nobody's? Yes too where scripts have said what single teams think of each other.
+fn hasHouse(w: &W, player: Idx<Player>, may: impl Fn(Obj) -> bool) -> bool {
+    let list = w.the::<PlayerList>();
+    let isOpen = |other: &Idx<Player>| *other == player || list.getRelationship(w[player].m_playerIndex, w[*other].m_playerIndex) == Relationship::NEUTRAL;
+    list.m_hasTeamRelations || list.m_players.iter().copied().filter(isOpen).any(|other| Player::structures(w, other).any(&may))
+}
 /// Each house gets as many as it has room for, the nearest first.
 pub(crate) fn doTeamGarrisonNearestBuilding(w: &mut Now, p: &[Parameter]) {
     let Some(team) = teamOf(w, &p[0]) else { return };
@@ -861,6 +863,10 @@ pub(crate) fn doTeamGarrisonNearestBuilding(w: &mut Now, p: &[Parameter]) {
     let canGo = |w: &W, obj: Obj| {
         w[obj].m_ai.is_some() && Object::isKindOf(w, obj, KindOfType::KINDOF_INFANTRY) && !Object::isKindOf(w, obj, KindOfType::KINDOF_NO_GARRISON)
     };
+    // A team in the making is told so in each step as long as one of it stands idle, and when all houses are full that was to look at the whole map, to no end.
+    if !members.iter().any(|it| canGo(w, *it)) || !isHacker && !hasHouse(w, player, |it| may(w, it)) {
+        return;
+    }
     let mut waiting = members.into_iter();
     for ring in Ring::all(w, REALLY_FAR) {
         for (house, _) in ring.nearToFar(w, ANYBODY, Around::Thing(leader), DistanceCalculationType::FROM_CENTER_3D, |it| may(w, it)) {
@@ -1727,13 +1733,25 @@ fn nearestOfType(w: &W, pos: Coord3D, like: Obj, types: &AsciiString, area: Poly
     let may = |it: Obj| isOffMap(w, it) == isOffMap(w, like) && ground.pointInTrigger(area, w[it].getPosition());
     nearestOfTypes(w, pos, &templatesNamed(w, types), may)
 }
+/// The players who have something of these types, for a search over the whole map: nobody else's things need be looked at.
+fn whoHas(w: &W, types: &[ThingTemplateRef]) -> u128 {
+    // Nobody keeps a list of what flies to hit, and the exact order goes over the original's list of all.
+    if w.isExact() || types.iter().any(|it| rules(w).TheThingFactory[*it].isKindOf(KindOfType::KINDOF_PROJECTILE)) {
+        return ANYBODY;
+    }
+    let like = rules(w).likeAnyOf(types);
+    let isOne = |it: ThingTemplateRef| like[it.index() >> 6] >> (it.index() & 63) & 1 != 0;
+    let has = |player: &Idx<Player>| belongings(w, *player).is_none_or(|his| his.kinds.iter().any(|kind| isOne(kind.template)));
+    w.the::<PlayerList>().m_players.iter().filter(|player| has(player)).fold(0, |all, player| all | Players::of(w[*player].m_playerIndex).0)
+}
 /// The original looks for the nearest of each type, and takes the nearest of those. Its search ends with the ring of cells in which it has found somebody, though somebody nearer can stand in the next one: for all types at once it
 /// would find another one.
 fn nearestOfTypes(w: &W, pos: Coord3D, types: &[ThingTemplateRef], may: impl Fn(Obj) -> bool) -> Option<Obj> {
     let atOnce = if w.isExact() { 1 } else { types.len().max(1) };
+    let whose = whoHas(w, types);
     let mut best: Option<(Obj, Real)> = None;
     for types in types.chunks(atOnce) {
-        let found = getClosestObject(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| isOneOf(w, it, types) && may(it));
+        let found = getClosestObjectOf(w, whose, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| isOneOf(w, it, types) && may(it));
         let found = found.map(|(it, distSqr)| (it, Sqrt(distSqr)));
         best = found.filter(|(_, dist)| best.is_none_or(|(_, least)| *dist < least)).or(best)
     }
@@ -1845,20 +1863,22 @@ fn useOnNearestOf(w: &mut Now, p: &[Parameter], alsoNeutral: bool, types: Option
     let player = Team::getControllingPlayer(w, team);
     let these = [Relationship::ENEMIES, if alsoNeutral { Relationship::NEUTRAL } else { Relationship::ENEMIES }];
     // First what nearly none of them is: all things of the map are asked.
-    let may = |it: &Obj| is(w, *it) && isOffMap(w, *it) == isOffMap(w, source) && isOfThese(w, player, *it, &these);
-    let near = iterateObjectsNearToFar(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| may(&it)).into_iter().map(|(it, _)| it);
-    let isExact = w.isExact();
-    let isValid = |it: &Obj| isValidToUseOn(w, button, source, Some(*it));
-    let target = if isExact {
+    let may = |w: &W, it: Obj| is(w, it) && isOffMap(w, it) == isOffMap(w, source) && isOfThese(w, player, it, &these);
+    let target = if w.isExact() {
+        let near = iterateObjectsNearToFar(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| may(w, it));
         // Not always the nearest: nearestOfTypes
-        let valid: Vec<Obj> = near.filter(isValid).collect();
+        let valid: Vec<Obj> = near.into_iter().map(|(it, _)| it).filter(|it| isValidToUseOn(w, button, source, Some(*it))).collect();
         match types {
             Some(types) => nearestOfTypes(w, pos, types, |it| valid.contains(&it)),
             None => getClosestObject(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| valid.contains(&it)).map(|(it, _)| it),
         }
     } else {
         // From the nearest on: whether he can use it there is a long question.
-        { near }.find(isValid)
+        let whose = types.map_or(ANYBODY, |types| whoHas(w, types));
+        Ring::all(w, REALLY_FAR).find_map(|ring| {
+            let near = ring.nearToFar(w, whose, Around::Pos(pos), DistanceCalculationType::FROM_CENTER_2D, |it| may(w, it));
+            near.into_iter().map(|(it, _)| it).find(|it| isValidToUseOn(w, button, source, Some(*it)))
+        })
     };
     if let Some(target) = target {
         group.into_iter().for_each(|obj| doCommandButtonAtObject(w, obj, button, target))

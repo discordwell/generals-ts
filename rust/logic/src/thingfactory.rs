@@ -102,6 +102,7 @@ fn initObject(w: &mut Now, me: Obj) {
         }
     }
     tellScripts(w, me);
+    hasCome(w, me);
     // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change. Also of who has no weapon: that is a set too.
     if !RTS::GENERALS() {
         Object_updateWeaponSet(w, me)

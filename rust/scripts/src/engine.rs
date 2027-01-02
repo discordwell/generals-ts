@@ -146,6 +146,24 @@ fields! {
     }
 }
 
+/// Which counters may be timers that run: nobody has to go over the thousands that sixty-four computers have. Whoever gets one to change is noted, and passed over again when it is seen that it is none. It is worked out from m_counters.
+#[derive(Clone, Default, Debug)]
+pub struct MayRun {
+    /// GameLogic::m_statesTaken, as it was then
+    since: Option<u32>,
+    all: Vec<u32>,
+    has: Vec<bool>,
+}
+impl MayRun {
+    fn note(&mut self, at: usize) {
+        if self.has.len() <= at {
+            self.has.resize(at + 1, false)
+        }
+        if !std::mem::replace(&mut self.has[at], true) {
+            self.all.push(at as u32)
+        }
+    }
+}
 type Named = (AsciiString, ObjectID);
 fields! {
     #[derive(Clone)]
@@ -188,6 +206,7 @@ fields! {
         /// The first has no name and stands for none.
         m_counters: Vec<TCounter>, state;
         m_flags: Vec<TFlag>, state;
+        m_mayRun: MayRun, derived;
         /// Where the counters and flags of the parameters stand, by the numbers of `Scripts::counters`. 0: not yet
         m_counterAt: Vec<u32>, state;
         m_flagAt: Vec<u32>, state;
@@ -368,6 +387,7 @@ impl ScriptEngine {
     }
     /// The counters and flags have come from somewhere else: where does each stand?
     pub fn knowCounters(&mut self) {
+        self.m_mayRun.since = None;
         let of = |names: &[AsciiString], has: Vec<&AsciiString>| {
             let at: BTreeMap<&AsciiString, u32> = has.into_iter().enumerate().skip(1).rev().map(|(at, name)| (name, at as u32)).collect();
             names.iter().map(|name| at.get(name).copied().unwrap_or(0)).collect()
@@ -395,10 +415,12 @@ impl ScriptEngine {
             *at = self.m_counters.len() as u32;
             self.m_counters.push(TCounter { name: of.m_string.clone(), ..Default::default() })
         }
-        &mut self.m_counters[*at as usize]
+        let at = *at as usize;
+        self.m_mayRun.note(at);
+        &mut self.m_counters[at]
     }
     /// Does the first condition not hold? As `evaluateFlag` and the others say it; what nobody has asked for yet they have to make.
-    fn isShut(&self, gate: &Gate) -> bool {
+    pub(crate) fn isShut(&self, gate: &Gate) -> bool {
         let counter = |of: i32| Some(self.m_counterAt[of as usize - 1]).filter(|at| *at != 0).map(|at| &self.m_counters[at as usize]);
         let holds = match *gate {
             Gate::Open => None,
@@ -495,7 +517,10 @@ impl ScriptEngine {
         let (step, isOfAll) = (it.m_step, it.m_step.is_multiple_of(turns.each));
         // In the steps between it is the turn of some computers alone, when each has one of his own.
         if (isOfAll || turns.ofComputers.is_some() && !it.m_firstUpdate) && !it.m_isNowhere() {
-            w.now_nobody(|w| Self::turn(w, isOfAll, |w, player| turns.has(w, player, step)))
+            players::countMany(w);
+            w.the_mut::<GameLogic>().m_isStill = true;
+            w.now_nobody(|w| Self::turn(w, isOfAll, |w, player| turns.has(w, player, step)));
+            w.the_mut::<GameLogic>().m_isStill = false
         }
     }
     /// No map has put any scripts here.
@@ -544,7 +569,7 @@ impl ScriptEngine {
             Self::createNamedCache(w);
             w.the_mut::<ScriptEngine>().m_firstUpdate = false
         }
-        let passed = passed(w);
+        let (passed, taken) = (passed(w), w.the::<GameLogic>().m_statesTaken);
         let it = w.the_mut::<ScriptEngine>();
         // That of the windows runs in the page, which has them. The same for the end of the game.
         if it.m_closeWindowTimer > 0 {
@@ -560,7 +585,20 @@ impl ScriptEngine {
             return false;
         }
         // Update any countdown timers. If counter has any time left, decrement.  Counters go to -1 and stop.
-        it.m_counters[1..].iter_mut().filter(|it| it.isCountdownTimer && it.value >= 0).for_each(|it| it.value = (it.value - passed).max(-1));
+        if it.m_mayRun.since != Some(taken) {
+            it.m_mayRun = MayRun { since: Some(taken), ..Default::default() };
+            (1..it.m_counters.len()).for_each(|at| it.m_mayRun.note(at))
+        }
+        let (counters, mayRun) = (&mut it.m_counters, &mut it.m_mayRun);
+        mayRun.all.retain(|at| {
+            let timer = &mut counters[*at as usize];
+            let runs = timer.isCountdownTimer && timer.value >= 0;
+            if runs {
+                timer.value = (timer.value - passed).max(-1)
+            }
+            mayRun.has[*at as usize] = runs;
+            runs
+        });
         true
     }
 
@@ -670,6 +708,10 @@ impl ScriptEngine {
     }
     /// The actions of a script, or its false ones
     fn executeActions(w: &mut Now, number: ScriptRef, isFalse: bool) {
+        // Few have something to do when they do not hold.
+        if isFalse && engine(w).m_scripts.scripts[number as usize].m_actionFalse.is_empty() {
+            return;
+        }
         let all = engine(w).m_scripts.clone();
         let script = &all.scripts[number as usize];
         let actions = if isFalse { &script.m_actionFalse } else { &script.m_action };

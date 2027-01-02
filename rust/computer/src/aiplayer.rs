@@ -259,25 +259,40 @@ impl AIPlayer {
         (info.m_executeActions && ScriptEngine_hasAction(w, &info.m_productionCondition)).then(|| info.m_productionCondition.clone())
     }
 
+    fn mayStart(w: &W, queued: &TeamInQueue) -> bool {
+        // If 60 seconds passed, start anyway.
+        let isExpired = queued.m_frameStarted + (seconds(w, 60) as u32) < w.getFrame();
+        let (mut allIdle, mut anyIdle) = (true, false);
+        if queued.m_reinforcement {
+            if let Some(obj) = w.findObjectByID(queued.m_reinforcementID).filter(|obj| w[*obj].m_ai.is_some()) {
+                allIdle = isIdle(w, obj);
+                anyIdle = allIdle
+            }
+        } else if let Some(team) = queued.m_team {
+            allIdle = Team::isIdle(w, team);
+            anyIdle = w[team].m_members.iter().any(|obj| isIdle(w, *obj))
+        }
+        // With a start action, don't wait for allIdle as the team may be guarding.
+        allIdle || isExpired || anyIdle && Self::startScript(w, queued.m_team).is_some()
+    }
+    /// For one that is still being built: somebody of it stands idle, and there is something that he can do.
+    fn scriptOfIdle(w: &W, queued: &TeamInQueue) -> Option<AsciiString> {
+        let team = queued.m_team?;
+        // Few kinds of teams have such a script, and that is asked sooner than who of them is idle.
+        let hasIdle = Team::getTemplateInfo(w, team).m_executeActions && w[team].m_members.iter().any(|obj| isIdle(w, *obj));
+        if hasIdle { Self::startScript(w, Some(team)) } else { None }
+    }
+    /// `checkReadyTeams` and `checkQueuedTeams` would find nothing to do.
+    pub(crate) fn areAllWaiting(w: &W, this: Idx<AIPlayer>) -> bool {
+        let isWaiting = |queued: &TeamInQueue| !isOver(w, queued) && !isComplete(queued) && Self::scriptOfIdle(w, queued).is_none();
+        w[this].m_teamReadyQueue.iter().all(|queued| !Self::mayStart(w, queued)) && w[this].m_teamBuildQueue.iter().all(isWaiting)
+    }
     /// See if any ready teams have finished moving to the rally point.
     pub fn checkReadyTeams(w: &mut Now, this: Idx<AIPlayer>) {
         let mut i = 0;
         while let Some(queued) = w[this].m_teamReadyQueue.get(i) {
             i += 1;
-            // If 60 seconds passed, start anyway.
-            let isExpired = queued.m_frameStarted + (seconds(w, 60) as u32) < w.getFrame();
-            let (mut allIdle, mut anyIdle) = (true, false);
-            if queued.m_reinforcement {
-                if let Some(obj) = w.findObjectByID(queued.m_reinforcementID).filter(|obj| w[*obj].m_ai.is_some()) {
-                    allIdle = isIdle(w, obj);
-                    anyIdle = allIdle
-                }
-            } else if let Some(team) = queued.m_team {
-                allIdle = Team::isIdle(w, team);
-                anyIdle = w[team].m_members.iter().any(|obj| isIdle(w, *obj))
-            }
-            // With a start action, don't wait for allIdle as the team may be guarding.
-            if !(allIdle || isExpired || anyIdle && Self::startScript(w, queued.m_team).is_some()) {
+            if !Self::mayStart(w, queued) {
                 continue;
             }
             // Start the team up.
@@ -301,7 +316,7 @@ impl AIPlayer {
         let mut i = 0;
         while let Some(queued) = w[this].m_teamBuildQueue.get(i) {
             i += 1;
-            if !isBuildTimeExpired(w, queued) || isMinimumBuilt(queued) && !areBuildsComplete(queued) {
+            if !isOver(w, queued) {
                 continue;
             }
             let isReady = isMinimumBuilt(queued);
@@ -320,7 +335,7 @@ impl AIPlayer {
         let mut i = 0;
         while let Some(queued) = w[this].m_teamBuildQueue.get(i) {
             i += 1;
-            if queued.m_workOrders.iter().all(|order| order.m_numRequired <= order.m_numCompleted) {
+            if isComplete(queued) {
                 // Move to ready queue
                 let queued = w[this].m_teamBuildQueue.remove(i - 1);
                 w[this].m_teamReadyQueue.insert(0, queued);
@@ -328,9 +343,7 @@ impl AIPlayer {
                 continue;
             }
             let (team, number) = (queued.m_team, queued.m_number);
-            if team.is_some_and(|team| w[team].m_members.iter().any(|obj| isIdle(w, *obj)))
-                && let Some(script) = Self::startScript(w, team)
-            {
+            if let Some(script) = Self::scriptOfIdle(w, queued) {
                 ScriptEngine_executeActionsOf(w, &script, team);
                 // The script may have changed the queue.
                 let at = w[this].m_teamBuildQueue.iter().position(|it| it.m_number == number);
@@ -703,9 +716,7 @@ impl AIPlayer {
             let which = if Self::isSkirmishAI(w, this) { w.int(0, limit) } else { 0 };
             w[this].m_skillsetSelector = which
         }
-        let which = w[this].m_skillsetSelector;
-        let set = side.m_skillSets.get(which as usize).unwrap_or(&side.m_skillSets[0]);
-        for science in &set.m_skills {
+        for science in skillsOf(w, this) {
             Player::attemptToPurchaseScience(w, player, *science);
         }
     }
@@ -713,6 +724,12 @@ impl AIPlayer {
     pub fn getBaseCenter(w: &W, this: Idx<AIPlayer>) -> Option<Coord3D> {
         w[this].m_baseCenterSet.then(|| w[this].m_baseCenter)
     }
+}
+
+/// What he learns, one after the other, once he has chosen
+pub(crate) fn skillsOf<'a>(w: &W<'a>, this: Idx<AIPlayer>) -> &'a [ScienceType] {
+    let Some(side) = rules(w).TheAIData.m_sideInfo.iter().find(|it| it.m_side == w[w[this].m_player].m_side) else { return &[] };
+    &side.m_skillSets.get(w[this].m_skillsetSelector as usize).unwrap_or(&side.m_skillSets[0]).m_skills
 }
 
 /// Where a team gathers, if the map says so
@@ -731,6 +748,13 @@ fn isBuildTimeExpired(w: &W, queued: &TeamInQueue) -> bool {
     let most = queued.m_team.map_or(0, |team| Team::getTemplateInfo(w, team).m_initialIdleFrames);
     // Below 1: Unlimited time.
     most >= 1 && w.getFrame() > queued.m_frameStarted + frames(w, most)
+}
+/// Its time has run out, and no factory is at work for it, or it has too few all the same.
+fn isOver(w: &W, queued: &TeamInQueue) -> bool {
+    isBuildTimeExpired(w, queued) && !(isMinimumBuilt(queued) && !areBuildsComplete(queued))
+}
+fn isComplete(queued: &TeamInQueue) -> bool {
+    queued.m_workOrders.iter().all(|order| order.m_numRequired <= order.m_numCompleted)
 }
 /// Returns true if the team has started building at least the minimum number of units.
 fn isMinimumBuilt(queued: &TeamInQueue) -> bool {

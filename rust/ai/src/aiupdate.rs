@@ -814,9 +814,8 @@ impl AIUpdateInterface {
         w[this].m_currentVictimID = nemesis.map_or(ObjectID::INVALID_ID, |it| w.getID(it))
     }
     pub fn markAsDead(w: &mut W, this: Ai) {
-        let me = w.me();
         w[this].m_isAiDead = true;
-        w[me].setEffectivelyDead(true);
+        Object::markEffectivelyDead(w, true);
         Self::wakeUpNow(w, this) // wake us up immediately so that our anim plays promptly!
     }
 

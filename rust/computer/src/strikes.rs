@@ -129,8 +129,7 @@ impl AISkirmishPlayer {
     /// Every power that is ready, of all that it has, and then its aircraft
     pub(crate) fn strike(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let player = w[this].m_player;
-        let all: Vec<Obj> =
-            Player::objects(w, player).filter(|it| !w[*it].isEffectivelyDead() && Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).collect();
+        let all: Vec<Obj> = Player::structures(w, player).filter(|it| !w[*it].isEffectivelyDead()).collect();
         for it in all {
             for power in Self::powersOf(w, it) {
                 let template = rules(w).specialPower(power);

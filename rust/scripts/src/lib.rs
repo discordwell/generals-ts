@@ -50,7 +50,12 @@ pub fn fill() {
     slots::ScriptEngine_executeActionsOf.fill(ScriptEngine::executeActionsOf);
     slots::ScriptEngine_findScript.fill(|w, name| engine(w).m_scripts.findScript(name));
     slots::ScriptEngine_evaluateConditions.fill(|w, script, team, player| {
-        let all = engine(w).m_scripts.clone();
+        let all = &engine(w).m_scripts;
+        // Hundreds of teams ask in each turn, and most of them wait for a flag.
+        if engine(w).isShut(all.gate(script as usize)) {
+            return false;
+        }
+        let all = all.clone();
         ScriptEngine::evaluateConditions(w, &all.scripts[script as usize], team, player)
     });
     slots::ScriptEngine_getScript.fill(|w, script| {

@@ -312,7 +312,8 @@ impl Object {
     pub fn isOffMap(&self) -> bool {
         self.m_privateStatus & Object_ObjectPrivateStatusBits::OFF_MAP.0 as u8 != 0
     }
-    pub fn setEffectivelyDead(&mut self, dead: bool) {
+    /// Only the bit: `Object::setEffectivelyDead(w, ..)` tells whoever counts.
+    pub fn noteEffectivelyDead(&mut self, dead: bool) {
         if dead { self.m_privateStatus |= EFFECTIVELY_DEAD } else { self.m_privateStatus &= !EFFECTIVELY_DEAD }
     }
     /// He has just changed sides, or got out of a wreck: nobody attacks him, until he does something himself.

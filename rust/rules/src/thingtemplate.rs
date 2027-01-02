@@ -91,6 +91,13 @@ impl Equivalents {
         Equivalents((0..templates).map(|_| OnceLock::new()).collect())
     }
 }
+/// All templates of a kind, in the order of the files, for who looks for a dozer among thousands again and again. Worked out when somebody asks first, once all files are read
+pub struct ByKind(Vec<OnceLock<Box<[ThingTemplateRef]>>>);
+impl Default for ByKind {
+    fn default() -> ByKind {
+        ByKind((0..KindOfType::KINDOF_COUNT.0).map(|_| OnceLock::new()).collect())
+    }
+}
 
 /// All data of modules, by number: a module keeps the number of its own.
 #[derive(Default)]
@@ -652,6 +659,10 @@ impl Rules {
         self.TheNameKeyGenerator.findKey(name).map_or(Ref::NONE, |key| self.TheThingFactory.find(key))
     }
 
+    pub fn thingsOfKind(&self, kind: KindOfType) -> &[ThingTemplateRef] {
+        let Some(things) = self.byKind.0.get(kind.0 as usize) else { return &[] };
+        things.get_or_init(|| self.TheThingFactory.iter().filter(|(_, it)| it.isKindOf(kind)).map(|(at, _)| at).collect())
+    }
     pub fn isEquivalentTo(&self, this: ThingTemplateRef, tt: ThingTemplateRef) -> bool {
         match self.likeIt(tt).filter(|_| this.is_some()) {
             Some(all) => all[this.index() >> 6] >> (this.index() & 63) & 1 != 0,

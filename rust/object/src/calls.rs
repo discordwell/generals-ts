@@ -495,6 +495,9 @@ calls! {
     fn AIUpdateInterface_transferAttacks(w: &mut Now, from: ObjectID, to: Obj);
     /// Of Player::update: whoever plays for him has his turn, and then the scripts that his teams have for themselves.
     fn Player_update(w: &mut Now, player: Idx<Player>);
+    /// That would do nothing in this step but let his clocks go on, which the other one does.
+    fn Player_isQuiet(w: &W, player: Idx<Player>) -> bool = false;
+    fn Player_letTimePass(w: &mut World, player: Idx<Player>);
     /// Macro mode: somebody has come between two turns of this computer.
     fn AIPlayer_trainOn(w: &mut Now, player: Idx<Player>);
     /// A unit has come out of a building of his. Without one it was there at the start of the game.

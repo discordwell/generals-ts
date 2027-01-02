@@ -696,6 +696,24 @@ impl PartitionManager {
         let shape = crate::Shape { position: *position, angle, kind, major, minor, above: 1.0, below: 0.0 };
         self.cellsOf(&shape, false, u32::MAX).iter().fold(Players::NONE, |all, cell| all | self.sight.clear[*cell as usize])
     }
+    /// The same for one player: whether he sees all of it, or some of it, and knows its place. Who is not on the map is known to nobody.
+    fn seenBy(&self, it: Obj, me: &Object, player: u8) -> (bool, bool, bool) {
+        let touched = &self.sight.touched[it.place()];
+        if touched.is_empty() {
+            let (all, some, known, isOnMap) = self.seenOf(it, me);
+            return (all.has(player), some.has(player), isOnMap && known.has(player));
+        }
+        let (mut all, mut some, mut known) = (true, false, false);
+        for cell in touched {
+            let sees = self.sight.clear[*cell as usize].has(player);
+            (all, some) = (all && sees, some || sees);
+            known = known || self.sight.explored[*cell as usize].has(player);
+            if known && some && !all {
+                break;
+            }
+        }
+        (all, some, known)
+    }
     /// The cells that a thing touches, as `getShroudedStatus` asks them. None when it is not on the map, or inside of somebody
     pub fn cellsTouched(&self, it: Obj, me: &Object, to: &mut Vec<u32>) {
         if !self.isRegistered(it) {
@@ -724,12 +742,12 @@ impl PartitionManager {
         if self.exact && w.getFrame() > 0 && self.sight.touched[it.place()].is_empty() {
             return ObjectShroudStatus::OBJECTSHROUD_SHROUDED;
         }
-        let (all, some, known, isOnMap) = self.seenOf(it, &w[it]);
-        if !isOnMap || !known.has(player) {
+        let (all, some, known) = self.seenBy(it, &w[it], player);
+        if !known {
             ObjectShroudStatus::OBJECTSHROUD_SHROUDED
-        } else if all.has(player) {
+        } else if all {
             ObjectShroudStatus::OBJECTSHROUD_CLEAR
-        } else if some.has(player) {
+        } else if some {
             ObjectShroudStatus::OBJECTSHROUD_PARTIAL_CLEAR
         } else if self.isRemembered(w, it, player) {
             ObjectShroudStatus::OBJECTSHROUD_FOGGED

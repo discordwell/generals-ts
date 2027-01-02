@@ -274,7 +274,10 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
         loadStories(&mut w, block)?
     }
     logic::settle(&mut w);
-    w.the_mut::<object::GameLogic>().isInLoadGame = false;
+    let logic = w.the_mut::<object::GameLogic>();
+    logic.isInLoadGame = false;
+    // Things got their status out of the file after somebody had looked what each player has.
+    logic.m_belongings.clear();
     if let Some(rules) = game.block(PRO_RULES) {
         enforceProRules(&mut w, proRulesOf(rules, &names.rules)?)
     } else if !names.rules.TheBans.isEmpty() {

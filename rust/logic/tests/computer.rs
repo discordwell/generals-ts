@@ -6,6 +6,7 @@ use computer::*;
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
+use players::PlayerMembers as _;
 use std::sync::Arc;
 use teams::PlayerTeams as _;
 use text::AsciiString;
@@ -555,6 +556,101 @@ fn nine_are_many_players() {
             s.w[player].m_isPlayerDead = true
         }
         assert_eq!(s.w.ask(isManyPlayers), order.0 != Order::Exact, "{order:?}: whoever has lost has played")
+    }
+}
+
+/// What a player has is known without going over all of it, while he builds and trains, loses somebody, and something of his goes over to another one.
+#[test]
+fn what_he_has_is_known() {
+    for order in GAMES {
+        let mut s = among(order, 9);
+        let (me, soldiers) = (s.me, (0..6).map(|i| s.put("Soldier", 1, 1200.0, 20.0 * i as Real)).collect::<Vec<_>>());
+        let squad = s.team("Squad", "Soldier", 4, 2);
+        let check = |s: &mut Skirmish, when: &str| {
+            s.w.now_nobody(|w| {
+                for player in w.the::<PlayerList>().m_players.clone() {
+                    let found = Belongings::of(rules(w), Player::objects(w, player).map(|it| (it, &w[it])));
+                    let known = belongings(w, player);
+                    assert!(known.is_none_or(|known| known.isSame(&found)), "{order:?}, {when}: {known:?} and not {found:?}");
+                    Player::countKinds(w, player);
+                    assert!(belongings(w, player).unwrap().isSame(&found))
+                }
+            })
+        };
+        let live = |s: &mut Skirmish| {
+            s.w.now_nobody(|w| {
+                let soldier = w[soldiers[0]].m_template;
+                belongings(w, me).map_or(0, |his| his.kinds.iter().filter(|kind| kind.template == soldier).map(|kind| kind.live).sum::<i32>())
+            })
+        };
+        check(&mut s, "at the beginning");
+        assert_eq!(live(&mut s), 6);
+        s.w.now(soldiers[0], |w| Object_kill(w, soldiers[0]));
+        check(&mut s, "one has died");
+        assert_eq!(live(&mut s), 5);
+        let (center, other) = (s.all(1, "Center")[0], s.w[s.w.the::<PlayerList>().getNthPlayer(2)].m_defaultTeam);
+        s.w.now(center, |w| Object_setTeam(w, center, other));
+        check(&mut s, "his center is somebody else's");
+        s.w.now(center, |w| Object_setTeam(w, center, w[me].m_defaultTeam));
+        s.w.now(soldiers[1], |w| TheGameLogic_destroyObject(w, soldiers[1]));
+        s.wants("Barracks");
+        for step in 0..60 * s.w.steps() {
+            logic::update(&mut s.w);
+            check(&mut s, &format!("step {step}"))
+        }
+        assert!(s.count("Barracks") > 0 && s.w[squad].m_teamInstances.iter().any(|team| !s.w[*team].m_members.is_empty()), "{order:?}: {}", s.says())
+    }
+}
+
+/// In most steps a computer finds nothing to do, and has no turn then. Nobody can tell: in each step all is as in the same game in which it has each of its turns, its clocks, its plans and its random numbers too.
+#[test]
+fn nobody_can_tell_which_turns_a_computer_leaves_out() {
+    for (players, level) in [
+        (1, GameDifficulty::DIFFICULTY_NORMAL),
+        (9, GameDifficulty::DIFFICULTY_HARD),
+        (40, GameDifficulty::DIFFICULTY_HARD),
+        (9, GameDifficulty::DIFFICULTY_BRUTAL),
+    ] {
+        let [mut fewer, mut all] = [false, true].map(|isThorough| {
+            let mut s = among((FAST, 60), players);
+            s.w.isThorough = isThorough;
+            (0..=players).for_each(|player| {
+                let player = s.w.the::<PlayerList>().getNthPlayer(player);
+                s.w[player].m_isSkirmishAI = true
+            });
+            let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+            s.w[ai].m_difficulty = level;
+            s.w[me].m_money.m_money = 20000;
+            s.put("Warehouse", 0, 1000.0, -300.0);
+            s
+        });
+        let (mut quiet, steps) = (0, 90 * fewer.w.steps());
+        for step in 0..steps {
+            for s in [&mut fewer, &mut all] {
+                match step {
+                    300 => s.wants("Plant"),
+                    1500 => s.wants("Barracks"),
+                    _ => (),
+                }
+                logic::update(&mut s.w)
+            }
+            let ofHis = |s: &Skirmish| {
+                let ai = &s.w[s.w[s.me].m_ai.unwrap()];
+                let clocks = [ai.m_buildDelay, ai.m_structureTimer, ai.m_teamDelay, ai.m_teamTimer, ai.m_bridgeTimer];
+                (clocks, ai.m_readyToBuildStructure, ai.m_readyToBuildTeam, ai.m_teamBuildQueue.len(), ai.m_teamReadyQueue.len(), ai.m_skillsetSelector)
+            };
+            assert_eq!(ofHis(&fewer), ofHis(&all), "{players} players, {level:?}, step {step}");
+            assert!(
+                logic::seen(&mut fewer.w) == logic::seen(&mut all.w),
+                "{players} players, {level:?}, step {step}: {}\n\nand with each turn: {}",
+                fewer.says(),
+                all.says()
+            );
+            let me = fewer.me;
+            quiet += fewer.w.ask(|w| Player_isQuiet(w, me)) as i32
+        }
+        println!("{players} players, {level:?}: {quiet} quiet steps of {steps}");
+        assert!(fewer.count("Barracks") > 0 && quiet * 3 > steps as i32, "{players} players, {level:?}, {quiet} quiet steps of {steps}: {}", fewer.says())
     }
 }
 

@@ -245,11 +245,12 @@ impl Team {
         let myPriority = Team::getTemplateInfo(w, this).m_productionPriority;
         // it might be ok, if tTemplate is really just a "build-variations" template...
         let variations = &rules(w).TheThingFactory[tTemplate].m_buildVariations;
-        let isWanted = |obj: &Obj| {
-            let is = w[*obj].m_template;
-            rules(w).isEquivalentTo(is, tTemplate) || variations.contains(&rules(w).TheThingFactory[is].m_nameString)
-        };
-        let mut candidates: Vec<Obj> = Player::objects(w, myPlayer).filter(isWanted).collect();
+        let isWanted = |is: ThingTemplateRef| rules(w).isEquivalentTo(is, tTemplate) || variations.contains(&rules(w).TheThingFactory[is].m_nameString);
+        // Each team in the making asks again and again for each that it lacks, and mostly there is none of the kind.
+        if belongings(w, myPlayer).is_some_and(|his| !his.kinds.iter().any(|kind| isWanted(kind.template))) {
+            return None;
+        }
+        let mut candidates: Vec<Obj> = Player::objects(w, myPlayer).filter(|obj| isWanted(w[*obj].m_template)).collect();
         // The original goes over the list of all objects, in which the newest is the first.
         candidates.sort_by_key(|obj| std::cmp::Reverse(w.number(*obj)));
         let (mut distSqr, mut recruit) = (maxDist * maxDist, None);
@@ -373,8 +374,7 @@ impl Team {
 
         // Do onIdle checks.
         if !Team::getTemplateInfo(w, this).m_scriptOnIdle.is_empty() {
-            let ais: Vec<_> = Team::members(w, this).filter(|obj| !w[*obj].isEffectivelyDead()).filter_map(|obj| w[obj].m_ai).collect();
-            let (anyAliveInTeam, isIdle) = (!ais.is_empty(), ais.iter().all(|ai| AIInterface::isIdle(w, *ai)));
+            let (anyAliveInTeam, isIdle) = allAreIdle(w, this);
             if anyAliveInTeam && isIdle && w[this].m_wasIdle {
                 runScript(w, this, |info| &info.m_scriptOnIdle)
             }
@@ -383,7 +383,10 @@ impl Team {
     }
     /// Does the condition succeed? If so, run it. If it is a run once script, also mark that we shouldn't run it again.
     pub fn updateGenericScripts(w: &mut Now, this: Idx<Team>) {
-        // Sixty-four computer players have hundreds of teams with some, in each turn.
+        // Sixty-four computer players have hundreds of teams with some, in each turn, and as many without.
+        if !w[this].m_shouldAttemptGenericScript.contains(&true) {
+            return;
+        }
         let proto = w[this].m_proto;
         if w[proto].m_genericScripts.is_empty() {
             w[proto].m_genericScripts = w[proto].m_teamTemplate.m_teamGenericScripts.iter().map(|name| scriptNumber(w, name)).collect()
@@ -433,6 +436,15 @@ fn runScript(w: &mut Now, this: Idx<Team>, which: impl Fn(&TeamTemplateInfo) -> 
     if !name.is_empty() {
         ScriptEngine_runScript(w, &name, Some(this))
     }
+}
+/// Whether anybody of the team is alive who has an AI, and whether none of them is at work
+fn allAreIdle(w: &W, this: Idx<Team>) -> (bool, bool) {
+    let mut anyAliveInTeam = false;
+    let isIdle = Team::members(w, this).filter(|obj| !w[*obj].isEffectivelyDead()).filter_map(|obj| w[obj].m_ai).all(|ai| {
+        anyAliveInTeam = true;
+        AIInterface::isIdle(w, ai)
+    });
+    (anyAliveInTeam, isIdle)
 }
 /// Whether anybody of the team is alive, and whether one of them has an enemy in sight.
 fn looksForEnemies(w: &W, this: Idx<Team>) -> (bool, bool) {

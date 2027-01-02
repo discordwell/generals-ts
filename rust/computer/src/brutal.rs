@@ -40,15 +40,23 @@ pub enum Buy {
     Gatherer,
     Upgrade(text::AsciiString),
 }
+/// Whom it knows of its enemies and what they have cost together, and by kinds what it has against them, the guns of its base too
+pub struct Sides {
+    others: Vec<(Fighter, Real)>,
+    own: Vec<(ThingTemplateRef, Real)>,
+}
 
 #[members(PlaysBrutal)]
 impl AISkirmishPlayer {
     pub fn isBrutal(w: &W, this: Idx<AIPlayer>) -> bool {
         w[this].m_difficulty == GameDifficulty::DIFFICULTY_BRUTAL
     }
+    pub(crate) fn isTimeForBrutal(w: &W, this: Idx<AISkirmishPlayer>) -> bool {
+        isTimeFor(w, 7 * w[this].m_playerIndex as u32, stepsPerSecond(w))
+    }
     /// Its turn, once a second. Not all think in the same step.
     pub fn playBrutal(w: &mut Now, this: Idx<AISkirmishPlayer>) {
-        if !isTimeFor(w, 7 * w[this].m_playerIndex as u32, stepsPerSecond(w)) {
+        if !Self::isTimeForBrutal(w, this) {
             return;
         }
         if !w[this].m_brutal.m_hasBegun {
@@ -116,8 +124,8 @@ impl AISkirmishPlayer {
         let standing = Self::buildings(w, player);
         let first = Self::opening(w, this, &standing);
         let hasBarracks = standing.iter().any(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BARRACKS));
-        let first = first.filter(|_| !hasBarracks || Self::shares(w, this, &standing)[2] > 0.0);
         let shares = Self::shares(w, this, &standing);
+        let first = first.filter(|_| !hasBarracks || shares[2] > 0.0);
         let least = |w: &Now, purse: Purse| {
             if shares[purse as usize] > 0.0 { w[this].m_brutal.m_spent[purse as usize] / shares[purse as usize] } else { Real::MAX }
         };
@@ -448,7 +456,7 @@ impl AISkirmishPlayer {
                 && ProductionUpdate::of(w, **it).is_some_and(|it| w[it].m_productionCount < if isForArmy { 2 } else { 1 })
         };
         let isLate = w.getFrame() as Real > ways::UPGRADES() * seconds(w, 60) as Real;
-        let mut best = None::<(&UpgradeTemplate, Real)>;
+        let mut all: Vec<&UpgradeTemplate> = Vec::new();
         for it in standing.iter().filter(isReady) {
             for button in
                 economy::buttonsOf(w, *it).filter(|button| button.m_command == GUICommandType::GUI_COMMAND_PLAYER_UPGRADE && button.m_upgradeTemplate.is_some())
@@ -456,34 +464,66 @@ impl AISkirmishPlayer {
                 let upgrade = &rules(w).TheUpgradeCenter[button.m_upgradeTemplate];
                 let isNew = !w[player].hasUpgradeComplete(upgrade.m_upgradeMask) && !w[player].hasUpgradeInProduction(upgrade.m_upgradeMask);
                 let hasScience = button.m_science.iter().all(|science| w[player].hasScience(*science));
-                if !isNew || !hasScience || upgrade.m_type != UpgradeType::UPGRADE_TYPE_PLAYER {
-                    continue;
+                // Several buildings can have a button for the same one.
+                if isNew && hasScience && upgrade.m_type == UpgradeType::UPGRADE_TYPE_PLAYER && !all.iter().any(|other| std::ptr::eq(*other, upgrade)) {
+                    all.push(upgrade)
                 }
-                let gain = Self::gainOf(w, this, standing, &upgrade.m_name);
-                let score = if gain > ways::GAIN() * upgrade.m_cost as Real {
-                    gain / upgrade.m_cost as Real
-                } else if isLate && !isForArmy {
-                    // Of what it cannot say what it is good for the cheapest first
-                    -(upgrade.m_cost as Real)
-                } else {
-                    continue;
-                };
-                if best.is_none_or(|(_, other)| score > other) {
-                    best = Some((upgrade, score))
-                }
+            }
+        }
+        let mut best = None::<(&UpgradeTemplate, Real)>;
+        for (upgrade, gain) in all.iter().zip(Self::gainsOf(w, this, standing, &all)) {
+            let score = if gain > ways::GAIN() * upgrade.m_cost as Real {
+                gain / upgrade.m_cost as Real
+            } else if isLate && !isForArmy {
+                // Of what it cannot say what it is good for the cheapest first
+                -(upgrade.m_cost as Real)
+            } else {
+                continue;
+            };
+            if best.is_none_or(|(_, other)| score > other) {
+                best = Some((upgrade, score))
             }
         }
         best.map(|(upgrade, _)| upgrade.m_name.clone())
     }
-    /// What an upgrade is worth in money: so much more its soldiers are worth against those whom it knows, those whom it has and those whom it will train in the next minutes
-    fn gainOf(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj], name: &text::AsciiString) -> Real {
+    /// What each of these upgrades is worth in money. That is a long question, so they are asked side by side, and what is the same for all of them once.
+    fn gainsOf(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj], all: &[&UpgradeTemplate]) -> Vec<Real> {
+        if all.is_empty() {
+            return Vec::new();
+        }
+        let kinds = Self::kindsOf(&Self::trainers(w, standing));
+        let others = Self::opponents(w, this, &[]);
+        let has = Self::byKinds(w, Self::soldiers(w, w[this].m_player).into_iter());
+        let sides = Self::sidesOf(w, this, standing, &kinds);
+        let best =
+            |w: &Now, also| Self::scoresOf(w, this, standing, &kinds, &sides, also).into_iter().fold(0.01, |best: Real, it| if it > best { it } else { best });
+        // The last one is how good its best soldiers are without any of them.
+        let parts = w.ask_each(all.len() + 1, |w, i| match all.get(i) {
+            Some(upgrade) => {
+                let (gain, isOfThese) = Self::gainOf(w, this, &kinds, &others, &has, &upgrade.m_name);
+                (gain, isOfThese.then(|| best(w, Some(&upgrade.m_name))))
+            }
+            None => (0.0, Some(best(w, None))),
+        });
+        let now = parts.last().and_then(|it| it.1).unwrap_or(1.0);
+        parts[..all.len()].iter().map(|(gain, then)| then.map_or(*gain, |then| gain + ways::SOON() * (then / now - 1.0))).collect()
+    }
+    /// What an upgrade is worth in money: so much more its soldiers are worth against those whom it knows, those whom it has and those whom it will train in the next minutes. These only if the second word is true: how much better the best of them
+    /// gets comes on top then.
+    fn gainOf(
+        w: &Now,
+        this: Idx<AISkirmishPlayer>,
+        kinds: &[ThingTemplateRef],
+        others: &[(Fighter, Real)],
+        has: &[(ThingTemplateRef, Real)],
+        name: &text::AsciiString,
+    ) -> (Real, bool) {
         let player = w[this].m_player;
         let changes = |thing: ThingTemplateRef| {
             let now = upgradedBy(w, thing, |name| hasLearned(w, player, name));
             let then = upgradedBy(w, thing, |other| other == name || hasLearned(w, player, other));
             (now != then).then_some((now, then))
         };
-        let kinds = Self::kindsOf(&Self::trainers(w, standing));
         // An armor is worth what it would have kept away of all that has hurt them lately.
         let spares = |it: &Hurt| {
             let Some((now, then)) = changes(it.m_thing) else { return 0.0 };
@@ -494,12 +534,11 @@ impl AISkirmishPlayer {
         };
         let spared = ways::ARMORS() * w[this].m_brutal.m_hurts.iter().map(spares).sum::<Real>();
         if spared > 0.0 && !kinds.iter().any(|kind| changes(*kind).is_some()) {
-            return spared;
+            return (spared, false);
         }
         if !kinds.iter().any(|kind| changes(*kind).is_some()) {
-            return 0.0;
+            return (0.0, false);
         }
-        let others = Self::opponents(w, this, &[]);
         let sum = within(others.iter().map(|(_, cost)| cost).sum::<Real>(), 1.0, Real::MAX);
         let more = |(thing, cost): (ThingTemplateRef, Real)| {
             let Some((now, then)) = changes(thing) else { return 0.0 };
@@ -507,9 +546,8 @@ impl AISkirmishPlayer {
             let (now, then) = (fights(&fighterWith(w, thing, now)), fights(&fighterWith(w, thing, then)));
             cost * within(then / within(now, 0.01, 100.0) - 1.0, 0.0, 2.0)
         };
-        let has: Real = Self::byKinds(w, Self::soldiers(w, player).into_iter()).into_iter().map(more).sum();
-        let best = |also| Self::scoresOf(w, this, standing, &kinds, also).into_iter().fold(0.01, |best: Real, it| if it > best { it } else { best });
-        spared + has + ways::SOON() * (best(Some(name)) / best(None) - 1.0)
+        let has: Real = has.iter().copied().map(more).sum();
+        (spared + has, true)
     }
     /// Everybody whom it knows of an enemy, by kind, with what they cost together. As long as it knows nobody it reckons with somebody like itself.
     pub(crate) fn opponents(w: &Now, this: Idx<AISkirmishPlayer>, whatItTrains: &[ThingTemplateRef]) -> Vec<(Fighter, Real)> {
@@ -568,10 +606,21 @@ impl AISkirmishPlayer {
         }
         kinds
     }
+    /// Who stands against whom, for `scoresOf`
+    fn sidesOf(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj], kinds: &[ThingTemplateRef]) -> Sides {
+        let guns = standing.iter().copied().filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BASE_DEFENSE));
+        Sides { others: Self::opponents(w, this, kinds), own: Self::byKinds(w, Self::soldiers(w, w[this].m_player).into_iter().chain(guns)) }
+    }
     /// How much each of these kinds is worth to it now: against those whom it knows, and most against those whom it has nobody for. With `also`, as if its general had this upgrade too
-    fn scoresOf(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj], kinds: &[ThingTemplateRef], also: Option<&text::AsciiString>) -> Vec<Real> {
-        let player = w[this].m_player;
-        let others = Self::opponents(w, this, kinds);
+    fn scoresOf(
+        w: &Now,
+        this: Idx<AISkirmishPlayer>,
+        standing: &[Obj],
+        kinds: &[ThingTemplateRef],
+        sides: &Sides,
+        also: Option<&text::AsciiString>,
+    ) -> Vec<Real> {
+        let (player, Sides { others, own }) = (w[this].m_player, sides);
         let building = Self::aBuilding(w);
         // A vehicle that is hurt is made whole again at home, so it counts as more than one.
         let hasPad = standing
@@ -584,9 +633,7 @@ impl AISkirmishPlayer {
         let fighters: Vec<Fighter> = kinds.iter().map(|kind| fighterNow(*kind)).collect();
         let bestSiege = fighters.iter().map(|it| it.siege(w, &building)).fold(1.0e-9, |best: Real, it| if it > best { it } else { best });
         // What it has already against each of them, the guns of its base too
-        let guns = standing.iter().copied().filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BASE_DEFENSE));
-        let own = Self::byKinds(w, Self::soldiers(w, player).into_iter().chain(guns));
-        let own: Vec<(Fighter, Real)> = own.into_iter().map(|(thing, cost)| (fighterNow(thing), cost)).collect();
+        let own: Vec<(Fighter, Real)> = own.iter().map(|(thing, cost)| (fighterNow(*thing), *cost)).collect();
         let needs: Vec<Real> = others
             .iter()
             .map(|(other, cost)| {
@@ -636,7 +683,7 @@ impl AISkirmishPlayer {
         if kinds.is_empty() {
             return None;
         }
-        let scores = Self::scoresOf(w, this, standing, &kinds, None);
+        let scores = Self::scoresOf(w, this, standing, &kinds, &Self::sidesOf(w, this, standing, &kinds), None);
         let money = w[player].m_money.countMoney();
         let mut best = None::<(Obj, ThingTemplateRef, Real)>;
         for (factory, things) in &trainers {

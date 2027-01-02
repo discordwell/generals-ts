@@ -35,7 +35,7 @@ impl InactiveBody {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
             if let Some(me) = w.owner::<_, Object>(this) {
-                w[me].setEffectivelyDead(true)
+                Object::setEffectivelyDead(w, me, true)
             }
         }),
         ..ModuleClass::of::<Self>()

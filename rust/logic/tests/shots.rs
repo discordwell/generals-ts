@@ -864,7 +864,7 @@ fn in_the_originals_order_questions_are_asked_one_after_the_other() {
         let place = Coord3D { x: 700.0 + 5.0 * i as Real, y: 1000.0, z: 0.0 };
         iterateObjectsInRange(w, Around::Pos(place), 100.0, DistanceCalculationType::FROM_CENTER_2D, |_| true).len()
     };
-    let (each, all) = f.w.now_nobody(|w| ((0..100).map(|i| near(w, i)).collect::<Vec<_>>(), w.ask_each(100, near)));
+    let (each, all) = f.w.now_nobody(|w| ((0..100).map(|i| near(w, i)).collect::<Vec<_>>(), w.ask_each(100, |w, i| near(w, i))));
     assert_eq!(all, each);
     assert!(each.iter().any(|count| *count > 20), "{each:?}");
     assert!(asked.into_inner().unwrap().into_iter().eq((0..100).chain(0..100)))

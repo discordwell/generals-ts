@@ -12,7 +12,6 @@
 //! What it knows of others: how much somebody has, which the original's scripts ask too; but where his things stand only as far as it has seen them (search.rs).
 
 use crate::*;
-use bitflags::KindOfMaskType;
 use math::trig::Sqrt;
 use members::members;
 use weapons::ObjectWeapons as _;
@@ -110,15 +109,18 @@ fn within(x: Real, lo: Real, hi: Real) -> Real {
 }
 /// He fights, and is neither a building nor somebody who only works.
 pub fn isFighter(w: &W, obj: Obj) -> bool {
-    let works = KindOfMaskType::of([
+    w[obj].m_ai.is_some() && !w[obj].isEffectivelyDead() && fights(Object::getTemplate(w, obj))
+}
+fn fights(thing: &ThingTemplate) -> bool {
+    let works = [
         KindOfType::KINDOF_STRUCTURE,
         KindOfType::KINDOF_DOZER,
         KindOfType::KINDOF_HARVESTER,
         KindOfType::KINDOF_MONEY_HACKER,
         KindOfType::KINDOF_PROJECTILE,
         KindOfType::KINDOF_DRONE,
-    ]);
-    w[obj].m_ai.is_some() && !w[obj].isEffectivelyDead() && Object::isKindOf(w, obj, KindOfType::KINDOF_CAN_ATTACK) && !Object::isAnyKindOf(w, obj, works)
+    ];
+    thing.isKindOf(KindOfType::KINDOF_CAN_ATTACK) && !works.into_iter().any(|kind| thing.isKindOf(kind))
 }
 /// A fighter on the ground who goes where he is told: nobody in a bunker or a transport, and no slave of a building or a mob
 fn isSoldier(w: &W, obj: Obj) -> bool {
@@ -154,16 +156,24 @@ fn costOf(w: &W, obj: Obj) -> Real {
 }
 fn strengthOf(w: &W, me: Idx<Player>, player: Idx<Player>, from: &Coord3D) -> Strength {
     let (mut it, mut nearest) = (Strength::default(), None::<Real>);
-    for obj in Player::objects(w, player).filter(|obj| !w[*obj].isEffectivelyDead()) {
-        if Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) {
-            let isGun = Object::isKindOf(w, obj, KindOfType::KINDOF_FS_BASE_DEFENSE);
-            *if isGun { &mut it.army } else { &mut it.worth } += costOf(w, obj);
-            let far = distSqr(w[obj].getPosition(), from);
-            if nearest.is_none_or(|nearest| far < nearest) && knows(w, me, obj) {
-                nearest = Some(far)
-            }
-        } else if isFighter(w, obj) {
-            it.army += costOf(w, obj)
+    let mut count = |template: ThingTemplateRef, hasAI: bool, many: i32| {
+        let thing = &rules(w).TheThingFactory[template];
+        let cost = thing.m_buildCost as Real * many as Real;
+        if thing.isKindOf(KindOfType::KINDOF_STRUCTURE) {
+            *if thing.isKindOf(KindOfType::KINDOF_FS_BASE_DEFENSE) { &mut it.army } else { &mut it.worth } += cost
+        } else if hasAI && fights(thing) {
+            it.army += cost
+        }
+    };
+    // All computers ask it of all players, again and again.
+    match belongingsNow(w, player) {
+        Some(his) => his.kinds.iter().for_each(|kind| count(kind.template, kind.hasAI, kind.live)),
+        None => Player::objects(w, player).filter(|obj| !w[*obj].isEffectivelyDead()).for_each(|obj| count(w[obj].m_template, w[obj].m_ai.is_some(), 1)),
+    }
+    for obj in Player::structures(w, player) {
+        let far = distSqr(w[obj].getPosition(), from);
+        if nearest.is_none_or(|nearest| far < nearest) && !w[obj].isEffectivelyDead() && knows(w, me, obj) {
+            nearest = Some(far)
         }
     }
     it.far = nearest.or_else(|| unseenStart(w, me, player).map(|at| distSqr(&at, from))).map(Sqrt);
@@ -186,9 +196,12 @@ fn enemyOf(w: &W, player: Idx<Player>) -> Option<Idx<Player>> {
 
 #[members(War)]
 impl AISkirmishPlayer {
+    pub(crate) fn isTimeForWar(w: &W, this: Idx<AISkirmishPlayer>) -> bool {
+        isTimeFor(w, 7 * w[this].m_playerIndex as u32, 2 * stepsPerSecond(w))
+    }
     /// Everything of its war that is not asked by scripts. They do not all think in the same step.
     pub fn wageWar(w: &mut Now, this: Idx<AISkirmishPlayer>) {
-        if isTimeFor(w, 7 * w[this].m_playerIndex as u32, 2 * stepsPerSecond(w)) {
+        if Self::isTimeForWar(w, this) {
             w.timed("leadArmies", |w| Self::leadArmies(w, this));
             w.timed("search", |w| Self::search(w, this));
             w.timed("callStrays", |w| Self::callStrays(w, this));
@@ -207,8 +220,8 @@ impl AISkirmishPlayer {
         let base = w[this].m_baseCenter;
         let current = w[this].m_currentEnemy;
         // When nobody knows where anybody is its scripts still want a name.
-        let anybody = enemies(w, w[this].m_player).first().copied();
-        w[this].m_currentEnemy = Self::bestEnemy(w, this, &base, current, &[]).or(anybody)
+        let anybody = || enemies(w, w[this].m_player).first().copied();
+        w[this].m_currentEnemy = Self::bestEnemy(w, this, &base, current, &[]).or_else(anybody)
     }
     /// Of those of whom it knows where they are: who is the best to fight for whoever stands `from` there: near, weak, somebody who strikes me or who has grown too large, and not one whom all the others fight already
     fn bestEnemy(w: &Now, this: Idx<AISkirmishPlayer>, from: &Coord3D, current: Option<Idx<Player>>, but: &[u8]) -> Option<Idx<Player>> {
@@ -222,6 +235,7 @@ impl AISkirmishPlayer {
         let strengths = w.ask_each(all.len(), |w, i| strengthOf(w, me, all[i], from));
         let mine = strengthOf(w, me, me, from);
         let whole = strengths.iter().map(Strength::size).sum::<Real>() + mine.size();
+        let after: Vec<Option<Idx<Player>>> = all.iter().map(|other| enemyOf(w, *other)).collect();
         let mut scores = Vec::new();
         for (&enemy, his) in all.iter().zip(&strengths).filter(|(enemy, _)| !but.contains(&w[**enemy].m_playerIndex)) {
             let Some(far) = his.far else { continue };
@@ -230,7 +244,7 @@ impl AISkirmishPlayer {
             let giant = if current == Some(enemy) { GIANT * 0.7 } else { GIANT };
             let isGiant = all.len() > 1 && his.size() > giant * middle && his.size() > giant * 0.5 * mine.size();
             // Who is after him already, and how strong he is beside me: both count for nothing with a giant, since all stand against him.
-            let many = all.iter().filter(|other| **other != enemy && enemyOf(w, **other) == Some(enemy)).count();
+            let many = all.iter().zip(&after).filter(|(other, whom)| **other != enemy && **whom == Some(enemy)).count();
             let strength = within((his.army + SMALL_ARMY) / (mine.army + SMALL_ARMY), 0.25, 3.0);
             let mut score = (far + NEAR) * if isGiant { DANGER } else { strength * (1.0 + CROWD * many as Real) };
             let blows = w[this].m_war.m_blows.get(&w[enemy].m_playerIndex).copied().unwrap_or(0.0);
@@ -495,9 +509,10 @@ impl AISkirmishPlayer {
                 left = all.clone()
             }
             let at = middleOf(w, squad);
-            let canReach = |i: &usize| Pathfinder_isQuickPathAvailable(w, squad[0], &left[*i]);
-            let nearest = (0..left.len()).filter(canReach).map(|i| (i, distSqr(&left[i], &at))).min_by(|a, b| a.1.total_cmp(&b.1));
-            let Some((i, _)) = nearest else { continue };
+            // From the nearest on: whether a way leads there is the long question.
+            let mut near: Vec<(usize, Real)> = left.iter().enumerate().map(|(i, goal)| (i, distSqr(goal, &at))).collect();
+            near.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let Some((i, _)) = near.into_iter().find(|(i, _)| Pathfinder_isQuickPathAvailable(w, squad[0], &left[*i])) else { continue };
             let goal = left.swap_remove(i);
             let idle: Vec<Obj> = squad.iter().copied().filter(|obj| isIdle(w, *obj)).collect();
             if !idle.is_empty() {
@@ -601,7 +616,7 @@ fn hasWaited(w: &W, player: Idx<Player>) -> bool {
         let module = w[obj].m_behaviors.iter().find_map(|module| w.down::<BehaviorModule, SpecialPowerModule>(*module));
         module.is_some_and(|module| SpecialPowerModule::isReady(w, module) && SpecialPowerModule::getReadyFrame(w, module) + long < w.getFrame())
     };
-    Player::objects(w, player).any(|obj| Object::isKindOf(w, obj, KindOfType::KINDOF_FS_SUPERWEAPON) && isOld(obj))
+    Player::withPower(w, player).any(|obj| Object::isKindOf(w, obj, KindOfType::KINDOF_FS_SUPERWEAPON) && isOld(obj))
 }
 /// How many computers have fired a superweapon at him in the last minute. Everybody hears that one is on its way.
 fn strikesOn(w: &W, player: Idx<Player>) -> usize {

@@ -24,6 +24,7 @@ use crate::known::Seen;
 use crate::pathfinder::{Pathfinder, validLocomotorSurfacesForCellType};
 use crate::*;
 use math::basetype::{Coord3D, ICoord2D, REAL_TO_INT_FLOOR, RTS};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// So many cells to each side, and whether a unit stands in the middle of a cell (or where four of them meet).
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -84,8 +85,14 @@ pub struct Who {
     pub asked: Asked,
 }
 /// Whom his player knows of, as far as it was asked in this turn: a search comes by the same neighbours again and again. By the last bits of their numbers, number << 1 | known
-#[derive(Clone, Default)]
-pub struct Asked([std::cell::Cell<u32>; 16]);
+/// Where a large group looks for its places side by side several threads share one: a word has the number and the answer together, and it is the same whoever asks.
+#[derive(Default)]
+pub struct Asked([AtomicU32; 16]);
+impl Clone for Asked {
+    fn clone(&self) -> Asked {
+        Asked::default()
+    }
+}
 impl Who {
     /// No unit: any ground unit counts.
     pub fn nobody() -> Who {
@@ -144,13 +151,14 @@ impl Who {
         let Viewer::Player(me) = self.viewer else { return true };
         let id = w.getID(it).0 as u32;
         let asked = &self.asked.0[id as usize % self.asked.0.len()];
-        if asked.get() >> 1 == id {
-            return asked.get() & 1 != 0;
+        let last = asked.load(Relaxed);
+        if last >> 1 == id {
+            return last & 1 != 0;
         }
         let isFriend = || Object::getPlayerIndex(w, it).is_none_or(|his| his == me || w.the::<PlayerList>().m_allies[his as usize].has(me));
         let isSeen = || matches!(Object_getShroudedStatus(w, it, me), ObjectShroudStatus::OBJECTSHROUD_CLEAR | ObjectShroudStatus::OBJECTSHROUD_PARTIAL_CLEAR);
         let knows = isFriend() || !isHiding(&w[it]) && isSeen();
-        asked.set(id << 1 | knows as u32);
+        asked.store(id << 1 | knows as u32, Relaxed);
         knows
     }
 }

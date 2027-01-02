@@ -395,7 +395,9 @@ class!(AISkirmishPlayer = classes::AI_SKIRMISH_PLAYER, shared, open, is AIPlayer
 pub const FEW_PLAYERS: usize = 8;
 /// More than eight have begun this game, by the rules Optimized: whoever has lost counts too, so that it holds until the last one. With eight or fewer, and by the rules Original, computers are the original's.
 pub fn isManyPlayers(w: &W) -> bool {
-    w.isOptimized() && w.the::<PlayerList>().m_players.iter().filter(|player| w[**player].m_isPlayableSide && !w[**player].m_observer).count() > FEW_PLAYERS
+    // Each computer asks it many times in a step: who counts to the ninth knows it.
+    w.isOptimized()
+        && w.the::<PlayerList>().m_players.iter().filter(|player| w[**player].m_isPlayableSide && !w[**player].m_observer).nth(FEW_PLAYERS).is_some()
 }
 
 /// When whose scripts have their turn. That is 30 times a second, and in the original for all in the same step. Where more than eight play each computer has a step of its own in this time, and when more than

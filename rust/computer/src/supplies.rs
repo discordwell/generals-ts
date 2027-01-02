@@ -31,7 +31,7 @@ pub(crate) const SUPPLY_CENTER_CLOSE_DIST: Real = 20.0 * PATHFIND_CELL_SIZE_F;
 /// Somebody who carries supplies, and his AI
 type Truck = (Obj, Idx<AIUpdateInterface>);
 fn trucksOf(w: &W, player: Idx<Player>) -> Vec<Truck> {
-    let harvesters = Player::objects(w, player).filter(|obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_HARVESTER));
+    let harvesters = Player::workers(w, player).filter(|obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_HARVESTER));
     harvesters.filter_map(|obj| Some((obj, Object::getSupplyTruckAI(w, obj)?))).collect()
 }
 /// He goes to and fro with supplies, or has been told to.
@@ -44,6 +44,9 @@ pub(crate) fn sendTo(w: &mut Now, truck: Obj, dock: Obj) {
     orderTo(w, truck, AICommandType::AICMD_DOCK, dock, CommandSourceType::CMD_FROM_PLAYER)
 }
 /// The money that lies in a warehouse. None: it is none.
+pub(crate) fn isWarehouse(it: &ThingTemplate) -> bool {
+    it.isKindOf(KindOfType::KINDOF_STRUCTURE) && it.isKindOf(KindOfType::KINDOF_SUPPLY_SOURCE)
+}
 pub(crate) fn cashIn(w: &W, source: Obj) -> Option<i32> {
     SupplyWarehouseDockUpdate::of(w, source).map(|warehouse| w[warehouse].m_boxesStored.wrapping_mul(rules(w).TheGlobalData.m_baseValuePerSupplyBox))
 }
@@ -237,7 +240,6 @@ impl AIPlayer {
     pub fn findSupplyCenter(w: &mut Now, this: Idx<AIPlayer>, mut minimumCash: i32) -> Option<Obj> {
         let (player, base) = (w[this].m_player, w[this].m_baseCenter);
         let enemyCenter = Self::getAiEnemy(w, this).map(|enemy| middle(&getPlayerStructureBounds(w, enemy)));
-        let isWarehouse = |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && Object::isKindOf(w, *obj, KindOfType::KINDOF_SUPPLY_SOURCE);
         // Among many the next free one is mostly the second one of a neighbour, where it is never safe, and the original would look at no other. So what lies nearer to the base of anybody who lives is his.
         let others = if isManyPlayers(w) { Self::basesOfOthers(w, player) } else { Vec::new() };
         let isFree = |obj: &Obj| {
@@ -245,7 +247,7 @@ impl AIPlayer {
             others.iter().all(|other| distSqr(pos, other) >= distSqr(pos, &base))
                 && (others.is_empty() || Self::isLocationSafe(w, this, pos, w[*obj].m_template))
         };
-        let all: Vec<(Obj, i32)> = allObjects(w).filter(isWarehouse).filter(isFree).filter_map(|obj| Some((obj, cashIn(w, obj)?))).collect();
+        let all: Vec<(Obj, i32)> = allLike(w, isWarehouse).into_iter().filter(isFree).filter_map(|obj| Some((obj, cashIn(w, obj)?))).collect();
         loop {
             let mut best = None::<(Obj, Real)>;
             for &(obj, availableCash) in &all {

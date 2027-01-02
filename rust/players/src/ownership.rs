@@ -49,9 +49,7 @@ impl Object {
         if oldTeam == team {
             return;
         }
-        if !Object::isKindOf(w, this, KindOfType::KINDOF_PROJECTILE) {
-            [oldTeam, team].into_iter().flatten().for_each(|team| forgetCounts(w, Some(w[team].m_player)))
-        }
+        changesHands(w, this, team);
         if let Some(old) = oldTeam
             && let Some(at) = w[old].m_members.iter().rposition(|it| *it == this)
         {

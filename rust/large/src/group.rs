@@ -23,6 +23,8 @@ const COLUMNS: usize = 3;
 const WIDE_WAY: usize = 5;
 /// Whose ways end no more cells apart than this go together.
 const TOGETHER: f64 = 8.0;
+/// So many of them make a piece for a thread.
+const PIECE: usize = 16;
 /// So many cells wide is the front of a group that attacks one victim.
 const FRONT: i32 = 24;
 const ALL: i32 = i32::MAX;
@@ -87,15 +89,18 @@ pub fn groupPlaces(w: &mut Now, units: &[Obj], goal: &Coord3D) -> Vec<(Obj, Coor
 fn byReach(w: &Now, units: &[Obj], goal: &Coord3D) -> Vec<Vec<Obj>> {
     let layer = TerrainLogic_getLayerForDestination(w, goal);
     let shape = &w.the::<Large>().map.shape;
+    let all: Vec<Who> = units.iter().map(|unit| whoOf(w, *unit)).collect();
+    let endOf = |w: &W, who: &Who| {
+        let me = Mover::of(w, who)?;
+        me.search(|search| {
+            let start = me.cellNear(search, me.layer, &me.pos, None)?;
+            me.cellNear(search, layer, goal, search.partOf(start))
+        })
+    };
+    // A thousand may get one order, and each has to look where his way ends.
+    let ends = w.ask_each(all.len().div_ceil(PIECE), |w, i| all[i * PIECE..].iter().take(PIECE).map(|who| endOf(w, who)).collect::<Vec<_>>());
     let mut all: Vec<(Option<u32>, Vec<Obj>)> = Vec::new();
-    for &unit in units {
-        let who = whoOf(w, unit);
-        let end = Mover::of(w, &who).and_then(|me| {
-            me.search(|search| {
-                let start = me.cellNear(search, me.layer, &me.pos, None)?;
-                me.cellNear(search, layer, goal, search.partOf(start))
-            })
-        });
+    for (&unit, end) in units.iter().zip(ends.into_iter().flatten()) {
         let isSame = |other: Option<u32>| other == end || other.zip(end).is_some_and(|(a, b)| trace::apart(shape, a, b) <= TOGETHER);
         match all.iter_mut().find(|(other, _)| isSame(*other)) {
             Some((_, units)) => units.push(unit),
@@ -219,23 +224,25 @@ fn speedOf(w: &mut Now, unit: Obj) -> f64 {
 fn moversOf(w: &Now, units: &[Obj], speeds: &[f64], approach: Option<&Approach>) -> Vec<At> {
     let slowest = speeds.iter().copied().fold(f64::INFINITY, |a, b| if b < a { b } else { a });
     let who = approach.map(|approach| whoOf(w, approach.unit));
-    let ground = approach.zip(who.as_ref()).and_then(|(approach, who)| Some((approach, Mover::of(w, who)?)));
-    let Some((approach, middle)) = ground else { return (0..units.len()).map(|number| At { along: 0.0, across: 0.0, number }).collect() };
-    middle.search(|search| {
-        let of = |(number, unit): (usize, &Obj)| {
-            let pos = w[*unit].getPosition();
-            let cost = search.wayCost(middle.cellAt(w[*unit].m_layer, pos), approach.goal);
-            // Who is faster comes as from a place that is nearer.
-            At { along: -(cost as f64) * slowest / speeds[number], across: pos.y as f64 * approach.out.0 - pos.x as f64 * approach.out.1, number }
-        };
-        units.iter().enumerate().map(of).collect()
-    })
+    let ground = approach.zip(who.as_ref()).filter(|(_, who)| Mover::of(w, who).is_some());
+    let Some((approach, who)) = ground else { return (0..units.len()).map(|number| At { along: 0.0, across: 0.0, number }).collect() };
+    let costs = w.ask_each(units.len().div_ceil(PIECE), |w, i| {
+        let Some(middle) = Mover::of(w, who) else { return Vec::new() };
+        let costOf = |search: &mut Search, unit: Obj| search.wayCost(middle.cellAt(w[unit].m_layer, w[unit].getPosition()), approach.goal);
+        middle.search(|search| units[i * PIECE..].iter().take(PIECE).map(|unit| costOf(search, *unit)).collect::<Vec<_>>())
+    });
+    let of = |(number, (unit, cost)): (usize, (&Obj, _))| {
+        let pos = w[*unit].getPosition();
+        // Who is faster comes as from a place that is nearer.
+        At { along: -(cost as f64) * slowest / speeds[number], across: pos.y as f64 * approach.out.0 - pos.x as f64 * approach.out.1, number }
+    };
+    units.iter().zip(costs.into_iter().flatten()).enumerate().map(of).collect()
 }
 
 /// Goes outward from the goal in steps as wide as a unit, by the shortest way, and takes what is free.
 fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach) -> (Vec<Coord3D>, Vec<At>) {
-    let middle = whoOf(w, approach.unit);
-    let Some(ground) = Mover::of(w, &middle) else { return Default::default() };
+    let inMiddle = whoOf(w, approach.unit);
+    let Some(ground) = Mover::of(w, &inMiddle) else { return Default::default() };
     // Places are free for the first of them, on the ground of the one in the middle.
     let first = Who { room: ground.who.room, ..whoOf(w, first) };
     let me = Mover { who: &first, ..ground };
@@ -248,8 +255,8 @@ fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach
         let (along, across) = ((x * aheadX + y * aheadY) * WIDE, (y * aheadX - x * aheadY) * DEEP);
         round(100.0 * (along * along + across * across).sqrt())
     });
-    me.search(|search: &mut Search| {
-        let (mut positions, mut places) = (Vec::new(), Vec::new());
+    let (positions, mut places, cells) = me.search(|search: &mut Search| {
+        let (mut positions, mut places, mut cells) = (Vec::new(), Vec::new(), Vec::new());
         // By the cell's number in the sheet: thirty more who find a thousand places taken go through many thousands of cells.
         let base = sheet.firstCell;
         let mut distances = Paged::new((sheet.width * sheet.height) as usize, ENDLESS);
@@ -268,8 +275,9 @@ fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach
             // Beside a wall only who was sent right there, or goes alone
             if (if cell == middle || count == 1 { cost < SITE } else { cost == 1 }) && me.isFree(cell) {
                 let across = STEP_STRAIGHT as f64 * ((y - middleY) as f64 * aheadX - (x - middleX) as f64 * aheadY);
-                places.push(At { along: search.wayCost(cell, approach.start) as f64, across, number: places.len() });
-                positions.push(me.placeOfCell(cell))
+                places.push(At { along: 0.0, across, number: places.len() });
+                positions.push(me.placeOfCell(cell));
+                cells.push(cell)
             }
             for i in 0..8 {
                 let (dx, dy) = (STEP_X[i] * width, STEP_Y[i] * width);
@@ -284,8 +292,15 @@ fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach
                 }
             }
         }
-        (positions, places)
-    })
+        (positions, places, cells)
+    });
+    // How deep each lies, by the way to where they come from
+    let costs = w.ask_each(cells.len().div_ceil(PIECE), |w, i| {
+        let Some(ground) = Mover::of(w, &inMiddle) else { return Vec::new() };
+        ground.search(|search| cells[i * PIECE..].iter().take(PIECE).map(|cell| search.wayCost(*cell, approach.start)).collect::<Vec<_>>())
+    });
+    places.iter_mut().zip(costs.into_iter().flatten()).for_each(|(place, cost)| place.along = cost as f64);
+    (positions, places)
 }
 
 /// Who attacks a victim together stops row behind row: the nearest go in so far that all rows behind them come into range too.

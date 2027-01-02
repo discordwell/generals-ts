@@ -74,17 +74,23 @@ impl AISkirmishPlayer {
             if AIPlayer::isRecentlyLost(w, ai, i) || isThere || isOutOfReach(w, player, curPlan) {
                 continue; // or already built.
             }
-            // Make sure it is safe to build here.
             let info = w[player].m_pBuildList[i].clone();
+            // Whether it is safe there is a long question, and nothing comes of it where it is the turn of nobody.
+            let isNext = info.m_priorityBuild && !isPriority;
+            let isPower = power.is_none() && isPowerPlant(w, curPlan) && (isUnderPowered || info.m_automaticallyBuild);
+            if !isNext && !isPower && !info.m_automaticallyBuild {
+                continue;
+            }
+            // Make sure it is safe to build here.
             if !AIPlayer::isLocationSafe(w, ai, &info.m_location, curPlan) {
                 continue;
             }
             // Always take priority build, unless we already have priority build.
-            if info.m_priorityBuild && !isPriority {
+            if isNext {
                 next = Some((curPlan, i));
                 isPriority = true
             }
-            if power.is_none() && isPowerPlant(w, curPlan) && (isUnderPowered || info.m_automaticallyBuild) {
+            if isPower {
                 power = Some((curPlan, i))
             }
             // marked to not build automatically.

@@ -52,8 +52,12 @@ pub struct GameLogic {
     pub m_tunnelTrackerVector: Vec<TunnelTracker>,
     /// TheGameState->isInLoadGame()
     pub isInLoadGame: bool,
-    /// By player, if somebody has counted it since it changed: scripts, computer players and each factory ask again and again. It can be worked out again at any time.
-    pub m_counted: Vec<Option<Kinds>>,
+    /// By player, if somebody has looked since it changed: belongings.rs
+    pub m_belongings: Vec<Option<Belongings>>,
+    /// Scripts or players have their turn, and no thing has one: whoever has died is counted as dead already.
+    pub m_isStill: bool,
+    /// How often this world has taken the state of another one: what somebody has worked out and keeps elsewhere goes by it.
+    pub m_statesTaken: u32,
     /// Places where somebody has just been found out, each with the players who shall hear of it: until the orders of this batch are given (`StealthUpdate::markAsDetected`)
     pub m_foundOut: Vec<(Players, Coord3D)>,
     /// Who is disabled in some way, perhaps with some who are no more, or are it twice. None when nobody knows
@@ -64,14 +68,6 @@ pub fn sees(w: &W, it: Obj, to: &Coord3D) -> bool {
     let from = w[it].getPosition();
     let way = Coord3D { x: from.x - to.x, y: from.y - to.y, z: from.z - to.z };
     w[it].m_ai.is_some() && way.length() <= w[it].m_visionRange
-}
-/// How many of each kind a player has, without those that are still being built, so 0 when all of them are, and without what flies to hit: that comes and goes all the time, and nobody counts it.
-pub type Kinds = Vec<(ThingTemplateRef, i32)>;
-/// Something of his has come or gone, changed sides or been finished.
-pub fn forgetCounts(w: &mut Now, player: Option<u8>) {
-    if let Some(kinds) = player.and_then(|player| w.the_mut::<GameLogic>().m_counted.get_mut(player as usize)) {
-        *kinds = None
-    }
 }
 /// CommandSet::getCommandButton for each place of a set: with what scripts have put there or taken away (GameLogic::findControlBarOverride)
 pub fn commandsOf(w: &W, set: &[u8]) -> [CommandButtonRef; MAX_COMMANDS_PER_SET as usize] {
@@ -104,7 +100,9 @@ impl Default for GameLogic {
             m_scriptTurns: None,
             m_tunnelTrackerVector: Vec::new(),
             isInLoadGame: false,
-            m_counted: Vec::new(),
+            m_belongings: Vec::new(),
+            m_isStill: false,
+            m_statesTaken: 0,
             m_foundOut: Vec::new(),
             m_disabled: None,
         }
@@ -132,7 +130,8 @@ impl State for GameLogic {
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.m_disabled = None;
         self.m_foundOut.clear();
-        self.m_counted.clear();
+        self.m_belongings.clear();
+        self.m_statesTaken += 1;
         self.objects.take(from)?;
         self.m_isScoringEnabled.take(from)?;
         self.m_rankLevelLimit.take(from)?;
@@ -198,7 +197,6 @@ pub fn tellScripts(w: &mut Now, it: Obj) {
     if !Object::isKindOf(w, it, KindOfType::KINDOF_PROJECTILE) && !Object::isKindOf(w, it, KindOfType::KINDOF_INERT) {
         let now = w.getFrame();
         w.the_mut::<GameLogic>().m_frameObjectsChangedTriggerAreas = now;
-        ScriptEngine_notifyOfObjectCreationOrDestruction(w);
-        forgetCounts(w, Object::getPlayerIndex(w, it))
+        ScriptEngine_notifyOfObjectCreationOrDestruction(w)
     }
 }

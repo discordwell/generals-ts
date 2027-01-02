@@ -34,6 +34,7 @@ mod income;
 mod known;
 mod many;
 mod playerai;
+mod quiet;
 mod raids;
 mod rides;
 mod search;
@@ -60,6 +61,7 @@ pub use income::*;
 pub use known::*;
 pub use many::*;
 pub use playerai::*;
+pub use quiet::*;
 pub use raids::*;
 pub use rides::*;
 pub use search::*;
@@ -93,6 +95,8 @@ pub fn fill() {
         }
         w.timed("updateGenericScripts", |w| Player::updateGenericScripts(w, player))
     });
+    slots::Player_isQuiet.fill(isQuiet);
+    slots::Player_letTimePass.fill(letTimePass);
     slots::AIPlayer_trainOn.fill(|w, player| {
         if StandInPlayer::of(w, player).is_none() {
             with(w, player, |w, this| {
@@ -161,7 +165,7 @@ fn isOffMap(w: &W, obj: Obj) -> bool {
 
 /// Get the bounds for a player's structure. Without buildings they are all 0: the C++ means to take those of his units then, and never has them.
 pub fn getPlayerStructureBounds(w: &W, player: Idx<Player>) -> Region2D {
-    let mut all = Player::objects(w, player).filter(|obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE)).map(|obj| w[obj].getPosition().asCoord2D());
+    let mut all = Player::structures(w, player).map(|obj| w[obj].getPosition().asCoord2D());
     let Some(first) = all.next() else { return Region2D::default() };
     all.fold(Region2D::new(first, first), |mut bounds, pos| {
         bounds.lo.x = if bounds.lo.x > pos.x { pos.x } else { bounds.lo.x };

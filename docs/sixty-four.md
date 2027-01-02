@@ -58,6 +58,16 @@ The aim was 5 ms in the middle and 16 at most, in the page, with no step that st
 - With 32 armies that is so but for single steps. With 64 it is not: 12 in the middle, 24 for 99 of 100, and 44 of 108,000 steps took longer than 30.
 - **Half of a step is done by one thread alone:** the scripts of the computer players, what they decide, and what units do to each other. To get much further these have to be divided too.
   Counted for 64 hard computers in minutes 14 to 19, when 4,200 units and 1,700 buildings stood: 18.0 ms on one thread, 5.2 laid on eight, and 2.4 of these are one thread's. The largest of it is what units do to each other behind their turns (0.87), then the plans of the computers (0.59) and the scripts (0.30).
+  Plans and scripts have been gone through since, and the battles are the same as before. Most of it did not have to be done at all: a computer that finds nothing to do in a turn has none, what a player has is put in order once for all who ask, and what is the same for several questions is worked out once. The long questions are asked on all threads. Milliseconds of each second with 60 steps that one thread is at it alone, counted from the same states before and after:
+
+  | 64 computers | Plans before | Plans now | Scripts before | Scripts now |
+  |---|---|---|---|---|
+  | hard, minute 14 | 36.5 | 20.4 | 19.6 | 13.6 |
+  | hard, minute 20 | 32.2 | 17.8 | 17.4 | 11.1 |
+  | of all four levels, minute 9 | 82.6 | 37.2 | 11.9 | 10.6 |
+  | of all four levels, minute 14 | 113.7 | 46.6 | 11.9 | 10.6 |
+  | hard, each with a large army, 20,000 units in all | 77.3 | 29.9 | 45.0 | 17.0 |
+
 - **Single long steps:** in the first two of a match all armies begin to build at once (128 ms in the page). Three others were as long in the program as in the page (29 to 67 ms): in them the engine looked through all that it remembers of the ground, to throw away what is old. Since then it does that a little at a time, and in a match played twice without that change and twice with it such a step is gone.
   The first two tables are from before, and also from before two other changes: computers whose scripts take turns (counted, the scripts cost 37 to 40 % less and a step 2 to 6 %, in two matches; the worst ten seconds did not get shorter in all of them), and searches for ways that stop after so many cells.
 - **Steps that stand still:** now and then the page takes 100 to 400 ms for a step that takes the program a few, and not the same one in the next run. On rented servers the program itself stood for seconds too, so some of that is the machine. How much is the browser's nobody has found out.

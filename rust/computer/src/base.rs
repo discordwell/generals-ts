@@ -31,10 +31,9 @@ pub(crate) const FREE_AND_REACHABLE: i32 = Options::CLEAR_PATH.0 | Options::TERR
 
 /// The hole that has come out of this building, if it has left one. KINDOF_REBUILD_HOLE
 fn holeOf(w: &Now, building: ObjectID) -> Option<Obj> {
-    let isIt =
-        |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_REBUILD_HOLE) && holeModule(w, *obj).is_some_and(|hole| w[hole].m_spawnerObjectID == building);
+    let isIt = |obj: &Obj| holeModule(w, *obj).is_some_and(|hole| w[hole].m_spawnerObjectID == building);
     // Of several the last one counts.
-    allObjects(w).filter(isIt).last()
+    allLike(w, |it| it.isKindOf(KindOfType::KINDOF_REBUILD_HOLE)).into_iter().rfind(isIt)
 }
 fn holeModule(w: &W, hole: Obj) -> Option<Idx<RebuildHoleBehavior>> {
     Object::findModule(w, hole)
@@ -91,6 +90,33 @@ fn possibleDestination(w: &mut Now, unit: Obj, mut pos: Coord3D) -> Coord3D {
         Pathfinder_adjustToPossibleDestination(&mut w, set, &mut pos);
     }
     pos
+}
+
+/// Of `allObjects` those of such kinds, in the same order, but for what flies to hit. Of whom each player has is known, so nobody goes over all things of a large battle for the few that are asked for.
+pub(crate) fn allLike(w: &W, isLike: impl Fn(&ThingTemplate) -> bool) -> Vec<Obj> {
+    let isOne = |it: &Obj| isLike(Object::getTemplate(w, *it)) && !Object::isKindOf(w, *it, KindOfType::KINDOF_PROJECTILE);
+    let mut all: Vec<Obj> = Vec::new();
+    for player in w.the::<PlayerList>().m_players.iter().copied() {
+        let kinds = belongings(w, player).map(|his| his.kinds.iter().map(|kind| rules(w).thing(kind.template)).filter(|it| isLike(it)));
+        // Without a list of his kinds one of them may be anything.
+        let (hasOne, areBuildings) = kinds.map_or((true, false), |mut kinds| {
+            let first = kinds.next();
+            (first.is_some(), first.into_iter().chain(kinds).all(|it| it.isKindOf(KindOfType::KINDOF_STRUCTURE)))
+        });
+        match (hasOne, areBuildings) {
+            (false, _) => {}
+            (true, true) => all.extend(Player::structures(w, player).filter(isOne)),
+            (true, false) => all.extend(Player::objects(w, player).filter(isOne)),
+        }
+    }
+    let all = newestFirst(w, all.into_iter());
+    debug_assert!(allObjects(w).filter(isOne).eq(all.iter().copied()));
+    all
+}
+fn newestFirst(w: &W, all: impl Iterator<Item = Obj>) -> Vec<Obj> {
+    let mut all: Vec<Obj> = all.collect();
+    all.sort_by_key(|obj| std::cmp::Reverse(w.number(*obj)));
+    all
 }
 
 #[members(BaseBuilding)]
@@ -311,10 +337,7 @@ impl AIPlayer {
     pub fn findDozer(w: &mut Now, this: Idx<AIPlayer>, pos: &Coord3D) -> Option<Obj> {
         let (player, repairDozer) = (w[this].m_player, w[this].m_repairDozer);
         let (mut dozer, mut closest, mut needDozer) = (None, None::<(Obj, Real)>, true);
-        for obj in Self::allOwn(w, player) {
-            if !Object::isKindOf(w, obj, KindOfType::KINDOF_DOZER) {
-                continue;
-            }
+        for obj in newestFirst(w, Player::workers(w, player).filter(|obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_DOZER))) {
             let Some(work) = workOf(w, obj) else { continue };
             let isFree = !work.isAnyTaskPending();
             // Since workers can be dozers, hmmm.... If it is gathering supplies, don't steal it. And don't steal the repair dozer.
@@ -343,9 +366,7 @@ impl AIPlayer {
     }
     /// All things of a player in the order of the original's list of all: the newest first
     pub fn allOwn(w: &W, player: Idx<Player>) -> Vec<Obj> {
-        let mut all: Vec<Obj> = Player::objects(w, player).collect();
-        all.sort_by_key(|obj| std::cmp::Reverse(w.number(*obj)));
-        all
+        newestFirst(w, Player::objects(w, player))
     }
     /// Checks to see if we're building a dozer.
     pub fn dozerInQueue(w: &W, this: Idx<AIPlayer>) -> bool {
@@ -371,9 +392,7 @@ impl AIPlayer {
     }
     /// What of this kind some building of ours can make, and the building. The original goes through all templates, the newest first.
     pub fn findMaker(w: &mut Now, this: Idx<AIPlayer>, kind: KindOfType, busyOK: bool) -> Option<(ThingTemplateRef, Obj)> {
-        let all = &rules(w).TheThingFactory;
-        let things: Vec<ThingTemplateRef> = all.iter().filter(|(_, it)| it.isKindOf(kind)).map(|(at, _)| at).collect();
-        things.into_iter().rev().find_map(|thing| Self::findFactory(w, this, thing, busyOK).map(|factory| (thing, factory)))
+        rules(w).thingsOfKind(kind).iter().rev().find_map(|&thing| Self::findFactory(w, this, thing, busyOK).map(|factory| (thing, factory)))
     }
 
     // ---- bridges and other buildings that a script wants repaired

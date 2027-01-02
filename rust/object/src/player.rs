@@ -461,13 +461,17 @@ impl Player {
     /// How many units he has, and how many buildings of those that count for a victory
     pub fn strength(w: &W, this: Idx<Player>) -> (u32, u32) {
         let (mut units, mut buildings) = (0, 0);
-        for obj in Player::objects(w, this).filter(|obj| !w[*obj].isEffectivelyDead()) {
-            let is = |kind: KindOfType| Object::isKindOf(w, obj, kind);
+        let mut count = |template: ThingTemplateRef, many: u32| {
+            let is = |kind: KindOfType| rules(w).TheThingFactory[template].isKindOf(kind);
             if is(KindOfType::KINDOF_STRUCTURE) {
-                buildings += u32::from(is(KindOfType::KINDOF_MP_COUNT_FOR_VICTORY))
+                buildings += many * u32::from(is(KindOfType::KINDOF_MP_COUNT_FOR_VICTORY))
             } else {
-                units += u32::from(is(KindOfType::KINDOF_VEHICLE) || is(KindOfType::KINDOF_INFANTRY))
+                units += many * u32::from(is(KindOfType::KINDOF_VEHICLE) || is(KindOfType::KINDOF_INFANTRY))
             }
+        };
+        match belongingsNow(w, this) {
+            Some(his) => his.kinds.iter().for_each(|kind| count(kind.template, kind.live as u32)),
+            None => Player::objects(w, this).filter(|obj| !w[*obj].isEffectivelyDead()).for_each(|obj| count(w[obj].m_template, 1)),
         }
         (units, buildings)
     }

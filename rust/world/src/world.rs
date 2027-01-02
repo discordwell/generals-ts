@@ -368,6 +368,12 @@ impl World {
     pub fn now_nobody<R>(&mut self, does: impl FnOnce(&mut Now) -> R) -> R {
         self.run_outside(0, 0, does)
     }
+    /// In place of `now`, where it is known that nothing would be done: whoever comes behind him draws the same random numbers.
+    pub fn nothing(&mut self) {
+        if !self.isExact() {
+            self.outside = (self.outside + 1) & !crate::deeds::OUTSIDE
+        }
+    }
     /// A step of the game. What was done from outside since the last one does not count: whoever has saved the game, or has looked at it with `now`, has changed no random number of this step.
     pub fn step<R>(&mut self, does: impl FnOnce(&mut World) -> R) -> R {
         self.outside = self.counted;

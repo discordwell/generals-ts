@@ -102,16 +102,62 @@ pub struct KindsAsked {
     byCondition: Vec<Option<Arc<KindsNamed>>>,
     /// All computer players have the same scripts.
     byName: BTreeMap<AsciiString, Arc<KindsNamed>>,
+    /// The same for conditions that ask for the name alone
+    exactly: BTreeMap<AsciiString, Arc<KindsExactly>>,
+    exactlyBy: Vec<Option<Arc<KindsExactly>>>,
 }
-fn templatesFor(w: &mut Now, c: &Condition, p: &Parameter) -> Arc<KindsNamed> {
-    let at = c.number as usize;
+/// A bit for each template that has one of these names
+#[derive(Debug)]
+struct KindsExactly {
+    named: Box<[u64]>,
+    /// One of them flies to hit, and nobody keeps a list of these.
+    flies: bool,
+}
+impl KindsExactly {
+    fn has(&self, template: ThingTemplateRef) -> bool {
+        self.named[template.index() >> 6] >> (template.index() & 63) & 1 != 0
+    }
+    /// Has he one, alive or dead? Nobody goes over thousands of things for a kind of which a player has none.
+    fn mayHave(&self, w: &W, player: Idx<Player>) -> bool {
+        self.flies || belongings(w, player).is_none_or(|his| his.kinds.iter().any(|kind| self.has(kind.template)))
+    }
+}
+fn kindsAsked<'a>(w: &'a mut Now<'_>) -> &'a mut KindsAsked {
     let it = w.the_mut::<ScriptEngine>();
     if it.m_kindsAsked.since != it.m_listsChanged {
         it.m_kindsAsked = KindsAsked { since: it.m_listsChanged, ..Default::default() }
     }
-    if let Some(Some(known)) = it.m_kindsAsked.byCondition.get(at) {
+    &mut it.m_kindsAsked
+}
+/// The things that have a name which this parameter means
+fn exactlyFor(w: &mut Now, c: &Condition, p: &Parameter) -> Arc<KindsExactly> {
+    let at = c.number as usize;
+    if let Some(Some(known)) = kindsAsked(w).exactlyBy.get(at) {
         return known.clone();
     }
+    let found = kindsAsked(w).exactly.get(p.getString()).cloned().unwrap_or_else(|| {
+        let (types, all) = (typesNamed(w, p.getString()), &rules(w).TheThingFactory);
+        let mut kinds = KindsExactly { named: vec![0; all.room().div_ceil(64)].into(), flies: false };
+        for (template, thing) in all.iter().filter(|(_, thing)| types.contains(&thing.m_nameString)) {
+            kinds.named[template.index() >> 6] |= 1 << (template.index() & 63);
+            kinds.flies |= thing.isKindOf(KindOfType::KINDOF_PROJECTILE)
+        }
+        Arc::new(kinds)
+    });
+    let known = kindsAsked(w);
+    known.exactly.insert(p.getString().clone(), found.clone());
+    if known.exactlyBy.len() <= at {
+        known.exactlyBy.resize(at + 1, None)
+    }
+    known.exactlyBy[at] = Some(found.clone());
+    found
+}
+fn templatesFor(w: &mut Now, c: &Condition, p: &Parameter) -> Arc<KindsNamed> {
+    let at = c.number as usize;
+    if let Some(Some(known)) = kindsAsked(w).byCondition.get(at) {
+        return known.clone();
+    }
+    let it = w.the_mut::<ScriptEngine>();
     let named = it.m_kindsAsked.byName.get(p.getString()).cloned().unwrap_or_else(|| {
         let all = templatesOf(w, p);
         let flies = all.iter().any(|it| rules(w).TheThingFactory[*it].isKindOf(KindOfType::KINDOF_PROJECTILE));
@@ -356,15 +402,15 @@ pub(crate) fn evaluatePlayerHasUnitTypeInArea(w: &mut Now, c: &Condition, p: &[P
         return holds;
     }
     let (Some(area), Some(player)) = (areaOf(w, &p[4]), playerOf(w, &p[0])) else { return false };
-    let (isOld, players) = (hasChanged(w, c), together(w, player));
+    let (isOld, players, types) = (hasChanged(w, c), together(w, player), exactlyFor(w, c, &p[3]));
     inArea(w, c, &players, isOld, |w| {
-        let types = typesNamed(w, p[3].getString());
         // dead objects will not be considered, except crates ... they are "dead" cause they have no body and health, but are a class of object we want to trigger this stuff
         let counts = |obj: &Obj| {
-            let isGone = w[*obj].isEffectivelyDead() || Object::isKindOf(w, *obj, KindOfType::KINDOF_INERT);
-            (!isGone || Object::isKindOf(w, *obj, KindOfType::KINDOF_CRATE)) && Object::isInside(w, *obj, area) && isNamed(w, *obj, &types)
+            let isGone = || w[*obj].isEffectivelyDead() || Object::isKindOf(w, *obj, KindOfType::KINDOF_INERT);
+            types.has(w[*obj].m_template) && (!isGone() || Object::isKindOf(w, *obj, KindOfType::KINDOF_CRATE)) && Object::isInside(w, *obj, area)
         };
-        compare(objectsOf(w, &players).filter(counts).count() as i32, &p[1], p[2].getInt())
+        let has = players.iter().flatten().any(|player| types.mayHave(w, *player));
+        compare(if has { objectsOf(w, &players).filter(counts).count() as i32 } else { 0 }, &p[1], p[2].getInt())
     })
 }
 /// Here the original forgets what it has found out: it counts anew each time.
@@ -467,8 +513,8 @@ pub(crate) fn evaluateSkirmishSpecialPowerIsReady(w: &mut Now, c: &Condition, p:
         return false;
     };
     let Some(player) = playerOf(w, &p[0]) else { return false };
-    let mut nextFrame = w.getFrame() + 10 * w.steps();
-    for obj in Player::objects(w, player) {
+    let (mut nextFrame, kind) = (w.getFrame() + 10 * w.steps(), rules(w).specialPower(power).m_type);
+    for obj in Player::withPower(w, player).filter(|obj| w[*obj].m_specialPowerBits.test(kind)) {
         // can't fire if under construction or disabled.
         if w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) || w[obj].isDisabled() {
             continue;

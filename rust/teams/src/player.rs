@@ -32,7 +32,8 @@ impl Player {
             return;
         }
         for proto in w[this].m_playerTeamPrototypes.clone() {
-            if w.the::<TeamFactory>().isKnownEmpty(proto) {
+            let factory = w.the::<TeamFactory>();
+            if factory.isKnownEmpty(proto) || factory.isSilent(proto) {
                 continue;
             }
             for team in w[proto].m_teamInstances.clone() {
@@ -40,6 +41,7 @@ impl Player {
                     Team::updateGenericScripts(w, team)
                 }
             }
+            TeamFactory::noteSilent(w, proto)
         }
     }
     pub fn updateTeamStates(w: &mut Now, this: Idx<Player>) {

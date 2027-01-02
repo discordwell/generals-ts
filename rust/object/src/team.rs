@@ -208,12 +208,25 @@ pub struct TeamFactory {
     byName: BTreeMap<AsciiString, Idx<TeamPrototype>>,
     /// By the places of the kinds: there is no team of it, as somebody has seen who looked. A computer player has some hundred and fifty kinds and teams of ten, and everything that is his is found by way of his teams.
     empty: Vec<bool>,
+    /// The same for: none of its teams has a script left that it asks in each turn. That only changes when another one is made.
+    silent: Vec<bool>,
 }
 impl TeamFactory {
     /// False too where nobody has looked yet
     #[inline(always)]
     pub fn isKnownEmpty(&self, kind: Idx<TeamPrototype>) -> bool {
         self.empty.get(kind.place()).is_some_and(|it| *it)
+    }
+    /// Whoever lets teams ask their own scripts passes over this kind: `Player::updateGenericScripts`.
+    #[inline(always)]
+    pub fn isSilent(&self, kind: Idx<TeamPrototype>) -> bool {
+        self.silent.get(kind.place()).is_some_and(|it| *it)
+    }
+    /// So it is from now on, if that is so.
+    pub fn noteSilent(w: &mut Now, kind: Idx<TeamPrototype>) {
+        if w[kind].m_teamInstances.iter().all(|team| !w[*team].m_shouldAttemptGenericScript.contains(&true)) {
+            note(&mut w.the_mut::<TeamFactory>().silent, kind, true)
+        }
     }
     /// Is there no team of this kind? The next one who asks for all teams passes over it.
     pub fn isEmpty(w: &mut Now, kind: Idx<TeamPrototype>) -> bool {
@@ -222,15 +235,14 @@ impl TeamFactory {
         }
         let isEmpty = w[kind].m_teamInstances.is_empty();
         if isEmpty {
-            w.the_mut::<TeamFactory>().noteEmpty(kind, true)
+            note(&mut w.the_mut::<TeamFactory>().empty, kind, true)
         }
         isEmpty
     }
-    fn noteEmpty(&mut self, kind: Idx<TeamPrototype>, is: bool) {
-        if self.empty.len() <= kind.place() {
-            self.empty.resize(kind.place() + 1, false)
-        }
-        self.empty[kind.place()] = is
+    /// One is made of it, or the kind itself.
+    fn noteNew(&mut self, kind: Idx<TeamPrototype>) {
+        note(&mut self.empty, kind, false);
+        note(&mut self.silent, kind, false)
     }
     pub fn findTeamPrototype(w: &W, name: &[u8]) -> Option<Idx<TeamPrototype>> {
         w.the::<TeamFactory>().byName.get(name).copied()
@@ -252,7 +264,7 @@ impl TeamFactory {
         let id = prototype.m_id;
         let this = w.add_free(prototype);
         let factory = w.the_mut::<TeamFactory>();
-        factory.noteEmpty(this, false);
+        factory.noteNew(this);
         factory.m_uniqueTeamPrototypeID = factory.m_uniqueTeamPrototypeID.max(id);
         if let Entry::Vacant(free) = factory.byName.entry(name) {
             free.insert(this);
@@ -275,7 +287,7 @@ impl TeamFactory {
     /// Team's constructor. `id`: a saved game and the page say it, else it is the next one.
     pub fn addTeam(w: &mut Now, prototype: Idx<TeamPrototype>, id: Option<u32>) -> Idx<Team> {
         let factory = w.the_mut::<TeamFactory>();
-        factory.noteEmpty(prototype, false);
+        factory.noteNew(prototype);
         let id = id.unwrap_or(factory.m_uniqueTeamID + 1);
         factory.m_uniqueTeamID = factory.m_uniqueTeamID.max(id);
         let kind = &w[prototype];
@@ -284,6 +296,12 @@ impl TeamFactory {
         w[prototype].m_teamInstances.insert(0, team);
         team
     }
+}
+fn note(all: &mut Vec<bool>, kind: Idx<TeamPrototype>, is: bool) {
+    if all.len() <= kind.place() {
+        all.resize(kind.place() + 1, false)
+    }
+    all[kind.place()] = is
 }
 impl One for TeamFactory {
     const NUMBER: usize = ones::TEAM_FACTORY;
@@ -297,6 +315,7 @@ impl State for TeamFactory {
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.empty.clear();
+        self.silent.clear();
         self.m_prototypes.take(from)?;
         self.m_uniqueTeamPrototypeID.take(from)?;
         self.m_uniqueTeamID.take(from)?;

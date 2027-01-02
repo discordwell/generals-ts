@@ -114,12 +114,14 @@ impl AIPlayer {
     fn more(w: &W, this: Idx<AIPlayer>, each: u32) -> usize {
         (w[w[this].m_player].m_money.countMoney() / each) as usize
     }
+    pub(crate) fn isTimeToGrow(w: &W, this: Idx<AIPlayer>) -> bool {
+        Self::growth(w, this).is_some_and(|growth| isTimeFor(w, 11 * w[this].m_playerIndex as u32, seconds(w, growth.seconds) as u32))
+    }
     /// One decision, if it is time for one. Not all think in the same frame.
     pub fn grow(w: &mut Now, this: Idx<AIPlayer>) {
         let Some(growth) = Self::growth(w, this) else { return };
         let player = w[this].m_player;
-        let isTime = isTimeFor(w, 11 * w[this].m_playerIndex as u32, seconds(w, growth.seconds) as u32);
-        if !isTime || !w[player].m_canBuildBase {
+        if !Self::isTimeToGrow(w, this) || !w[player].m_canBuildBase {
             return;
         }
         let units = w.the::<PlayerList>().m_players.iter().map(|player| Player::strength(w, *player).0).sum::<u32>();
@@ -142,10 +144,10 @@ impl AIPlayer {
             // Its factories begin at once, or the next team would count on the same ones. Of those that wait already there is nothing new behind the first time: one with 800,000 dollars asked all its teams eighty times for all its units, and the match stood still for a second.
             if i == 0 { Self::queueUnits(w, this) } else { Self::queueUnitsFrom(w, this, queued) }
         }
-        let standing: Vec<Obj> = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).collect();
+        let standing: Vec<Obj> = Player::structures(w, player).collect();
         let centers = Self::placesWithSupplies(w, this, &standing);
         // One more dozer for each place, and for each building that is built at the same time
-        let dozers = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) && !isGatherer(w, *it)).count();
+        let dozers = Player::workers(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) && !isGatherer(w, *it)).count();
         let sites = growth.sites + Self::more(w, this, ANOTHER_SITE);
         let earners = Self::sitesForIncome(w, this) + 1;
         if dozers < (sites + earners.min(growth.earning.atOnce)).max(centers.len()).min(8 + Self::more(w, this, ANOTHER_FACTORY)) {
@@ -322,7 +324,7 @@ impl AIPlayer {
     }
     pub(crate) fn canHaveOne(w: &Now, this: Idx<AIPlayer>, isOne: impl Fn(&W, ThingTemplateRef) -> bool) -> Option<ThingTemplateRef> {
         let player = w[this].m_player;
-        let dozer = Player::objects(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER))?;
+        let dozer = Player::workers(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER))?;
         let money = w[player].m_money.countMoney();
         let can = |thing: &ThingTemplateRef| {
             isOne(w, *thing)

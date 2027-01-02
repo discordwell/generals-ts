@@ -23,17 +23,16 @@ impl AISkirmishPlayer {
     /// What stands and belongs to it, also what is being built
     pub(crate) fn buildings(w: &W, player: Idx<Player>) -> Vec<Obj> {
         let isOne = |it: &Obj| {
-            Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)
-                && !Object::isKindOf(w, *it, KindOfType::KINDOF_REBUILD_HOLE)
+            !Object::isKindOf(w, *it, KindOfType::KINDOF_REBUILD_HOLE)
                 && !w[*it].isEffectivelyDead()
                 && !hasStatus(w, *it, ObjectStatusTypes::OBJECT_STATUS_SOLD)
         };
-        Player::objects(w, player).filter(isOne).collect()
+        Player::structures(w, player).filter(isOne).collect()
     }
     /// What of this kind one of its dozers has a button for, and may be built, and what it costs
     fn buildable(w: &Now, this: Idx<AISkirmishPlayer>, kind: KindOfType) -> Option<ThingTemplateRef> {
         let player = w[this].m_player;
-        let dozer = Player::objects(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER))?;
+        let dozer = Player::workers(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER))?;
         let can = |thing: &ThingTemplateRef| {
             let template = rules(w).thing(*thing);
             template.isKindOf(kind)
@@ -99,12 +98,11 @@ impl AISkirmishPlayer {
         let (player, base) = (w[this].m_player, w[this].m_baseCenter);
         let isMine = |it| Object::getControllingPlayer(w, it) == Some(player);
         let isOne = |it: &Obj| {
-            Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)
-                && Object::isKindOf(w, *it, KindOfType::KINDOF_SUPPLY_SOURCE)
-                && Self::suppliesAt(w, this, *it).is_some_and(|cash| cash >= WORTH_A_BASE)
+            Self::suppliesAt(w, this, *it).is_some_and(|cash| cash >= WORTH_A_BASE)
                 && findCloseBy(w, *it, KindOfType::KINDOF_FS_SUPPLY_CENTER, isMine).is_none()
         };
-        let mut all: Vec<(Real, Coord3D)> = allObjects(w).filter(isOne).map(|it| *w[it].getPosition()).map(|at| (distSqr(&at, &base), at)).collect();
+        let mut all: Vec<(Real, Coord3D)> =
+            allLike(w, isWarehouse).into_iter().filter(isOne).map(|it| *w[it].getPosition()).map(|at| (distSqr(&at, &base), at)).collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
         let angle = rules(w).thing(thing).m_placementViewAngle;
         for (far, at) in all {
@@ -153,7 +151,7 @@ impl AISkirmishPlayer {
     /// One of its dozers has nothing to do, or something that can wait.
     pub(crate) fn hasFreeDozer(w: &W, this: Idx<AISkirmishPlayer>) -> bool {
         let isFree = |it: Obj| workOf(w, it).is_some_and(|work| !work.isTaskPending(DozerTask::DOZER_TASK_BUILD)) && !isGathering_(w, it);
-        Player::objects(w, w[this].m_player).any(|it| Object::isKindOf(w, it, KindOfType::KINDOF_DOZER) && !w[it].isEffectivelyDead() && isFree(it))
+        Player::workers(w, w[this].m_player).any(|it| Object::isKindOf(w, it, KindOfType::KINDOF_DOZER) && !w[it].isEffectivelyDead() && isFree(it))
     }
     /// Nobody who fights is known to be near.
     fn isQuiet(w: &W, this: Idx<AISkirmishPlayer>, at: &Coord3D) -> bool {

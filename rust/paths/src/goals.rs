@@ -245,22 +245,29 @@ pub fn addObject(w: &mut Now, obj: Obj) {
     }
 }
 /// A fault that is repaired: a building stands now where others have their way. They ask for another one. `isAsked`: the units of this player
-pub fn lookForOtherWays(w: &mut Now, building: Obj, isAsked: impl Fn(Option<u8>) -> bool) {
+pub fn lookForOtherWays(w: &mut Now, building: Obj, isAsked: impl Fn(Option<u8>) -> bool + Sync) {
     let (id, place) = (w.getID(building), *w[building].getPosition());
     let radius = w[building].m_geometryInfo.m_boundingCircleRadius + PATHFIND_CELL_SIZE_F;
-    let mut units: Vec<Obj> = w.all::<Object>().filter(|it| w[*it].m_ai.is_some_and(|ai| w[ai].m_hasPath && w[ai].m_ignoreObstacleID != id)).collect();
-    units.retain(|it| isAsked(Object::getPlayerIndex(w, *it)));
+    let isBarred = |w: &Now, unit: Obj| {
+        let Some(ai) = w[unit].m_ai.filter(|ai| w[*ai].m_hasPath && w[*ai].m_ignoreObstacleID != id) else { return false };
+        // lookForWayAgain: who moves on the ground has no quick path.
+        let isLooking = w[ai].m_waitingForPath || w[ai].m_isMovingOutOfTheWay;
+        !isLooking
+            && isAsked(Object::getPlayerIndex(w, unit))
+            && w[ai].m_path.is_some_and(|path| leadsThrough(&w[path], &place, radius))
+            && AIUpdateInterface::isDoingGroundMovement(w, ai)
+    };
+    // Each building that is begun asks all who are on their way: whoever computers play among has thousands of them, and looks at them side by side.
+    const PIECE: usize = 256;
+    let all = &w.the::<GameLogic>().objects;
+    let units = w.ask_each(all.len().div_ceil(PIECE), |w, i| all[i * PIECE..].iter().take(PIECE).copied().filter(|it| isBarred(w, *it)).collect::<Vec<_>>());
+    let mut units: Vec<Obj> = units.into_iter().flatten().collect();
     units.sort_unstable_by_key(|it| w.number(*it));
     for unit in units {
         let w = &mut w.be(unit);
         let Some(ai) = w[unit].m_ai.map(|ai| w.mine(ai)) else { continue };
-        let leadsThere = w[ai].m_path.is_some_and(|path| leadsThrough(&w[path], &place, radius));
-        // lookForWayAgain
-        let isLooking = w[ai].m_waitingForPath || AIUpdateInterface::canComputeQuickPath(w, ai) || w[ai].m_isMovingOutOfTheWay;
-        if leadsThere && !isLooking && AIUpdateInterface::isDoingGroundMovement(w, ai) {
-            w[ai].m_waitingForPath = true;
-            crate::queue::queueForPath(w)
-        }
+        w[ai].m_waitingForPath = true;
+        crate::queue::queueForPath(w)
     }
 }
 /// Does the way, corner to corner, come so near to the place?

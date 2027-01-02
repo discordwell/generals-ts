@@ -9,6 +9,7 @@ impl Rules {
         assert!(self.rate == 0, "the rules of a game are finished once");
         self.rate = steps;
         self.equivalents = Equivalents::new(self.TheThingFactory.room());
+        self.byKind = ByKind::default();
         if steps == 30 {
             return self;
         }

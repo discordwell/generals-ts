@@ -268,7 +268,7 @@ impl AIPlayer {
     }
     /// How many of these are being built or come next
     pub fn sitesForIncome(w: &Now, this: Idx<AIPlayer>) -> usize {
-        let begun = Player::objects(w, w[this].m_player).filter(|it| isStanding(w, *it) && !isFinished(w, *it) && Self::isForIncome(w, w[*it].m_template));
+        let begun = Player::structures(w, w[this].m_player).filter(|it| isStanding(w, *it) && !isFinished(w, *it) && Self::isForIncome(w, w[*it].m_template));
         begun.count() + Self::planned(w, this, Self::isForIncome).len()
     }
     /// It is built to earn something.
@@ -279,7 +279,7 @@ impl AIPlayer {
     /// One more building that earns, or a gun for those that stand there without one. What it puts money aside for
     fn buildEarner(w: &mut Now, this: Idx<AIPlayer>, earning: &Earning, keeps: u32) -> Real {
         let (player, home) = (w[this].m_player, w[this].m_baseCenter);
-        let Some(dozer) = Player::objects(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER)) else { return 0.0 };
+        let Some(dozer) = Player::workers(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER)) else { return 0.0 };
         if let Some(at) = Self::barePlace(w, this, earning)
             && let Some(gun) = Self::canHaveOne(w, this, isGun)
             && Self::buildAround(w, this, gun, &at)
@@ -327,7 +327,7 @@ impl AIPlayer {
     }
     /// The first place where something earns and no gun reaches the planes that come for it, when all such places together earn more than the level lets stand like that
     fn barePlace(w: &Now, this: Idx<AIPlayer>, earning: &Earning) -> Option<Coord3D> {
-        let guns = Player::objects(w, w[this].m_player).filter(|it| isGunAgainstPlanes(w, *it)).map(|it| *w[it].getPosition());
+        let guns = Player::structures(w, w[this].m_player).filter(|it| isGunAgainstPlanes(w, *it)).map(|it| *w[it].getPosition());
         let planned = Self::planned(w, this, isGun);
         let guns: Vec<Coord3D> = guns.chain(planned.iter().copied()).collect();
         let bare = w[this].m_income.m_earners.iter().filter(|it| !guns.iter().any(|gun| isNear(gun, &it.m_at, GUARDED)));
@@ -348,7 +348,7 @@ impl AIPlayer {
             far.map(Sqrt)
         };
         let safety = |at: &Coord3D| nearest(&mut others.iter().copied(), at).unwrap_or(0.0);
-        let guns: Vec<Coord3D> = Player::objects(w, player).filter(|it| isGunAgainstPlanes(w, *it)).map(|it| *w[it].getPosition()).collect();
+        let guns: Vec<Coord3D> = Player::structures(w, player).filter(|it| isGunAgainstPlanes(w, *it)).map(|it| *w[it].getPosition()).collect();
         // Hackers sit close to each other and count as one. What is only planned stands there already.
         let mut earners = Self::planned(w, this, Self::isForIncome);
         earners.extend(w[this].m_income.m_earners.iter().filter(|it| w.findObjectByID(it.m_id).is_some_and(|obj| isStanding(w, obj))).map(|it| it.m_at));
@@ -376,7 +376,7 @@ impl AIPlayer {
             let things = buttonsOf(w, it).map(|button| button.m_thingTemplate).filter(|thing| thing.is_some());
             things.into_iter().find(|thing| isPupil(w, *thing)).filter(|thing| BuildAssistant::isPossibleToMakeUnit(w, it, *thing))
         };
-        let factories = Player::objects(w, w[this].m_player).filter(|it| isFinished(w, *it) && ProductionUpdate::of(w, *it).is_some());
+        let factories = Player::structures(w, w[this].m_player).filter(|it| isFinished(w, *it) && ProductionUpdate::of(w, *it).is_some());
         let mut all: Vec<(Obj, ThingTemplateRef)> = factories.filter_map(|it| Some((it, makes(it)?))).collect();
         all.sort_by_key(|(it, _)| w.number(*it));
         all
@@ -405,7 +405,7 @@ impl AIPlayer {
         }
         let kind = w[last].m_template;
         if schools.len() < wants && Self::planned(w, this, |_, thing| thing == kind).is_empty() {
-            let isOneBegun = Player::objects(w, player).any(|it| w[it].m_template == kind && isStanding(w, it) && !isFinished(w, it));
+            let isOneBegun = Player::structures(w, player).any(|it| w[it].m_template == kind && isStanding(w, it) && !isFinished(w, it));
             let pays = (price(w, kind) + CAMP as Real * costs) / (CAMP as Real * earned);
             if !isOneBegun && lasts > earning.caution * pays && Self::canHaveOne(w, this, |_, thing| thing == kind).is_some() {
                 Self::buildAround(w, this, kind, &home);
@@ -445,7 +445,7 @@ impl AIPlayer {
         let isMine = |id: &ObjectID| w.findObjectByID(*id).is_some_and(|it| !w[it].isEffectivelyDead() && Object::getControllingPlayer(w, it) == Some(player));
         camps.iter_mut().for_each(|camp| camp.m_hackers.retain(isMine));
         camps.retain(|camp| if camp.m_house == ObjectID::INVALID_ID { !camp.m_hackers.is_empty() } else { isMine(&camp.m_house) });
-        for house in Player::objects(w, player).filter(|it| isFinished(w, *it) && isHouse(w, *it)) {
+        for house in Player::structures(w, player).filter(|it| isFinished(w, *it) && isHouse(w, *it)) {
             let id = w.getID(house);
             if !camps.iter().any(|camp| camp.m_house == id) {
                 camps.insert(0, Camp { m_at: *w[house].getPosition(), m_house: id, m_hackers: Vec::new() })

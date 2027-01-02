@@ -40,11 +40,10 @@ impl AISkirmishPlayer {
     pub(crate) fn mightOfInvaders(w: &W, this: Idx<AISkirmishPlayer>, far: Real) -> Real {
         let (base, since) = (w[this].m_baseCenter, seconds(w, STILL_THERE) as u32);
         let isOne = |it: &&Sighting| {
-            let home = startOf(w, w.the::<PlayerList>().getNthPlayer(it.m_player));
-            isSoldierKind(rules(w).thing(it.m_thing))
-                && it.m_frame + since > w.getFrame()
-                && within2D(&it.m_pos, &base, far)
-                && home.is_none_or(|home| distSqr(&it.m_pos, &base) < distSqr(&it.m_pos, &home))
+            // Where somebody has begun is looked for among the names of the map, so that comes last.
+            let isNearer =
+                || startOf(w, w.the::<PlayerList>().getNthPlayer(it.m_player)).is_none_or(|home| distSqr(&it.m_pos, &base) < distSqr(&it.m_pos, &home));
+            within2D(&it.m_pos, &base, far) && it.m_frame + since > w.getFrame() && isSoldierKind(rules(w).thing(it.m_thing)) && isNearer()
         };
         w[this].m_brutal.m_known.iter().filter(isOne).map(|it| rules(w).thing(it.m_thing).m_buildCost as Real * (0.3 + 0.7 * it.m_health)).sum()
     }

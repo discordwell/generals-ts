@@ -112,25 +112,30 @@ pub fn addTeam(w: &mut Now, id: Option<u32>, name: AsciiString, player: u8) -> I
     team
 }
 
+/// What AcademyStats::update finds in this step: whether he has become poor, whether he has power, and whether that is new. None for an unknown side: don't provide ANY advice. Simplicity reasons.
+fn lookAtAcademy(w: &W, player: Idx<Player>) -> Option<(bool, bool, bool)> {
+    // A fault of the original: it looks for what a supply center costs in a set of buttons that it never finds, so it always takes this.
+    const SUPPLY_CENTER_COST: u32 = 1000;
+    let me = &w[player];
+    if !["USA", "China", "GLA"].iter().any(|side| me.m_baseSide.eq_ignore_ascii_case(side.as_bytes())) {
+        return None;
+    }
+    let it = &me.m_academyStats;
+    let isPoor = it.m_supplyCentersBuilt == 0 && !it.m_spentCashBeforeBuildingSupplyCenter && me.m_money.countMoney() < SUPPLY_CENTER_COST;
+    let hasPower = me.m_energy.hasSufficientPower(w.getFrame());
+    Some((isPoor, hasPower, hasPower != it.m_hadPowerLastCheck))
+}
 /// AcademyStats::update
 fn updateAcademy(w: &mut Now, player: Idx<Player>) {
-    // Unknown side... don't provide ANY advice. Simplicity reasons.
-    if !["USA", "China", "GLA"].iter().any(|side| w[player].m_baseSide.eq_ignore_ascii_case(side.as_bytes())) {
-        return;
-    }
+    let Some((isPoor, hasPower, hasChanged)) = lookAtAcademy(w, player) else { return };
     if w[player].m_academyStats.m_firstUpdate {
         for obj in Player::objects(w, player).collect::<Vec<_>>() {
             AcademyStats::recordProduction(w, player, obj)
         }
         w[player].m_academyStats.m_firstUpdate = false
     }
-    // A fault of the original: it looks for what a supply center costs in a set of buttons that it never finds, so it always takes this.
-    const SUPPLY_CENTER_COST: u32 = 1000;
-    let (now, me, hasPower) = (w.getFrame(), &w[player], Energy::isEnough(w, player));
-    let it = &me.m_academyStats;
-    let isPoor = it.m_supplyCentersBuilt == 0 && !it.m_spentCashBeforeBuildingSupplyCenter && me.m_money.countMoney() < SUPPLY_CENTER_COST;
-    let hasChanged = hasPower != it.m_hadPowerLastCheck;
     if isPoor || hasChanged {
+        let now = w.getFrame();
         let it = &mut w[player].m_academyStats;
         it.m_spentCashBeforeBuildingSupplyCenter |= isPoor;
         if hasChanged && !hasPower {
@@ -144,6 +149,12 @@ fn updateAcademy(w: &mut Now, player: Idx<Player>) {
 
 /// PlayerList::update: PLAYERS, behind the turns of all things
 pub fn updatePlayers(w: &mut World) {
+    countMany(w);
+    w.the_mut::<GameLogic>().m_isStill = true;
+    thinkInTurns(w);
+    w.the_mut::<GameLogic>().m_isStill = false
+}
+fn thinkInTurns(w: &mut World) {
     let isTurn = w.ask(|w| w.getFrame().is_multiple_of(stepsOfATurn(w)));
     for player in w.the::<PlayerList>().m_players.clone() {
         if !isTurn {
@@ -153,12 +164,21 @@ pub fn updatePlayers(w: &mut World) {
             }
             continue;
         }
-        w.now(player, |w| {
-            updateAcademy(w, player);
-            Player_update(w, player)
-        });
+        if !w.isThorough && w.ask(|w| hasNoNews(w, player) && Player_isQuiet(w, player)) {
+            w.nothing();
+            Player_letTimePass(w, player)
+        } else {
+            w.now(player, |w| {
+                updateAcademy(w, player);
+                Player_update(w, player)
+            })
+        }
         if w[player].m_energy.m_powerSabotagedTillFrame != 0 {
             w.now(player, |w| Energy::checkSabotage(w, player))
         }
     }
+}
+/// `updateAcademy` would do nothing.
+fn hasNoNews(w: &W, player: Idx<Player>) -> bool {
+    !w[player].m_academyStats.m_firstUpdate && lookAtAcademy(w, player).is_none_or(|(isPoor, _, hasChanged)| !isPoor && !hasChanged)
 }

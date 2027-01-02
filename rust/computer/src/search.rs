@@ -35,7 +35,7 @@ pub fn knows(w: &W, me: Idx<Player>, obj: Obj) -> bool {
 }
 /// His buildings that it knows of
 pub fn knownBuildings<'w>(w: &'w W, me: Idx<Player>, him: Idx<Player>) -> impl Iterator<Item = Obj> + 'w {
-    Player::objects(w, him).filter(move |obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && !w[*obj].isEffectivelyDead() && knows(w, me, *obj))
+    Player::structures(w, him).filter(move |obj| !w[*obj].isEffectivelyDead() && knows(w, me, *obj))
 }
 /// Where he has begun: that stands on the map for everybody.
 pub(crate) fn startOf(w: &W, him: Idx<Player>) -> Option<Coord3D> {
@@ -107,14 +107,18 @@ impl AISkirmishPlayer {
         });
         starts.retain(|_, at| PartitionManager_getShroudStatusForPlayer(w, w[me].m_playerIndex, at) != CellShroudStatus::CELLSHROUD_CLEAR);
         w[this].m_war.m_starts = Some(starts);
-        let (all, hidden) = (enemies(w, me), hiddenFrom(w, me).len());
+        // Of each enemy whose start it has seen: how many of his buildings it knows of, and more than a few are as good as many. That is asked of all sixty-four side by side.
+        let all = enemies(w, me);
+        let few = |w: &Now, him| unseenStart(w, me, him).is_none().then(|| knownBuildings(w, me, him).take(FEW_BUILDINGS + 1).count());
+        let known = w.ask_each(all.len(), |w, i| few(w, all[i]));
+        let hidden = known.iter().filter(|known| **known == Some(0)).count();
         if hidden == 0 && w[this].m_war.m_search.is_empty() {
             w[this].m_war.m_seen = Vec::new();
             return;
         }
         // Who hides, or is nearly gone: what is seen of him now, and of his buildings what has ever been seen.
-        let isHunted = |him: &Idx<Player>| unseenStart(w, me, *him).is_none() && knownBuildings(w, me, *him).take(FEW_BUILDINGS + 1).count() <= FEW_BUILDINGS;
-        let hunted: Vec<Idx<Player>> = all.iter().copied().filter(isHunted).collect();
+        let hunted: Vec<Idx<Player>> =
+            all.iter().zip(&known).filter(|(_, known)| known.is_some_and(|known| known <= FEW_BUILDINGS)).map(|(him, _)| *him).collect();
         let isPrey = |obj: &Obj| {
             let counts = Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) || Object::isKindOf(w, *obj, KindOfType::KINDOF_DOZER);
             counts && !w[*obj].isEffectivelyDead() && knows(w, me, *obj)
@@ -153,8 +157,10 @@ impl AISkirmishPlayer {
                 distSqr(w[*obj].getPosition(), &at) * if Object::isKindOf(w, *obj, KindOfType::KINDOF_DOZER) { DOZER_FIRST * DOZER_FIRST } else { 1.0 }
             };
             let reach = if hidden > 0 { IN_REACH * IN_REACH } else { Real::MAX };
-            let canReach = |obj: &Obj| far(obj) < reach && Pathfinder_isQuickPathAvailable(w, first, w[*obj].getPosition());
-            let found = prey.iter().copied().filter(canReach).min_by(|a, b| far(a).total_cmp(&far(b)));
+            // From the nearest on: whether a way leads there is the long question.
+            let mut near: Vec<(Obj, Real)> = prey.iter().map(|obj| (*obj, far(obj))).filter(|(_, far)| *far < reach).collect();
+            near.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let found = near.into_iter().map(|(obj, _)| obj).find(|obj| Pathfinder_isQuickPathAvailable(w, first, w[*obj].getPosition()));
             // Who stands is there, or cannot come any nearer: both is as good as seen, or he would be sent there for ever.
             let (piece, looks) = (grid.pieceOf(goal), w[this].m_war.m_looks);
             if isWaiting {

@@ -1063,7 +1063,7 @@ mod dead {
         let me = w.me();
         w[ai].setLocomotorGoalNone();
         // re-mark this every time, just in case our health miraculously heals from 0 to nonzero...
-        w[me].setEffectivelyDead(true);
+        Object::markEffectivelyDead(w, true);
         if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_INFANTRY)
             && let Some(physics) = w[me].m_physics
         {

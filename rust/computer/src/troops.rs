@@ -68,10 +68,12 @@ impl AISkirmishPlayer {
     pub(crate) fn mightAround(w: &W, this: Idx<AISkirmishPlayer>, at: &Coord3D, far: Real) -> Real {
         let (now, long) = (w.getFrame(), seconds(w, STILL_THERE) as u32);
         let might = |it: &Sighting| {
-            let cost = rules(w).thing(it.m_thing).m_buildCost as Real * (0.3 + 0.7 * it.m_health);
+            // Most of whom it knows stand elsewhere.
             if !within2D(&it.m_pos, at, far) {
-                0.0
-            } else if isKnownAs(w, it, KindOfType::KINDOF_FS_BASE_DEFENSE) {
+                return 0.0;
+            }
+            let cost = rules(w).thing(it.m_thing).m_buildCost as Real * (0.3 + 0.7 * it.m_health);
+            if isKnownAs(w, it, KindOfType::KINDOF_FS_BASE_DEFENSE) {
                 cost * 1.5
             } else if isSoldierKind(rules(w).thing(it.m_thing)) && it.m_frame + long > now {
                 cost
@@ -84,11 +86,19 @@ impl AISkirmishPlayer {
     /// Where enemies come from: the nearest building of theirs that it knows, or the nearest place at which one may begin
     pub(crate) fn nearestEnemy(w: &W, this: Idx<AISkirmishPlayer>, from: &Coord3D) -> Option<Coord3D> {
         let brutal = &w[this].m_brutal;
-        let buildings = brutal.m_known.iter().filter(|it| isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE)).map(|it| it.m_pos);
         let nearest = |all: &mut dyn Iterator<Item = Coord3D>| {
             all.fold(None::<Coord3D>, |best, at| if best.is_none_or(|best| distSqr(&at, from) < distSqr(&best, from)) { Some(at) } else { best })
         };
-        nearest(&mut buildings.into_iter())
+        // It knows hundreds: most are farther away than one that has been found already, and nobody has to ask what they are.
+        let mut building = None::<(Coord3D, Real)>;
+        for it in &brutal.m_known {
+            let far = distSqr(&it.m_pos, from);
+            if building.is_none_or(|(_, least)| far < least) && isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE) {
+                building = Some((it.m_pos, far))
+            }
+        }
+        building
+            .map(|(at, _)| at)
             .or_else(|| nearest(&mut brutal.m_unseenPlaces.iter().copied()))
             .or_else(|| nearest(&mut Self::placesOfOthers(w, this).into_iter()))
     }
@@ -228,21 +238,19 @@ impl AISkirmishPlayer {
             w[this].m_brutal.m_captures = captures;
             return;
         }
-        let makesMoney = |it: Obj| {
-            let all = &Object::getTemplate(w, it).m_behaviorModuleInfo;
-            all.iter().any(|module| rules(w).moduleDatas.find::<AutoDepositUpdateModuleData>(module.data).is_some())
+        let makesMoney = |it: &ThingTemplate| {
+            it.isKindOf(KindOfType::KINDOF_TECH_BUILDING)
+                && it.isKindOf(KindOfType::KINDOF_CAPTURABLE)
+                && it.m_behaviorModuleInfo.iter().any(|module| rules(w).moduleDatas.find::<AutoDepositUpdateModuleData>(module.data).is_some())
         };
-        let isOne = |it: &Obj| {
+        let isFree = |it: &Obj| {
             let at = w[*it].getPosition();
-            Object::isKindOf(w, *it, KindOfType::KINDOF_TECH_BUILDING)
-                && Object::isKindOf(w, *it, KindOfType::KINDOF_CAPTURABLE)
-                && Self::seemsNobodys(w, this, *it)
-                && makesMoney(*it)
+            Self::seemsNobodys(w, this, *it)
                 && !captures.iter().any(|capture| capture.m_target == w.getID(*it))
                 && Self::mightAround(w, this, at, 400.0) == 0.0
                 && Self::nearestEnemy(w, this, at).is_none_or(|enemy| distSqr(&enemy, at) * reach > distSqr(&base, at))
         };
-        let mut targets: Vec<Obj> = allObjects(w).filter(isOne).collect();
+        let mut targets: Vec<Obj> = allLike(w, makesMoney).into_iter().filter(isFree).collect();
         targets.sort_by(|a, b| distSqr(w[*a].getPosition(), &base).total_cmp(&distSqr(w[*b].getPosition(), &base)).then(w.getID(*a).cmp(&w.getID(*b))));
         let can = |w: &Now, it: Obj| w[it].m_specialPowerBits.test(CAPTURE) && w[it].m_containedBy.is_none() && !w[it].isEffectivelyDead();
         let mut free: Vec<Obj> = reserve.iter().copied().filter(|it| can(w, *it)).collect();
@@ -304,8 +312,7 @@ impl AISkirmishPlayer {
     /// Somebody has been seen near one of its buildings: all who are at home go there, if they are not too few. False: nobody is there.
     fn defend(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) -> bool {
         let (player, now, long) = (w[this].m_player, w.getFrame(), seconds(w, STILL_THERE) as u32);
-        let buildings: Vec<Coord3D> =
-            Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).map(|it| *w[it].getPosition()).collect();
+        let buildings: Vec<Coord3D> = Player::structures(w, player).map(|it| *w[it].getPosition()).collect();
         let isThreat =
             |it: &&Sighting| isSoldierKind(rules(w).thing(it.m_thing)) && it.m_frame + long > now && buildings.iter().any(|at| within2D(at, &it.m_pos, 400.0));
         let base = w[this].m_baseCenter;
