@@ -266,20 +266,20 @@ layout(location=5) in vec4 rowY;
 layout(location=6) in vec4 rowZ;
 layout(location=7) in vec4 foot;
 uniform vec4 said[4]; // the way into the sheet; how far a shadow reaches
-out vec2 at;
+out vec3 at; // and how high above the ground
 void main() {
   vec4 o = vec4(place, 1.);
   vec3 world = vec3(dot(rowX, o), dot(rowY, o), dot(rowZ, o)), P = vec3(world.xy + said[3].xy * max(world.z - foot.z, 0.), 1.);
   gl_Position = vec4(dot(P, said[0].xyz), dot(P, said[1].xyz), 0., dot(P, said[2].xyz));
-  at = picture;
+  at = vec3(picture, world.z - foot.z);
 }
 ";
-/// A single layer of leaves lets half of the light through.
+/// A single layer of leaves lets half of the light through. What has sunk into the ground, as a felled tree does, throws nothing.
 const SHADE_PIXEL: &str = "
 uniform sampler2D skin;
-in vec2 at;
+in vec3 at;
 out vec4 pixel;
-void main() { pixel = vec4(.55 * smoothstep(.2, .6, texture(skin, at).a), 0., 0., 0.); }
+void main() { pixel = vec4(.55 * smoothstep(.2, .6, texture(skin, at.xy).a) * smoothstep(-1.5, -.5, at.z), 0., 0., 0.); }
 ";
 
 const LITTER: &str = "

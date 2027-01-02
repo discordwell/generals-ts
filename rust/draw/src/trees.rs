@@ -427,7 +427,9 @@ impl Trees {
         let reaches: Vec<Option<f32>> = self.kinds.iter().map(|kind| wants(kind).then(|| reach(kind))).collect();
         let is_seen =
             |[x, y, z, radius]: [f32; 4], more: f32| planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius - more);
-        let is_there = |tree: &Tree| tree.kind != NONE && reaches[tree.kind as usize].is_some_and(|more| is_seen(tree.ball, more));
+        // A felled tree sinks into the ground and is there for a while after that: then it throws no shade.
+        let is_sunk = |tree: &Tree| tree.place[2] - tree.rows[2][3] > self.kinds[tree.kind as usize].wide;
+        let is_there = |tree: &Tree| tree.kind != NONE && reaches[tree.kind as usize].is_some_and(|more| is_seen(tree.ball, more)) && (points.is_some() || !is_sunk(tree));
         keyed.clear();
         for (number, tree) in self.trees.iter().enumerate().filter(|(_, tree)| is_there(tree)) {
             let mut take =
@@ -859,6 +861,24 @@ mod tests {
             changing.push(near.iter().step_by(2).filter(|part| part[0] > 0.0 && part[1] > 0.0).count());
         }
         assert!(was.iter().step_by(2).all(|near| *near < Some(1.0)) && changing.iter().all(|&count| count < 5), "{changing:?}");
+    }
+
+    #[test]
+    fn a_felled_tree_throws_shade_until_it_has_sunk_into_the_ground() {
+        let mut trees = wood();
+        let thrown = |trees: &Trees| {
+            let mut seen = Seen::default();
+            trees.look_around(&CAMERA, &mut seen);
+            trees.stands(&seen).count()
+        };
+        let before = thrown(&trees);
+        // It lies along Y, and its crown is 5 wide.
+        let mut lies = |deep: f32| {
+            let felled = Tree { rows: [[1.0, 0.0, 0.0, 100.0], [0.0, 0.0, 1.0, 0.0], [0.0, -1.0, 0.0, -deep]], has_spot: 0, ..tree(100.0, 0) };
+            trees.tell(&[vec![ROWS, 0, 1], words(&[felled])].concat()).unwrap();
+            thrown(&trees)
+        };
+        assert_eq!([lies(0.0), lies(4.0), lies(6.0)], [before, before, before - 1]);
     }
 
     #[test]
