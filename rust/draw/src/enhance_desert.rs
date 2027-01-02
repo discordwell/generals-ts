@@ -84,6 +84,9 @@ impl Form {
     }
 }
 
+/// So high the wind has heaped it behind a house at most, in units: `enhance_snow::heap`
+pub const HEAPED: f32 = 1.3;
+
 /// One of `WAYS`. `asked` is `Enhance::lively`.
 pub fn strength(asked: u32) -> f32 {
     WAYS[if asked == 0 { 1 } else { asked as usize - 1 }]

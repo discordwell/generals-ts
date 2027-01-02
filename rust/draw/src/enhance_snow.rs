@@ -371,25 +371,24 @@ impl Lies {
             .copied()
             .collect();
         let (columns, rows) = (wide + 2, high + 2);
-        let carries = match &self.form {
-            Form::Sand(form) => form.much,
-            Form::Snow(_) => 1.0,
-        };
         let mut deep = Vec::with_capacity(columns * rows);
         for row in 0..rows {
             let y = place(below, row as isize - 1);
             for column in 0..columns {
                 let x = place(left, column as isize - 1);
-                let (high, wild, flown) = match &self.form {
-                    Form::Sand(form) => form.high([x, y], head),
+                let (high, heaped, flown) = match &self.form {
+                    Form::Sand(form) => {
+                        let (high, wild, flown) = form.high([x, y], head);
+                        (high, form.much * heap(&near, [x, y], wild, enhance_desert::HEAPED), flown)
+                    }
                     Form::Snow(hills) => {
                         let hill =
                             |k: usize, size: f32, turn: [f32; 2]| hills[k].sample((x * turn[0] + y * turn[1]) / size, (y * turn[0] - x * turn[1]) / size);
                         let small = hill(1, 0.9, [0.8, 0.6]);
-                        (0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, small, 0.0)
+                        (0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, heap(&near, [x, y], small, HEAPED), 0.0)
                     }
                 };
-                deep.push((high, carries * drift(&near, [x, y], wild), flown));
+                deep.push((high, heaped, flown));
             }
         }
         let mut texels = Vec::with_capacity(wide * high);
@@ -408,32 +407,30 @@ impl Lies {
     }
 }
 
-/// So far from a house its drift ends.
+/// From the lee wall of a house a heap reaches so far out at most, in units, and with all that is added so far from the house.
+const LEE: f32 = 26.0;
 const REACH: f32 = 34.0;
+/// So high snow is heaped behind a house at most
+const HEAPED: f32 = 2.4;
 
-/// How high the wind has heaped the snow here. It lies high and long behind a wall and low before it, and right at the side from which the wind comes it has blown a hollow. `wild`, about from -2 to 2, makes each a little different.
-fn drift(feet: &[Foot], [x, y]: [f32; 2], wild: f32) -> f32 {
-    let mut most = 0.0f32;
+/// How high the wind has heaped it behind the houses here, `most` at the most: one soft heap in the lee of each, highest at the wall, that runs out with the wind and to both sides. Nothing lies before a house or beside it, and no edge of it goes
+/// with a wall: players took what is straight and as long as the house for a trench, or for something that one can build. `wild`, about from -2 to 2, makes each a little different.
+fn heap(feet: &[Foot], [x, y]: [f32; 2], wild: f32, most: f32) -> f32 {
+    let mut highest = 0.0f32;
     for foot in feet {
         let [u, v] = [x - foot.middle[0], y - foot.middle[1]];
-        let [along, aside] = [u * foot.along[0] + v * foot.along[1], v * foot.along[0] - u * foot.along[1]];
-        let out = [(along.abs() - foot.half[0]).max(0.0), (aside.abs() - foot.half[1]).max(0.0)];
-        let far = (out[0] * out[0] + out[1] * out[1]).sqrt();
-        if far > REACH {
-            continue;
+        let (with, across) = (u * WIND[0] + v * WIND[1], v * WIND[0] - u * WIND[1]);
+        // How far the house reaches with the wind and across it
+        let [cos, sin] = [foot.along[0] * WIND[0] + foot.along[1] * WIND[1], foot.along[1] * WIND[0] - foot.along[0] * WIND[1]].map(f32::abs);
+        let [deep, wide] = [foot.half[0] * cos + foot.half[1] * sin, foot.half[0] * sin + foot.half[1] * cos];
+        let long = (6.0 + 0.8 * wide.min(foot.high)).min(LEE) * (1.0 + 0.15 * wild);
+        let (out, aside) = ((with - 0.7 * deep) / (0.3 * deep + long), across / (0.75 * wide) + 0.18 * wild);
+        let left = 1.0 - out.max(0.0).powi(2) - aside * aside;
+        if left > 0.0 && with > 0.0 {
+            highest = highest.max(most * (foot.high / 14.0).min(1.0) * left * left * smooth(0.0, 0.7 * deep, with));
         }
-        // 1 behind it, 0 before it
-        let size = foot.half[0].min(foot.half[1]) + 4.0;
-        let behind = smooth(-1.0, 1.0, (u * WIND[0] + v * WIND[1]) / (size + 0.35 * (foot.half[0] + foot.half[1])));
-        let wave = 1.0 + 0.16 * wild;
-        let high = (0.42 * foot.high.min(12.0)).min(0.32 * size) * (0.3 + 0.7 * behind) * wave;
-        let long = (7.0 + 1.5 * foot.high.min(12.0) * behind) * wave;
-        let hollow = 0.5 * (1.0 - behind) * (-far * far / 5.0).exp();
-        // Right at the wall it lies lower, for there the wind turns; from its crest it falls away evenly and ends in an edge.
-        let left = (1.0 - far / long).max(0.0);
-        most = most.max(high * (0.35 + 0.65 * smooth(0.0, 0.3, far / long)) * 1.6 * left * left.sqrt() - hollow);
     }
-    most
+    highest
 }
 
 /// For each cell how far it lies above the middle of those around it, in units
@@ -582,10 +579,19 @@ pub fn pixel() -> String {
 mod tests {
     use super::*;
     #[test]
-    fn a_drift_lies_behind_a_wall_and_ends() {
-        let wall = Foot { middle: [0.0; 2], ground: 0.0, along: [WIND[0], WIND[1]], half: [10.0, 20.0], high: 20.0 };
-        let at = |far: f32| drift(&[wall], [WIND[0] * far, WIND[1] * far], 0.0);
-        assert!(at(18.0) > 1.5 && at(-18.0) < 0.5 * at(18.0) && at(60.0) == 0.0, "{} {} {}", at(18.0), at(-18.0), at(60.0));
+    fn what_the_wind_heaps_up_lies_behind_a_house_and_goes_with_no_wall() {
+        let high = 20.0;
+        for turned in [0.0f32, 0.4, 0.8, 1.6] {
+            let house = [Foot { middle: [0.0; 2], ground: 0.0, along: [turned.cos(), turned.sin()], half: [30.0, 22.0], high }];
+            let at = |with: f32, across: f32| heap(&house, [with * WIND[0] - across * WIND[1], with * WIND[1] + across * WIND[0]], 0.0, 1.0);
+            assert!(at(36.0, 0.0) > 0.3 && at(36.0, 12.0) < at(36.0, 0.0), "{}", at(36.0, 0.0));
+            // Nothing before it and beside it, and none of it steep
+            assert!((-20..20).all(|k| at(-36.0, 4.0 * k as f32) == 0.0 && at(4.0 * k as f32, 44.0) == 0.0 && at(4.0 * k as f32, -44.0) == 0.0));
+            assert!((0..90 * 60).all(|k| {
+                let (with, across) = ((k % 90) as f32, (k / 90) as f32 - 30.0);
+                (at(with + 1.0, across) - at(with, across)).abs() < 0.12 && (at(with, across + 1.0) - at(with, across)).abs() < 0.12
+            }));
+        }
     }
 
     /// Where players begin, at the rim of a map, whole squares were bright blue in the first pictures.
