@@ -45,6 +45,15 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
       assert.equal(x87less(arctan(y, x), angle), is)
       assert.equal(x87less(angle, arctan(y, x)), -is)
     }
+    // A turret that looks backwards: what the compiler knows to be multiplied by zero is zero without a sign.
+    const { Object: Turned, Matrix3D } = await import(pathToFileURL(join(folder, 'engine/src/engine/all.ts')).href) as typeof import('../src/engine/all.ts'), bone = new Matrix3D()
+    const tank = Object.assign(Object.create(Turned.prototype), {
+      getDrawable: () => ({ getProjectileLaunchOffset: () => true, getPristineBonePositions: () => 1 }),
+      getAI: () => ({ getTurretRotAndPitch: (_: unknown, angle: { value: number }) => { angle.value = 2.5 } }),
+      convertBonePosToWorldPos: (_: unknown, from: InstanceType<typeof Matrix3D>, __: unknown, to: InstanceType<typeof Matrix3D>) => to.set(from),
+    }) as GameObject
+    assert.ok(tank.getSingleLogicalBonePositionOnTurret(0, 'bone', null, bone))
+    assert.deepEqual([...bone.Row].map(it => Object.is(it, -0)), Array.from({ length: 12 }, () => false))
     // Whoever sits in something that is gone sits in whatever lies in its place now.
     const of = (name: string): Promise<unknown> => import(pathToFileURL(join(folder, 'engine/src/engine', name)).href)
     const { givePlaceBack, takePlace } = await of('pool.ts') as typeof import('../judge/retail/pool.ts'), { Object: Thing } = await of('all.ts') as { Object: typeof GameObject }

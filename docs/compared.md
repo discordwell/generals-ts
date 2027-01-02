@@ -74,6 +74,8 @@ One of the last bits is a whole frame: a script's timer of 20 seconds counts 600
 | Battles of computer players, the 186 above | 186 | 186 | 9,000 |
 | Missions while nobody plays | 146 | 146 | 6,000 to 9,000 |
 | Missions with somebody who gives orders by chance | 146 | 146 | 6,000 to 9,000 |
+| Battles of two to eight strong computer players, longer | 7 | 7 | 36,000 |
+| Missions of the Generals Challenge with such orders, longer | 21 | 21 | 30,000, or until they are lost |
 
 The six recordings of Generals in the same collection differ at the first checksum still: the list was read from a program of Zero Hour, and Generals was compiled by itself.
 

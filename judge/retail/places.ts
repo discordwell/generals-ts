@@ -8,6 +8,9 @@ const row = (o: string, r: (axis: number) => string, v: Record<string, string>):
   const [a, b, c] = [...o].map(axis => `fround(${r('xyz'.indexOf(axis))} * ${v[axis]})`)
   return `KEEP(fround(fround(${a} + ${b}) + ${c}))`
 }
+/** A matrix of ones, zeros and a place, turned before it: its first row behind the cosine, and the two others. */
+const turned = (b: string, c: string, second: string, third: string): string =>
+  `{ const s = fround(Math.sin($2)), c = Math.cos($2); $1.Set(c, ${b}, ${c}, $1.Get_X_Translation(), ${second}, $1.Get_Y_Translation(), ${third}, $1.Get_Z_Translation()) }`
 const functionOf = (name: string, x: string): [string, RegExp, string] => ['gamemath.ts', new RegExp(`(export function gm_${name}f\\(x: number\\): number \\{\\n)`), `$1  return fround(${x})\n`]
 
 export const places: readonly (readonly [file: string, was: string | RegExp, is: string])[] = [
@@ -100,9 +103,11 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['floatupdate.ts', /mx\.Rotate_([XY])\((.*)\)/g, 'mx.Rotate_$1_float_float(fround(Math.sin($2)), fround(Math.cos($2)))'],
   ['parachutecontain.ts', /mtx\.In_Place_Pre_Rotate_([XY])\((.*)\)/g, 'mtx.In_Place_Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
   ['structuretoppleupdate.ts', /xfrm\.In_Place_Pre_Rotate_([XYZ])\((.*)\)/g, 'xfrm.In_Place_Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
-  ['weapon.ts', /Adjustment\.In_Place_Pre_Rotate_([YZ])\((.*)\)/g, 'Adjustment.In_Place_Pre_Rotate_$1_float_float(fround(Math.sin($2)), Math.cos($2))'],
+  // Of a matrix that has only been moved so far the compiler knows the ones and the zeros, and what it multiplies by zero is zero without a sign. So the cannon on an Overlord that drives on flat ground has a 0 where a turret that looks backwards would give it -0.
+  ['weapon.ts', /(pitchAdjustment)\.In_Place_Pre_Rotate_Y\((.*)\)/, turned('0', 's + 0', '0, 1, 0', '0 - s, 0, c')],
+  ['weapon.ts', /(turnAdjustment)\.In_Place_Pre_Rotate_Z\((.*)\)/, turned('0 - s', '0', 's + 0, c, 0', '0, 0, 1')],
   ['w3dmodeldraw.ts', /launchPos\.Pre_Rotate_([YZ])\((.*)\)/g, 'launchPos.Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
-  ['object.ts', /turnAdjustment\.In_Place_Pre_Rotate_Z\((.*)\)/, 'turnAdjustment.In_Place_Pre_Rotate_Z_float_float(fround(Math.sin($1)), Math.cos($1))'],
+  ['object.ts', /(turnAdjustment)\.In_Place_Pre_Rotate_Z\((.*)\)/, turned('0 - s', '0', 's + 0, c, 0', '0, 0, 1')],
   // ApplyRandomForceNugget stores this sine, GenericObjectCreationNugget does not.
   ['objectcreationlist.ts', 'maxPitch: Real, force: Coord3D): void {', 'maxPitch: Real, force: Coord3D, isStored = false): void {'],
   ['objectcreationlist.ts', 'mtx.Rotate_Y(-pitch)', 'mtx.Rotate_Y_float_float(isStored ? fround(Math.sin(-pitch)) : Math.sin(-pitch), Math.cos(pitch))'],
