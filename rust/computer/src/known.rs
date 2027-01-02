@@ -49,7 +49,7 @@ impl AISkirmishPlayer {
         // Among sixty-four that is to look at ten thousand things whether one of its own sees them.
         let others = w.the::<PlayerList>().m_players.iter().copied().filter(|player| *player != own && w[*player].m_isPlayableSide).collect::<Vec<_>>();
         let seen =
-            w.ask_each(others.len(), |w, i| Player::objects(w, others[i]).filter(|it| isOne(w, it)).map(|it| note(w, others[i], it)).collect::<Vec<_>>());
+            askEach(w, others.len(), |w, i| Player::objects(w, others[i]).filter(|it| isOne(w, it)).map(|it| note(w, others[i], it)).collect::<Vec<_>>());
         let mut known: Vec<Sighting> = seen.into_iter().flatten().collect();
         known.sort_by_key(|it| it.m_id);
         let isSeenNow = |id: ObjectID| known.binary_search_by_key(&id, |it| it.m_id).is_ok();

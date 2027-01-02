@@ -73,6 +73,7 @@ pub use supplies::*;
 pub use troops::*;
 pub use unseen::*;
 pub use war::*;
+use ways::askEach;
 pub use ways::{Manner, tryWays, tryWaysOf};
 pub use worth::exchangeOf;
 use worth::*;

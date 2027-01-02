@@ -110,7 +110,7 @@ impl AISkirmishPlayer {
         // Of each enemy whose start it has seen: how many of his buildings it knows of, and more than a few are as good as many. That is asked of all sixty-four side by side.
         let all = enemies(w, me);
         let few = |w: &Now, him| unseenStart(w, me, him).is_none().then(|| knownBuildings(w, me, him).take(FEW_BUILDINGS + 1).count());
-        let known = w.ask_each(all.len(), |w, i| few(w, all[i]));
+        let known = askEach(w, all.len(), |w, i| few(w, all[i]));
         let hidden = known.iter().filter(|known| **known == Some(0)).count();
         if hidden == 0 && w[this].m_war.m_search.is_empty() {
             w[this].m_war.m_seen = Vec::new();

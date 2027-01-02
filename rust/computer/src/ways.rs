@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 use std::sync::OnceLock;
+use world::Now;
 
 macro_rules! ways {
     ($($(#[$doc:meta])* $name:ident = $number:expr;)*) => {
@@ -326,6 +327,12 @@ pub(crate) fn inTurnOf<T>(manner: Manner, nation: Nation, does: impl FnOnce() ->
     TURN.set(before);
     it
 }
+/// `Now::ask_each` for this crate, where nobody asks past it: by whose numbers somebody plays stands with the thread that has his turn, and the others that are asked beside it would answer by the numbers of America. Then what a computer decides would
+/// turn on which thread has answered, and machines with more or fewer of them would part.
+pub(crate) fn askEach<T: Send>(w: &Now, count: usize, ask: impl Fn(&Now, usize) -> T + Sync) -> Vec<T> {
+    let (manner, nation) = TURN.get();
+    w.ask_each(count, |w, i| inTurnOf(manner, nation, || ask(w, i)))
+}
 /// Of the three nations of Brutal, and of the two who are there to measure him by
 static TRIED: [OnceLock<Numbers>; 5] = [const { OnceLock::new() }; 5];
 /// For programs that try something, once, before a game begins: "NAME:1,OTHER:0.5" in place of the numbers that stand here, or "Gla.NAME:1" for one nation alone. Neither the page nor a host gets there.
@@ -363,6 +370,9 @@ pub fn tryWaysOf(manner: Manner, line: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use threads::Threads;
+    use world::{Order, World};
 
     #[test]
     fn each_plays_by_his_own_numbers_while_it_is_his_turn() {
@@ -380,6 +390,22 @@ mod tests {
         assert!(escort(Manner::Brutal, Nation::of(b"GLA")) > escort(Manner::Brutal, Nation::of(b"China")));
         assert_eq!(escort(Manner::Waits, Nation::Gla), escort(Manner::Waits, Nation::China));
         assert!(tryWaysOf(Manner::Waits, "Nobody.HOLD:3").is_err())
+    }
+    #[test]
+    fn whoever_is_asked_on_another_thread_answers_by_the_numbers_of_him_whose_turn_it_is() {
+        let mut w = World::new(Order::Fast(1), 1, Arc::new(()), Arc::new(Threads::new(4)));
+        let his = inTurnOf(Manner::Brutal, Nation::Gla, ESCORT);
+        assert_ne!(his, inTurnOf(Manner::Brutal, Nation::America, ESCORT), "else this test sees nothing");
+        let answers = w.ask_all(|w| {
+            let ask = |_: &Now, _| {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                (ESCORT(), std::thread::current().id())
+            };
+            inTurnOf(Manner::Brutal, Nation::Gla, || askEach(w, 64, ask))
+        });
+        let others = answers.iter().filter(|(_, thread)| *thread != std::thread::current().id()).count();
+        assert!(others > 0 || cfg!(target_family = "wasm"), "only this thread has answered");
+        assert!(answers.iter().all(|(number, _)| *number == his), "{answers:?}")
     }
     #[test]
     fn a_number_that_is_not_there_is_an_error() {

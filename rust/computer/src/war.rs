@@ -232,7 +232,7 @@ impl AISkirmishPlayer {
         let me = w[this].m_player;
         let all = enemies(w, me);
         // With sixty-four who play that is to look at thousands of things.
-        let strengths = w.ask_each(all.len(), |w, i| strengthOf(w, me, all[i], from));
+        let strengths = askEach(w, all.len(), |w, i| strengthOf(w, me, all[i], from));
         let mine = strengthOf(w, me, me, from);
         let whole = strengths.iter().map(Strength::size).sum::<Real>() + mine.size();
         let after: Vec<Option<Idx<Player>>> = all.iter().map(|other| enemyOf(w, *other)).collect();

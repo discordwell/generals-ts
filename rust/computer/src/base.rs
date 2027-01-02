@@ -62,7 +62,7 @@ pub(crate) fn wiggle(w: &Now, from: &Coord3D, limit: Real, isCoarse: bool, stops
             }
             let mut last = None;
             for pairs in pairs.chunks(atOnce) {
-                let good = w.ask_each(pairs.len(), |w, i| pairs[i].map(|pos| isGood(w, &pos)));
+                let good = askEach(w, pairs.len(), |w, i| pairs[i].map(|pos| isGood(w, &pos)));
                 for ([one, other], [isOneGood, isOtherGood]) in pairs.iter().zip(good) {
                     if isOneGood {
                         return Some(*one);

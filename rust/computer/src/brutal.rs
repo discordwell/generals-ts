@@ -498,7 +498,7 @@ impl AISkirmishPlayer {
         let best =
             |w: &Now, also| Self::scoresOf(w, this, standing, &kinds, &sides, also).into_iter().fold(0.01, |best: Real, it| if it > best { it } else { best });
         // The last one is how good its best soldiers are without any of them.
-        let parts = w.ask_each(all.len() + 1, |w, i| match all.get(i) {
+        let parts = askEach(w, all.len() + 1, |w, i| match all.get(i) {
             Some(upgrade) => {
                 let (gain, isOfThese) = Self::gainOf(w, this, &kinds, &others, &has, &upgrade.m_name);
                 (gain, isOfThese.then(|| best(w, Some(&upgrade.m_name))))

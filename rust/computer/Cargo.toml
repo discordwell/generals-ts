@@ -25,3 +25,6 @@ text = { path = "../text" }
 weapons = { path = "../weapons" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }
+
+[dev-dependencies]
+threads = { path = "../threads" }
