@@ -103,6 +103,12 @@ Its numbers had been chosen on the first five of these fifteen maps; on the othe
 
 **How it plays beside people:** with `--write FOLDER` judge/levels.ts writes each battle down second by second: who stands where, in what, who hurts whom and who falls by whom. `node judge/port.ts ... --watch FILE` writes the same lines of a recording of people. So one can ask both the same questions: when the first gun stands, how many gather, when somebody goes out for the first time and with how much, who sits in a house and who walks.
 
+**From night to night,** the newest Brutal in 96 whole battles against each of the five, all twelve armies with both seats, on four of the open maps by lot and with other beginnings each night. Won of 100, each ± 5:
+
+| | Hard | Hard without gifts | Who waits | Who presses | Medium |
+|---|---:|---:|---:|---:|---:|
+| 2 January 2027, before sunrise | 54 | 94 | 31 | 58 | 83 |
+
 **Before a change of Brutal comes in,** `node judge/gate.ts GAME` holds it against Brutal as it was, and both against these five: Hard, Hard without gifts, the one who waits, the one who presses, and Medium. Of several it first takes the one of whose side the most stands at minute 10, and then plays whole battles. It comes in when it is better in all together and worse against nobody. `--ways "HOLD:5;HOLD:8,GUARDS:1"` tries numbers in place of those of `ways.rs`, so many sets as one likes, and the best of them goes on to whole battles. It plays on the open maps, and with `--closed` on the others, once, when a piece is finished.
 
 **What it costs,** scripts and turns of all computers together in each step, in milliseconds of one processor, at 60 steps a second (`plans=yes`, or `--costs` of the gate; the first ten minutes of the war of 64, twenty of the others):
