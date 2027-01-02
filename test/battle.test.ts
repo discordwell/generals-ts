@@ -32,6 +32,34 @@ class Days extends Company {
   get places(): string[] { return this.room.seats.filter(({ place }) => place < SLOTS).map(({ kind, name }) => kind === 'player' ? name : kind) }
 }
 
+test('whoever says his name only in the room has his own place in a saved battle, also when he came in under the name that another one had in it', () => {
+  // The last one never gave a name, and is called as everybody is who has given none.
+  const first = new Days(3)
+  first.come({ name: 'Player' })
+  first.tell({ kind: 'set', place: 1, name: 'side', value: '4' }, 1)
+  first.tell({ kind: 'set', place: 3, name: 'side', value: '2' }, 3)
+  first.wait(1)
+  first.begin(20)
+  first.wait(70)
+  const second = new Days(0)
+  second.come({ name: 'P0' })
+  second.open(first.save())
+  second.come({ name: 'Player' })
+  assert.deepEqual(second.places.slice(0, 4), ['P0', 'open', 'open', 'Player'])
+  second.tell({ kind: 'rename', name: 'P1' }, 1)
+  second.wait(1)
+  assert.deepEqual(second.places.slice(0, 4), ['P0', 'P1', 'open', 'open'])
+  assert.deepEqual([1, 3].map(place => second.room.seats[place]!.values.get('side')), ['4', '2'], 'the armies stay where they were')
+  // A name that the battle does not know moves nobody, nor does one whose place is taken.
+  second.tell({ kind: 'rename', name: 'Somebody' }, 1)
+  second.tell({ kind: 'rename', name: 'P0' }, 1)
+  second.wait(1)
+  assert.equal(second.robots[1]!.client.room!.me, 1)
+  // And who has no name of his own finds the place free that he had.
+  second.come({ name: 'Player' })
+  assert.equal(second.robots[2]!.client.room!.me, 3)
+})
+
 test('a battle that was saved goes on another day: whoever comes has his place by his name, and a computer plays for who does not until he comes', () => {
   const first = new Days(4)
   first.tell({ kind: 'set', place: 3, name: 'side', value: '4' }, 3)

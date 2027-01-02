@@ -1103,7 +1103,8 @@ export class RelayRoom {
         // In a game nobody becomes somebody else.
         if (phase === 'room' && !this.nameless.has(member.token)) {
           seat.name = this.nameFor(letter.name, member) || seat.name
-          const place = seat.place >= SLOTS ? this.placeOf(seat.name) : undefined
+          // Also from another seat: who has no name of his own yet may have come in under that of somebody else in the battle.
+          const place = this.placeOf(seat.name)
           if (place !== undefined) this.reseat(member, place)
         }
         break
