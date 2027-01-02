@@ -137,7 +137,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
       thing = make(logic, id, template, team)
       isMade = true
     }
-    thing.setProducer(logic.findObjectByID(maker))
+    thing.m_producerID = maker // He may be gone, as the one whose wreck this is.
     seeJet(thing)
   }
   if (!thing) {

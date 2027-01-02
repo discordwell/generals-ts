@@ -300,7 +300,7 @@ fn a_beacon_is_known_to_its_own_side_alone() {
     }
 }
 
-/// The row in which this player is told of a thing, but for its place on the map, the notes about it that he may read, and what goes on with it that he hears of when he meets it
+/// The row in which this player is told of a thing, but for its place on the map and its outfit, which are never the same, the notes about it that he may read, and what goes on with it that he hears of when he meets it
 fn told(door: &Door, w: &World, it: Obj, player: u8) -> (Vec<i32>, Vec<(u8, Vec<i32>)>, Vec<u8>) {
     let world = &door.world;
     let row = world.things.iter().position(|row| row.id == w.number(it)).unwrap();
@@ -308,7 +308,7 @@ fn told(door: &Door, w: &World, it: Obj, player: u8) -> (Vec<i32>, Vec<(u8, Vec<
     let notes = world.notes.iter().filter(|note| note.about == seen::About::Thing(row as u32) && world.mayRead(note, player));
     let lasting = world.lasting.iter().filter(|(of, _)| *of == row as u32).flat_map(|(_, all)| all).filter(|event| world.isHeard(event, player));
     (
-        seen::rowOf(world, row, player, 0)[seen::F::HIGH..].to_vec(),
+        seen::rowOf(world, row, player, 0)[seen::F::HIGH..seen::F::OUTFIT].to_vec(),
         notes.map(|note| (note.kind, note.words.clone())).collect(),
         lasting.map(|event| event.kind).collect(),
     )
@@ -350,7 +350,8 @@ fn who_pretends_is_told_as_a_true_one() {
             logic::update(&mut w);
             door.look(&mut w);
             let row = door.world.things.iter().find(|row| row.id == w.number(truck)).unwrap();
-            told.push((w[w[truck].m_stealth.unwrap()].m_disguised, row.seemsOwner, row.seemsLook == row.look))
+            // By the same outfit one would know him again.
+            told.push((w[w[truck].m_stealth.unwrap()].m_disguised, row.seemsOwner, row.seemsLook == row.look && row.seemsOutfit == row.outfit))
         }
         told.dedup();
         assert_eq!(told, [(true, 2, false), (false, 1, true)], "{order:?}")

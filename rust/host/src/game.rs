@@ -9,7 +9,7 @@ use crate::setup::Setup;
 use door::Door;
 use enums::{GameMessage_Type, PlayerType};
 use files::{Disk, FileSystem, Folder};
-use object::{Player as Side, PlayerList, Rules, Shown};
+use object::{GameLogic, Player as Side, PlayerList, Rules, Shown};
 use orders::Message;
 use players::VictoryConditions;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -118,6 +118,10 @@ impl Game {
             at: Arc::new(AtomicUsize::new(usize::MAX)),
             isNew: true,
         })
+    }
+    /// The number of the newest thing that is there
+    pub fn newest(&self) -> u32 {
+        self.world.the::<GameLogic>().objects.last().map_or(0, |it| self.world.number(*it))
     }
     /// How many steps make a second now
     pub fn rate(&self) -> u32 {

@@ -25,7 +25,7 @@ function stage(count: number): { world: World; twins: LetterTwins; thing(id: num
   Object.assign(G, {
     TheGameLogic: { getFrame: () => 0, m_objVector: [null], getFirstObject: () => null, findObjectByID: (id: number) => (id > 0 ? thing(id) : null) },
     ThePlayerList: { getLocalPlayer: () => player, getPlayerCount: () => 1, getNthPlayer: () => player, getNeutralPlayer: () => player },
-    TheInGameUI: { getAllSelectedDrawables: () => [] }, TheTerrainLogic: { m_activeBoundary: 0, getGroundHeight: () => 0 }, TheTacticalView: null,
+    TheInGameUI: { getAllSelectedDrawables: () => [] }, TheTerrainLogic: { m_activeBoundary: 0, getGroundHeight: () => 0 }, TheTacticalView: null, ThePartitionManager: { m_cellSize: 40, m_cellCountX: 10 },
   })
   const world = new World(), viewer = new Viewer(0, SETTINGS), twins = new LetterTwins()
   Object.assign(world, { across: 400, cellsWide: 10, cellsHigh: 10, clear: new Uint32Array(SET * CELLS).fill(1), explored: new Uint32Array(SET * CELLS).fill(1), facts: [Int32Array.of(7)] })
@@ -92,4 +92,17 @@ test('a guest is told when the next supplies come, in which formation somebody g
   for (let n = 0; n < 5; n++) frame()
   const reals = [50, 60, 5, 70, 80, 5].map(it => new Int32Array(Float32Array.of(it).buffer)[0]!)
   assert.deepEqual(told, [SPAWNED | WAY | TIMER | FORMATION, 1, 2, 900, 300, 7, 1, 2, ...reals])
+})
+
+// The heads of our men went by a number that each page gives itself: one man was another one on each computer.
+test('each has the outfit that the letters say, until his twin goes', () => {
+  const { world, twins, frame } = stage(2)
+  world.count = 2
+  world.outfit.set([7, 250])
+  frame()
+  const ids = [1, 2]
+  assert.deepEqual(ids.map(id => twins.outfitOf(id)).sort(), [250, 7])
+  world.count = 0
+  for (let n = 0; n < 100; n++) frame()
+  assert.deepEqual(ids.map(id => twins.outfitOf(id)), [undefined, undefined])
 })

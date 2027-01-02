@@ -159,6 +159,9 @@ export class LetterTwins {
     return id
   }
   private misses = false
+  /** What the letters say of it: outfit.ts. Also while it goes on a little when it has left his sight */
+  outfitOf(id: number): number | undefined { return this.outfits.get(id) }
+  private readonly outfits = new Map<number, number>()
   nameOf(id: number): number { return this.byId.get(id)?.name ?? -1 }
   get count(): number { return this.byName.size }
 
@@ -252,6 +255,7 @@ export class LetterTwins {
     this.moving.clear()
     this.riders.clear()
     this.makers.clear()
+    this.outfits.clear()
     this.late = []
     this.leaving.length = this.orphans.length = 0
     this.early = []
@@ -304,6 +308,7 @@ export class LetterTwins {
     let count = 0
     const forget = (puppet: Puppet): void => {
       for (const all of [this.moving, this.turning, this.riders]) all.delete(puppet)
+      this.outfits.delete(puppet.id)
       out.int(puppet.id)
       count++
     }
@@ -457,6 +462,7 @@ export class LetterTwins {
     }
     this.byName.set(name, puppet)
     this.byId.set(puppet.id, puppet)
+    this.outfits.set(puppet.id, row[F.OUTFIT]!)
     if (row[F.MARKS]! & M.BUILDING && !old && !puppet.isSet && row[F.BUILT]! > 100) this.finished.push(puppet)
     return puppet
   }

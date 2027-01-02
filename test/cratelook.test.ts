@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Shown, RowWriter } from '../src/browser/cratelook.ts'
 import type { CrateModels, Known } from '../src/browser/cratemodels.ts'
-import { Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type RenderObjClass, TimeOfDay } from '../src/engine/all.ts'
+import { Animatable3DObjClass_SINGLE_ANIM, type Drawable, DrawableInfo, G, looksOf, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, type RenderObjClass, TimeOfDay } from '../src/engine/all.ts'
 
 const HEAD = 8, UNIT = 20, TURN_ABOUT_Z = 2
 
@@ -11,7 +11,8 @@ function tank(angle: number): RenderObjClass {
   const CapTransform = new Matrix3D(true)
   CapTransform.Rotate_Z(angle)
   const tree = { Pivot: [{ IsCaptured: false }, { IsCaptured: true, CapTransform }], Held_Bones: [1] }
-  return { Get_Transform: () => new Matrix3D(true), Get_HTree: () => tree, Get_Hidden_Parts: () => 0, Get_ObjectColor: () => 0 } as unknown as RenderObjClass
+  const info = new DrawableInfo()
+  return { Get_Transform: () => new Matrix3D(true), Get_HTree: () => tree, Get_Hidden_Parts: () => 0, Get_ObjectColor: () => 0, Get_User_Data: () => info } as unknown as RenderObjClass
 }
 
 test('two tanks of one kind have a turret each', () => {
@@ -37,7 +38,7 @@ test('that it is night, and that somebody is armed whose picture in the game sho
     const writer = new RowWriter(models), man = { ...tank(0), CurMotionMode: 0, ModeAnim: { Motion: null } } as unknown as RenderObjClass
     const module = { getRenderObject: () => man, m_shots: 0, getW3DModelDrawModuleData: () => ({ m_conditionStates: [false, showsIt].map(is => ({ m_conditionsYesVec: [flagsOf(is)] })) }) }
     writer.begin()
-    writer.add(man, known, 1, { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, { getModelConditionFlags: () => flagsOf(isArmed), getDrawModules: () => [module], m_hits: 0, getID: () => 1 } as unknown as Drawable)
+    writer.add(man, known, 1, { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, { getModelConditionFlags: () => flagsOf(isArmed), getDrawModules: () => [module], m_hits: 0, getID: () => 1, getObject: () => null } as unknown as Drawable)
     return writer.end(1)[HEAD + 16]!
   }
   const { TIME_OF_DAY_AFTERNOON: day, TIME_OF_DAY_NIGHT: night } = TimeOfDay, ARMED = 1 << 29, NIGHT = 1 << 30
@@ -54,8 +55,20 @@ test('whom the game lets stand and cheer cheers, and nobody else does', () => {
   for (const [at, name] of ['MAN_SKL.MAN_CHA', 'MAN_SKL.MAN_CHB', 'MAN_SKL.MAN_STA', 'MAN_CHA.MAN_WKA', null].entries()) {
     const Motion = name && { Get_Name: () => name, Get_Num_Frames: () => 30, Get_Frame_Rate: () => 30 }
     const man = { ...tank(0), CurMotionMode: Animatable3DObjClass_SINGLE_ANIM, ModeAnim: { Motion, frameRateMultiplier: 1 }, Compute_Current_Frame: () => 0 } as unknown as RenderObjClass
-    writer.add(man, known, at + 1, { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, { getModelConditionFlags: () => new ModelConditionFlags(), getDrawModules: () => [], m_hits: 0, getID: () => at } as unknown as Drawable)
+    writer.add(man, known, at + 1, { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, { getModelConditionFlags: () => new ModelConditionFlags(), getDrawModules: () => [], m_hits: 0, getID: () => at, getObject: () => null } as unknown as Drawable)
   }
   const block = writer.end(1)
   assert.deepEqual([0, 1, 2, 3, 4].map(at => block[HEAD + at * UNIT + 16]! & SPECIAL_CHEERING), [SPECIAL_CHEERING, SPECIAL_CHEERING, 0, 0, 0])
+})
+
+// Each page gives its drawables numbers of its own, and the heads of our men went by these: one man was another one on each computer.
+test('the look of a thing goes by its own number, whatever number its picture has on this page, and stays when it is gone', () => {
+  const known = { look: 0, tree: null, treads: [-1, -1], parts: 1, others: [] } as unknown as Known, writer = new RowWriter({ animation: () => 0, house: () => 0 } as unknown as CrateModels)
+  const shown: Shown = { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, thing = { getID: () => 1000, isKindOf: () => false, getExperienceTracker: () => ({}), getVeterancyLevel: () => 2 } as unknown as Thing
+  const robj = tank(0), draw = (number: number, of: Thing | null): Drawable => ({ getID: () => number, getObject: () => of }) as unknown as Drawable
+  writer.begin()
+  for (const [at, of] of [thing, null].entries()) writer.add(robj, known, at + 1, shown, draw(7 + at, of))
+  writer.add(tank(0), known, 3, shown, draw(900, thing))
+  const block = writer.end(1)
+  assert.deepEqual([0, 1, 2].map(at => block[HEAD + at * UNIT + 18]), [looksOf(thing), looksOf(thing), looksOf(thing)])
 })

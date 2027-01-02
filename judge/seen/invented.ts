@@ -1,6 +1,7 @@
 // A world that is invented here, for tests of src/seen and rust/seen without the game.
 
 import { KIND, NOTE } from '../../src/seen/kinds.ts'
+import { outfitOfNumber } from '../../src/engine/outfit.ts'
 import { add, FOR, M, NOBODY, SET, World } from '../../src/seen/world.ts'
 
 /** Numbers by chance, the same ones for the same seed */
@@ -69,6 +70,8 @@ export class Invented {
       world.owner[i] = thing.owner
       world.look[i] = thing.look
       world.seemsLook[i] = thing.isFront ? 201 : thing.look
+      world.outfit[i] = outfitOfNumber(thing.id)
+      world.seemsOutfit[i] = world.outfit[i]! ^ (thing.isFront ? 85 : 0)
       world.seemsOwner[i] = thing.isFront ? thing.id % 3 === 0 ? 0 : 3 : thing.owner
       world.marks[i] = (thing.isBuilding ? M.BUILDING : 0) | (thing.isHidden ? M.HIDDEN : 0) | (thing.holder ? isInside ? M.INSIDE : M.RIDES : 0)
       // Planes come from outside the map.

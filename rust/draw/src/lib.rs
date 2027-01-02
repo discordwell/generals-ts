@@ -41,4 +41,5 @@ pub mod scene;
 pub mod shader;
 pub mod shadow;
 pub mod store;
+pub mod traits;
 pub mod trees;

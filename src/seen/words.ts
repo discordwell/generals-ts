@@ -19,7 +19,7 @@ export function putWorld(world: World, to: number[], names = 0): void {
   to.push(players)
   for (let player = 0; player < players; player++) sets(world.allies, player)
   for (let i = 0; i < world.count; i++) {
-    to.push(world.id[i]! | 0, world.marks[i]!, world.owner[i]!, world.look[i]!, world.seemsLook[i]!, world.seemsOwner[i]!, world.built[i]!, world.level[i]!, world.task[i]!, world.load[i]!, world.progress[i]!, world.seemsTask[i]!, world.seemsLoad[i]!, world.holder[i]!)
+    to.push(world.id[i]! | 0, world.marks[i]!, world.owner[i]!, world.look[i]!, world.seemsLook[i]!, world.seemsOwner[i]!, world.outfit[i]!, world.seemsOutfit[i]!, world.built[i]!, world.level[i]!, world.task[i]!, world.load[i]!, world.progress[i]!, world.seemsTask[i]!, world.seemsLoad[i]!, world.holder[i]!)
     for (const name of FLOATS) to.push(bitsOf(world[name][i]!))
     for (let n = 0; n < 4; n++) to.push(world.conditions[4 * i + n]! | 0)
     for (let n = 0; n < 4; n++) to.push(world.seemsConditions[4 * i + n]! | 0)
@@ -74,7 +74,7 @@ export function takeWorld(world: World, from: Int32Array, at = 0): number {
   world.room(world.count, 0)
   let count = 0
   for (let i = 0; i < world.count; i++) {
-    for (const name of ['id', 'marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad', 'holder'] as const) world[name][i] = next()
+    for (const name of ['id', 'marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'outfit', 'seemsOutfit', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad', 'holder'] as const) world[name][i] = next()
     for (const name of FLOATS) world[name][i] = float()
     for (let n = 0; n < 4; n++) world.conditions[4 * i + n] = next()
     for (let n = 0; n < 4; n++) world.seemsConditions[4 * i + n] = next()

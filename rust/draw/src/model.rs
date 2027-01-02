@@ -4,6 +4,7 @@ use crate::format::{Hidden, Plain, rows, words};
 use crate::pose::{NO_BONE, Pose, Skeleton, Vector, add, dot, rotate};
 use crate::poses::Poses;
 use crate::shadow::{self, Cast, Walls, edges};
+use crate::traits::Traits;
 
 /// Reads what the page has made of a file. The crate `files` takes its place.
 pub struct Words<'a>(pub &'a [u32]);
@@ -212,6 +213,8 @@ pub struct Model {
     /// Some of its bones do not follow an animation: its poses are worked out anew for each frame of the logic.
     pub is_controlled: bool,
     pub spot: Option<Spot>,
+    /// Of our model in its place: by what one of its kind differs from another
+    pub traits: Traits,
     /// Bones with a light that can cover much of the picture, counted as in `seen`. Their movements are here too: with the original's graphics its triangles are sorted among the smoke.
     lights: Vec<u16>,
     light_poses: Vec<Pose>,
@@ -550,6 +553,7 @@ impl Model {
             ball: [0.0; 4],
             is_controlled: parts.is_controlled,
             spot: parts.spot,
+            traits: Traits::default(),
             lights: Vec::new(),
             light_poses: Vec::new(),
         };

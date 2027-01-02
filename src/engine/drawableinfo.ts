@@ -28,4 +28,6 @@ export class DrawableInfo {
   m_drawable: Drawable | null = null
   /** extra render settings flags that are tied to render objects with drawables. */
   m_flags: number = DrawableInfo_ExtraRenderFlags.ERF_IS_NORMAL
+  /** `looksOf` the thing that is shown, also when it is gone */
+  m_looks = 0
 }

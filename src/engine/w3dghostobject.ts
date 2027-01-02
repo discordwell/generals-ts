@@ -22,7 +22,7 @@
 // that moment on, not two seconds later; an object without a drawable is no fault.
 
 import {
-  type Drawable, DrawableID, DrawableInfo, G, GhostObject, GhostObjectManager, HLodClass, MAX_PLAYER_COUNT, Matrix3D, type Object, ObjectID, ObjectShroudStatus,
+  type Drawable, DrawableID, DrawableInfo, G, GhostObject, GhostObjectManager, HLodClass, looksOf, MAX_PLAYER_COUNT, Matrix3D, type Object, ObjectID, ObjectShroudStatus,
   type PartitionData, RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_MESH, RenderObjClass_Material_Override, type RenderObjClass, Snapshot,
   TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, W3DDisplay, type W3DModelDraw, type Xfer, XferMode, XferType, ref, refTo,
 } from './all.ts'
@@ -169,6 +169,7 @@ export class W3DGhostObject extends GhostObject {
 
     draw.setFullyObscuredByShroud(true)
     draw.setShroudClearFrame(0)
+    this.m_drawableInfo.m_looks = looksOf(parentObject)
 
     let snap = this.m_parentSnapshots[playerIndex]!
     let prevSnap: W3DRenderObjectSnapshot | null = null
@@ -253,7 +254,10 @@ export class W3DGhostObject extends GhostObject {
     xfer.xferInt(refTo(info, 'm_flags'))
     const drawableID = ref<DrawableID>(info.m_drawable ? info.m_drawable.getID() : DrawableID.INVALID_DRAWABLE_ID)
     xfer.xferDrawableID(drawableID)
-    if (isLoading) info.m_drawable = G.TheGameClient!.findDrawableByID(drawableID.value)
+    if (isLoading) {
+      info.m_drawable = G.TheGameClient!.findDrawableByID(drawableID.value)
+      if (this.m_parentObject) info.m_looks = looksOf(this.m_parentObject)
+    }
 
     // xfer snapshot array
     const snapshotCount = ref(0)

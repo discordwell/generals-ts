@@ -17,6 +17,7 @@ use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, TREADS, Vertex};
 use crate::pose::{NO_BONE, Vector, add, rotate};
 use crate::shadow::{self, edges};
 use crate::store::Growing;
+use crate::traits::Traits;
 
 /// The first level that is ours, how many there are of them, and how many of all
 pub const OURS: usize = LEVELS;
@@ -32,6 +33,8 @@ pub const TWO_SIDED: u32 = 2;
 pub const LIES: u32 = 4;
 /// Nobody sees it: it throws the shadow in place of all others. It is the last one.
 pub const SHADOW: u32 = 8;
+/// What belongs to a trait, a card on a helmet, and is smaller than so many times what a level may be off, nobody sees from there: it would be a point or two.
+const SPECK: f32 = 2.0;
 /// With more triangles than these the shadow is that of a simpler form, if the file brings none of its own.
 const SHADES: usize = 8000;
 
@@ -74,6 +77,7 @@ impl Material {
 struct Words<'a> {
     /// The parts of the game's model in whose place it stands
     gone: Hidden,
+    traits: Traits,
     materials: &'a [Material],
     /// In the model at rest
     places: &'a [Vector],
@@ -82,10 +86,10 @@ struct Words<'a> {
     /// Of the player's skeleton, and how much each of them holds the corner: together 255
     bones: &'a [[u8; 4]],
     weights: &'a [[u8; 4]],
-    /// With which part of the game's model it comes and goes
+    /// With which part of the game's model it comes and goes, or its own number in `traits`
     parts: &'a [u32],
-    /// `Corner::choice`
-    choices: &'a [u32],
+    /// `Corner::side`
+    sides: &'a [u32],
     corners: &'a [u32],
     /// Of one of our men: `Man::read`
     man: Option<&'a [u32]>,
@@ -95,8 +99,10 @@ struct Words<'a> {
 
 impl<'a> Words<'a> {
     fn read(words: &'a [u32]) -> Option<Words<'a>> {
-        let (&[count, triangles, materials, a, b, c, man], rest) = words.split_first_chunk()?;
+        let (&[count, triangles, materials, a, b, c, man, traits], rest) = words.split_first_chunk()?;
         let (count, triangles) = (count as usize, triangles as usize);
+        let (traits, rest) = rest.split_at_checked(traits as usize)?;
+        let traits = Traits::read(traits)?;
         let (materials, rest) = rows(rest, materials as usize)?;
         let (places, rest) = rows(rest, count)?;
         let (normals, rest) = rows(rest, count)?;
@@ -104,11 +110,11 @@ impl<'a> Words<'a> {
         let (bones, rest) = rows(rest, count)?;
         let (weights, rest) = rows(rest, count)?;
         let (parts, rest) = rest.split_at_checked(count)?;
-        let (choices, rest) = rest.split_at_checked(count)?;
+        let (sides, rest) = rest.split_at_checked(count)?;
         let (corners, rest) = rest.split_at_checked(3 * triangles)?;
         let (him, less) = rest.split_at_checked(man as usize)?;
         let man = (man > 0).then_some(him);
-        let own = Words { gone: [a, b, c], materials, places, normals, coordinates, bones, weights, parts, choices, corners, man, less };
+        let own = Words { gone: [a, b, c], traits, materials, places, normals, coordinates, bones, weights, parts, sides, corners, man, less };
         let is_whole =
             corners.iter().all(|&corner| (corner as usize) < count) && own.materials.iter().map(|material| material.count as usize).sum::<usize>() == triangles;
         is_whole.then_some(own)
@@ -116,12 +122,18 @@ impl<'a> Words<'a> {
 }
 
 impl Words<'_> {
+    /// The longest side of the box around a part, at rest
+    fn size_of(&self, part: u32) -> f32 {
+        let places = || self.places.iter().zip(self.parts).filter(|(_, of)| **of == part).map(|(place, _)| place);
+        let end = |k: usize, sign: f32| places().map(|place| sign * place[k]).fold(f32::MIN, |most, at| if at > most { at } else { most });
+        (0..3).map(|k| end(k, 1.0) + end(k, -1.0)).fold(0.0, |most, side| if side > most { side } else { most })
+    }
     /// What is seen, and behind it what only throws the shadow
     fn split(&self) -> (&[u32], &[u32]) {
         let seen: u32 = self.materials.iter().filter(|material| material.marks & SHADOW == 0).map(|material| material.count).sum();
         self.corners.split_at(3 * seen as usize)
     }
-    /// The faces whose picture says what shines on them by night
+    /// The faces whose picture says what shines on them by night. What belongs to a trait lights no ground: that is worked out once for all of a kind.
     fn shining(&self) -> Vec<Face> {
         let mut triangles = self.corners.as_chunks::<3>().0.iter();
         let mut faces = Vec::new();
@@ -131,7 +143,8 @@ impl Words<'_> {
                 own.for_each(drop);
                 continue;
             }
-            faces.extend(own.map(|corners| {
+            let is_everybody_s = |corners: &&[u32; 3]| self.traits.parts.iter().all(|part| part.number != self.parts[corners[0] as usize]);
+            faces.extend(own.filter(is_everybody_s).map(|corners| {
                 let corners = corners.map(|corner| corner as usize);
                 let normal = corners.map(|k| self.normals[k]).into_iter().fold([0.0; 3], add);
                 Face { places: corners.map(|k| self.places[k]), normal, coordinates: corners.map(|k| self.coordinates[k]), skin: material.pictures[3] }
@@ -205,9 +218,8 @@ pub struct Corner {
     pub holds: [u32; 3],
     /// Their numbers, a byte each
     pub bones: u32,
-    /// One of several that take turns from man to man: which letter it has, which one of that letter it is, and how many there are, a byte each. 0: everybody has it. In the highest byte `enhance_drive::LEFT` or the right one, for a track or a tyre whose
-    /// picture goes on as its side of the vehicle does.
-    pub choice: u32,
+    /// `enhance_drive::LEFT` or the right one, for a track or a tyre whose picture goes on as its side of the vehicle does. 0 for all else
+    pub side: u32,
 }
 
 struct Own {
@@ -281,8 +293,8 @@ impl Default for Ours {
 }
 
 impl Ours {
-    /// Puts one in the place of this model. None if the words are none, or if it hangs on what the model does not have.
-    pub fn add(&mut self, number: usize, model: &Model, geometry: &mut Geometry, men: Option<&Men>, words: &[u32], is_always: bool) -> Option<()> {
+    /// Puts one in the place of this model, and says by what one of them differs from another. None if the words are none, or if it hangs on what the model does not have.
+    pub fn add(&mut self, number: usize, model: &Model, geometry: &mut Geometry, men: Option<&Men>, words: &[u32], is_always: bool) -> Option<Traits> {
         let own = Words::read(words)?;
         let man = match own.man {
             Some(words) => Some(Man::read(words, men?)?),
@@ -308,7 +320,8 @@ impl Ours {
                 marks[mesh as usize] |= theirs & (HANGS | TREADS[0] | TREADS[1]);
             }
         }
-        let side_of = |v: usize| own.choices[v] >> 24;
+        own.traits.parts.iter().for_each(|part| marks[part.number as usize] = marks[part.of as usize]);
+        let side_of = |v: usize| own.sides[v];
         let sides = sides(own.places, own.normals, own.coordinates, own.corners, side_of);
         let along = |v: usize| sides.filter(|_| side_of(v) >= LEFT).map_or(0.0, |sides| sides.along[(side_of(v) - LEFT).min(1) as usize]);
         let mut corners = Vec::with_capacity(own.places.len());
@@ -333,7 +346,7 @@ impl Ours {
                     marks: FADES | GLOWS | marks[own.parts[v] as u8 as usize],
                     ..Vertex::default()
                 },
-                choice: own.choices[v],
+                side: own.sides[v],
                 ..Corner::default()
             };
             for (k, other) in others.into_iter().enumerate() {
@@ -376,14 +389,18 @@ impl Ours {
         let hung_of = |part: u8| hung.iter().find(|hung| hung.part == part as u32);
         let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
         let range = |(first, count): Span| first as usize..(first + count) as usize;
+        let sizes: Vec<(u32, f32)> = own.traits.parts.iter().map(|part| (part.number, own.size_of(part.number))).collect();
         for (level, Fewer { triangles, error }) in levels.iter().enumerate() {
+            let is_speck = |corner: u32| sizes.iter().any(|&(number, size)| number == own.parts[corner as usize] && size < SPECK * error);
             let begin = self.indices.len() as u32;
             let (mut at, mut until) = (0, 0);
             for material in own.materials {
                 until += material.count;
                 let start = self.indices.len() as u32;
                 while let Some(&(_, corners)) = triangles.get(at).filter(|&&(number, _)| number < until) {
-                    self.indices.extend(corners.map(|corner| corner + first));
+                    if !is_speck(corners[0]) {
+                        self.indices.extend(corners.map(|corner| corner + first));
+                    }
                     at += 1;
                 }
                 made.spans[level].push((start, self.indices.len() as u32 - start));
@@ -440,7 +457,7 @@ impl Ours {
         self.corners.extend(corners);
         self.known.insert(number, made);
         self.is_new = true;
-        Some(())
+        Some(own.traits)
     }
 
     /// Ours stands there, and not the game's.
@@ -529,12 +546,8 @@ layout(location=10) in vec3 firstThere;
 layout(location=11) in uvec4 holds; // `Corner::holds` and `Corner::bones`
 layout(location=12) in vec3 secondThere;
 layout(location=13) in vec3 thirdThere;
-layout(location=14) in uint choice;
-#ifndef MEN
-bool wears(uint choice) { return ((choice >> 16) & 255u) == 0u || ((choice >> 8) & 255u) == 0u; }
-#endif
+layout(location=14) in uint side; // `Corner::side`
 bool hangOnAll(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal) {
-  if (!wears(choice)) return false;
   bool isSeen = hang(bone, now0, old0, spot, normal);
   uvec3 parts = holds.xyz >> 24;
   if (parts == uvec3(0u)) return isSeen;
@@ -611,7 +624,7 @@ mod tests {
     fn words_that_break_off_or_name_what_is_not_there_are_none() {
         let material = Material { pictures: [0; 4], count: 1, colour: [1.0; 3], rough: 1.0, bend: 1.0, ..Material::default() };
         let made = |corner: u32, count: u32| {
-            let mut all = vec![3, 1, 1, 0, 0, 0, 0];
+            let mut all = vec![3, 1, 1, 0, 0, 0, 0, 0];
             all.extend_from_slice(words(&[Material { count, ..material }]));
             all.extend([0; 3 * (8 + 4)]);
             all.extend([0, 1, corner]);

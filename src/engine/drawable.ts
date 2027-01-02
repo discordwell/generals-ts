@@ -24,7 +24,7 @@ import {
   DynamicAudioEventInfo, DynamicAudioEventRTS, FOREVER, type FXList, FormationID, G, GameClientRandomValue, GameClientRandomValueReal, type GameFont, GameMakeColor,
   type GeometryInfo, ICoord2D, INVALID_OPACITY, IRegion2D, type Image, KindOfType, LOGICFRAMES_PER_SECOND, type Locomotor, LocomotorAppearance, MAKE_MODELCONDITION_MASK, Matrix3D,
   ModelConditionFlagType, ModelConditionFlags, type Module, ModuleType, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, type NameKeyType, type Object, ObjectID, ObjectScriptStatusBit, ObjectShroudStatus,
-  ObjectStatusTypes, PI, PhysicsTurningType, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDBYTE, RGBColor, type Ref, Relationship, SECONDS_PER_LOGICFRAME_REAL, SUSTAIN_INDEFINITELY,
+  ObjectStatusTypes, PI, PhysicsTurningType, rankSeen, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDBYTE, RGBColor, type Ref, Relationship, SECONDS_PER_LOGICFRAME_REAL, SUSTAIN_INDEFINITELY,
   ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate, TimeOfDay,
   TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType, type WhichTurretType, type Xfer, XferMode,
   XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS, partScale, sizeOfLine, sizeOfPart,
@@ -2463,7 +2463,7 @@ export class Drawable extends Thing implements Snapshot {
     if (this.m_iconInfo !== null || this.m_captionDisplayString !== null || this.m_constructDisplayString !== null) return true
     if (this.isSelected() || (G.TheInGameUI && G.TheInGameUI.getMousedOverDrawableID() === this.getID())) return true
     if (obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || obj.isDisabled()) return true
-    if (obj.getExperienceTracker() !== null && Drawable.s_veterancyImage[obj.getVeterancyLevel()]) return true
+    if (Drawable.s_veterancyImage[rankSeen(obj)]) return true
     if (obj.testWeaponSetFlag(WeaponSetType.WEAPONSET_CARBOMB) || obj.testWeaponBonusCondition(WeaponBonusConditionType.WEAPONBONUSCONDITION_ENTHUSIASTIC)) return true
     const body = obj.getBodyModule()!
     if (body.getHealth() !== body.getMaxHealth() && (G.TheGameLogic!.getFrame() - body.getLastHealingTimestamp()) >>> 0 <= HEALING_ICON_DISPLAY_TIME) return true
@@ -2972,12 +2972,8 @@ export class Drawable extends Thing implements Snapshot {
     // get object from drawble
     const obj = this.getObject()!
 
-    if (obj.getExperienceTracker() === null) {
-      // Only objects with experience trackers can possibly have veterancy.
-      return
-    }
-
-    const level = obj.getVeterancyLevel()
+    // Only objects with experience trackers can possibly have veterancy.
+    const level = rankSeen(obj)
     const image = Drawable.s_veterancyImage[level]
     if (!image) return
 

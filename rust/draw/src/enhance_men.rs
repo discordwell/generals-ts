@@ -451,7 +451,7 @@ impl Plays {
         said[8..].copy_from_slice(&[
             playing.over.to_bits(),
             (playing.over_pace * step).to_bits(),
-            number,
+            0,
             u32::from_le_bytes([men.parents.len() as u8, used_up, left, 0]),
         ]);
         self.say(row, said);
@@ -488,7 +488,7 @@ impl Plays {
     }
 }
 
-/// `hang` of shader.rs for one of our men: where the bone is in the movement that he makes now, and in the one before as far as it is not over. And which of several things he wears.
+/// `hang` of shader.rs for one of our men: where the bone is in the movement that he makes now, and in the one before as far as it is not over.
 pub const MOVED: &str = "
 uniform usampler2D men;
 struct Made { uvec4 now; uvec4 before; uvec4 how; };
@@ -525,11 +525,6 @@ bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal)
   spot = rotate(is.turn, spot * is.place.w) + is.place.xyz;
   normal = rotate(is.turn, normal);
   return is.place.w > 0.;
-}
-/// Of each letter he wears one: `Corner::choice`
-bool wears(uint choice) {
-  uint of = (choice >> 16) & 255u;
-  return of == 0u || ((made.how.z * 2654435761u + (choice & 255u) * 40503u) >> 16) % of == ((choice >> 8) & 255u);
 }
 ";
 

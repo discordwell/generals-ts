@@ -4,7 +4,7 @@
 //
 // FOLDER holds Generals and Zero Hour. --size: points of each picture, 720 for a building. --only: of several models whose place it takes, the pictures of this one. --looks: also chosen, half seen, found while it hides, and behind something. --words: only what is wrong, in some seconds and without pictures. --quick: one small picture, NAME-quick.png, while one tries: near by and from where one plays, in one state and for one army. --found: also NAME-found.json, a soldier as the real game shows him, for whoever counts how soon one finds him. The pictures show the game's own model too, so they stay at home.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { weather } from '../../src/browser/cratelook.ts'
@@ -20,7 +20,7 @@ import { add, type GameModel, isOf, movementOf, rotate, startGame, textures } fr
 import type { Cell, ShowOrder } from './show.ts'
 import { ShowPage } from './showpage.ts'
 import { viewOf } from './view.ts'
-import { type Box, boxOf, type Place, wordsOn } from './words.ts'
+import { type Box, boxOf, otherLetters, outfitsToSee, type Place, wordsOn } from './words.ts'
 
 const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { quick: { type: 'boolean', default: false }, found: { type: 'boolean', default: false }, words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, size: { type: 'string', default: '320' }, only: { type: 'string', default: '' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
@@ -43,6 +43,11 @@ try {
 
 startGame(folder)
 const { bad, odd, good, places } = wordsOn(own, bytes, men)
+const stemOf = (name: string): string => name.replace(/(_[de]\d?)?\.glb$/i, '').toLowerCase()
+for (const name of readdirSync(dirname(file)).filter(name => /\.glb$/i.test(name) && name !== basename(file) && stemOf(name) === stemOf(basename(file)))) {
+  const other = otherLetters(own, readOwnModel(readFileSync(join(dirname(file), name)), name), name)
+  if (other) odd.push(other)
+}
 if (values.words) {
   for (const line of bad) console.log(`WRONG: ${line}`)
   process.exit(bad.length > 0 ? 1 : 0)
@@ -63,6 +68,8 @@ const STATE = { MOVING: 1, DYING: 2, FREEFALL: 16, ATTACKING: 64, FIRING: 256, P
 const ARMED = /\+?WEAPONSET_PLAYER_UPGRADE/
 /** What one of our men does in a picture: for so many seconds, so fast, and a shot so long before its end */
 interface Does { states: number; seconds: number; speed?: number; shot?: number }
+/** The first one is as most are. All other traits are shown once behind the movements. */
+const OUTFITS = outfitsToSee(own)
 const LOOKS: Record<string, UnitLook> = {
   'is chosen': { tint: [0.4, 0.4, 0.4] }, 'is half seen': { opacity: 0.45 }, 'hides, and was found': { opacity: 0.6, glow: 1 }, 'hides: only its heat': { glow: 1, marks: GLOWS_ONLY }, 'stands behind something': { marks: CASTS | SHINES_THROUGH },
 }
@@ -98,7 +105,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     ['dies', /DYING/, 0.45, { states: STATE.DYING, seconds: 0.8 }], ['is dead', /DYING/, 1, { states: STATE.DYING, seconds: 5 }], ['falls', /FREEFALL|PARACHUTING/, 0.5, { states: STATE.FREEFALL, seconds: 1 }],
     ['does more', /RAISING_FLAG|UNPACKING|SPECIAL_CHEERING/, 0.5, { states: STATE.RAISING_FLAG, seconds: 1.5 }],
   ]
-  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook; own: Does; isNight?: boolean }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0), own: { states: 0, seconds: 0 } }], movements = [...uses.movements]
+  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook; own: Does; isNight?: boolean; outfit?: number }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0), own: { states: 0, seconds: 0 } }], movements = [...uses.movements]
   for (const isArmed of own!.brings.some(({ by }) => by === 'armed') ? [false, true] : [false]) for (const [what, state, at, own] of wanted) {
     const plain = movements.find(([, states]) => [...states].some(one => state.test(one)))
     const movement = (isArmed && movements.find(([, states]) => [...states].some(one => ARMED.test(one) && state.test(one.replace(ARMED, '') || 'STANDING')))) || plain, anim = movement && Engine.WW3DAssetManager.Get_Instance()!.Get_HAnim(movement[0])
@@ -108,6 +115,8 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
 
   if (values.looks) for (const [what, look] of Object.entries(LOOKS)) poses.push({ ...(poses[1] ?? poses[0]!), what, look })
 
+  for (const { outfit, worn } of OUTFITS.slice(1)) poses.push({ ...(poses[1] ?? poses[0]!), what: worn.map(({ name }) => name).join(' '), outfit })
+
   const isSoldier = theirs.parts.some(({ isSkin }) => isSkin)
   /** From the side and from above, its middle and how large it can be in the picture */
   const placed = kind?.isKindOf(Engine.KindOfType.KINDOF_STRUCTURE) ? -Math.PI / 2 - kind.getPlacementViewAngle() : null // A building as whoever builds it sees it
@@ -116,7 +125,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     return isNear ? near : Math.min(USUAL, near)
   } }))
   const writer = new FrameWriter()
-  const frameOf = (look: number, house: number, { what, animation, frame, look: how, own: { states, seconds, speed = 0, shot = -1 } }: (typeof poses)[number], who = 7, way = 0): string[] => {
+  const frameOf = (look: number, house: number, { what, animation, frame, look: how, own: { states, seconds, speed = 0, shot = -1 }, outfit = OUTFITS[0]!.outfit }: (typeof poses)[number], who = 7, way = 0): string[] => {
     const hidden = theirs.parts.reduce((bits, part, i) => bits | (i < 32 && isOf(uses.flashes, part.name) && !what.startsWith('fires') ? 1 << i : 0), 0) >>> 0
     const row = { place: [0, 0, 0] as [number, number, number], turn: [0, 0, Math.sin(way / 2), Math.cos(way / 2)] as [number, number, number, number], scale: 1, look, animation, frame, hidden, treads: [0, 0] as [number, number], house, controls: [] }
     // One of our men begins to do it while he stands, and then goes on for so long.
@@ -124,7 +133,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     return Array.from({ length: count }, (_, number) => {
       const left = (count - 1 - number) / 30, did = { states: number < before ? states & STATE.ARMED : states, shots: shot >= left ? 1 : 0, lasts: 0, number: who }
       writer.begin()
-      writer.unit({ ...row, place: [-speed * left, 0, 0] }, 1, 0, { set: isSoldier ? 1 : 0, ...how, ...(men && look === 1 && { did }) })
+      writer.unit({ ...row, place: [-speed * left, 0, 0] }, 1, 0, { set: isSoldier ? 1 : 0, outfit, ...how, ...(men && look === 1 && { did }) })
       // The game's model stands before it, and hides half of it.
       if (how?.marks! & SHINES_THROUGH) writer.unit({ ...row, look: 2, place: [6, 4, 0] }, 2, 1, { set: isSoldier ? 1 : 0, marks: HIDES })
       return textOf(writer.end(number + 1, 1000 + Math.round((number * 1000) / 30)))
@@ -195,13 +204,13 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
 
   // From where one plays: how much of the picture it covers, and how much of it has the colour of its army
   const apart = (a: Buffer, b: Buffer, i: number): boolean => [0, 1, 2].some(k => Math.abs(a[3 * i + k]! - b[3 * i + k]!) > 16)
-  const shares = cells.filter((_, i) => !poses[i]!.look && !poses[i]!.isNight).map(row => {
+  const shares = cells.map((row, i) => ({ row, ...poses[i]! })).filter(({ look, isNight }) => !look && !isNight).map(({ row, what }) => {
     const [theirsOne, oursOne, theirsOther, oursOther] = row.slice(4).map(({ points }) => Buffer.from(points, 'base64')) as [Buffer, Buffer, Buffer, Buffer]
     const count = (one: Buffer, other: Buffer): number => Array.from({ length: SIZE * SIZE }, (_, i) => Number(apart(one, other, i))).reduce((sum, is) => sum + is, 0)
-    return { size: row[5]!.covered / row[4]!.covered, theirs: count(theirsOne, theirsOther) / row[4]!.covered, ours: count(oursOne, oursOther) / row[5]!.covered }
+    return { what, size: row[5]!.covered / row[4]!.covered, theirs: count(theirsOne, theirsOther) / row[4]!.covered, ours: count(oursOne, oursOther) / row[5]!.covered }
   })
   const percent = (value: number): string => `${Math.round(100 * value)} %`, mean = (of: (share: (typeof shares)[number]) => number): number => shares.reduce((sum, share) => sum + of(share), 0) / shares.length
-  const text = `From where one plays it covers ${percent(mean(({ size }) => size))} of the points that the game's covers (${shares.map(({ size }, i) => `${poses[i]!.what} ${percent(size)}`).join(', ')}).`
+  const text = `From where one plays it covers ${percent(mean(({ size }) => size))} of the points that the game's covers (${shares.map(({ what, size }) => `${what} ${percent(size)}`).join(', ')}).`
   ;(shares.some(({ size }) => size > 1.12 || size < 0.85) ? odd : good).push(text)
   const [army, before] = [mean(({ ours }) => ours), mean(({ theirs }) => theirs)]
   ;(army < 0.75 * before || army > 1.6 * before ? odd : good).push(`The colour of its army is on ${percent(army)} of its points, and on ${percent(before)} of the game's.`)

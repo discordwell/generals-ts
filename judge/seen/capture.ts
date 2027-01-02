@@ -1,7 +1,7 @@
 // The World of a frame, out of the running engine: what a host would hand on. It only reads, and asks no function that remembers that it was asked (PartitionData.getShroudedStatus does).
 
 import {
-  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, MAX_PLAYER_COUNT, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, type Player, ref, Relationship, SoundType, type ThingTemplate, W3DModelDrawModuleData, WhichTurretType,
+  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, MAX_PLAYER_COUNT, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, outfitOf, type Player, ref, Relationship, SoundType, type ThingTemplate, W3DModelDrawModuleData, WhichTurretType,
 } from '../../src/engine/all.ts'
 import type { View } from '../../src/seen/host.ts'
 import { KIND } from '../../src/seen/kinds.ts'
@@ -104,6 +104,7 @@ export class Capture {
     world.seemsOwner[i] = isDisguised ? this.numberOf[stealth!.getDisguisedPlayerIndex()] ?? NOBODY : player
     const seems = isDisguised ? stealth!.getDisguisedTemplate()! : this.fronts.get(template) ?? template
     world.seemsLook[i] = this.looks.get(seems)!
+    world.outfit[i] = world.seemsOutfit[i] = outfitOf(thing)
     world.marks[i] = (thing.isKindOf(KindOfType.KINDOF_IMMOBILE) && !thing.isKindOf(KindOfType.KINDOF_MINE) ? M.BUILDING : 0) | (isStealthy ? isFound ? M.FOUND : M.HIDDEN : 0) | (isDead ? M.DEAD : 0) | (thing.isKindOf(KindOfType.KINDOF_PROJECTILE) ? M.SHOT : 0) |
       (template.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE) || this.isFromTheMap(thing) ? M.ALWAYS : 0) | (thing.isDisabled() ? M.OFF : 0) | (holder ? holder.getContain()!.isEnclosingContainerFor(thing) ? M.INSIDE : M.RIDES : 0) | ((draw as unknown as { m_hidden: boolean }).m_hidden ? M.INSIDE : 0)
     world.holder[i] = holder ? this.rowOf.get(holder.getID()) ?? -1 : -1

@@ -12,7 +12,7 @@ use crate::people::{Due, People, Person, Said};
 use crate::rate::{Behind, FEW, Load};
 use crate::setup::{self, Setup};
 use crate::watch::{Part, Watch};
-use door::{Door, Limit, Viewer, Who};
+use door::{Door, Limit, Outfits, Viewer, Who};
 use orders::{Argument, Message};
 use scripts::{MSG_HAND_BACK, MSG_TAKE_OVER};
 use std::collections::{BTreeMap, VecDeque};
@@ -320,6 +320,7 @@ impl Play {
             }
         }
         let mut door = Door::new(&mut game.world);
+        door.outfits = Outfits::of(&setup.settings);
         door.look(&mut game.world);
         if !isNew {
             seats.iter_mut().for_each(|it| it.viewer = Shared::new(newViewer(it.player, secret, &door, &game.world)))

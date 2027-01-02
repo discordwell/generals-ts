@@ -2,6 +2,7 @@
 
 use crate::bytes::*;
 use crate::form::{NOBODY, Ticket, WATCHER};
+use door::Outfits;
 
 /// Nobody sits in more places, and nobody more watches.
 pub const MOST_SEATS: u32 = 64 + 200;
@@ -112,7 +113,11 @@ impl Setup {
         let parts = |name: &str| name.rsplit_once('-').and_then(|(room, number)| Some((room.to_string(), number.parse::<u32>().ok()?)));
         parts(&self.name).zip(parts(&other.name)).is_some_and(|((room, number), (other, next))| room == other && next > number)
     }
-    /// The settings as every page may know them: without the seed, from which all that is left to chance could be worked out.
+    /// With a secret of this match out of which comes how things of one kind differ for those who see them (`Outfits`), and no number of a thing. Who has one keeps it. `from`: the first number of which nobody can know yet.
+    pub fn withSecret(self, from: u32) -> Setup {
+        Setup { settings: Outfits::hide(&self.settings, u128::from_le_bytes(crate::chance()), from), ..self }
+    }
+    /// The settings as every page may know them: without the seed, from which all that is left to chance could be worked out, and the secret behind it.
     pub fn openSettings(&self) -> String {
         self.settings.split_inclusive(';').map(|pair| if pair.starts_with("SD=") { "SD=0;" } else { pair }).collect()
     }
@@ -168,6 +173,9 @@ mod tests {
         let mut from = &to.0[..];
         assert_eq!(Setup::read(&mut from), Ok(setup.clone()));
         assert!(from.is_empty());
-        assert_eq!(setup.openSettings(), "US=1;M=07maps/x;SD=0;S=H:C:;")
+        assert_eq!(setup.openSettings(), "US=1;M=07maps/x;SD=0;S=H:C:;");
+        let hidden = setup.clone().withSecret(0);
+        assert!(hidden.settings != setup.settings && hidden.openSettings() == setup.openSettings());
+        assert_eq!(hidden.clone().withSecret(9), hidden)
     }
 }

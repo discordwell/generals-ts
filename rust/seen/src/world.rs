@@ -40,6 +40,9 @@ pub struct Thing {
     pub look: u16,
     pub seemsLook: u16,
     pub seemsOwner: u8,
+    /// By which it differs from others of its kind to look at, and what of that they see who are not on its side
+    pub outfit: u32,
+    pub seemsOutfit: u32,
     pub x: f32,
     pub y: f32,
     /// Above the ground.

@@ -36,6 +36,8 @@ use crate::shadow::{self, Shadows};
 use crate::store::{Growing, Skin, SkinHead};
 use crate::trees::Trees;
 
+/// Whoever is so far beyond the rim of the picture is not in it, however large he is.
+const NEAR_RIM: f32 = 60.0;
 /// From where one sees a soldier's breath, and how high his mouth is above the bone of his head
 const NEAR_BY: f32 = 230.0;
 const MOUTH: f32 = 0.5;
@@ -446,7 +448,11 @@ impl Scene {
 
     /// A model of our own in the place of this one: enhance_own.rs. None if it does not fit, and then the game's own stays.
     pub fn set_own(&mut self, model: u32, words: &[u32], is_always: bool) -> Option<()> {
-        self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words, is_always)?;
+        let traits = self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words, is_always)?;
+        if !traits.is_empty() {
+            self.frames.draw_lots_again();
+        }
+        self.models[model as usize].traits = traits;
         self.is_new = true;
         self.prepare_ours(model as usize, &self.enhance.clone(), false);
         self.veiled.1 = self.veiled.1.min(model as usize);
@@ -469,7 +475,7 @@ impl Scene {
         Some(())
     }
     /// What each of our men does in this frame
-    fn play(&mut self, clock: u32) {
+    fn play(&mut self, clock: u32, units: &[Unit]) {
         self.plays.begin(clock, self.frames.number());
         let mut drives = false;
         for group in &self.frames.groups {
@@ -486,7 +492,8 @@ impl Scene {
                 }
                 let [was, is] = self.frames.spheres[at];
                 let way = ((is[0] - was[0]) * (is[0] - was[0]) + (is[1] - was[1]) * (is[1] - was[1])).sqrt();
-                self.plays.go_on(men, man, self.frames.unit(at), self.frames.row(at), way, 0, &mut self.poses);
+                // As it came: what he throws away has his outfit.
+                self.plays.go_on(men, man, &units[self.frames.row(at)], self.frames.row(at), way, self.frames.worn(at), &mut self.poses);
             }
         }
         if drives {
@@ -550,8 +557,10 @@ impl Scene {
         self.frames.lain.what = self.ground.as_ref().filter(|_| self.enhance.has(0, Without::Snow)).map_or(Lying::Nothing, Ground::lying);
         let left = self.plays.left(self.men.as_ref());
         let ground = self.ground.as_ref();
-        self.frames.take(&frame, &left, &self.models, &self.weather.suns, |place| ground.is_some_and(|ground| ground.comes_to(place)));
-        self.play(clock);
+        let planes = &self.planes;
+        let is_seen = |place: Vector| planes.iter().all(|plane| dot([plane[0], plane[1], plane[2]], place) + plane[3] > -NEAR_RIM);
+        self.frames.take(&frame, &left, &self.models, &self.weather.suns, |place| ground.is_some_and(|ground| ground.comes_to(place)), is_seen);
+        self.play(clock, frame.units);
         self.look_at_houses();
         self.throw_powder(&frame);
         Some(())

@@ -7,6 +7,7 @@ use crate::model::Model;
 use crate::pose::{Pose, Vector, add, dot, rotate};
 use crate::shader::{LIGHTS, SET_SIZE, SETS};
 use crate::store::{Table, round_up};
+use crate::traits::Traits;
 
 /// The last two frames, and a third place for the next one, so that nothing is written that the card may still read.
 const PLACES: usize = 3;
@@ -70,6 +71,27 @@ impl Group {
     }
 }
 
+/// What a unit has of the traits of its model (`Traits::worn`), at which rank, and whether it goes
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+struct Dressed {
+    rank: u8,
+    goes: bool,
+    worn: u64,
+}
+impl Dressed {
+    /// `then`: as it was in the frame before. Its traits are drawn when it comes, and are the same ones from then on. What comes with a rank comes when it begins to do something else, or while nobody sees it, and so does not spring onto it.
+    fn next(unit: &Unit, then: Option<(&Unit, &Dressed)>, traits: &Traits, is_soldier: bool, is_seen: impl Fn(Vector) -> bool) -> Dressed {
+        let rank = unit.rank();
+        let goes = then.is_some_and(|(old, _)| (0..3).any(|k| (unit.place[k] - old.place[k]).abs() > 0.01));
+        let stays = then.filter(|(old, then)| {
+            // For a soldier the states of the game stand there: `Unit::did`.
+            let begins = goes != then.goes || unit.animation != old.animation || is_soldier && unit.reach.to_bits() != old.reach.to_bits();
+            rank == then.rank || !begins && unit.marks & STANDS == 0 && is_seen(unit.place)
+        });
+        stays.map_or_else(|| Dressed { rank, goes, worn: traits.worn(unit.outfit(), rank) }, |(_, then)| Dressed { goes, ..*then })
+    }
+}
+
 #[derive(Default)]
 struct Place {
     frame: u32,
@@ -80,6 +102,7 @@ struct Place {
     bones: Vec<Pose>,
     /// The first one of each unit, or NONE
     bones_of: Vec<u32>,
+    dressed: Vec<Dressed>,
 }
 
 pub struct Frames {
@@ -101,6 +124,8 @@ pub struct Frames {
     lights_before: Vec<Light>,
     /// Snow on whoever stands: enhance_lain.rs says it where a unit has its `controls`, before it goes to the card.
     pub lain: Lain,
+    /// One of the models has some.
+    have_traits: bool,
     order: Vec<u32>,
     starts: Vec<u32>,
     before: Vec<u32>,
@@ -124,6 +149,7 @@ impl Default for Frames {
             lights: Vec::new(),
             lights_before: Vec::new(),
             lain: Lain::default(),
+            have_traits: false,
             order: Vec::new(),
             starts: Vec::new(),
             before: Vec::new(),
@@ -197,8 +223,16 @@ impl Frames {
         self.places[self.now].names[self.order[at] as usize]
     }
 
-    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `comes_here` as `Lain::go_on` has it.
-    pub fn take(&mut self, frame: &Frame, left: &[Unit], models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE], comes_here: impl Fn([f32; 3]) -> bool) {
+    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `comes_here` as `Lain::go_on` has it. `is_seen`: this place is in the picture.
+    pub fn take(
+        &mut self,
+        frame: &Frame,
+        left: &[Unit],
+        models: &[Model],
+        suns: &[[f32; 4]; SETS * SET_SIZE],
+        comes_here: impl Fn([f32; 3]) -> bool,
+        is_seen: impl Fn(Vector) -> bool,
+    ) {
         let old = self.now;
         let new = (old + 1) % PLACES;
         self.now = new;
@@ -220,6 +254,7 @@ impl Frames {
 
         self.find_before(old, new);
         self.set_bones(new, frame, left, models);
+        self.dress(old, new, models, is_seen);
         let mut units = std::mem::take(&mut self.places[new].units);
         let (was, is) = (&self.places[old], &self.places[new]);
         self.lain.go_on(frame.head.logic.wrapping_mul(33), (&mut units, &is.names), (&was.units, &was.names), &self.before, comes_here);
@@ -270,6 +305,35 @@ impl Frames {
                 place.bones.extend(model.seen.iter().map(|&bone| self.scratch[bone as usize]));
             }
         }
+    }
+
+    /// What each has of the traits of our model hides the rest of them.
+    fn dress(&mut self, old: usize, new: usize, models: &[Model], is_seen: impl Fn(Vector) -> bool) {
+        if !self.have_traits {
+            return;
+        }
+        let was = std::mem::take(&mut self.places[old]);
+        let Place { units, dressed, .. } = &mut self.places[new];
+        dressed.clear();
+        dressed.extend(units.iter_mut().zip(&self.before).map(|(unit, &before)| {
+            let Some(model) = models.get(unit.look as usize).filter(|model| !model.traits.is_empty()) else { return Dressed::default() };
+            let then = was.units.get(before as usize).zip(was.dressed.get(before as usize)).filter(|(old, _)| old.look == unit.look);
+            let now = Dressed::next(unit, then, &model.traits, model.spot.is_some(), &is_seen);
+            let mut hidden = unit.all_hidden();
+            model.traits.hide(now.worn, &mut hidden);
+            unit.set_hidden(hidden);
+            now
+        }));
+        self.places[old] = was;
+    }
+    /// Some model has other traits than in the last frame.
+    pub fn draw_lots_again(&mut self) {
+        self.have_traits = true;
+        self.places[self.now].dressed.clear();
+    }
+    /// The traits that it has: `Traits::worn`
+    pub fn worn(&self, at: usize) -> u64 {
+        self.places[self.now].dressed.get(self.row(at)).map_or(0, |dressed| dressed.worn)
     }
 
     /// Which lights fall on which unit: the numbers of the four strongest, a byte for each, 1 to 3 for the suns and from 4 on those of shots. Those of shots also add to what comes from everywhere, for all of the unit
@@ -437,5 +501,26 @@ mod tests {
             assert_eq!(bright(&frames.on_their_way(&frames.lights, 0.0)), ended);
             ended = bright(&frames.on_their_way(&frames.lights, 1.0));
         }
+    }
+
+    #[test]
+    fn what_comes_with_a_rank_comes_when_he_begins_to_go_or_while_nobody_looks() {
+        // One trait, which nobody has before he is heroic, and then everybody
+        let words = [1, b'a' as u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 31, 40 | 255 << 8];
+        let traits = Traits::read(&words).unwrap();
+        let unit = |x: f32, rank: u32| Unit { place: [x, 0.0, 0.0], shine: [5 | rank << 20, 0], ..Unit::default() };
+        let (recruit, heroic) = (unit(0.0, 0), unit(0.0, 3));
+        let first = Dressed::next(&recruit, None, &traits, false, |_| true);
+        assert_eq!((first.worn, Dressed::next(&heroic, None, &traits, false, |_| true).worn), (0, 1), "who comes as one has it");
+        let still = Dressed::next(&heroic, Some((&recruit, &first)), &traits, false, |_| true);
+        let still = Dressed::next(&heroic, Some((&heroic, &still)), &traits, false, |_| true);
+        assert_eq!(still, first);
+        assert_eq!(Dressed::next(&heroic, Some((&heroic, &still)), &traits, false, |_| false).worn, 1);
+        let gone = Dressed::next(&unit(0.5, 3), Some((&heroic, &still)), &traits, false, |_| true);
+        assert_eq!((gone.worn, gone.goes), (1, true));
+        assert_eq!(Dressed::next(&unit(1.0, 3), Some((&unit(0.5, 3), &gone)), &traits, false, |_| true), gone);
+        // Of a soldier it says what he does.
+        let shoots = Unit { reach: f32::from_bits(64), ..heroic };
+        assert_eq!([false, true].map(|is_soldier| Dressed::next(&shoots, Some((&heroic, &still)), &traits, is_soldier, |_| true).worn), [0, 1]);
     }
 }

@@ -54,6 +54,7 @@ By the engine's own text. "Today" is where it lies ready on every machine.
 | That a building in the fog was hit, sold, captured, finished, destroyed | the same `Object` | remembered as told last |
 | How old something is, how many things there are, that something was made | `ObjectID` and `DrawableID` go up by one | names |
 | The same by the order of rows, effects, new names | the lists of the engine | all are sorted by what the player sees himself |
+| The same by what it wears: no two of a kind are quite alike ([own-models.md](own-models.md#no-two-quite-alike)) | it comes out of the `ObjectID` | 20 bits out of the number and a secret of the match (`rust/door/src/outfits.rs`). In disguise it has others |
 | Disguise, fronts, hidden garrison, exact health, plans of others | fields of `Object`, `StealthUpdate`, `GarrisonContain`, `AIUpdate` | what it seems |
 | **Seen and heard** | | |
 | Effects of weapons, deaths, powers, and the camera that shakes with them | `FXList` asks who sits at this machine, in the middle of the rule | an event goes to who sees the place. It names the thing only if that is seen in this frame: of a building that is only remembered it would say that it still stands (the proof found this one) |
@@ -89,7 +90,8 @@ By the engine's own text. "Today" is where it lies ready on every machine.
 | Recordings | all orders | a player's machine keeps its letters: the game as he saw it. The host keeps the whole game and hands it out when it is over |
 | What computer players say | nothing: they have no chat. Scripts of a map speak to all | the same |
 
-**What stays open on purpose,** since it is the player's own and true: he is paid for what he kills by a blind shot, his unit gets a star for it, his unit is hit out of the dark, bumps into somebody hidden, or is stopped by him. The original shows all of that.
+**What stays open on purpose,** since it is the player's own and true: he is paid for what he kills by a blind shot, his unit gets a star for it, his unit is hit out of the dark, bumps into somebody hidden, or is stopped by him. The original shows all of that. And who comes back out of the fog with the red bonnet with which he went in is most likely the same one: one sees it,
+and a program knows it by his 20 bits, for two with the same traits too.
 
 ## Orders
 
@@ -126,7 +128,7 @@ One for each player, 30 a second, however many steps the rules take in a second.
 - **Head,** three bytes: the number of the letter, and how many letters back the newest confirmed one lies (0: none, all is new).
 - **Then, packed by a range coder** whose guesses learn (`bits.ts`): which of the 64 letters before that one are confirmed, the frame, the listed names with their rows, his own facts, the cells of the fog that have turned, events, notes, and a sum of 8 bits. One function says it all and serves both sides
   (`sayLetter`), so they cannot disagree. The guesses go on from those after the newest confirmed letter.
-- **A row** (`row.ts`): place in halves of a unit, height above the ground, where it looks (256 steps), how fast it goes and in which direction from where it looks, how fast it climbs, its turret and how far up that looks, health, the 128 conditions of its model as the bits that have turned, marks, level, how far built, look, owner. It is said as
+- **A row** (`row.ts`): place in halves of a unit, height above the ground, where it looks (256 steps), how fast it goes and in which direction from where it looks, how fast it climbs, its turret and how far up that looks, health, the 128 conditions of its model as the bits that have turned, marks, level, how far built, look, owner, and when it is new its outfit. It is said as
   the difference to the newest row of that name out of a confirmed letter.
 - **Who is listed.** His machine lets each thing go on as it went. The host does the same and lists a thing when the two are apart by more than one unit in his view (some two points of the screen), 3 near it, 8 elsewhere, four times that for a shell, or when anything else of it has changed (outside his view that may wait up to 0.4 seconds). So a column that drives straight ahead costs nothing.
 - **Not everything has room.** A letter has 1,200 bytes at most, which fit into one packet of the net. What counts is how wrong it is, by how near it is to his view, and for how long nothing has been said of it. The rest comes with the next letters. The time has to count: a building that is finished changes once and a little, and among

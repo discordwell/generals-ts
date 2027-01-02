@@ -1,6 +1,7 @@
 // What a player's machine is told of one thing: a row of whole numbers in small steps, and how a row is said by what has changed since one that both sides have.
 
 import { type Coder, NUMBER, oneOf, signed } from './bits.ts'
+import { OUTFIT_BITS } from '../formats/traits.ts'
 import { M, NOBODY, type World } from './world.ts'
 
 /** Half a unit of the map is about a point of the screen. */
@@ -21,8 +22,10 @@ export const F = {
   DRIFT: 5, CLIMB: 6, TURRET: 7, PITCH: 8, HEALTH: 9, C0: 10, C1: 11, C2: 12, C3: 13, MARKS: 14, LEVEL: 15, BUILT: 16, LOOK: 17, OWNER: 18,
   /** From here on for its owner alone. */
   TASK: 19, LOAD: 20, PROGRESS: 21, HOLDER: 22,
+  /** For all who see it: by which it differs from others of its kind. It is another one only where its look is, and a shell has none. */
+  OUTFIT: 23,
 } as const
-export const FIELDS = 23
+export const FIELDS = 24
 /** Those that change seldom. They are asked for with one question together. */
 const SELDOM = [F.MARKS, F.LEVEL, F.BUILT, F.LOOK, F.OWNER], OWN = [F.TASK, F.LOAD, F.PROGRESS, F.HOLDER]
 /** Marks that somebody may know who is not on its side. */
@@ -51,6 +54,7 @@ export function rowOf(world: World, i: number, player: number, holder: number, t
   to[F.BUILT] = world.built[i]!
   to[F.LOOK] = isOwn ? world.look[i]! : world.seemsLook[i]!
   to[F.OWNER] = isOwn ? world.owner[i]! : world.seemsOwner[i]!
+  to[F.OUTFIT] = world.marks[i]! & M.SHOT ? 0 : isOwn ? world.outfit[i]! : world.seemsOutfit[i]!
   to[F.TASK] = isMine ? world.task[i]! : seemsMine ? world.seemsTask[i]! : 0
   to[F.LOAD] = isMine ? world.load[i]! : seemsMine ? world.seemsLoad[i]! : 0
   to[F.PROGRESS] = isMine ? world.progress[i]! : 0
@@ -119,6 +123,7 @@ export function sayRow(c: Coder, row: Int32Array, was: Int32Array | null, frames
   few(G.HAS_SELDOM + (isNew ? 1 : 0), G.HAS_ONE, G.SELDOM, SELDOM)
   if (row[F.OWNER] === player) few(G.HAS_OWN + moves, G.HAS_OWN_ONE, G.OWN, OWN)
   else for (const field of OWN) row[field] = 0
+  row[F.OUTFIT] = row[F.MARKS]! & M.SHOT ? 0 : isNew || row[F.LOOK] !== before[F.LOOK] ? c.plain(OUTFIT_BITS, row[F.OUTFIT]!) : before[F.OUTFIT]!
 }
 
 /** Planes come from outside the map: there is room for half of it on each side. */

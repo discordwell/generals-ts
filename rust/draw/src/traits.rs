@@ -1,0 +1,182 @@
+//! By what one of a kind differs from another, as src/formats/traits.ts has it: a face, an ace on a helmet, another nose of a truck. Each trait is drawn for itself out of the outfit of a unit, a number that comes with its row. What belongs
+//! to a trait that somebody does not wear is hidden like a part that the game does not show (`Unit::set_hidden`): so the picture, the shadow and whoever stands behind a house have the same, and the shaders know nothing of it.
+
+use crate::format::Hidden;
+
+#[derive(Clone, Debug)]
+struct Trait {
+    letter: u32,
+    /// It takes turns with the others of its letter that do so, for all that the rest leave.
+    is_usual: bool,
+    needs: u64,
+    excludes: u64,
+    /// Else its place in a lot: where that begins, and how far it goes at each rank
+    from: u32,
+    ends: [u32; RANKS],
+}
+/// Recruit, veteran, elite, heroic
+pub const RANKS: usize = 4;
+const WORDS: usize = 7 + RANKS;
+/// A lot is a whole number below 2^31.
+const WHOLE: u32 = 31;
+
+/// Meshes of a trait
+#[derive(Clone, Debug)]
+pub struct Part {
+    /// Behind those of the game's parts
+    pub number: u32,
+    /// The part of the game's with which it comes and goes. 255: with none
+    pub of: u32,
+    of_trait: u32,
+}
+/// In the order in which they are drawn, letter by letter
+#[derive(Clone, Default, Debug)]
+pub struct Traits {
+    all: Vec<Trait>,
+    pub parts: Vec<Part>,
+}
+
+fn mixed(h: u32) -> u32 {
+    let h = (h ^ h >> 16).wrapping_mul(0x85eb_ca6b);
+    let h = (h ^ h >> 13).wrapping_mul(0xc2b2_ae35);
+    h ^ h >> 16
+}
+/// Drawn once for life, apart for each letter
+fn lot(outfit: u32, letter: u32, round: u32) -> u32 {
+    mixed(mixed(2 * letter + round) ^ outfit) >> (u32::BITS - WHOLE)
+}
+
+impl Traits {
+    /// From what `wordsOfTraits` of src/formats/ownmodel.ts writes. None if the words are none.
+    pub fn read(words: &[u32]) -> Option<Traits> {
+        let Some((&count, rest)) = words.split_first() else { return Some(Traits::default()) };
+        let (all, parts) = rest.split_at_checked(WORDS * count as usize)?;
+        let both = |low: u32, high: u32| low as u64 | (high as u64) << 32;
+        let read = |&[letter, is_usual, a, b, c, d, from, ends @ ..]: &[u32; WORDS]| Trait {
+            letter,
+            is_usual: is_usual != 0,
+            needs: both(a, b),
+            excludes: both(c, d),
+            from,
+            ends,
+        };
+        let all: Vec<Trait> = all.as_chunks().0.iter().map(read).collect();
+        let parts: Vec<Part> = parts.iter().map(|word| Part { number: word & 255, of: word >> 8 & 255, of_trait: word >> 16 }).collect();
+        let fits = all.len() <= u64::BITS as usize
+            && parts.iter().all(|part| part.number < 32 * size_of::<Hidden>() as u32 / 4 && (part.of_trait as usize) < all.len());
+        fits.then_some(Traits { all, parts })
+    }
+    pub fn is_empty(&self) -> bool {
+        self.all.is_empty()
+    }
+
+    /// Those that somebody with this outfit has at this rank, a bit for each: `wornBy` there. What came first stays, and nothing comes that does not go with it.
+    pub fn worn(&self, outfit: u32, rank: u8) -> u64 {
+        // Those of its letter, and those that exclude it
+        let bars = |worn: u64, at: usize| {
+            self.all.iter().enumerate().any(|(other, one)| worn >> other & 1 != 0 && (one.letter == self.all[at].letter || one.excludes >> at & 1 != 0))
+        };
+        let mut worn = 0u64;
+        for now in 0..RANKS.min(rank as usize + 1) {
+            let mut from = 0;
+            for own in self.all.chunk_by(|a, b| a.letter == b.letter) {
+                let may = |&at: &usize| self.all[at].needs & !worn == 0 && self.all[at].excludes & worn == 0 && !bars(worn, at);
+                let first = lot(outfit, own[0].letter, 0);
+                let all = || from..from + own.len();
+                let rare = all().find(|&at| (self.all[at].from..self.all[at].ends[now]).contains(&first));
+                let one = rare.filter(may).or_else(|| {
+                    let usual = || all().filter(|&at| self.all[at].is_usual).filter(may);
+                    usual().nth(((lot(outfit, own[0].letter, 1) as u64 * usual().count() as u64) >> WHOLE) as usize)
+                });
+                worn |= one.map_or(0, |at| 1 << at);
+                from += own.len();
+            }
+        }
+        worn
+    }
+    /// Who wears these does not show the meshes of the others, nor those of his whose part the game hides.
+    pub fn hide(&self, worn: u64, hidden: &mut Hidden) {
+        for &Part { number, of, of_trait } in &self.parts {
+            let is_gone = hidden.get(of as usize / 32).is_some_and(|bits| bits >> (of % 32) & 1 != 0);
+            if is_gone || worn >> of_trait & 1 == 0 {
+                hidden[number as usize / 32] |= 1 << (number % 32);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// a: three usual ones. b: a hat for one in 60, and a helmet. c: an ace for one in 12, on a helmet alone. d: a bag for one in 4, and two usual ones, of which the second goes with no ace.
+    /// e: a scarf for one in 12, 4 and 2, and for all who are heroic. f: a cloak for half of the elite and all who are heroic, but not with a scarf.
+    fn some() -> Traits {
+        let part = |one_in: f64| (2f64.powi(31) / one_in).round() as u32;
+        let one = |letter: u8, needs: u32, excludes: u32, ends: [u32; RANKS]| {
+            [vec![letter as u32, (ends[3] == 0) as u32, needs, 0, excludes, 0, 0], ends.to_vec()].concat()
+        };
+        let all = [
+            one(b'a', 0, 0, [0; 4]),
+            one(b'a', 0, 0, [0; 4]),
+            one(b'a', 0, 0, [0; 4]),
+            one(b'b', 0, 0, [part(60.0); 4]),
+            one(b'b', 0, 0, [0; 4]),
+            one(b'c', 1 << 4, 0, [part(12.0); 4]),
+            one(b'd', 0, 0, [part(4.0); 4]),
+            one(b'd', 0, 0, [0; 4]),
+            one(b'd', 0, 1 << 5, [0; 4]),
+            one(b'e', 0, 0, [part(12.0), part(4.0), part(2.0), part(1.0)]),
+            one(b'f', 0, 1 << 9, [0, 0, part(2.0), part(1.0)]),
+        ];
+        let words: Vec<u32> = [vec![all.len() as u32], all.concat(), vec![40 | 2 << 8 | 5 << 16, 3 | 255 << 8]].concat();
+        Traits::read(&words).unwrap()
+    }
+
+    #[test]
+    fn each_is_drawn_for_itself_as_in_the_tools() {
+        let traits = some();
+        let all: Vec<u64> = (0..1 << 20).map(|outfit| traits.worn(outfit, 0)).collect();
+        let share = |wants: u64| all.iter().filter(|&&worn| worn & wants == wants).count() as f64 / all.len() as f64;
+        let (hat, helmet, ace) = (1 << 3, 1 << 4, 1 << 5);
+        for (wants, is) in
+            [(1, 1.0 / 3.0), (hat, 1.0 / 60.0), (helmet, 59.0 / 60.0), (1 | ace, 59.0 / 2160.0), (2 | hat, 1.0 / 180.0), (ace | 1 << 6, 59.0 / 2880.0)]
+        {
+            assert!((share(wants) / is - 1.0).abs() < 0.05, "{wants:b}: {} and not {is}", share(wants));
+        }
+        // Who may not have one of the usual ones gets another.
+        assert_eq!((share(ace | hat), share(ace | 1 << 8)), (0.0, 0.0));
+        assert!(all.iter().all(|worn| (worn >> 6 & 7).count_ones() == 1));
+    }
+
+    #[test]
+    fn who_rises_keeps_what_he_has_and_something_comes_to_it() {
+        let traits = some();
+        let all: Vec<[u64; RANKS]> = (0..10_000).map(|outfit| std::array::from_fn(|rank| traits.worn(outfit, rank as u8))).collect();
+        assert!(all.iter().all(|ranks| ranks.windows(2).all(|two| two[0] & !two[1] == 0)));
+        let (scarf, cloak) = (1 << 9, 1 << 10);
+        let count = |rank: usize, what: u64| all.iter().filter(|ranks| ranks[rank] & what == what).count();
+        // Who has got a cloak as one of the elite keeps it, and for him there is no scarf.
+        let scarves: [usize; RANKS] = std::array::from_fn(|rank| count(rank, scarf));
+        assert!(scarves[0] > 700 && scarves[1] > 2300 && scarves[2] > 4700 && count(2, cloak) > 2200 && scarves[3] + count(3, cloak) == 10_000);
+        assert_eq!(count(3, scarf | cloak), 0);
+        // test/traits.test.ts has the same sum of the same traits.
+        let sum = all.iter().flatten().fold(0u32, |sum, &worn| sum.wrapping_mul(31).wrapping_add(worn as u32));
+        assert_eq!(sum, 3_530_250_240);
+    }
+
+    #[test]
+    fn who_does_not_wear_it_does_not_show_it_and_with_its_part_of_the_game_it_goes() {
+        let hidden = |worn: u64, theirs: u32| {
+            let mut hidden = [theirs, 0, 0];
+            some().hide(worn, &mut hidden);
+            hidden
+        };
+        assert_eq!([hidden(1 | 1 << 5, 0), hidden(1 | 1 << 5, 4), hidden(1, 0), hidden(1 << 5, 0)], [[0; 3], [4, 1 << 8, 0], [0, 1 << 8, 0], [8, 0, 0]]);
+        assert!(
+            Traits::read(&[]).unwrap().is_empty()
+                && Traits::read(&[1, 97, 0]).is_none()
+                && Traits::read(&[&[1, 97][..], &[0; WORDS - 1], &[200]].concat()).is_none()
+        );
+    }
+}

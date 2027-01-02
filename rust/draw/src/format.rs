@@ -66,9 +66,12 @@ pub struct Unit {
     pub reach: f32,
     /// The tangent of the least height of the sun for its shadow, which must not get too long.
     pub sun: f32,
-    /// The crate's own: which lights fall on it, and what they add to the light from everywhere (`Frames::shine`)
+    /// The crate's own: which lights fall on it, and what they add to the light from everywhere (`Frames::shine`). As it comes, the first one is its outfit, by which it differs from others of its kind (traits.rs), and above that its rank
     pub shine: [u32; 2],
 }
+
+/// `looksOf` of src/engine/outfit.ts
+const OUTFIT_BITS: u32 = 20;
 
 impl Unit {
     /// The bits of all meshes that are not to be seen. The shader wants them where a unit has its name before it goes to the card.
@@ -83,6 +86,13 @@ impl Unit {
     }
     pub fn all_hidden(&self) -> Hidden {
         [self.hidden, self.id, self.slot]
+    }
+    /// Only of a row as it came
+    pub fn outfit(&self) -> u32 {
+        self.shine[0] & ((1 << OUTFIT_BITS) - 1)
+    }
+    pub fn rank(&self) -> u8 {
+        (self.shine[0] >> OUTFIT_BITS & 3) as u8
     }
 }
 /// What a man does: `Doing` of men_play.rs

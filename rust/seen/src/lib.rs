@@ -18,5 +18,5 @@ pub use guest::*;
 pub use host::*;
 pub use kinds::*;
 pub use letter::{Heard, Key, LATEST_BY, Letter, Listed, Spoilt, WINDOW};
-pub use row::{DRIFT, F, FIELDS, PLACE, Row, TURN, ahead, rowOf};
+pub use row::{DRIFT, F, FIELDS, OUTFIT_BITS, PLACE, Row, TURN, ahead, rowOf};
 pub use world::*;

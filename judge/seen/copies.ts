@@ -22,7 +22,7 @@ export function copiesOf(one: World, views: readonly View[], players: number, co
       to[SET * cell]! |= Number(set & 0xffffffffn)
       to[SET * cell + 1]! |= Number(set >> 32n & 0xffffffffn)
     }
-    for (const name of ['marks', 'look', 'seemsLook', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad'] as const) world[name].set(one[name].subarray(0, count) as never, from)
+    for (const name of ['marks', 'look', 'seemsLook', 'outfit', 'seemsOutfit', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad'] as const) world[name].set(one[name].subarray(0, count) as never, from)
     world.conditions.set(one.conditions.subarray(0, 4 * count), 4 * from)
     world.seemsConditions.set(one.seemsConditions.subarray(0, 4 * count), 4 * from)
     for (let i = 0; i < count; i++) {

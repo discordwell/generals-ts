@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::pose::{Vector, cross, dot};
 
-/// In the highest byte of `Corner::choice`
+/// `Corner::side`
 pub const LEFT: u32 = 1;
 
 /// Who is farther away than this from where he was has not driven there. `LEAP` of framepacer.ts
@@ -91,7 +91,6 @@ impl Drives {
 
 /// In `UNIT` of shader.rs: what touches the ground stays where it is.
 pub const DRIVEN: &str = "
-  uint side = choice >> 24;
   if (side != 0u) {
     uvec4 ways = texelFetch(men, ivec2((unit.x & 255u) * 3u, unit.x >> 8), 0);
     coordinate.x += coordinates.z * (uintBitsToFloat(ways[side - 1u]) - (1. - eye.w) * uintBitsToFloat(ways[side + 1u]));

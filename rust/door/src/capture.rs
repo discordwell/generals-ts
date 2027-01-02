@@ -3,6 +3,7 @@
 use crate::deeds::{Kind, kindOf};
 use crate::heard::Heard;
 use crate::notes;
+use crate::outfits::Outfits;
 use bynumber::ByNumber;
 use enums::*;
 use math::basetype::Coord2D;
@@ -27,6 +28,7 @@ pub(crate) struct Twin {
     pub kind: Kind,
     pub look: u16,
     seemsLook: u16,
+    outfit: u32,
     marks: u16,
     flies: bool,
     /// Its row in this frame
@@ -77,6 +79,8 @@ pub struct Door {
     pub stands: Vec<(u8, Vec<i32>)>,
     /// Whether somebody reads notes. Whoever asks for arrays alone does not, and they cost the most.
     pub needsNotes: bool,
+    /// By the settings of the match, and before the first look
+    pub outfits: Outfits,
     /// By the places of the engine's rows
     pub(crate) twins: Vec<Twin>,
     /// By the numbers of things: 1 + the place of its row, or 0
@@ -199,6 +203,7 @@ impl Door {
         for it in partition.rememberedBy(player) {
             let template = rules.thing(it.template);
             let (look, seemsLook) = (template.m_templateID, self.frontOf(template.m_templateID));
+            let outfit = self.outfits.outfit(it.thing);
             let high = it.place.z - ground.getGroundHeight(it.place.x, it.place.y);
             let isBuilt = it.constructionPercent == object::CONSTRUCTION_COMPLETE;
             let row = Thing {
@@ -208,6 +213,8 @@ impl Door {
                 seemsOwner: it.owner,
                 look,
                 seemsLook,
+                outfit,
+                seemsOutfit: outfit,
                 x: it.place.x,
                 y: it.place.y,
                 high: heightOf(high, false),
@@ -406,7 +413,7 @@ impl Door {
             return (place as u32, None);
         }
         let (twin, mut was) = (&self.twins[place], self.twins[place].was);
-        let row = rowOf(w, it, twin, &mut was, &self.pictures, passed);
+        let row = rowOf(w, it, twin, &mut was, self, passed);
         let first = cells.len() as u32;
         w.the::<PartitionManager>().cellsTouched(it, me, cells);
         let cells = [first, cells.len() as u32];
@@ -447,7 +454,7 @@ impl Door {
         let mut cells = self.stillRows[row].cells;
         let hasMoved = self.twins[place].sign.words[..4] != sign.words[..4] || cells[0] == cells[1];
         let mut was = self.twins[place].was;
-        let new = rowOf(w, it, &self.twins[place], &mut was, &self.pictures, 1);
+        let new = rowOf(w, it, &self.twins[place], &mut was, self, 1);
         (self.twins[place].sign, self.twins[place].was) = (sign, was);
         if hasMoved {
             cells[0] = self.stillCells.len() as u32;
@@ -461,12 +468,15 @@ impl Door {
         let is = |kind: KindOfType| template.m_kindof.test(kind);
         let mark = |kind: KindOfType, mark: u16| if is(kind) { mark } else { 0 };
         let look = template.m_templateID;
+        // A wreck is that of the one that it was.
+        let maker = Some(w[it].m_producerID).filter(|maker| is(KindOfType::KINDOF_HULK) && *maker != ObjectID::INVALID_ID);
         // A mine in the fog is not remembered.
         let fixed = if is(KindOfType::KINDOF_MINE) { 0 } else { mark(KindOfType::KINDOF_IMMOBILE, M::BUILDING) };
         Twin {
             kind: kindOf(w, it),
             look,
             seemsLook: self.frontOf(look),
+            outfit: self.outfits.outfit(maker.unwrap_or(w.getID(it))),
             marks: fixed | mark(KindOfType::KINDOF_PROJECTILE, M::SHOT) | mark(KindOfType::KINDOF_ALWAYS_VISIBLE, M::ALWAYS),
             flies: is(KindOfType::KINDOF_PROJECTILE) || is(KindOfType::KINDOF_AIRCRAFT),
             row: u32::MAX,
@@ -598,7 +608,7 @@ enum Looked {
     /// And all others, with the cells that they touch
     Others(Vec<(u32, Option<(Thing, Was, Option<Obj>)>)>, Vec<u32>),
 }
-fn rowOf(w: &W, it: Obj, twin: &Twin, was: &mut Was, pictures: &[u128], passed: i32) -> Thing {
+fn rowOf(w: &W, it: Obj, twin: &Twin, was: &mut Was, door: &Door, passed: i32) -> Thing {
     let me = &w[it];
     let is = |status: ObjectStatusTypes| me.testStatus(status);
     let owner = Object::getPlayerIndex(w, it).unwrap_or(NOBODY);
@@ -674,6 +684,8 @@ fn rowOf(w: &W, it: Obj, twin: &Twin, was: &mut Was, pictures: &[u128], passed: 
         owner,
         look: twin.look,
         seemsLook,
+        outfit: twin.outfit,
+        seemsOutfit: pretends.map_or(twin.outfit, |it| door.outfits.disguise(ObjectID(twin.id as i32), it.m_templateID)),
         seemsOwner: disguise.map(|(_, player)| u8::try_from(player).unwrap_or(NOBODY)).or(apparent).unwrap_or(owner),
         x: at.x,
         y: at.y,
@@ -688,7 +700,7 @@ fn rowOf(w: &W, it: Obj, twin: &Twin, was: &mut Was, pictures: &[u128], passed: 
         built: percent.clamp(0, 101) as u8,
         level: me.m_experienceTracker.m_currentLevel.0 as u8,
         conditions: halves(knows),
-        seemsConditions: halves(seems & pictures[seemsLook as usize]),
+        seemsConditions: halves(seems & door.pictures[seemsLook as usize]),
         task: me.m_ai.map_or(0, |ai| w[ai].m_stateMachine.m_currentState as u16),
         load: weapon as u16 | (inside as u16) << 8,
         progress: progressOf(w, &twin.kind),

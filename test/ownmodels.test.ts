@@ -36,7 +36,7 @@ test('a good file is laid on the bones and the size of the game\'s model', () =>
   const own = readOwnModel(file(), 'some/Folder/THING_SKN.glb')
   assert.deepEqual([own.replaces, own.materials[0]!.isArmy, own.meshes.length], [['thing_skn'], true, 2])
   const words = fitOwnModel(own, theirs, []), numbers = new Float32Array(words.buffer)
-  const [corners, triangles, materials, gone] = words, places = 7 + 17 * materials!, links = places + 8 * corners!
+  const [corners, triangles, materials, gone] = words, places = 8 + 17 * materials!, links = places + 8 * corners!
   assert.deepEqual([corners, triangles, materials, gone], [6, 2, 1, 0b11])
   // Z is up in the game, and it is twice as large there.
   assert.deepEqual([...numbers.subarray(places + 6, places + 9)].map(Math.round), [0, -0, 6])
@@ -53,7 +53,7 @@ test('a house takes the place of all that is solid, whatever its name, and its s
   const [, triangles, materials, gone, ...rest] = fitOwnModel(own, house, [])
   assert.deepEqual([triangles, materials, gone], [2, 2, 0b001])
   // Of each material: four pictures, marks, how many triangles
-  assert.deepEqual([rest.slice(3 + 4, 3 + 6), rest.slice(3 + 17 + 4, 3 + 17 + 6)], [[1, 1], [8, 1]])
+  assert.deepEqual([rest.slice(4 + 4, 4 + 6), rest.slice(4 + 17 + 4, 4 + 17 + 6)], [[1, 1], [8, 1]])
 })
 
 // The snowball of the pack "Snow Hill" was refused: whoever makes one ball in Blender has no bones.

@@ -55,6 +55,8 @@ impl World {
                 it.look as i32,
                 it.seemsLook as i32,
                 it.seemsOwner as i32,
+                it.outfit as i32,
+                it.seemsOutfit as i32,
                 it.built as i32,
                 it.level as i32,
             ]);
@@ -116,7 +118,7 @@ impl World {
         });
         self.allies = from.list(Words::set);
         for _ in 0..count {
-            let [id, marks, owner, look, seemsLook, seemsOwner, built, level, task, load, progress, seemsTask, seemsLoad, holder] =
+            let [id, marks, owner, look, seemsLook, seemsOwner, outfit, seemsOutfit, built, level, task, load, progress, seemsTask, seemsLoad, holder] =
                 std::array::from_fn(|_| from.next());
             let [x, y, high, angle, turret, pitch, speed, drift, climb, health] = std::array::from_fn(|_| from.float());
             let [conditions, seemsConditions] = std::array::from_fn(|_| std::array::from_fn(|_| from.next() as u32));
@@ -129,6 +131,8 @@ impl World {
                 look: look as u16,
                 seemsLook: seemsLook as u16,
                 seemsOwner: seemsOwner as u8,
+                outfit: outfit as u32,
+                seemsOutfit: seemsOutfit as u32,
                 built: built as u8,
                 level: level as u8,
                 task: task as u16,

@@ -1,6 +1,7 @@
 // The proof that nothing hidden goes out: a second host is given another world, in which everything is the same that this player may know and all the rest is different. If his letters are the same to the last bit, then nothing of
 // the rest is in them: no place, no number, no order, no length.
 
+import { OUTFITS } from '../../src/formats/traits.ts'
 import { KIND } from '../../src/seen/kinds.ts'
 import { type Event, FOR, has, isHeard, M, MOST_PLAYERS, mayRead, NOBODY, SET, World } from '../../src/seen/world.ts'
 
@@ -66,7 +67,7 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
   let cells = 0
   rows.forEach(({ from, isHidden }, to) => {
     const i = from < 0 ? -1 - from : from
-    for (const name of ['marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad'] as const) other[name][to] = world[name][i]!
+    for (const name of ['marks', 'owner', 'look', 'seemsLook', 'outfit', 'seemsOutfit', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad'] as const) other[name][to] = world[name][i]!
     for (let n = 0; n < 4; n++) {
       other.conditions[4 * to + n] = world.conditions[4 * i + n]!
       other.seemsConditions[4 * to + n] = world.seemsConditions[4 * i + n]!
@@ -144,6 +145,8 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
     to.seemsOwner[row] = pick(64)
     to.look[row] = pick(900)
     to.seemsLook[row] = pick(900)
+    to.outfit[row] = pick(OUTFITS)
+    to.seemsOutfit[row] = pick(OUTFITS)
     to.x[row] = random() * across
     to.y[row] = random() * across
     to.high[row] = random() * 50

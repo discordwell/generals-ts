@@ -406,6 +406,7 @@ impl Stand {
             return self.goOnWith(setup, game, (step, rate, world), BTreeMap::new(), Vec::new(), true);
         }
         if saved.is_empty() {
+            let setup = setup.withSecret(0);
             let game = Game::begin(&self.files, &setup, self.threads.clone())?;
             let log = begin(&setup)?;
             return Ok((setup, game, None, log));
@@ -429,6 +430,8 @@ impl Stand {
         // As in Play::new
         game.step(&[]);
         game.take(&bytes, rate)?;
+        // Until now its pages may have worked it out themselves, and then they know all who are there by their numbers.
+        let setup = setup.withSecret(game.newest() + 1);
         // What everybody knows from now on belongs to the state too: whoever goes on from it has to come to the same.
         let bytes = if isAlong {
             Door::keepMemoriesFromNowOn(&mut game.world);

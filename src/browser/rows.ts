@@ -1,7 +1,7 @@
 // What the crate rust/draw draws in the place of the engine's own code, thing by thing: here each is asked for, and what is taken goes onto the tape as a row (rust/draw/src/format.rs). docs/rust-draw.md
 
 import {
-  type AABoxClass, Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, DX8Wrapper, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
+  type AABoxClass, Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, DX8Wrapper, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, rankSeen, ref,
   type RenderObjClass, type Rows, type RTS3DScene, type SegmentedLineClass, ShaderClass, type SnowManager, shownColor, shroudStatusOf, Stage, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
   type HAnimClass, type ThingTemplate,
 } from '../engine/all.ts'
@@ -124,7 +124,7 @@ export class CrateRows implements Rows {
 
   lookAgain(robj: RenderObjClass, draw: Drawable, isShrouded: boolean): string {
     const { set, marks, opacity, tint, glow, reach, sun } = lookOf(robj, draw, isShrouded)
-    return [set, marks, opacity, ...tint, glow, reach, sun].join()
+    return [set, marks, opacity, ...tint, glow, reach, sun, rankSeen(draw.getObject()!)].join()
   }
   rowOf(robj: RenderObjClass, draw: Drawable, isShrouded: boolean): Uint32Array {
     const writer = (this.single ??= new RowWriter(this.models))

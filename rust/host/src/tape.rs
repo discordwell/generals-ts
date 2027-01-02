@@ -7,7 +7,7 @@ use seen::{About, Event, For, Note, Thing, World, has};
 use std::collections::{BTreeMap, HashMap};
 
 /// Numbers of a thing that stand in one word each, without who carries it and its cells
-const WORDS: usize = 23;
+const WORDS: usize = 25;
 const HOLDER: u32 = 1 << WORDS;
 const CELLS: u32 = 1 << (WORDS + 1);
 
@@ -51,6 +51,8 @@ fn wordsOf(it: &Thing) -> [u32; WORDS] {
         s[3],
         two(it.task, it.load),
         two(it.seemsTask, it.seemsLoad),
+        it.outfit,
+        it.seemsOutfit,
     ]
 }
 fn thingOf(id: u32, w: &[u32; WORDS]) -> Thing {
@@ -83,6 +85,8 @@ fn thingOf(id: u32, w: &[u32; WORDS]) -> Thing {
         load: high(21),
         seemsTask: low(22),
         seemsLoad: high(22),
+        outfit: w[23],
+        seemsOutfit: w[24],
         holder: None,
         cells: [0; 2],
     }
@@ -449,6 +453,7 @@ mod tests {
                 id: *newest,
                 look: dice.next(40) as u16,
                 seemsLook: dice.next(40) as u16,
+                outfit: dice.next(1 << 20),
                 owner: dice.next(4) as u8,
                 health: 1.0,
                 built: 101,

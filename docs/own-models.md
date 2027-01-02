@@ -38,6 +38,7 @@ Our files lie in the folder `models/`, one `.glb` for each, and the houses of th
   them. Without alpha all of the material is the army's. `alphaMode` stays OPAQUE.
 - **What a vehicle presses into the ground** says `tread` in the extras, beside `replaces`: `{ "width": 3.2, "apart": 12.6, "link": 1.5, "pattern": "pads" }`. Width of a tread or tyre, how far the middles of both sides are apart (0 for a bike) and the
   length of a link are units of the game; the pattern is `bars`, `pads`, `chevrons` or `tyre`. `treads` is a list of such, for a half-track, with `axles` where each axle of tyres stands, ahead of the middle: what goes last over the ground lies on top. Without it the game's model is measured ([better-graphics.md](better-graphics.md)).
+- **No two quite alike:** a letter and a number before the name of a mesh say who of its kind has it, [below](#no-two-quite-alike).
 - **Faces:** up to 6,000 triangles for a soldier, 10,000 for a vehicle, 20,000 for a building. What is far away gets fewer by a program when the model is loaded. Few seams and few hard edges help it.
 - **Size:** no larger than the game's in any direction, and the same outline from where one plays, since players tell units and judge distances by it.
 - **No movements, no pattern, no picture of the game's in it.**
@@ -83,6 +84,34 @@ SHA-256 of its content. `models/store.json` on `main` is the list: name, sum, si
   GAME holds both games. To take a house away delete its line in the list. What `get` has brought is not committed.
 - **Other models than ours** on a page of one's own: `models` in `package.json` is the address of the branch, with a `/` at its end.
 
+## No two quite alike
+
+Of men, vehicles and houses alike: the name of a mesh begins with a letter and a number, and behind them stands what it would be called without.
+
+| Names | Who has it |
+|---|---|
+| `a:1 head`, `a:2 head`, `a:3 head` | each has one of them, evenly in turn |
+| `b:1/12 card` | one in twelve, and all others have nothing of the letter b |
+| `c:1 front`, `c:2 front`, `c:3/4 front` | one in four has number 3, and the rest take turns with the others |
+| `body` | everybody |
+
+- **Each letter is by itself:** who has the card is not always the one with the second head. What belongs together has the same letter and number, in as many meshes as one likes, and each of them says how rare it is.
+- **In the place of a part of the game's:** `a:2/4 turret` goes with the bone of the part `turret`, and is hidden and shown with it. The game's own is not seen where the file has one of its name, so each has to have one of ours: `a:1 turret` for the rest, or one without a letter.
+- **The shadow** may have letters as well, `a:2 shadow`, where the outlines differ.
+- **The same one stays the same,** from his first moment on and for everybody: on every computer of a match, damaged, in the page of who watches, after a saved game was loaded and in a recording. So the files for whole and damaged need the same letters, or he becomes another one when he is hit; `check.ts` holds them against each other. The
+  wreck is that of the one that it was, if its file has the letters too. An upgrade may bring a file with other ones.
+- **Lit windows** on such a mesh shine, and throw no light on the ground before them.
+- **With the rank** more may have something (`shares` in `src/formats/traits.ts`, one for each of the four ranks). Who rises keeps all that he has, and what comes to it is settled from his first moment on. It is there when he begins to do something else, or while nobody sees him, and who comes out of the factory as a veteran has it from the door on. It goes by
+  the rank that the chevrons show (`rankSeen`), so nobody learns more from it.
+- **It must not say more than it is:** nobody takes it for another unit, it does not reach out further, and the army's colour stays where it was. No rule knows who has what.
+- All of them count for the size of the file, and the largest of each letter for the faces. Of rare ones there is one in 2 to one in 100, and the rare ones of a letter together are never more than one for each.
+- `check.ts` shows each once behind the movements, says how many have it, and refuses a name that makes no sense.
+
+How: a thing has an outfit, a number of 20 bits that comes out of its own (`src/engine/outfit.ts`), and in a match in which a machine sends each player what he sees, out of the letters ([seen-only.md](seen-only.md)). Each of these things is a trait (`src/formats/traits.ts`), and for each letter a hash of outfit and letter says which one it is: first
+whether a rare one is drawn, then which of the usual ones. A trait may also need others or exclude them; then the letters are drawn in such an order that those come first for which others ask, and whoever may not have what was drawn for him gets one of the usual ones of the letter that he may have. `rust/draw/src/traits.rs` does the same once for each
+thing, when it comes. What belongs to a trait has a number behind those of the game's parts, and the crate hides it as it hides a part that the game does not show: so the picture, the shadow, whoever is seen through or behind a house and every distance have the same, and the shaders know nothing of it. From far away, where a card would be a point or two,
+it is not drawn.
+
 ## One of our own men
 
 A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first half of the names of his movements) is one of our men ([men.md](men.md)). He has our skeleton and not the game's, and moves by himself. Whoever holds something else after an upgrade, or while he wears something, says `brings` too ([men.md](men.md), "Another way to carry"):
@@ -92,7 +121,6 @@ A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first
   The logic hears nothing of it, and a shot leaves from where it always did.
 - **Only who is a soldier himself is one of our men.** The rider of a combat bike is a part of it, and does what the bike does: he has a file of his own with the bones of the game's rider, which says `uirgrd_skn rider` in `replaces`: then it
   stands there and nowhere else, and the game's movements move it. Without one he stays the game's own.
-- **Differences between men of one kind:** of the meshes `a:1 head`, `a:2 head`, `a:3 head` each man has one, by the number of his thing, and so for each letter. What belongs to all has another name.
 - The flash at the game's muzzle hangs at the end of his barrel, the bone `muzzle`, whose X points where the barrel does.
 - All movements lie in one file, `models/men/movements.glb`, which is fetched with the first of them.
 

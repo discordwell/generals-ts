@@ -2,7 +2,7 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, goOnOverLine, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
+  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, Outfit, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, goOnOverLine, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -191,6 +191,7 @@ export class GuestMatch {
   isUnderWay = false
   private starts: (() => void) | null = null
   private begins(): void {
+    Outfit.told = id => this.twins.outfitOf(id)
     // The orders of one player alone are no recording of a game.
     G.TheRecorder!.startRecording = () => {}
     this.decide()
@@ -201,6 +202,7 @@ export class GuestMatch {
     this.hosted.close()
     this.room?.lost(false)
     Clocks.end()
+    Outfit.told = null
     seeThroughRust(false)
     for (const [it, name] of [[G.TheVictoryConditions, 'hasSinglePlayerBeenDefeated'], [G.TheRecorder, 'startRecording']] as const) Reflect.deleteProperty(it!, name)
     this.onEnd()

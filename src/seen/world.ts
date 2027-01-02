@@ -41,6 +41,9 @@ export class World {
   /** What it looks like, and what and whose it seems to be for those who are not on its side: a bomb in disguise, a building that is only a front. */
   look = new Uint16Array(0)
   seemsLook = new Uint16Array(0)
+  /** By which it differs from others of its kind to look at, and what of that they see who are not on its side */
+  outfit = new Uint32Array(0)
+  seemsOutfit = new Uint32Array(0)
   seemsOwner = new Uint8Array(0)
   x = new Float32Array(0)
   y = new Float32Array(0)
@@ -101,7 +104,7 @@ export class World {
   room(count: number, cells: number): void {
     if (this.id.length < count) {
       const size = Math.max(256, 2 * count)
-      for (const name of ['id', 'marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad', 'holder'] as const) {
+      for (const name of ['id', 'marks', 'owner', 'look', 'seemsLook', 'outfit', 'seemsOutfit', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad', 'holder'] as const) {
         const old = this[name], grown = new (old.constructor as new (length: number) => typeof old)(size)
         grown.set(old as never)
         Object.assign(this, { [name]: grown })

@@ -119,7 +119,7 @@ What a man must have:
 - **The strong colours of 2003:** people have known a man by the yellow, red, light blue or white on him, so large fields have one clear colour where the game's man has his. `vivid()` in `kit.py` does its part on everybody: the army's colour gets a little stronger, and red, yellow and orange stay as bright as they are painted, where all other dark cloth gets darker. Whose page says `PLAIN = True` goes without it.
 - **Not larger than the game's man:** who covers many more points than he did looks like another kind. Mostly that is how he stands and not how thick he is: an old hunter bends over a long step, and ours stood upright. `node tools/draw/outline.ts` says it in the line `size`; all our men are some 5 to 8 % above, since their edges are smooth.
 - **Soft, not harsh:** form comes from shape and soft shade. No black lines, no scratches, no shine but on lenses, no grain that flickers when he walks.
-- **Differences between men of one kind:** what is made while `man.only` is `'a:1'` is one choice of the letter a, `'a:2'` the next. Of each letter one is shown, by the number of the thing, in the picture alone. Outline and size stay the same.
+- **Differences between men of one kind:** what is made while `man.only` is `'a:1'` is one choice of the letter a, `'a:2'` the next. Each man has one of each letter, and with `'b:1/12'` one in twelve has it and the others nothing: [own-models.md](own-models.md#no-two-quite-alike). Outline and size stay the same.
 - **Some 6,500 triangles at most** with one choice of each. From farther away the game takes fewer by itself.
 
 ## How they move

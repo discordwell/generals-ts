@@ -15,6 +15,9 @@ const CLIMB: i32 = 8;
 /// The bar over a thing has no more steps than this for those who are not on its side.
 const BAR: f64 = 32.0;
 
+/// Of what it wears: src/formats/traits.ts
+pub const OUTFIT_BITS: u32 = 20;
+
 /// The places in a row
 #[allow(non_snake_case)]
 pub mod F {
@@ -42,8 +45,10 @@ pub mod F {
     pub const PROGRESS: usize = 21;
     /// 1 + the name of whom it is in or on, or 0
     pub const HOLDER: usize = 22;
+    /// For all who see it: by which it differs from others of its kind. It is another one only where its look is, and a shell has none.
+    pub const OUTFIT: usize = 23;
 }
-pub const FIELDS: usize = 23;
+pub const FIELDS: usize = 24;
 pub type Row = [i32; FIELDS];
 /// Those that change seldom. They are asked for with one question together.
 const SELDOM: [usize; 5] = [F::MARKS, F::LEVEL, F::BUILT, F::LOOK, F::OWNER];
@@ -84,6 +89,7 @@ pub fn rowOf(world: &World, i: usize, player: u8, holder: i32) -> Row {
     to[F::BUILT] = it.built as i32;
     to[F::LOOK] = if isOwn { it.look } else { it.seemsLook } as i32;
     to[F::OWNER] = if isOwn { it.owner } else { it.seemsOwner } as i32;
+    to[F::OUTFIT] = if it.marks & M::SHOT != 0 { 0 } else { (if isOwn { it.outfit } else { it.seemsOutfit }) as i32 };
     if isMine {
         to[F::TASK] = it.task as i32;
         to[F::LOAD] = it.load as i32;
@@ -205,6 +211,13 @@ pub(crate) fn sayRow<C: Coder>(c: &mut C, row: &mut Row, was: Option<&Row>, fram
     } else {
         OWN.iter().for_each(|field| row[*field] = 0)
     }
+    row[F::OUTFIT] = if row[F::MARKS] & M::SHOT as i32 != 0 {
+        0
+    } else if isNew || row[F::LOOK] != before[F::LOOK] {
+        c.plain(OUTFIT_BITS, row[F::OUTFIT] as u32) as i32
+    } else {
+        before[F::OUTFIT]
+    };
     Ok(())
 }
 fn few<C: Coder>(c: &mut C, [has, one, at]: [usize; 3], row: &mut Row, before: &Row, fields: &[usize]) -> Coded<()> {

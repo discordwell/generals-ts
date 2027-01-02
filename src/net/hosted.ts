@@ -8,8 +8,8 @@ import { blob, exactly, type Field, flag, fromBytes, list, Malformed, message, o
 import type { Connect, Transport } from './client.ts'
 import { reached } from './reach.ts'
 
-/** Both sides have to have the same. It goes up with each change of a form in this file. */
-export const HOSTED = 4
+/** Both sides have to have the same. It goes up with each change of a form in this file, and of the letters (src/seen). */
+export const HOSTED = 5
 /** So many letters before the newest one a confirmation names. */
 export const WINDOW = 64
 
