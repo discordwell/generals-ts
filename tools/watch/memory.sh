@@ -3,9 +3,9 @@
 . "$(dirname "$0")/head.sh"
 [ -d "$Z" ] || { echo 'ZEROHOUR is no folder'; exit 75; }
 # Megabytes, a minute into the game: what the page has behind a garbage collection, in all its workers, objects, buffers and WebAssembly; what it has on the card by our count; and all processes of the browser when they had most since it
-# began, by what the system says. The last one goes up and down with the machine and with what else is at work there, so it may be a fifth larger.
+# began, by what the system says. The last one goes up and down by itself: 27 runs on three machines had 1,120 to 1,308 and 1,220 in the mean, so a single run says little.
 # It is the page of a machine with 8 GB (DEVICE_MEMORY): with more of it the page makes larger pictures itself, and had 260 to 500 MB more at its highest moment. tools/watch/laptop.sh says these numbers each day.
-declare -A was=([memory:page]=605 [memory:card]=150 [memory:most]=1130) more=([memory:page]=10 [memory:card]=10 [memory:most]=20)
+declare -A was=([memory:page]=605 [memory:card]=150 [memory:most]=1220) more=([memory:page]=10 [memory:card]=10 [memory:most]=11)
 { rust/x wasm web && rust/x wasm drawpage; } > "$out/build.txt" 2>&1 || { bad memory:build "$(grep -A6 -m1 '^error' "$out/build.txt" || tail -5 "$out/build.txt")"; echo @done; exit; }
 DEVICE_MEMORY=8 timeout 900 node tools/laptop.ts "$Z" --map 'Tournament Desert' --rust 4 --size 1440x900 --card 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)' --out "$out/all.json" > "$out/said.txt" 2>&1 || bad memory:run "$(grep -m3 -E 'Error' "$out/said.txt" || tail -3 "$out/said.txt")"
 numbers=$(node -e '
