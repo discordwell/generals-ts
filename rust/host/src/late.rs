@@ -114,14 +114,16 @@ impl Match {
                 Job::Entry(entry) => self.entries.push_back(entry),
                 Job::Beat(to, turns) => {
                     self.advance(to);
-                    if self.viewers.is_empty() && turns.is_empty() {
+                    // The match has gone over to this machine in its middle, or goes on from another day, and the first state that there is of it lies behind this step. Whoever watches sees it when it is time for that.
+                    let isEarly = self.follower.step > to;
+                    if isEarly || self.viewers.is_empty() && turns.is_empty() {
                         self.follower.game.forgetShown()
                     } else {
                         self.door.stands = self.follower.game.stands();
                         self.door.look(&mut self.follower.game.world)
                     }
-                    let made = self.letters(turns);
-                    if done.send(Done { step: self.follower.step, made }).is_err() {
+                    let made = if isEarly { Vec::new() } else { self.letters(turns) };
+                    if done.send(Done { step: self.follower.step.min(to), made }).is_err() {
                         return;
                     }
                 }

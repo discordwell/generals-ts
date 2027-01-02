@@ -79,7 +79,8 @@ class Machine implements Machines {
   armiesOf(): [] { return [] }
   begin(): boolean { return false }
   savedOf(): null { return null }
-  seat(): void {}
+  readonly seated: string[] = []
+  seat(_: string, __: Uint8Array, name: string): void { this.seated.push(name) }
   unseat(): void {}
   over(): void {}
   back(): void {}
@@ -271,10 +272,31 @@ test('whoever plays the match for all now is named in the room, also when that c
   assert.deepEqual([machine.led.length, runs(), follows()], [1, 'server', [true, false, true]])
   machine.on = { token: toHex(company.tokens[2]!) }
   company.wait(1)
-  assert.deepEqual(runnerOf(company.room), { on: 'person', name: 'P2', plays: true })
+  assert.deepEqual(runnerOf(company.room), { on: 'person', name: 'P2', plays: true, standsBy: '' })
   machine.on = null
   company.wait(1)
   assert.equal(runs(), 'person', 'as long as nobody else has it')
+})
+
+test('whoever watches later sees what he has not seen yet, and comes to the machine behind that, or when the match is over', () => {
+  for (const isOver of [false, true]) {
+    const { company, machine, part } = evening(3, { watch: 20 })
+    company.wait(40)
+    const watcher = company.come(), ran = (): number => watcher.client.progress.ran
+    company.wait(70)
+    part(1)
+    part(1)
+    assert.equal(machine.led.length, 1)
+    const { match, frame } = machine.led[0]!
+    assert.deepEqual(match.seats.map(({ slot }) => slot), [0, 1, 2])
+    assert.ok(frame - ran() > 5 * 30, `he is ${frame - ran()} frames behind`)
+    for (const robot of company.robots) Object.assign(robot, { ordersInMinute: 0, orders: [] })
+    company.wait(4)
+    assert.deepEqual([watcher.client.played, machine.seated], [null, []])
+    if (isOver) machine.isOver = true
+    company.wait(isOver ? 1 : 12)
+    assert.deepEqual([machine.seated, watcher.client.played?.match, isOver || ran() === frame], [['P3'], match.name, true])
+  }
 })
 
 test('where two differ and nobody knows who is right, only the computer of the host can have the match', () => {

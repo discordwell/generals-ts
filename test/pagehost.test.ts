@@ -36,7 +36,7 @@ test('whoever has a good line goes before the host, and among the others the str
   far.took = 300
   later(pages, 100, host, far, weak, strong)
   begin()
-  assert.deepEqual([match.page?.token, pages.freeFor('room')], [hexOf(4), hexOf(3)])
+  assert.deepEqual([match.page?.token, pages.freeFor('room')?.token], [hexOf(4), hexOf(3)])
   strong.goes()
   weak.goes()
   later(pages, 1000, host, far)
@@ -258,7 +258,7 @@ test('the page that still shows the end of a match plays the next one too, and i
   stands('room-2', true)
   stands('', false)
   assert.equal(own.kinds, 'ends')
-  assert.equal(pages.freeFor('room'), hexOf(1))
+  assert.deepEqual(pages.freeFor('room'), { token: hexOf(1), standsBy: null })
   assert.equal(machines.stateOf('room-2'), null)
   machines.close()
 })

@@ -83,7 +83,7 @@ export function later(pages: Pages, milliseconds: number, ...here: FakePage[]): 
 export const setupOf = (name: string): Parameters<PlayingMachines['begin']>[0] =>
   ({ name, number: 1, settings: 'US=1;M=07maps/meridian;S=X:;', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 60, seats: [], host: token(1), map: new Uint8Array(0) })
 /** Rooms in which everybody is and may do everything. */
-export const pagesOf = (rooms: Partial<RoomsOfPages> = {}): Pages => new Pages({ codeOf: code => code, isIn: () => true, mayPlay: () => true, mayFollow: () => true, hostOf: () => '', wordOf: () => null, hasTicket: () => true, ...rooms }, () => clock.now)
+export const pagesOf = (rooms: Partial<RoomsOfPages> = {}): Pages => new Pages({ codeOf: code => code, isIn: () => true, mayPlay: () => true, mayFollow: () => true, hostOf: () => '', namedIn: () => ({ runs: '', standsBy: '' }), wordOf: () => null, hasTicket: () => true, ...rooms }, () => clock.now)
 /** That of the first page is the host's. */
 export function room(rooms: Partial<RoomsOfPages> = {}): { pages: Pages; match: PageMatch; said: string[]; begin(): void } {
   const said: string[] = [], pages = pagesOf({ codeOf: code => (code === 'old' ? 'room' : code), isIn: (code, by) => code !== 'other' && by !== hexOf(9), hostOf: () => hexOf(1), ...rooms })

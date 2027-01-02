@@ -159,7 +159,7 @@ export class Rooms {
   /** The page of a player can play the match of his own room: pages.ts. `own`: and a program beside this relay that of any. */
   letPagesPlay(own = ''): void {
     const { relay } = this, machines = this.machines ?? new PlayingMachines('', '')
-    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), mayPlay: (code, token) => relay.mayPlay(code, token), mayFollow: (code, token) => relay.mayFollow(code, token), hostOf: code => relay.hostOf(code), hasTicket: (match, ticket) => relay.hasTicket(match, ticket), own, wordOf(match) {
+    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), mayPlay: (code, token) => relay.mayPlay(code, token), mayFollow: (code, token) => relay.mayFollow(code, token), hostOf: code => relay.hostOf(code), namedIn: code => relay.namedIn(code), hasTicket: (match, ticket) => relay.hasTicket(match, ticket), own, wordOf(match) {
       const tickets = relay.ticketsOf(match)
       return tickets && wordOf(tickets)
     } })

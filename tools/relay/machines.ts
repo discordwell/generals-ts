@@ -335,8 +335,8 @@ export class PlayingMachines implements Machines, Streams {
     return best[Math.floor(Math.random() * best.length)]
   }
   freeFor(room: string, purpose: Purpose): Free | null {
-    const pair = this.pairFor(purpose), token = pair ? null : this.pages?.freeFor(room) ?? null
-    return pair ? (pair.isHere ? 'here' : 'server') : token === null ? null : this.pages!.isOwn(token) ? 'here' : { token }
+    const pair = this.pairFor(purpose), page = pair ? null : this.pages?.freeFor(room) ?? null
+    return pair ? (pair.isHere ? 'here' : 'server') : page && this.pages!.isOwn(page.token) ? 'here' : page
   }
   begin(match: Match, purpose: Purpose, saved?: { bytes: Uint8Array; absent: number[] }): boolean { return this.give({ match, purpose, saved, tried: new Set() }) }
   private give(one: Beginning, mayBePage = true): boolean {

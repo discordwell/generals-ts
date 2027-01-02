@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import type { Machines, Match, Purpose } from '../src/net/machines.ts'
 import { GAME, LISTED, OTHER_GAME, SLOTS } from '../src/net/protocol.ts'
-import { ONE_RUNS, RUNS, runnerOf } from '../src/net/runs.ts'
+import { ONE_RUNS, RUNS, runnerOf, STANDS_BY } from '../src/net/runs.ts'
 import { PlayingMachines } from '../tools/relay/machines.ts'
 
 interface Trial {
@@ -27,7 +27,7 @@ function roomOf(people: number, free: Trial['free'], oneRuns = true): { company:
   }
   return { company, trial, set, runs: () => JSON.stringify(runnerOf(company.room)) }
 }
-const SERVER = JSON.stringify({ on: 'server', name: '', plays: false }), ALL = JSON.stringify({ on: 'all', name: '', plays: false })
+const SERVER = JSON.stringify({ on: 'server', name: '', plays: false, standsBy: '' }), ALL = JSON.stringify({ on: 'all', name: '', plays: false, standsBy: '' })
 
 test('until the lead turns it on the host chooses, also for more than eight, and no room says who runs its match', () => {
   assert.equal(ONE_RUNS, false)
@@ -117,16 +117,29 @@ test('nobody plays on the computer of a player before he has read whose it is', 
   trial.free = { token: room!.members[1]!.token }
   company.tell({ kind: 'start', isWithout: false })
   company.wait(1)
-  assert.deepEqual([runs(), trial.begun.length, company.room.phase], [JSON.stringify({ on: 'person', name: 'P1', plays: true }), 0, 'room'])
+  assert.deepEqual([runs(), trial.begun.length, company.room.phase], [JSON.stringify({ on: 'person', name: 'P1', plays: true, standsBy: '' }), 0, 'room'])
   company.wait(1)
   company.tell({ kind: 'start', isWithout: false })
   company.wait(1)
   assert.equal(trial.begun.length, 1)
 })
 
+test('the room names everybody whose computer has all of the match, and nobody can write that it is somebody else', () => {
+  const { company, trial, set } = roomOf(9, 'server'), [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room), token = (who: number): string => room!.members[who]!.token
+  trial.free = { token: token(0), standsBy: token(4) }
+  company.wait(1)
+  assert.deepEqual(runnerOf(company.room), { on: 'person', name: 'P0', plays: true, standsBy: 'P4' })
+  assert.deepEqual(room!.named, { runs: token(0), standsBy: token(4) })
+  set(STANDS_BY, '')
+  assert.equal(runnerOf(company.room)?.standsBy, 'P4')
+  trial.free = 'server'
+  company.wait(1)
+  assert.equal(runnerOf(company.room)?.standsBy, '')
+})
+
 test('on somebody\'s own computer the room has his name, also when he takes another one or only watches', () => {
   const { company, trial, runs } = roomOf(9, 'here')
-  const person = (name: string, plays: boolean): string => JSON.stringify({ on: 'person', name, plays })
+  const person = (name: string, plays: boolean): string => JSON.stringify({ on: 'person', name, plays, standsBy: '' })
   assert.equal(runs(), SERVER, 'nobody of the room sits at the computer of the relay')
   const [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
   room!.members[0]!.isAtRelay = true

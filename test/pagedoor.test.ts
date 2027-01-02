@@ -51,6 +51,28 @@ test('whoever may not see the whole match has no page that plays it, nor one tha
   pages.close()
 })
 
+test('the room knows who would play its match and who would stand by, and both stay when others are only a little nearer', () => {
+  let named = { runs: '', standsBy: '' }
+  const { pages, match, begin } = room({ hostOf: () => '', namedIn: () => named }), all = [1, 2, 3].map(number => new FakePage(pages, number)), take = (...took: number[]): void => {
+    for (const [i, page] of all.entries()) page.took = took[i]!
+    later(pages, 100, ...all)
+  }
+  take(20, 30, 40)
+  assert.deepEqual(pages.freeFor('room'), { token: hexOf(1), standsBy: hexOf(2) })
+  named = { runs: hexOf(1), standsBy: hexOf(2) }
+  take(40, 30, 20)
+  assert.deepEqual(pages.freeFor('room'), { token: hexOf(1), standsBy: hexOf(2) })
+  begin()
+  all[0]!.add('begin')
+  all[0]!.keep('state-10')
+  later(pages, 6000, ...all)
+  assert.deepEqual(match.runsOn, { token: hexOf(1), standsBy: hexOf(2) })
+  all[1]!.goes()
+  later(pages, 1000, all[0]!, all[2]!)
+  assert.deepEqual(match.runsOn, { token: hexOf(1), standsBy: hexOf(3) })
+  pages.close()
+})
+
 test('no ticket reaches the page that plays, and with what it has instead nobody gets in', () => {
   const { pages, match } = room({ hasTicket: isOneOf([ticket(1), ticket(2), ticket(3)]) }), host = new FakePage(pages, 1), setup = { ...setupOf('room-1'), host: ticket(1), seats: [1, 2].map(number => ({ ticket: ticket(number), slot: number, name: `P${number}` })) }, of = 'room-1'
   const all: ToMachine[] = [
@@ -227,6 +249,6 @@ test('a match that a server should play, and that finds it busy, goes to the com
   assert.equal(machines.begin(setupOf('room-1'), ROOM), true)
   hear({ kind: 'busy', match: 'room-1' })
   assert.deepEqual([page.kinds, machines.stateOf('room-1')?.isFull], ['', true])
-  assert.deepEqual(machines.freeFor('room', ROOM), { token: hexOf(1) }, 'the room reads this first')
+  assert.deepEqual(machines.freeFor('room', ROOM), { token: hexOf(1), standsBy: null }, 'the room reads this first')
   machines.close()
 })

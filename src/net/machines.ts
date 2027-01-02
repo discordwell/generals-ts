@@ -132,8 +132,8 @@ export interface Purpose {
   /** The relay lends this room one of its own, and not only that of somebody who sits there. */
   isLent: boolean
 }
-/** Where a match would be played for all: on a server, here on the computer of the relay, or by the page of the person of this room with this token. */
-export type Free = 'server' | 'here' | { token: string }
+/** Where a match would be played for all: on a server, here on the computer of the relay, or by the page of the person of this room with this token. `standsBy`: the page of this one would play it along, and has all of it too. */
+export type Free = 'server' | 'here' | { token: string; standsBy?: string | null }
 /** Whoever can play matches for the rooms of this relay. */
 export interface Machines {
   /** Is it there, then a room has a machine only when its host has said this word, which whoever runs the relay has given him: a relay for everybody lends none to strangers. */

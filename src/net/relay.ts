@@ -251,6 +251,7 @@ export class Relay {
   /** Of everybody in the match of this name, as long as a machine plays it. Null: no room is in it. */
   ticketsOf(match: string): Uint8Array[] | null { return this.roomOfMatch(match)?.ticketsOf(match) ?? null }
   hasTicket(match: string, ticket: Uint8Array): boolean { return this.roomOfMatch(match)?.hasTicket(match, ticket) ?? false }
+  namedIn(code: string): RelayRoom['named'] { return this.roomOf(code)?.named ?? { runs: '', standsBy: '' } }
   hostOf(code: string): string { return this.roomOf(code)?.hostsToken ?? '' }
   /** So many can play there. A page is made for eight, or for more: it asks before it begins. */
   slotsOf(code: string): number {

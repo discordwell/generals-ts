@@ -26,6 +26,8 @@ const STEADY = 90_000
 const FAR = 200, THIN = 4000
 /** More than any line has as its number: the numbers of the relay before are nobody's. */
 const ALL = 0xFFFFFFFF
+/** So much more than others is somebody worth who is named already, by `Page.worth`: as much as one thread, or some milliseconds there and back would change it each second. */
+const NAMED = 999
 /** So many states of a match stay: the newest one may be spoilt. */
 const STATES = 2
 /** So much may lie here of one match, with what is on its way here, and of it a state, packed. One of sixty-four armies has 6 MB. */
@@ -169,7 +171,7 @@ export class PageMatch implements Way {
   }
   /** Bytes that lie here of it, and that have come of what is on its way */
   get size(): number { return [...this.files.values()].reduce((sum, { size }) => sum + size, (this.page?.size ?? 0) + (this.second?.size ?? 0)) }
-  get runsOn(): Free | null { return !this.page ? null : this.pages.isOwn(this.page.token) ? 'here' : { token: this.page.token } }
+  get runsOn(): Free | null { return !this.page ? null : this.pages.isOwn(this.page.token) ? 'here' : { token: this.page.token, standsBy: this.second?.token ?? null } }
   /** All of its memory here */
   get weight(): number { return this.size + (this.page?.backlog ?? 0) + (this.second?.backlog ?? 0) }
 
@@ -195,8 +197,7 @@ export class PageMatch implements Way {
   }
   /** The first one of those who can. `follows`: to play it along */
   private best(follows = false): Page | undefined {
-    const host = this.pages.hostOf(this.code), order = (page: Page): number => this.pages.worthOf(page, host) - 1e8 * (this.against.get(page.token) ?? 0)
-    return this.pages.of(this.code).filter(page => page.isHere && !page.match && !this.out.has(page) && this.pages.mayPlay(page, follows)).sort((a, b) => order(b) - order(a))[0]
+    return this.pages.ofWorth(this.code, follows, this.against).find(page => !page.match && !this.out.has(page) && page.token !== (follows ? this.page?.token : undefined))
   }
   private begin(page: Page, follows: boolean): void {
     page.match = this
@@ -436,6 +437,8 @@ export interface RoomsOfPages {
   hasTicket(match: string, ticket: Uint8Array): boolean
   /** The token of the host */
   hostOf(code: string): string
+  /** The tokens of those of whom the room says that their computers have its match, or '' */
+  namedIn(code: string): { runs: string; standsBy: string }
   /** What only those know who have played the match of this name for all. Null: no room is in it. */
   wordOf(match: string): Uint8Array | null
   /** That of the program beside the relay, on the same computer (tools/host/plays.ts), which is there for every room. '': there is none. */
@@ -463,10 +466,16 @@ export class Pages {
     const now = this.rooms.codeOf(code)
     return [...this.all].filter(page => this.rooms.codeOf(page.code) === now)
   }
-  /** Who of this room would play its next match: his token. Null: nobody can. */
-  freeFor(code: string): string | null {
-    const free = this.of(code).filter(page => page.isHere && (!page.match || page.match.isDone) && this.mayPlay(page)), host = this.rooms.hostOf(code)
-    return free.sort((a, b) => this.worthOf(b, host) - this.worthOf(a, host))[0]?.token ?? null
+  /** Those of this room who are here and may play its match, or play it along, the best first. Whom the room has named comes before others that are only a little nearer. `against`: what speaks against some, by their tokens */
+  ofWorth(code: string, follows = false, against: ReadonlyMap<string, number> = new Map()): Page[] {
+    const host = this.rooms.hostOf(code), { runs, standsBy } = this.rooms.namedIn(code), named = follows ? standsBy : runs
+    const order = (page: Page): number => this.worthOf(page, host) + (page.token === named ? NAMED : 0) - 1e8 * (against.get(page.token) ?? 0)
+    return this.of(code).filter(page => page.isHere && this.mayPlay(page, follows)).sort((a, b) => order(b) - order(a))
+  }
+  /** Whose page would play the next match of this room, and whose would play it along. Null: nobody can. */
+  freeFor(code: string): { token: string; standsBy: string | null } | null {
+    const isFree = (page: Page): boolean => !page.match || page.match.isDone, token = this.ofWorth(code).find(isFree)?.token
+    return token === undefined ? null : { token, standsBy: this.isOwn(token) ? null : this.ofWorth(code, true).find(page => isFree(page) && page.token !== token)?.token ?? null }
   }
   match(code: string, hears: Hears): PageMatch {
     const match = new PageMatch(code, this, hears)

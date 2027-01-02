@@ -92,7 +92,7 @@ async function judge(): Promise<void> {
     gone() { said = null },
     saved: (seconds: number, bytes: Uint8Array) => console.log(`the match of second ${seconds} is here for another day, ${Math.round(bytes.length / 1000)} kB, ${((now() - askedAt) / 1000).toFixed(1)} s after the host has asked`),
   }
-  const begin = (): Pages => new Pages({ codeOf: code => code, isIn: code => code === CODE, mayPlay: () => true, mayFollow: () => true, hostOf: () => '', wordOf: () => word, hasTicket: (_, ticket) => tickets.some(other => Buffer.compare(other, ticket) === 0) })
+  const begin = (): Pages => new Pages({ codeOf: code => code, isIn: code => code === CODE, mayPlay: () => true, mayFollow: () => true, hostOf: () => '', namedIn: () => ({ runs: '', standsBy: '' }), wordOf: () => word, hasTicket: (_, ticket) => tickets.some(other => Buffer.compare(other, ticket) === 0) })
   const tickets = Array.from({ length: people }, () => new Uint8Array(randomBytes(16)))
   let isKnown = true
   let pages = begin(), match = pages.match(CODE, hears)

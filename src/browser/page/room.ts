@@ -2,7 +2,7 @@
 
 import { proSetsOf } from '../../packs/pro.ts'
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, USUAL_SLOTS, usualWaiting, type Waiting } from '../../net/protocol.ts'
-import type { Runner } from '../../net/runs.ts'
+import { type Runner, standsByWords } from '../../net/runs.ts'
 import { codeIn } from '../../net/words.ts'
 import type { More } from './more.ts'
 import type { Asking } from '../../net/claims.ts'
@@ -448,9 +448,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   hosted.className = 'shield'
   const name = document.createElement('label')
   name.append(shield, ANTI_MAPHACK_WORDS[0])
-  const line = document.createElement('small')
+  const line = document.createElement('small'), standsBy = document.createElement('small')
   const runs = Object.assign(document.createElement('span'), { innerHTML: '<span></span><bdi></bdi><span></span>' })
-  hosted.append(name, runs, line)
+  hosted.append(name, runs, line, standsBy)
   shield.addEventListener('change', () => {
     link.send('anti-maphack', shield.checked)
     canvas.focus()
@@ -636,6 +636,8 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     }
     line.hidden = now.runs ? !now.runs.plays : !now.isHosted
     line.textContent = ANTI_MAPHACK_WORDS[now.runs || isOwnMachine ? 2 : 1]
+    standsBy.hidden = !now.runs?.standsBy
+    standsBy.textContent = now.runs?.standsBy ? standsByWords(now.runs.standsBy) : ''
     shield.checked = now.isHosted === true
     shield.disabled = !now.isHost
     box.checked = now.isListed === true
