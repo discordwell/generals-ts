@@ -86,6 +86,7 @@
     "China's rows": "red guard, tank hunter, minigunner",
     "the GLA's soldiers": "rebel, tunnel defender, stinger soldier, terrorist, worker",
     "vehicles that rise": "crusader, humvee, battlemaster, scorpion, technical, paladin, laser tank, tomahawk, avenger, avenger's lasers, microwave tank, comanche, raptor, aurora, stealth fighter, sentry drone, quad cannon, marauder, rocket buggy, toxin tractor, scud launcher, battle bus, combat bike, gattling tank, dragon tank, overlord, emperor, inferno cannon, nuke cannon, mig, helix",
+    "city houses with a band": "cbhigh01-damaged, cbhigh02-damaged, cbeurocnd-damaged, cbeuropkg-damaged, cbcnvstr01-damaged, cbairport-damaged, cbthotel03-damaged",
   },
 
   // For each word of above, or for a file, what its things may have. Who is in several gets the lines of all; of two lines for the same mesh the upper one counts.
@@ -616,6 +617,9 @@
     },
     "supply truck": {
       "plate in primer": { mesh: "a:1", often: "1 in 8" },
+    },
+    "city houses with a band": {
+      "band": { mesh: "p:1", often: "all", part: "POLE, HOUSECOLOR03" },
     },
   },
 }
