@@ -13,7 +13,7 @@ const NEVER = 0xffffffff
 const { ADDITIVE, ALPHA, ALPHA_TEST, MULTIPLY } = ParticleSystemInfo_ParticleShaderType
 const HEAT = 5
 // Marks of a Puff
-const FLAT = 1, DEEP = 2, SIGN = 8
+const FLAT = 1, DEEP = 2, SIGN = 8, MEANT = 16
 /** Mark of a Born that is a point of a band */
 const BAND = 4
 // Marks of a Joint
@@ -42,8 +42,8 @@ function coloursOf(p: Particle, way: number, to: Uint32Array, now: number, befor
   p.m_shownColor = to[now]
 }
 
-/** What the game never leaves out, however much burns, is a sign for the player: the glint of a mine, above all. */
-const signOf = (system: ParticleSystem): number => (system.getPriority() === ParticlePriorityType.ALWAYS_RENDER ? SIGN : 0)
+/** What the game never leaves out, however much burns, is a sign for the player: the glint of a mine, above all. And what lies over a place, as poison and the smoke of a beacon do, tells him something by its colour. */
+const signOf = (system: ParticleSystem): number => (system.getPriority() === ParticlePriorityType.ALWAYS_RENDER ? SIGN : system.getPriority() === ParticlePriorityType.AREA_EFFECT ? MEANT : 0)
 
 /** A list of rows of so many words each. */
 class Rows {

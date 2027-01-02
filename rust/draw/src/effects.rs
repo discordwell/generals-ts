@@ -148,6 +148,8 @@ pub const DEEP: u8 = 2;
 pub const BAND: u8 = 4;
 /// A sign for the player, as the glint of a mine close above the ground. It is as bright there as anywhere, and not softened as smoke is where it comes out of the ground.
 pub const SIGN: u8 = 8;
+/// Its colour says something, such as whose beacon smokes there or that it is poison: no dust or snow of the ground colours it.
+pub const MEANT: u8 = 16;
 /// The first point of a band
 pub const BEGINS: u8 = 1;
 /// The whole band is a box of this width and no band: a rope, or what a bullet draws behind it. (`Line3DClass`)
@@ -876,7 +878,7 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     let is_sign = puff.marks & SIGN != 0;
     let look = if is_flat || is_sign { look | LIES } else { look };
     let look = if puff.way == ADD && !is_sign { look | BURNS } else { look };
-    let colour = if puff.way == ALPHA { sight.own.dusty(puff, sight.ground) } else { puff.colour };
+    let colour = if puff.way == ALPHA && puff.marks & MEANT == 0 { sight.own.dusty(puff, sight.ground) } else { puff.colour };
     let quad =
         |place: Vector| Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along: [0.0, 1.0], colours: [colour; 2], look };
     if is_flat && !sight.own.is_chosen && way != Way::Test {
@@ -1072,6 +1074,17 @@ mod tests {
         let mut effects = effects(&[fire, Puff { marks: SIGN, ..fire }, Puff { way: MULTIPLY, ..fire }], &[beam(0.0, BEGINS), beam(10.0, 0)]);
         draw(&mut effects, 1.0, &[]);
         assert_eq!((effects.sorted.len(), effects.sorted.iter().filter(|quad| quad.look & BURNS != 0).count()), (4, 1));
+    }
+
+    #[test]
+    fn the_smoke_of_an_orange_beacon_is_orange_on_snow_too() {
+        let smoke = Puff { size: 10.0, way: ALPHA, colour: [230, 150, 30, 255], ..Puff::default() };
+        let mut effects = effects(&[smoke, Puff { marks: MEANT, ..smoke }], &[]);
+        effects.own.is_chosen = true;
+        effects.own.set_winter(true);
+        draw(&mut effects, 1.0, &[]);
+        let [dust, beacon] = [0, 1].map(|at| effects.quads[at].1.colours[0]);
+        assert!(beacon == smoke.colour && dust[2] > dust[0], "{dust:?} {beacon:?}");
     }
 
     #[test]
