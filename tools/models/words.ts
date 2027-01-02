@@ -9,6 +9,7 @@ import { type Drawn, keyOf, OUTFIT_BITS, RANKS, wornBy } from '../../src/formats
 import { sharesOf } from '../../src/formats/traitstable.ts'
 import { type GameModel, isOf, modelOf, type Uses, usesOf } from './game.ts'
 import { calledWith } from './table.ts'
+import { darkWhenTurned } from './upright.ts'
 
 /** What may not be, what could be better, and how it is */
 interface Words { bad: string[]; odd: string[]; good: string[] }
@@ -137,6 +138,11 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
     if (normals.some(value => !Number.isFinite(value))) bad.push(`Normals of ${mesh} are no numbers.`)
   }
   if (turned > triangles / 50) odd.push(`${turned} faces look to the inside: recalculate the normals.`)
+  if (isBuilding) {
+    // Where a picture of normals takes the lean back, most of the light is right. What has holes is wire and icicles, and no plate.
+    const dark = [true, false].map(isBent => darkWhenTurned(own.meshes.filter(({ material }) => own.materials[material]!.holes === 0 && (own.materials[material]!.pictures[1] !== -1) === isBent)))
+    for (const [to, said] of [[odd, dark[0]], [bad, dark[1]]] as const) if (said && !to.includes(said)) to.push(said)
+  }
 }
 
 /** What brings him other ways to carry what he has, and what these lack */
