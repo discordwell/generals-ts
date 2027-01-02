@@ -6,15 +6,15 @@ import { test } from 'node:test'
 import { G, type INI, MapCache, parseMapCacheDefinition } from '../src/engine/all.ts'
 import { layNumbers } from '../src/browser/page/laynumbers.ts'
 import { matchAsked } from '../src/rust/match/asked.ts'
-import { bears, type Computer, mostFor, speedOf, timeOfWork, wordsFor } from '../src/rust/match/strength.ts'
+import { bears, type Computer, keepNeeded, mostFor, speedOf, timeOfWork, wordsFor } from '../src/rust/match/strength.ts'
 
 const COUNTS = [16, 32, 64]
-const quick: Computer = { work: 0.8, threads: 14, memory: 32 }, slow: Computer = { work: 3.5, threads: 2, memory: 8 }
+const quick: Computer = { work: 0.8, threads: 14, memory: 32, played: {} }, slow: Computer = { work: 3.5, threads: 2, memory: 8, played: {} }
 
 test('a strong computer is offered the most, a weak one fewer, and one that bears none of them the least', () => {
   assert.equal(mostFor(COUNTS, quick), 64)
   assert.ok(mostFor(COUNTS, slow) < 64)
-  assert.equal(mostFor(COUNTS, { work: 40, threads: 1, memory: 8 }), 16)
+  assert.equal(mostFor(COUNTS, { work: 40, threads: 1, memory: 8, played: {} }), 16)
 })
 test('more armies never go better, nor does a slower computer or one with fewer threads', () => {
   for (const computer of [quick, slow]) for (let count = 16; count < 64; count++) assert.ok(speedOf(count + 1, computer) <= speedOf(count, computer))
@@ -22,12 +22,23 @@ test('more armies never go better, nor does a slower computer or one with fewer 
   assert.ok(speedOf(32, { ...slow, work: 4 }) <= speedOf(32, slow))
 })
 test('of a number that is too much one reads it before, and which one is not', () => {
-  const weak: Computer = { work: 3.5, threads: 2, memory: 8 }, most = mostFor(COUNTS, weak)
+  const weak = slow, most = mostFor(COUNTS, weak)
   assert.match(wordsFor(64, COUNTS, weak), /^Too much for this computer: the largest battles would run at \d+ % of full speed\./)
   if (bears(most, weak)) assert.ok(wordsFor(64, COUNTS, weak).endsWith(`${most} armies run at full speed.`))
   assert.equal(wordsFor(64, COUNTS, quick), 'Runs at full speed on this computer.')
   assert.equal(wordsFor(64, COUNTS, { ...quick, memory: 4 }), 'Needs a computer with 8 GB of memory.')
   assert.ok(mostFor(COUNTS, { ...quick, memory: 4 }) < 64)
+})
+test('what was played here is the truth, for other numbers too', () => {
+  const off: Computer = { ...quick, played: { 32: { load: 1.6, minutes: 30 } } }
+  assert.equal(Math.round(speedOf(32, off) * 100), 63)
+  assert.ok(speedOf(64, off) < speedOf(32, off) && speedOf(16, off) > speedOf(32, off))
+  assert.equal(speedOf(64, { ...slow, played: { 64: { load: 0.9, minutes: 40 } } }), 1, 'also when it is better than was thought')
+  assert.equal(speedOf(64, { ...slow, played: { 64: { load: 0.1, minutes: 2 } } }), speedOf(64, slow), 'the first minutes do not say how the later ones go')
+  assert.equal(speedOf(64, { ...quick, played: { 64: { load: 2, minutes: 2 } } }).toFixed(3), '0.500', 'unless they are too much already')
+  const long = { load: 0.8, minutes: 30 }
+  assert.equal(keepNeeded(long, { load: 0.2, minutes: 3 }), long)
+  assert.deepEqual([keepNeeded(long, { load: 1.2, minutes: 3 }), keepNeeded(long, { load: 0.5, minutes: 12 }), keepNeeded(undefined, { load: 0.2, minutes: 1 })].map(it => it.load), [1.2, 0.5, 0.2])
 })
 test('the piece of work is over soon, and the quickest round counts', async () => {
   const times = [0, 9, 9, 12, 12, 15, 15, 18, 18, 21, 21, 24, 24, 27, 27, 30, 30, 33]

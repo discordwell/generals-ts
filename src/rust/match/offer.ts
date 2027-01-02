@@ -10,7 +10,8 @@ import type { More } from '../../browser/page/more.ts'
 import { type AskPlaces, PlacesPicture } from '../../browser/page/places.ts'
 import { TEAMS, teamName } from '../../browser/page/manywords.ts'
 import type { Asked, Choice } from './asked.ts'
-import { bears, type Computer, hasMemoryFor, mostFor, timeOfWork, wordsFor } from './strength.ts'
+import type { ToOffer } from './match.ts'
+import { bears, type Computer, hasMemoryFor, keepNeeded, mostFor, timeOfWork, wordsFor } from './strength.ts'
 
 const STYLE = `
   .fold > div > .large { display: grid; grid-template-columns: min(16rem, 40vw) minmax(11rem, max-content); gap: .3rem .9rem; align-items: start; margin-top: .2rem; padding-top: .5rem; border-top: max(1px, .05rem) solid #3b3a31 }
@@ -24,7 +25,7 @@ const STYLE = `
   .beside .large .begin .main { padding: .25rem 1.6rem; border-radius: .25rem; text-decoration: none }
   .fold > div:has(> .large:not([hidden])) { background: #131310f0 }
 `
-const KEY = 'generals-ts large match'
+const KEY = 'generals-ts large match', PLAYED = 'generals-ts large played'
 /** What he had the last time */
 type Kept = Omit<Choice, 'me'>
 
@@ -39,7 +40,9 @@ function choice(title: string, options: readonly HTMLOptionElement[] = []): { se
 
 /** `begin`: it takes the place of the game that runs. */
 export function offerMatch({ plate, open, say }: More, link: Link, ask: AskPlaces, threads: number, begin: (asked: Asked) => void): void {
-  const computer: Computer = { work: null, threads, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? null }
+  const computer: Computer = { work: null, threads, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? null, played: ofBrowser.read<Computer['played']>(PLAYED) ?? {} }
+  /** What was known before this page's match */
+  const playedBefore = computer.played
   const block = make('div', 'large'), armies = choice('Armies'), map = choice('Map'), teams = choice('Teams')
   const level = choice('Computers', [new Option('Medium and Hard', ''), ...LEVELS.map(it => optionOf(it.level, it.name))]), words = make('p', 'bears')
   const picture = new PlacesPicture(place => {
@@ -127,6 +130,7 @@ export function offerMatch({ plate, open, say }: More, link: Link, ask: AskPlace
     offer(isThere ? before.count : mostFor(counts(), computer), isThere ? before.map : undefined)
     void timeOfWork().then(work => {
       computer.work = work
+      console.info('large match', JSON.stringify(computer)) // For whoever asks why one number is offered and not another.
       if (menu) hasChosen ? show() : offer(mostFor(counts(), computer))
     })
   }
@@ -149,4 +153,8 @@ export function offerMatch({ plate, open, say }: More, link: Link, ask: AskPlace
     if (before) open()
   })
   link.on<Asked>('large match', begin)
+  link.on<ToOffer>('match needs', ({ armies, load, minutes }) => {
+    computer.played = { ...computer.played, [armies]: keepNeeded(playedBefore[armies], { load, minutes }) }
+    ofBrowser.set(PLAYED, JSON.stringify(computer.played))
+  })
 }

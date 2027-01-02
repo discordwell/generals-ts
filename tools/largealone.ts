@@ -1,7 +1,7 @@
 // A match of more than eight against computers, as somebody comes to it who has read nothing: from the start page by clicks alone. He takes a map for more than eight from the list, sees where everybody begins, and the menu shows him the rest
 // (src/rust/match/offer.ts). Says yes or NO of each step, with a picture, and ends with 1 when something was NO.
 //
-//   node tools/largealone.ts FOLDER [--map "The Long Thirst"] [--size 1440x900,1280x720,1024x600] [--level hard] [--teams 4] [--place 20] [--watch] [--button] [--again] [--seconds 60] [--threads 4] [--out .audit/largealone]
+//   node tools/largealone.ts FOLDER [--map "The Long Thirst"] [--size 1440x900,1280x720,1024x600] [--level hard] [--teams 4] [--place 20] [--watch] [--button] [--again] [--seconds 60] [--threads 4] [--card] [--out .audit/largealone]
 //
 // --seconds: so many of the match he looks on, by the clock of the match. --until menu: he begins none. --button: he presses the large button of the game's own menu, which means this match once he has chosen something for it. --again: then he leaves the match by its menu, and begins another one.
 
@@ -17,7 +17,7 @@ declare const Engine: EngineType
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    map: { type: 'string', default: 'The Long Thirst' }, size: { type: 'string', default: '1440x900' }, level: { type: 'string' }, teams: { type: 'string' }, place: { type: 'string' }, watch: { type: 'boolean', default: false }, button: { type: 'boolean', default: false }, again: { type: 'boolean', default: false },
+    map: { type: 'string', default: 'The Long Thirst' }, size: { type: 'string', default: '1440x900' }, level: { type: 'string' }, teams: { type: 'string' }, place: { type: 'string' }, watch: { type: 'boolean', default: false }, button: { type: 'boolean', default: false }, again: { type: 'boolean', default: false }, card: { type: 'boolean', default: false },
     seconds: { type: 'string', default: '60' }, threads: { type: 'string' }, until: { type: 'string', default: 'minute' }, out: { type: 'string', default: '.audit/largealone' },
   },
 })
@@ -92,7 +92,7 @@ async function playOnce(size: string): Promise<void> {
   const [width, height] = size.split('x').map(Number) as [number, number], out = join(options.out, size)
   mkdirSync(out, { recursive: true })
   console.log(`== ${size}`)
-  const game = await openGame(folder!, { width, height, isByHand: true, isAsPlayed: true, rust: options.threads, words: [], onMessage: text => { if (!/GL Driver|GPU stall|swiftshader/i.test(text)) console.log(`  [page] ${text.slice(0, 300)}`) } })
+  const game = await openGame(folder!, { width, height, isByHand: true, isAsPlayed: true, hasCard: options.card, rust: options.threads, words: [], onMessage: text => { if (!/GL Driver|GPU stall|swiftshader/i.test(text)) console.log(`  [page] ${text.slice(0, 300)}`) } })
   const { page } = game, shot = (name: string): Promise<void> => game.shot(join(out, `${name}.png`)), block = page.locator('.large')
   try {
     // The films of the start
@@ -162,17 +162,24 @@ async function playOnce(size: string): Promise<void> {
     check(first.isPlaying && first.players === count && first.map.toLowerCase().includes(options.map.toLowerCase()), `${first.players} armies on ${first.map}`)
     check(first.me === (options.watch ? 0 : Number(options.place ?? 1)), options.watch ? 'he watches' : `he is number ${first.me}`)
     check(first.teams === Number(options.teams ?? 0), `${first.teams} teams`)
-    for (let last = first; last.seconds < first.seconds + Number(options.seconds) && performance.now() - at < 600_000; last = await now()) await sleep(1000)
+    for (let last = first; last.seconds < first.seconds + Number(options.seconds) && performance.now() - at < Number(options.seconds) * 4000 + 60_000; last = await now()) await sleep(1000)
     const last = await now(), speed = (last.seconds - first.seconds) * 1000 / (performance.now() - at)
     await shot('4-minute')
-    check(last.alive > count / 2, `after ${last.seconds.toFixed()} s ${last.alive} still play, at ${Math.round(speed * 100)} % of full speed on this machine, where the processor draws`)
+    check(last.alive > count / 2, `after ${last.seconds.toFixed()} s ${last.alive} still play, at ${Math.round(speed * 100)} % of full speed on this machine${options.card ? '' : ', where the processor draws'}`)
     console.log(`    the list: ${(await head.textContent())?.slice(0, 120)}`)
     if (!options.again) return
     await page.keyboard.press('Escape')
     await press(game, 'QuitMenu.wnd:ButtonExit', engine)
     await press(game, 'QuitMessageBox.wnd:ButtonYes', engine)
-    await press(game, 'MainMenu.wnd:ButtonSinglePlayer', engine)
-    await press(game, 'MainMenu.wnd:ButtonSkirmish', engine)
+    await press(game, 'ScoreScreen.wnd:ButtonOk', engine)
+    await sleep(4000)
+    // The score leads back to the menu from which a match was begun, or to the first one.
+    if (!(await placeOf(engine, 'SkirmishGameOptionsMenu.wnd:ButtonStart'))) {
+      // While the menu still fades in its buttons are there and do nothing.
+      do await press(game, 'MainMenu.wnd:ButtonSinglePlayer', engine)
+      while (await sleep(3000), !(await placeOf(engine, 'MainMenu.wnd:ButtonSkirmish')))
+      await press(game, 'MainMenu.wnd:ButtonSkirmish', engine)
+    }
     const summary = page.locator('.fold summary')
     await summary.waitFor({ timeout: 60_000 })
     await sleep(2000)

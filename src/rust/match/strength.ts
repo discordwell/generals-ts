@@ -37,6 +37,9 @@ function work(x: Float32Array, y: Float32Array, next: Uint32Array): number {
   return near + x[at]!
 }
 
+/** What a match of so many has needed here in the worst ten seconds of so many minutes: parts of the time that there is for a step, with thirty a second */
+export interface Needed { load: number; minutes: number }
+
 /** What is known of a computer */
 export interface Computer {
   /** Milliseconds of the piece of work above. Null: not known yet */
@@ -45,25 +48,39 @@ export interface Computer {
   threads: number
   /** Gigabytes, as the browser says it: many say no more than 8, and some nothing. */
   memory: number | null
+  /** By the number of armies, what was played on it */
+  played: { readonly [armies: number]: Needed }
 }
 
-/** Milliseconds of a step with sixty a second, in the worst ten seconds of the first half hour of a war of so many, in a page on THREADS threads of a machine that needs WORK for the piece of work above (docs/sixty-four.md). Strong computers cost no more than medium ones: their wars are shorter. */
-const WARS: readonly (readonly [armies: number, step: number])[] = [[16, 10], [32, 17], [64, 23.6]]
+/** Milliseconds of a step with sixty a second, in the worst ten seconds of the first twenty minutes of a war of so many, in a page on THREADS threads of a machine that needs WORK for the piece of work above (docs/sixty-four.md). Strong computers cost no more than medium ones: their wars are shorter. */
+const WARS: readonly (readonly [armies: number, step: number])[] = [[16, 12], [32, 20], [64, 28.3]]
 const WORK = 1.6, THREADS = 6
-/** So much of a step one thread does alone, and the others wait (docs/sixty-four.md). */
-const ALONE = 0.19
+/** So much of a step one thread does alone, and the others wait. Counted it is less, but a page has more to do with each thread. */
+const ALONE = 0.35
 const onThreads = (threads: number): number => ALONE + (1 - ALONE) / threads
 /** When sixty steps a second are too many there are thirty, and nobody sees the difference but in the pictures. One of those costs so much more. */
-const LONGER = 1.2, STEP = 1000 / 30
+export const LONGER = 1.2, STEP = 1000 / 30
 /** Gigabytes that a computer has to have for so many */
 const MEMORY: readonly (readonly [armies: number, gigabytes: number])[] = [[16, 4], [64, 8]]
 
-/** At how much of its full speed the game goes in the largest battles of so many armies: 1 for all of it */
-export function speedOf(armies: number, { work, threads }: Computer): number {
+/** The same as Needed.load, before anybody has played here */
+function guess(armies: number, { work, threads }: Computer): number {
   const at = Math.max(1, WARS.findIndex(([count]) => armies <= count)), [a, b] = [WARS[at - 1]!, WARS[at]!]
   const step = a[1] + (b[1] - a[1]) * (armies - a[0]) / (b[0] - a[0])
-  return Math.min(1, STEP / (step * LONGER * (work ?? WORK) / WORK * onThreads(threads) / onThreads(THREADS)))
+  return step * LONGER * (work ?? WORK) / WORK * onThreads(threads) / onThreads(THREADS) / STEP
 }
+/** After so many minutes a war has had its largest battles, or nearly. Before that a match only says that it is worse than was thought. */
+const LONG = 10
+/** What was played here is the truth, and by how much the guess was off it is off for other numbers too. */
+function asPlayed(computer: Computer): number {
+  const off = Object.entries(computer.played).map(([armies, { load, minutes }]) => ({ times: load / guess(Number(armies), computer), isLong: minutes >= LONG }))
+  const long = off.filter(({ isLong }) => isLong).map(({ times }) => times)
+  return Math.max(long.length > 0 ? Math.max(...long) : 1, ...off.filter(({ isLong }) => !isLong).map(({ times }) => times))
+}
+/** At how much of its full speed the game goes in the largest battles of so many armies: 1 for all of it */
+export const speedOf = (armies: number, computer: Computer): number => Math.min(1, 1 / (guess(armies, computer) * asPlayed(computer)))
+/** What is kept of a match when it has needed this: a short one does not take the place of a long one that needed more. */
+export const keepNeeded = (before: Needed | undefined, now: Needed): Needed => (before && now.minutes < Math.min(LONG, before.minutes) && now.load <= before.load ? before : now)
 export const memoryFor = (armies: number): number => MEMORY.find(([count]) => armies <= count)?.[1] ?? MEMORY.at(-1)![1]
 export const hasMemoryFor = (armies: number, { memory }: Computer): boolean => memory === null || memory >= memoryFor(armies)
 

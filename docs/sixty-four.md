@@ -51,6 +51,23 @@ What counts for somebody who plays is the last column: a step has 16.7 ms.
 | 10 to 20 | 31 | 3,598 | 1,462 | 10.3 | 19.3 | 13.5 | 15.8 | 29 | 21.1 |
 | 20 to 30 | 19 | 4,439 | 1,228 | 11.8 | 21.3 | 16.4 | 16.1 | 28 | 23.3 |
 
+## What the menu says before a match
+
+Whoever plays alone chooses 16, 32 or 64 armies, and reads before what his computer bears (`src/rust/match/strength.ts`). It goes by these wars of medium and hard computers, each on a map of its own, in a page on rented servers with 8 processors that had more or less other work (2 January 2027, `node judge/limit.ts FOLDER --ways page --threads 6 -- computers=32 map="The Long Thirst" minutes=10,20`). Milliseconds of a step with sixty a second, minutes 10 to 20:
+
+| Armies, map | Threads | Mean | 99 of 100 | Worst ten seconds, a step |
+|---|---:|---:|---:|---:|
+| 16, Whitehorn | 2 | 8.1 | 18 | 11.0 |
+| 16, Whitehorn | 6 | 9.5 | 23 | 13.0 |
+| 32, The Long Thirst | 6 | 14.6 | 31 | 19.8 |
+| 64, Meridian | 2 | 24.9 | 46 | 33.5 |
+| 64, Meridian | 6 | 13.0 | 36 | 28.3 |
+
+- **More threads help only many armies.** With 16 two are as good as six.
+- **Brutal and hard computers cost no more than medium ones** over a whole war: natively on one thread the worst ten seconds of 32 came to 10.8 ms a step with brutal ones, and to 13.0 with medium and hard ones.
+- **Memory,** of the whole browser without a graphics card, within 25 minutes: at most 2.2 GB with 16 armies, 2.3 with 32 and 3.3 with 64.
+- **The guess is rough,** since nobody knows how quick a computer is at this from a few milliseconds of other work. So each match that is played writes down what it has needed there, and the next time the menu goes by that.
+
 ## What it was meant to be, and is not
 
 The aim was 5 ms in the middle and 16 at most, in the page, with no step that stands out by more than 30.

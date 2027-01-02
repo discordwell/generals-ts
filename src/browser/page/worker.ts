@@ -479,6 +479,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       let ranTo = 0
       logic.onTook = (ruled, told, late) => {
         keep(times.logic, ruled + told)
+        many?.took(ruled + told)
         const frame = G.TheGameLogic!.getFrame()
         if (frame < ranTo) (sparing.begin(), tellSpared())
         ranTo = frame

@@ -11,14 +11,19 @@ import type { Asked } from './asked.ts'
 import { Camera } from './camera.ts'
 import type { Fight, Place } from './director.ts'
 import { Signs } from './signs.ts'
+import { LONGER, type Needed, STEP } from './strength.ts'
 import { type Member, type Standing, Tally } from './tally.ts'
 
 /** To the page, every second */
 export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there, or the page's buttons beside the Escape menu. */ isCovered: boolean; /** What he presses are letters now, in the chat or for the name of a saved game. */ isTyping: boolean; frame: number; /** For whoever watches: where most fight */ fights: readonly Fight[]; /** And what goes on */ line: Line | null }
+/** To the menu of the next game (offer.ts) */
+export interface ToOffer extends Needed { armies: number }
 /** From there: the camera goes back to where most fight, to the base of this number, or to this place. */
 export interface FromList { look: number | Place | null }
 
 const CASH = 10000
+/** So many frames at thirty a second are ten seconds. */
+const LOOKS = 300
 const pathOfMap = (folder: string): string => toLower(`${G.TheMapCache!.getMapDir()}\\${folder}\\${folder}.${G.TheMapCache!.getMapExtension()}`)
 /** Without the signs that part the words of a slot */
 const nameInSlot = (name: string): string => WideCharStringToMultiByte(name.replace(/[,:;=]/g, ' ').trim() || 'Player')
@@ -129,6 +134,19 @@ export class Match {
     const logic = G.TheGameLogic!
     if (this.hasEnded || logic.isLoadingMap() || logic.getFrame() < 2) return false
     return this.names ? logic.isInGame() && !logic.isInShellGame() : logic.isInSkirmishGame() && G.TheGameInfo?.getNumPlayers() === this.count
+  }
+  /** What the steps have taken since this frame, in milliseconds of steps of which there are thirty a second, and how much of the time that was in the worst ten seconds */
+  private needed = { ms: 0, from: 0, worst: 0 }
+  /** Behind each step of the rules in this page: so many milliseconds. It says what such a match needs here, for the next time (strength.ts). */
+  took(ms: number): void {
+    if (this.names || !this.tally) return
+    const frame = G.TheGameLogic!.getFrame(), { from } = this.needed
+    this.needed.ms += this.logic.steps === 60 ? ms * LONGER / 2 : ms
+    if (frame < from) this.needed = { ms: 0, from: frame, worst: 0 }
+    if (frame < from + LOOKS) return
+    const worst = Math.max(this.needed.worst, this.needed.ms / ((frame - from) * STEP))
+    this.needed = { ms: 0, from: frame, worst }
+    this.link.send('match needs', { armies: this.count, load: worst, minutes: frame / 1800 } satisfies ToOffer)
   }
   private frame = 0
   /** What belongs to the game's own windows */
