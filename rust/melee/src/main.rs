@@ -1,12 +1,14 @@
 //! Computer players, everybody against everybody, until one is left, and what one has to know to say whether that is a good game: who lives, who is after whom and how far away he is, who shoots at whom, money and where it comes from, who stands
 //! idle, and whose superweapons strike whom. `judge/melee.ts` starts it, and makes tables and pictures of what it says.
 //!
-//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [falls=yes] [ways=NAME:1,OTHER:0.5] [deal=yes] [track=FILE] [sweep=FILE] [pro=RULES] [balance=FILE] [keep=FILE] [from=FILE]
+//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [falls=yes] [deeds=yes] [ways=NAME:1,OTHER:0.5] [deal=yes] [track=FILE] [sweep=FILE] [pro=RULES] [balance=FILE] [keep=FILE] [from=FILE]
 //!
 //! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `ways` sets numbers of computer/src/ways.rs, by which Brutal plays. `falls=yes` says every ten seconds what one has to know to say why somebody fell. `deal=yes` deals the places evenly, for whoever asks who wins from where. `track=FILE` writes what tools/warmap.ts draws, and `sweep=FILE` beside it which squads search the map for somebody who hides. `pro` has the rules of docs/pro-rules.md.
+//! `deeds=yes` counts what is done beside driving and shooting: powers, captured houses, planes, bridges, crates, tunnels.
 //! `keep=FILE` writes the whole state every ten minutes, into FILE.10, FILE.20 and so on, and `from=FILE.20` with the same other words goes on from there, in a program with the same rows: so the end of a long war can be tried with other rules without its beginning.
 //! `balance=FILE` is a balance set, as `judge/balance.ts --line` writes it.
 
+mod deeds;
 mod falls;
 mod look;
 
@@ -75,6 +77,7 @@ fn play(words: &[String]) -> Result<(), String> {
     let file = std::fs::File::create(out).map_err(|error| format!("{out}: {error}"))?;
     let mut look = Look::new(&mut w, std::io::BufWriter::new(file), word("teams").and_then(|player| player.parse().ok()));
     let mut falls = word("falls").map(|_| falls::Falls::default());
+    let mut deeds = word("deeds").map(|_| deeds::Deeds::default());
     let failed = |error: std::io::Error| error.to_string();
     let all = computers(&w);
     let mut track = match word("track") {
@@ -95,8 +98,12 @@ fn play(words: &[String]) -> Result<(), String> {
             look.fell(&mut w, falls)
         }
         look.frame(&mut w);
+        let shown = std::mem::take(&mut w.the_mut::<Shown>().0);
+        if let Some(line) = deeds.as_mut().and_then(|deeds| deeds.frame(&mut w, &shown)) {
+            look.say(&line)
+        }
         if let Some((war, file)) = &mut track {
-            war.heard(&std::mem::take(&mut w.the_mut::<Shown>().0));
+            war.heard(&shown);
             if w.frame.is_multiple_of(steps) {
                 file.write_all(&war.second(&mut w)).map_err(failed)?
             }
@@ -127,6 +134,10 @@ fn play(words: &[String]) -> Result<(), String> {
             file.write_all(&war.second(&mut w)).map_err(failed)?
         }
         file.flush().map_err(failed)?
+    }
+    if let Some(deeds) = &deeds {
+        let line = deeds.say(&mut w);
+        look.say(&line)
     }
     println!("{}", look.end(&mut w));
     println!("Not there yet: {}", world::missing().join(", "));

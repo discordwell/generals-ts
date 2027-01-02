@@ -5,7 +5,9 @@
  *   node judge/melee.ts <folder of Zero Hour, with Generals in ZH_Generals> --map Meridian --count 8 --seeds 1-4 --to FOLDER [--levels MH] [--sides 2,3,4] [--minutes 60] [--threads 1] [--jobs 2] [-- teams=3]
  *   node judge/melee.ts --read FOLDER/meridian-8-1.jsonl,...                           only the tables of games that have been played
  *       --long             a line for each player at the end and every ten minutes
+ *       --strongest 5      what the strongest five have at minutes 10, 20, 30 and 60, and all of them beside each other: units, buildings, money that lies there, bases, and what comes without supplies
  *       --ground FILE.png  pictures too, one for two minutes: node tools/maps.ts meridian --check --picture FOLDER makes the ground. A line goes from each attacker to his victim: thin to the one he has chosen, thick to those whom he hits
+ *       --pairs            who of two with the same army and another level lives longer: of games with `--levels HM --sides 2,2,3,3,4,4`, where two that follow each other are such a pair
  *       --every 2          so many minutes from picture to picture
  *       --falls 20         how each level stands from minute to minute, and how the first twenty who fell did so, each half minute of it: what he had, who was after him with how much, who stood before his doors, and what fell by whose shot. Of games
  *                          that were played with `-- falls=yes`
@@ -26,7 +28,7 @@ const own = process.argv.indexOf('--'), passed = own < 0 ? [] : process.argv.sli
 const { values, positionals: [game] } = parseArgs({
   args: process.argv.slice(2, own < 0 ? undefined : own), allowPositionals: true, options: {
     map: { type: 'string', default: 'Meridian' }, count: { type: 'string', default: '8' }, seeds: { type: 'string', default: '1' }, to: { type: 'string', default: '.' }, levels: { type: 'string', default: 'MH' }, sides: { type: 'string', default: '-1' },
-    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, maps: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, starts: { type: 'boolean', default: false }, ground: { type: 'string' }, falls: { type: 'string' }, every: { type: 'string', default: '2' },
+    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, maps: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, strongest: { type: 'string' }, pairs: { type: 'boolean', default: false }, starts: { type: 'boolean', default: false }, ground: { type: 'string' }, falls: { type: 'string' }, every: { type: 'string', default: '2' },
   },
 })
 
@@ -111,6 +113,56 @@ function each(game: Game, { players }: Minute): string {
   return table([['player', 'after', 'far', 'nearer', 'money', 'earned', 'supplies', 'power', 'inf/veh/air', 'doz/tru/hack', 'home', 'inside', 'making', 'idle', 'still h/a', 'armies', 'bldg', 'fac', 'def', 'cen/der/mar/zon', 'super', 'built', 'lost', 'hit by (s)'], ...players.map(it => [
     `${named(game, it.player)}${'EMH'[game.who.get(it.player)!.level] ?? ''}`, it.enemy ?? '-', it.far, it.nearer, it.money, it.earned, it.supplies, it.power.join('/'), `${it.infantry}/${it.vehicles}/${it.aircraft}`, `${it.dozers}/${it.trucks}/${it.hackers}`,
     it.home, it.inside, it.making, it.idle, `${it.stillHome}/${it.stillAway}`, it.armies.map(([many, whom]) => `${many}>${whom || 'home'}`).join(' '), `${it.buildings}${it.unfinished ? `(${it.unfinished})` : ''}`, it.factories, it.defences, `${it.centers}/${it.derricks}/${it.markets}/${it.zones}`, it.superweapons, it.built.join('/'), it.lost.join('/'), said(it.hitBy)])])
+}
+/** Where he has five buildings and more, each within 400 of the next one. */
+function basesOf({ things }: Stand): number {
+  const left = Array.from({ length: things.length / 3 }, (_, i) => things.slice(3 * i, 3 * i + 3)).filter(([isBuilding]) => isBuilding)
+  let bases = 0
+  for (let first = left.pop(); first; first = left.pop()) {
+    const base = [first]
+    for (const [, x, y] of base) for (let i = left.length - 1; i >= 0; i--) if (Math.hypot(left[i]![1]! - x!, left[i]![2]! - y!) < 400) base.push(...left.splice(i, 1))
+    if (base.length >= 5) bases++
+  }
+  return bases
+}
+/** Those whose armies have cost the most, and whether their money and their bases grow with them */
+function strongest(games: Game[], most: number): void {
+  const head = ['units', 'their worth', 'of 100 at home', 'buildings', 'factories', 'superweapons', 'bases', 'supply centers', 'idle money', 'earned a minute', 'of it without supplies']
+  const all: (string | number)[][] = [['minute', 'of', 'alive', ...head]], numbers = (game: Game, minute: Minute, it: Stand): number[] => {
+    const before = game.minutes.find(({ frame }) => frame === minute.frame - 300 * game.steps)?.players.find(({ player }) => player === it.player)?.earned ?? 0
+    return [it.infantry + it.vehicles + it.aircraft, it.value, Math.round(100 * it.home / Math.max(1, it.army)), it.buildings, it.factories, it.superweapons, basesOf(it), it.centers, it.money, Math.round((it.earned - before) / 5), it.earns]
+  }
+  for (const at of [10, 20, 30, 60]) {
+    const found = games.flatMap(game => game.minutes.filter(it => Math.round(it.minute) === at).map(minute => ({ game, minute, rows: [...minute.players].sort((a, b) => b.value - a.value).map(it => ({ it, row: numbers(game, minute, it) })) })))
+    for (const { game, minute, rows } of found) console.log(`\n${game.name}, minute ${at}, ${minute.players.length} alive\n${table([['player', ...head], ...rows.slice(0, most).map(({ it, row }) => [`${named(game, it.player)}${'EMHB'[game.who.get(it.player)!.level] ?? ''}`, ...row])])}`)
+    const mean = (name: string, pick: (rows: (typeof found)[number]['rows']) => (typeof found)[number]['rows']): void => {
+      const own = found.flatMap(({ rows }) => pick(rows)).map(({ row }) => row)
+      if (own.length) all.push([at, name, (sum(found.map(({ rows }) => rows.length)) / found.length).toFixed(0), ...head.map((_, i) => middle(own.map(row => row[i]!)))])
+    }
+    mean(`the strongest ${most}`, rows => rows.slice(0, most))
+    mean('all others', rows => rows.slice(most))
+  }
+  console.log(`\n== ${games.length} games, each number the one in the middle\n${table(all)}`)
+}
+/** Each army is there twice in a game, once for each level: who of the two lived longer, or has more when it is over. What one game says of its pairs hangs together, so the doubt is that of the games among each other. */
+function pairs(games: Game[]): void {
+  const won = new Map<string, { armies: Map<string, [number, number]>; shares: number[]; left: [number, number] }>()
+  for (const game of games) {
+    const all = [...game.who.values()], out = new Map(only(game, 'out').map(it => [it.player, it.frame])), last = new Map(game.minutes.at(-1)!.players.map(it => [it.player, it.value + it.earned])), points = new Map<string, [number, number]>()
+    for (let i = 0; i + 1 < all.length; i += 2) {
+      const two = [all[i]!, all[i + 1]!].sort((a, b) => b.level - a.level) as [Who, Who]
+      if (two[0].side !== two[1].side || two[0].level === two[1].level) continue
+      const key = two.map(({ level }) => 'EMHB'[level]).join(' : '), [ends, has] = [out, last].map(from => two.map(({ player }) => from.get(player) ?? (from === out ? Infinity : 0))) as [[number, number], [number, number]]
+      const first = ends[0] === ends[1] ? Number(has[0] > has[1]) : Number(ends[0] > ends[1]), to = won.get(key) ?? won.set(key, { armies: new Map(), shares: [], left: [0, 0] }).get(key)!
+      for (const [name, from] of [[two[0].side, to.armies], [key, points]] as const) { const sofar = from.get(name) ?? [0, 0]; from.set(name, [sofar[0] + first, sofar[1] + 1 - first]) }
+      ends.forEach((end, i) => { if (end === Infinity) to.left[i]!++ })
+    }
+    for (const [key, [a, b]] of points) won.get(key)!.shares.push(100 * a / (a + b))
+  }
+  for (const [key, { armies, shares, left }] of won) {
+    const all = [...armies.values()], [a, b] = [0, 1].map(i => sum(all.map(it => it[i]!))) as [number, number], mean = sum(shares) / shares.length, off = Math.sqrt(sum(shares.map(it => (it - mean) ** 2)) / Math.max(1, shares.length - 1) / shares.length)
+    console.log(`\n== ${key}, ${shares.length} games: of ${a + b} pairs ${a} : ${b} lived longer, ${mean.toFixed(0)} of 100, +- ${off.toFixed(1)}. Alive at the end ${left.join(' : ')}\n${table([['army', key], ...[...armies].sort(([a], [b]) => (a < b ? -1 : 1)).map(([side, points]) => [side, points.join(' : ')])])}`)
+  }
 }
 /** All games beside each other: what the order asks of a large game */
 function compare(games: Game[]): void {
@@ -276,5 +328,7 @@ for (const one of games) {
   if (values.ground) pictures(one, values.ground)
 }
 if (values.falls) { levels(games); games.reduce((left, game) => falls(game, left), Number(values.falls)) }
+if (values.pairs) pairs(games)
+if (values.strongest) strongest(games, Number(values.strongest))
 if (values.starts) starts(games)
 else if (games.length) compare(games)

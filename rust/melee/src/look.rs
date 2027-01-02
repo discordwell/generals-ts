@@ -122,7 +122,7 @@ impl<T: Write> Look<T> {
         }
         look
     }
-    fn say(&mut self, line: &str) {
+    pub fn say(&mut self, line: &str) {
         writeln!(self.out, "{line}").expect("the file can be written")
     }
     fn ask<R>(&self, w: &mut World, question: impl FnOnce(&W) -> R) -> R {
