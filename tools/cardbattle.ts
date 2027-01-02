@@ -41,7 +41,7 @@ function thing(kind: number): Uint32Array<ArrayBuffer> {
     word(1)
     numbers(1, 1, 1, 1, 1, 1, 1, 0, 0, 0)
     word(1, 0, 0, 0, 0, 0)
-    numbers(0, 0, 0, 0)
+    numbers(...new Array<number>(8).fill(0))
     word(...new Array<number>(count).fill(0), ...new Array<number>(count).fill(0xffffffff))
     word(1, 3 | 1 << 3 | 1 << 10 | 1 << 14 | 1 << 16 | 1 << 19, 1 + kind, 0, ...new Array<number>(triangles).fill(0))
   }
