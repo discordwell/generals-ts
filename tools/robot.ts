@@ -36,6 +36,7 @@
 //   --enhance 324     what of the better graphics is on, whatever the card can bear (src/rust/enhance.ts)
 //   --words=-quickstart    of the game's command line
 //   --graphics upscaled    with --by-hand: chooses that in the settings there
+//   --textures 1      the game's own pictures turned down by so many steps, 0 to 2, as with the slider for them in its options. Without it as the page judges this machine: 1 where a processor draws
 //   --link ADDRESS    plays a page that is handed out already, with its ticket: the download, when it was built with what tests need
 //   --match ws://127.0.0.1:8100/play,TICKET   plays in a match that another machine plays (src/guest/match.ts), with the clock
 //   --room 2          --link is that of a room: chooses an army in it and says that he is ready, or begins as the host when so many are there. The next game is in the same room
@@ -64,7 +65,7 @@ const { values: options, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true, args: isMain ? process.argv.slice(2) : [],
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
-    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, lots: { type: 'string', default: '' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, on: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, mods: { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, drawn: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
+    textures: { type: 'string' }, generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, lots: { type: 'string', default: '' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, on: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, mods: { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, drawn: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
     among: { type: 'string' }, seat: { type: 'string', default: '1' }, side: { type: 'string', default: 'America' },
     browser: { type: 'string' }, draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, hosted: { type: 'boolean', default: false }, match: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
@@ -1876,6 +1877,11 @@ if (isMain) {
   try {
     await game.until(0)
     await game.evaluate(`void (self.eyes = (${makeEyes})())`)
+    console.log(`the game's own pictures are turned down by ${await game.ask((steps: number | null) => {
+      const data = Engine.G.TheWritableGlobalData!
+      if (steps !== null) Engine.G.TheGameClient!.adjustLOD(steps - data.m_textureReductionFactor)
+      return data.m_textureReductionFactor
+    }, options.textures === undefined ? null : Number(options.textures))} steps`)
     if (every > 1) {
       await game.ask(every => eyes.drawEvery(every), every)
       await game.ask(() => eyes.hold())
