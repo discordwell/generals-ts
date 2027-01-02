@@ -171,6 +171,8 @@ for (const map of values.map) {
       await run(empty, place, zoom)
       await game.until((await game.frame()) + 60)
       await pause(true)
+      // The camera goes back to its own height by itself. Seen from another one than what lies there later, the whole ground would count as a thing.
+      await run(look, zoom)
       const bare = await shoot(number === 0 ? 240 : 40)
       await pause(false)
       await run(lay, place, number * COLUMNS * ROWS, [COLUMNS, ROWS, STEP * zoom])
