@@ -29,6 +29,7 @@ import { parseArgs } from 'node:util'
 import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import { beginFilm, beginPictures, drawFilm, goOnFilm, type Heard, hearFilm, type Ordered, stepFilm } from './film/inside.ts'
+import { settledSlots } from './film/slots.ts'
 import { mix, RATE } from './film/sound.ts'
 import { type Point, type View, viewAt } from './film/way.ts'
 import { type Game, openGame } from './play.ts'
@@ -126,6 +127,8 @@ function native(isAsked: boolean, ...words: string[]): string {
   if (status !== 0) process.exit(status ?? 1)
   return stdout ?? ''
 }
+/** The same match with the armies and places that the native one has */
+const settled = (name: string): MatchOfFilm => ({ ...film.matches[name]!, slots: settledSlots(film.matches[name]!.slots, native(true, 'places', fileOf(name))) })
 /** What people have ordered in these steps of it. Computers give no orders: what they do is in the state. */
 function orderedIn(match: string, from: number, to: number): Ordered[] {
   const file = fileOf(match)
@@ -238,7 +241,7 @@ async function scout(name: string): Promise<void> {
     native(false, 'moments', fileOf(name), `states=${folder}`, 'every=10', `out=${list}`, ...passed)
   }
   type Moment = Record<'from' | 'x' | 'y' | 'units' | 'others' | 'shots' | 'fallen' | 'value' | 'razed' | 'launched' | 'peak', number> & { what: string }
-  const all = readFileSync(list, 'utf8').trim().split('\n').map(line => JSON.parse(line) as Moment).filter(({ what }) => what.includes(options.only)), it = await camera(match), states = statesIn(folder)
+  const all = readFileSync(list, 'utf8').trim().split('\n').map(line => JSON.parse(line) as Moment).filter(({ what }) => what.includes(options.only)), it = await camera(settled(name)), states = statesIn(folder)
   try {
     for (const { what, from, x, y, ...counts } of all.slice(0, Number(options.stills ?? 12))) {
       const at = what.includes('superweapons') ? counts.peak + FRAMES : from + 5 * FRAMES, begins = states.findLast(state => state <= at - 3 * FRAMES)
@@ -272,7 +275,7 @@ async function shoot(cut: Cut): Promise<void> {
   let next = from, drawn = 0, since = 0, last: Buffer | null = null, sum = ''
   /** From the state before the cut up to its end, with each picture from `next` on. */
   const run = async (): Promise<void> => {
-    const it = await camera(film.matches[cut.match]!)
+    const it = await camera(settled(cut.match))
     try {
       await it.goOn(readFileSync(stateOf(cut)), begins, ordered)
       console.log(`${cut.name}: the state is there after ${passed()}`)

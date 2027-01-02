@@ -6,6 +6,8 @@
 //!         the whole state behind each of these steps, FOLDER/STEP.state, from which the page goes on
 //!     film sum MATCH STEP... [from=STATE] [threads=4]
 //!         the sum of the whole state behind each of these steps
+//!     film places MATCH
+//!         of each player, in the order of the slots, his army and his place, as chance has chosen them: for a page that begins the same match
 //!     film orders MATCH FROM TO
 //!         what people have ordered in these steps
 //!
@@ -14,6 +16,8 @@
 mod moments;
 
 use line::{Game, History, Start};
+use object::PlayerList;
+use rules::Rules;
 use std::path::Path;
 
 fn main() {
@@ -29,7 +33,11 @@ fn act(words: &[String]) -> Result<(), String> {
     let plain: Vec<&str> = words.iter().map(String::as_str).filter(|word| !word.contains('=')).collect();
     let (what, path) = match plain[..] {
         [what, path, ..] => (what, path),
-        _ => return Err("usage: film moments MATCH | film states MATCH FOLDER STEP... | film sum MATCH STEP... | film orders MATCH FROM TO".into()),
+        _ => {
+            return Err(
+                "usage: film moments MATCH | film states MATCH FOLDER STEP... | film sum MATCH STEP... | film places MATCH | film orders MATCH FROM TO".into()
+            );
+        }
     };
     if let ("orders", [from, to]) = (what, &plain[2..]) {
         return sayOrders(&read(path)?, stepOf(from)?..stepOf(to)?);
@@ -49,6 +57,18 @@ fn act(words: &[String]) -> Result<(), String> {
                 game.playTo(stepOf(step)?);
                 keep(&game, Path::new(folder))?;
                 println!("step {}: {:08x}", game.step(), game.game.sum())
+            }
+            Ok(())
+        }
+        ("places", []) => {
+            let world = &game.game.world;
+            let armies = &world.rules::<Rules>().ThePlayerTemplateStore;
+            for it in world.the::<PlayerList>().m_players.iter().map(|player| &world[*player]) {
+                // People, and computers, whose names say their side and their place. The others belong to the map, and one watches.
+                if [&b"player"[..], b"Skirmish"].iter().any(|name| it.m_playerName.starts_with(name)) {
+                    let army = armies.iter().position(|(at, _)| at == it.m_playerTemplate).ok_or("somebody has no army")?;
+                    println!("army {army} place {}", it.m_mpStartIndex)
+                }
             }
             Ok(())
         }

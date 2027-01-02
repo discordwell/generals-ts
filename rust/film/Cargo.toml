@@ -15,5 +15,6 @@ line = { path = "../line" }
 math = { path = "../math" }
 object = { path = "../object" }
 page = { path = "../page" }
+rules = { path = "../rules" }
 text = { path = "../text" }
 world = { path = "../world" }

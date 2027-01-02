@@ -4,6 +4,7 @@ import type { Order } from '../src/browser/miles-orders.ts'
 import * as Engine from '../src/engine/all.ts'
 import { beginFilm, goOnFilm } from '../tools/film/inside.ts'
 import { mix, RATE } from '../tools/film/sound.ts'
+import { settledSlots } from '../tools/film/slots.ts'
 import { type Point, viewAt } from '../tools/film/way.ts'
 
 const way: Point[] = [{ at: 0, x: 0, y: 100, high: 1, turn: 0 }, { at: 2, x: 80, y: 100, high: 1.2, turn: 10 }, { at: 5, x: 100, y: 190, high: 1.5, turn: 10, down: 50 }]
@@ -50,4 +51,11 @@ test('a film of a match in which people play has their orders, each in its step'
   Object.assign(globalThis, { rust, Engine: { ...Engine, HideControlBar: nothing } })
   await goOnFilm({ address: 'data:,state', step: 40, ordered: [{ step: 41, bytes: '01ff' }, { step: 43, bytes: '20' }] })
   assert.deepEqual([40, 41, 42, 43, 44].map(() => [...rust.ordersOf()]), [[], [1, 255], [], [32], []])
+})
+
+// With other places the scripts of the computers ask for other bases, and behind a state it is another match.
+test('a page begins a film\'s match with the armies and places that the native one has', () => {
+  const slots = 'HAnn,0,0,TT,3,-1,-1,0,1:X:CH,-1,2,-1,0:CM,-1,-1,-1,1'
+  assert.equal(settledSlots(slots, 'army 4 place 7\narmy 2 place 0\narmy 9 place 12\n'), 'HAnn,0,0,TT,3,4,7,0,1:X:CH,-1,2,0,0:CM,-1,9,12,1')
+  assert.throws(() => settledSlots(slots, 'army 4 place 7\n'), /3 play by the settings, and 1 in the native match/)
 })
