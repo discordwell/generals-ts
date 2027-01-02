@@ -241,6 +241,23 @@ test('who plays on without a sum of his game is found, and a sum of zero is none
   assert.equal(found?.frame, 900)
   assert.ok(found.seconds > 50)
 })
+test('a clock that creeps, a frame in three seconds, is one standstill and not three short ones', () => {
+  const creeping = (...spans: [from: number, seconds: number][]): string[] => {
+    const all = [came(0), came(1), came(2), came(3), came(4)]
+    for (const [i, [from, seconds]] of spans.entries()) all[1]!.sayings.push({ at: (from + seconds) * 1000, kind: 'stand', stand: { game: 1, from: from * 1000, ms: seconds * 1000, frame: 1 + i, why: [] } })
+    return faultsOf(evening(...all)).map(({ who, what }) => `${who} ${what}`)
+  }
+  assert.deepEqual(creeping([50, 1.5], [51.6, 1.5], [53.2, 1.5]), ['Guest 1 stands still for 4.7 s in match 1 at frame 1'])
+  assert.deepEqual(creeping([50, 1.5], [52, 1.5], [54, 1.5]), [], 'with half a second of play between them')
+})
+test('when the host ends a match that some see late, whoever still had an army is at the score first', () => {
+  const all = [came(0), came(1), came(2), came(3)]
+  for (const [who, [seconds, how]] of ([[0, 'watched'], [1, 'watched'], [60, 'lost'], [60, 'watched']] as const).entries()) for (const saying of all[who]!.sayings) {
+    if (saying.kind === 'match') Object.assign(saying, { engine: 'server', place: who === 3 ? 64 : who })
+    if (saying.kind === 'over' && saying.game === 2) Object.assign(saying, { at: (195 + seconds) * 1000, how })
+  }
+  assert.deepEqual(kinds({ ...evening(...all), late: 60 }), [])
+})
 test('a text stands once in the list, with all who have read it', () => {
   const [a, b] = [came(0), came(1)]
   for (const [one, text] of [[a, 'Waiting 0:12'], [b, 'Waiting 0:07']] as const) one.sayings.push({ at: 1000, kind: 'text', text: { at: 1000, where: 'page, slow', text } })

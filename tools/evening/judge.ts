@@ -33,6 +33,8 @@ export interface Fault {
 
 /** Seconds. */
 const LONGEST_STAND = 2
+/** Milliseconds: with less play than this between them two standstills are one. */
+const PLAYED = 250
 /** Fewer players wait for whoever is gone as long as the room says (usualWaiting in src/net/protocol.ts): that is fairer among few. */
 const CROWD = 5
 const LONGEST_START = 15
@@ -63,6 +65,11 @@ type Of<K extends Saying['kind']> = Extract<Saying, { kind: K }>
 const of = <K extends Saying['kind']>({ sayings }: Came, kind: K): Of<K>[] => sayings.filter((saying): saying is Of<K> => saying.kind === kind)
 const seconds = (ms: number): string => (ms / 1000).toFixed(1)
 
+/** He has won, or the host has ended the match and nobody has. Not who has lost or given up, and not who watched. */
+function hadArmy(came: Came, game: number): boolean {
+  const begun = of(came, 'match').filter(match => match.game === game), over = of(came, 'over').find(over => over.game === game)
+  return over !== undefined && over.how !== 'lost' && begun.some(({ place }) => place < SLOTS) && !of(came, 'did').some(({ at, what }) => at > begun[0]!.at && at < over.at && /^(gives up|has lost)/.test(what))
+}
 /** From which frame on he has played without a sum of his game for SILENT seconds or more, though he kept up with the others: nobody knows then whether he was in step. Where a machine plays for all there are none. */
 export function uncheckedOf(came: Came): { game: number; frame: number; seconds: number }[] {
   const found: { game: number; frame: number; seconds: number }[] = [], served = new Set(of(came, 'match').filter(({ engine }) => engine === 'server').map(({ game }) => game))
@@ -84,6 +91,23 @@ export function uncheckedOf(came: Came): { game: number; frame: number; seconds:
     close()
   }
   return found
+}
+type Stand = Of<'stand'>['stand']
+/** Each once: one that lasts is told again and again. */
+function standsOf(came: Came): Stand[] {
+  const stands = new Map<number, Stand>()
+  for (const { stand } of of(came, 'stand')) if ((stands.get(stand.from)?.ms ?? 0) <= stand.ms) stands.set(stand.from, stand)
+  return [...stands.values()].sort((a, b) => a.from - b.from)
+}
+/** Where a clock creeps, a frame in three seconds, each of them is told by itself. Whoever sits there sees one. */
+function joined(stands: Stand[]): Stand[] {
+  const all: Stand[] = []
+  for (const stand of stands) {
+    const last = all.at(-1)
+    if (last && last.game === stand.game && stand.from - last.from - last.ms < PLAYED) all[all.length - 1] = { ...last, ms: stand.from + stand.ms - last.from, why: [...new Set([...last.why, ...stand.why])] }
+    else all.push(stand)
+  }
+  return all
 }
 /** When he was away by the plan, or on his way back. Whoever comes late into a running match is on his way too: he takes the state of another machine and runs after the others, who play on. */
 function absences(came: Came): [from: number, until: number][] {
@@ -212,15 +236,15 @@ export function faultsOf(evening: Evening): Fault[] {
     for (const { what } of of(came, 'trouble')) if (/thrown out/.test(what)) fault('thrown out', what)
     for (let game = 1; game <= matches && !isGone; game++) if (!of(came, 'over').some(over => over.game === game)) fault('no end', `has not seen the score of match ${game}`)
     // Whoever has lost looks on until the end, so all leave a match at the same frame. Where a machine plays for all each page counts frames of its own, and none while it was away: there the clock says it.
-    for (const { game, frame, at, how } of of(came, 'over')) {
+    for (const { game, frame, at } of of(came, 'over')) {
       if (enginesOf(evening).some(({ match, engine }) => match === game && engine.endsWith(SERVED))) {
-        const overs = all.flatMap(other => of(other, 'over')).filter(over => over.game === game), won = overs.filter(over => over.how === 'won').map(over => over.at)
-        // Who has won is the first at the score then, and the others come there together.
-        const isLate = late > 0 && won.length > 0
-        if (isLate && how === 'won') continue
-        const after = (at - Math.min(...won)) / 1000
+        const overs = all.flatMap(other => of(other, 'over')).filter(over => over.game === game), stayed = all.filter(other => hadArmy(other, game)), ends = stayed.flatMap(other => of(other, 'over')).filter(over => over.game === game).map(over => over.at)
+        // Who still has an army when it ends is the first at the score then, and the others come there together.
+        const isLate = late > 0 && ends.length > 0
+        if (isLate && stayed.includes(came)) continue
+        const after = (at - Math.min(...ends)) / 1000
         if (isLate && after > late + EARLY / 30) fault('waited', `comes to the score of match ${game} ${after.toFixed(0)} s after its end, and sees it ${late} s late`)
-        const early = (middle(overs.filter(over => !isLate || over.how !== 'won').map(over => over.at)) - at) / 1000
+        const early = (middle(overs.map(over => over.at).filter(at => !isLate || !ends.includes(at))) - at) / 1000
         if (early > EARLY / 30) fault('thrown out', `has left match ${game} ${early.toFixed(0)} s before the others`)
         continue
       }
@@ -235,12 +259,9 @@ export function faultsOf(evening: Evening): Fault[] {
     const stopped = texts.find(({ text }) => /stopped with an error|does not start|Cannot read/.test(text.text))
     if (stopped) fault('stopped', `reads "${stopped.text.text}"`)
 
-    // One that lasts is told again and again.
-    const stands = new Map<number, Of<'stand'>['stand']>()
-    for (const { stand } of of(came, 'stand')) if ((stands.get(stand.from)?.ms ?? 0) <= stand.ms) stands.set(stand.from, stand)
-    for (const { from, ms, why, game, frame } of stands.values()) {
-      if (ms <= LONGEST_STAND * 1000 || away.some(([a, b]) => from + ms > a && from < b)) continue
-      if (playersIn(all, game) < CROWD && why.some(reason => /^(gone|behind)/.test(reason))) continue
+    const counted = standsOf(came).filter(({ from, ms, why, game }) => !away.some(([a, b]) => from + ms > a && from < b) && !(playersIn(all, game) < CROWD && why.some(reason => /^(gone|behind)/.test(reason))))
+    for (const { from, ms, why, game, frame } of joined(counted)) {
+      if (ms <= LONGEST_STAND * 1000) continue
       const reasons = why.map(reason => reason.replace(/#(\d+)/g, (_, place: string) => nameAt(all, Number(place), game))).join('; ')
       // Who stands for the same reason at the same moment is told of in one line.
       const same = standing.find(other => other.game === game && Math.abs(other.frame - frame) < SAME)
@@ -279,14 +300,14 @@ const round = (n: number, digits = 0): string => (Number.isFinite(n) ? n.toFixed
 export const HEAD = ['| Who | Line: as told, as measured | What was planned for him | What happened | Longest standstill, s: his own doing, other | Pictures a second | MB | Processors | Texts |', '|---|---|---|---|---|---|---|---|---|']
 export function rowOf(came: Came): string {
   const { guest: { name, about, line, browser, draws }, measured } = came, away = absences(came)
-  const stands = of(came, 'stand').map(({ stand }) => stand), isOwn = ({ from, ms }: (typeof stands)[number]): boolean => away.some(([a, b]) => from + ms > a && from < b)
+  const stands = standsOf(came), isOwn = ({ from, ms }: (typeof stands)[number]): boolean => away.some(([a, b]) => from + ms > a && from < b)
   const longest = (list: typeof stands): string => round(Math.max(0, ...list.map(({ ms }) => ms)) / 1000, 1)
   const now = of(came, 'now'), playing = now.filter(({ place }) => place === 'match')
   const spans = playing.slice(1).map((one, i) => ({ seconds: (one.at - playing[i]!.at) / 1000, pictures: one.pictures, work: one.processor - playing[i]!.processor })).filter(({ seconds, work }) => seconds < 8 && work >= 0)
   const told = `${line.delay} ms${line.loss ? `, ${line.loss} % lost` : ''}${line.uneven ? `, uneven by ${line.uneven} ms` : ''}${line.rate ? `, ${line.rate} kbit/s` : ''}`
   return `| ${[
     `${name}${browser === 'chromium' ? '' : `, ${browser}`}`, `${told}; ${measured ? `${measured.delay} ms, ${measured.loss} % lost there and back, ${measured.rate > 20_000 ? 'more than 20,000' : measured.rate} kbit/s` : 'not measured'}`, about,
-    of(came, 'did').filter(({ what }) => !/^(chooses|presses|opens|sees|is ready)/.test(what)).map(({ what }) => what).join(', '), `${longest(stands.filter(isOwn))}, ${longest(stands.filter(stand => !isOwn(stand)))}`,
+    of(came, 'did').filter(({ what }) => !/^(chooses|presses|opens|sees|is ready)/.test(what)).map(({ what }) => what).join(', '), `${longest(joined(stands.filter(isOwn)))}, ${longest(joined(stands.filter(stand => !isOwn(stand))))}`,
     draws ? round(middle(spans.map(({ pictures, seconds }) => pictures / seconds)), 1) : 'blind', round(Math.max(...now.map(({ memory }) => memory))), round(middle(spans.map(({ work, seconds }) => work / seconds)), 1), of(came, 'text').length,
   ].join(' | ')} |`
 }
