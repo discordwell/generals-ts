@@ -45,9 +45,17 @@ tank.pack, tank.PAD = pack, 2
 class House(Building):
     """A house of the town: nobody's, one small picture. gone: what is not solid in the game's model and goes all the same."""
     def __init__(b, house, coat, state, gone=(), points=512): super().__init__(coat, state, hidden=gone, keep=stays(house) if state in ('whole', 'damaged') else ()); b.replaces, b.points = names(house, state), points; b.look |= dict(rim=.12); House.now, b.sharp = b, 1.
-    def walls(b, *a, sharp=1.5, **k):
-        """sharp: so much finer than the wall is the picture of its windows, of which many share one."""
-        b.sharp = sharp; super().walls(*a, **k); b.sharp = 1.
+    def walls(b, path, z, thick=1.2, openings=(), bites=(), closed=True, lean=0., low=None, paint=None, inside=None, seed=1, w=toolbox.EDGE, sharp=1.5, **k):
+        """sharp: so much finer than the wall is the picture of its windows, of which many share one. Where a side is broken deeper than its inner face begins (low), the toolbox leaves that whole face out, and one looks through under the edge of the roof: here what still stands of it is there."""
+        b.sharp = sharp; super().walls(path, z, thick, openings, bites, closed, lean, low, paint, inside, seed=seed, w=w, **k); b.sharp = 1.; o, floor, more = toolbox.Outline(path, z, closed, lean, bites, seed), z[0] if low is None else low, []
+        for i in range(o.n if len(bites) else 0):
+            u, H = o.columns(i, *(0 if o.is_end(j) else min(w, .3 * o.long[i]) for j in (i, i + 1))); on = H > floor + .1
+            if on.all() or not on.any(): continue
+            ends = [o.along(i, j, o.lean(h) + thick) for j, h in ((i, H[0]), (i + 1, H[-1]))]; x = np.clip(np.r_[ends[0], u[1:-1], ends[1]], *ends); M = o.frame(i) @ put((0, 0, -thick)); edge = np.nonzero(np.diff(np.r_[0, on, 0]))[0].reshape(-1, 2)
+            for a, e in edge:
+                cross = lambda i, j: x[i] + (x[j] - x[i]) * np.clip((H[i] - floor) / max(H[i] - H[j], 1e-6), 0, 1); q = [(cross(a, a - 1) if a else x[a], floor), *zip(x[a:e], H[a:e]), (cross(e - 1, e) if e < len(x) else x[e - 1], floor)]; q = np.array([p for p, before in zip(q, [None] + q) if before is None or math.dist(p, before) > .02])
+                if np.ptp(q[:, 0]) > .6: more.append(panel(M, (q - (0, z[0])) * (1, o.slope), (), True))
+        if more: b.add(more, inside if inside is not None else paint, **{'fine': .6, **{n: k[n] for n in ('fine', 'at') if n in k}})
     def share(b, *a, fine=1., **k): super().share(*a, fine=fine * b.sharp, **k)
 def lying(c, a):
     """Where snow comes to lie: a closed soft cover on all that looks up and sees the sky, as on the roofs of the original, through which here and there one sees a breath of what is below; a little less on edges. A paint takes some of it away with c.lies. The drawing lays sand by the same number, and sand made dark roofs as pale as the desert: what we write has holes for it (`write`), and on such things no sand lies."""
@@ -141,7 +149,7 @@ BAGS = dict(cbmogdis08='03', cbmogdis07='1 2 03', cbmogdis06='1 2 03', cbmogdis0
             cbthouse06='1 ' + ' '.join(f'{i:02}' for i in (4, 5, 6, *range(16, 29))), cbthouse07='2 ' + ' '.join(f'{i:02}' for i in (1, *range(3, 15))), cbthouse08=' '.join(f'{i:02}' for i in (1, 5, *range(7, 12), 13, 14, 16, *range(18, 34))))
 def stays(house): return ['POLE', *(f'HOUSECOLOR0{i}' for i in range(1, 5)), *(['HOUSECOLOR'] if house in ('cbthouse04', 'cbthouse06', 'cbthouse07', 'cbthouse08', 'cbthouse10', 'cbmogdis05') else []), *(['SNDBG'] if house == 'cbthouse07' else []), *(f'SNDBG{i}' for i in BAGS[house].split())]
 COPE, SILL = rgb(158, 142, 110), rgb(170, 158, 130)
-PAINTS = dict(wood=rgb(134, 90, 58), sea=rgb(42, 108, 112), green=rgb(50, 76, 48), blue=rgb(44, 88, 98), brown=rgb(104, 76, 50), grey=rgb(128, 126, 116), pale=rgb(164, 160, 140))
+PAINTS = dict(wood=rgb(134, 90, 58), umber=rgb(98, 56, 34), sea=rgb(42, 108, 112), green=rgb(50, 76, 48), blue=rgb(44, 88, 98), brown=rgb(104, 76, 50), grey=rgb(128, 126, 116), pale=rgb(164, 160, 140))
 GLOW_, PALER = rgb(255, 222, 78), rgb(255, 240, 140)
 
 
@@ -256,13 +264,14 @@ def screen(wide, high, colour=(.50, .42, .37), light=True):
         if light: c.glow = c.glow + GLOW_ * (.42 * step(high * .9, high * .2, v))[:, None]
     return fill
 @functools.cache
-def bay(wide, high, door='brown', light=True):
-    """What stands in a tall pointed niche of cream stone: a carved pale field, in it a smaller pointed arch with its moulding and a dark door, and over that a small window of pale tracery"""
+def bay(wide, high, light=True, down=1.5):
+    """What stands in a tall pointed niche of cream stone: a carved pale field, in it a smaller pointed arch with its moulding and a closed door of pale olive wood, and over that a small window of pale tracery. down: so far its foot is in the ground, or one sees a bright sill before the door"""
     def fill(c, u, v):
-        x = np.abs(u - wide / 2); field = rgb(198, 186, 146); c.lay(c.all, field); blotch(c, 1.06, .92, .2, 5); dw, dh = wide * .40, high * .56
+        v, high_ = v - down, high - down; x = np.abs(u - wide / 2); field = rgb(198, 186, 146); c.lay(c.all, field); blotch(c, 1.06, .92, .2, 5); dw, dh = wide * .40, high_ * .56
         def far(w, h, r): k = np.clip((v - (h - r)) / r, 0, 1); return np.maximum(x - w * np.sqrt(np.clip(1 - k ** 1.5, 0, 1)), v - h)
-        d = far(dw, dh, dw * 1.35); c.lay(.75 * band(.15, .75, d, .1), rgb(226, 216, 178)); c.lay(.6 * band(.75, 1.05, d, .1), rgb(112, 98, 64)); c.lay(.35 * step(.44, .3, np.abs(((u + v) / 1.5) % 1 - .5) + np.abs(((u - v) / 1.5) % 1 - .5)) * step(1.2, 1.5, d) * (v > dh * .55), rgb(140, 126, 88)); inside = step(.15, 0, d); c.lay(inside, rgb(70, 58, 36)); c.lay(.6 * inside * step(dh * .35, dh * .95, v), DARK * .7); c.col = c.col * (1 - .45 * inside * np.exp(-(x / .16) ** 2))[:, None]
-        m = high * .735; w, h = wide * .25, high * .085; e = np.maximum(x - w, np.where(v > m, np.hypot(x, v - m) - w, m - h - v)); pane = step(-.05, -.2, e) * step(.12, .26, np.minimum(np.abs(x), np.abs(v - m))); c.lay(.8 * step(.5, .35, e), rgb(222, 214, 180)); c.lay(pane, rgb(52, 54, 50)); light and setattr(c, 'glow', c.glow + GLOW_ * (.9 * pane)[:, None]); c.lay(.22 * step(high * .86, high, v), DARK); c.lies -= 1
+        d = far(dw, dh, dw * 1.35); c.lay(.75 * band(.15, .75, d, .1), rgb(226, 216, 178)); c.lay(.6 * band(.75, 1.05, d, .1), rgb(112, 98, 64)); c.lay(.35 * step(.44, .3, np.abs(((u + v) / 1.5) % 1 - .5) + np.abs(((u - v) / 1.5) % 1 - .5)) * step(1.2, 1.5, d) * (v > dh * .55), rgb(140, 126, 88))
+        inside = step(.15, 0, d); c.lay(inside, rgb(148, 133, 92)); joints_ = np.abs((u / .9) % 1 - .5) * .9; c.col = c.col * (1 - inside * (.13 * step(.14, .05, joints_) + .30 * np.exp(-(x / .16) ** 2) + .12 * band(dh * .30, dh * .36, v, .1)))[:, None]; c.lay(.85 * inside * band(-.75, -.02, d, .12) * step(dh * .42, dh * .55, v), rgb(44, 36, 22)); c.lay(.35 * inside * step(dh * .5, dh * .95, v), rgb(66, 54, 32))
+        m = high_ * .735; w, h = wide * .25, high_ * .085; e = np.maximum(x - w, np.where(v > m, np.hypot(x, v - m) - w, m - h - v)); pane = step(-.05, -.2, e) * step(.12, .26, np.minimum(np.abs(x), np.abs(v - m))); c.lay(.8 * step(.5, .35, e), rgb(222, 214, 180)); c.lay(pane, rgb(74, 76, 68)); light and setattr(c, 'glow', c.glow + GLOW_ * (.9 * pane)[:, None]); c.lay(.22 * step(high_ * .86, high_, v), DARK); c.lies -= 1
     return fill
 
 
@@ -331,7 +340,7 @@ def roof_of(b, plan, z, top, thick=1.5, hurt=(), holes=(), paint=None, cope=None
     """The field of a flat roof at z inside walls that go up to `top`, and the coping on them. hurt: as the bites of the walls. holes: outlines, with rafters in them."""
     edge = aged(cope if cope is not None else COPE); line = shrink(plan, -over); gone = [(x, y, r_ * 1.02) for x, y, r_, h in hurt if h < top - .8]; runs_ = toolbox.runs(line, gone) if gone else None
     for path in [line] if runs_ is None else runs_: worn(b, path, (top - .9, top), thick + over * 2, 0, .35, 0, runs_ is None, (), wave, 9., r, edge, low=max(z, top - 1.4), seed=seed)
-    M = put((0, 0, z)); low = [(x, y, r_ * .95) for x, y, r_, h in hurt if h < z]; field = bitten(shrink(plan, thick - .1), low, 2); b.add([panel(M, field, holes)] + [rim(M, h, 1., False) for h in holes] + ([rim(M, field, 1.)] if low else []), paint)
+    M = put((0, 0, z)); low = [(x, y, r_ * .95) for x, y, r_, h in hurt if h < z]; field = bitten(shrink(plan, min(thick - .1, 1.)), low, 2); b.add([panel(M, field, holes)] + [rim(M, h, 1., False) for h in holes] + ([rim(M, field, 1.)] if low else []), paint)
     for h in holes: m, s = h.mean(0), np.ptp(h, axis=0) / 2; b.rods([((m[0] - s[0] * 1.15, m[1] + q * s[1], z - 1), (m[0] + s[0] * (1.15 if i != 1 else .2), m[1] + q * s[1] * .7, z - (1 if i != 1 else 5))) for i, q in enumerate((-.55, .05, .6))], .45, TIMBER * .7, 5)
 def hip(b, x, y, z, high, over=.6, paint=None, ridge=None, holes={}, at=None, seed=1):
     """A roof of four slopes that meet in a point. holes: {number of the slope (0: -Y, 1: +X, 2: +Y, 3: -X): outlines in it, x along its eaves from the middle, y up it}"""
@@ -431,6 +440,15 @@ def grimy(b, top, much=.55, reach=1., seed=8, level=.36):
             c.col = c.col * (1 - dirt[:, None] * V(.56, .60, .64)) * (1 - film[:, None] * V(.50, .54, .57)); c.col = mix(c.col, np.minimum(SOOT * (.7 + .8 * fine)[:, None], c.col), core); c.glow = c.glow * (1 - .55 * core)[:, None]; c.lies -= .34 * film + .38 * core + .16 * dirt
         return skin
     for p in b.pieces: p.paint = over(p.paint)
+def flaked(paint, pale=rgb(210, 196, 166), much=1., seed=3, flat=True):
+    """A wall or a roof that was hit: its plaster has come off in patches with sharp pale edges, and one sees the lime below"""
+    def skin(c):
+        paint(c); w = np.abs(c.N[:, 2]) < .6; n = cloud(c.P * V(1, 1, 1.5), .25, seed + 50, 2) + .16 * (cloud(c.P, .8, seed + 51, 2) - .5); k = .635 - .05 * much; m = step(k, k + .012, n) * (1 if flat else w); rim_ = band(k - .016, k + .004, n, .006) * (1 if flat else w); c.lay(.6 * rim_, c.col * .45); c.lay(.9 * m, pale * (.80 + .26 * cloud(c.P, .5, seed + 52, 2))[:, None] * (1 + .12 * w)[:, None]); c.col = np.clip(c.col, 0, 1)
+    return skin
+def sunny(paint, k):
+    """For what lies back in a wall and is light all the same: the shade that the toolbox lays there is taken back"""
+    def skin(*a): paint(*a); c = a[0]; c.col = c.col * k; c.col = c.col / np.maximum(c.col.max(1), 1)[:, None]
+    return skin
 def strewn(b, places, colour, seed=3, size=(1.2, 3.2)):
     """(x, y, radius or (along x, along y), how high, how many pieces): rubble before the foot of a wall, and broken pieces that lie farther out."""
     for i, (x, y, r, high, n) in enumerate(places): pile(b, (x, y, 0), r, high, colour, seed + i, n, size)
