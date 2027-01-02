@@ -102,6 +102,8 @@ const signal = (name: 'SIGSTOP' | 'SIGCONT' | 'SIGKILL'): void => { for (const p
 class Enough extends Error {}
 
 const WIDTH = 800, HEIGHT = 600
+/** Bytes that one notices on a thin line */
+const FETCHED = 30_000
 /** Texts that somebody has to read come with a picture: those of the page, of boxes, of the window for who is gone, and the lines of the game and of the room. */
 const IMPORTANT = /^(page, |message|line of)|Box\.wnd|Disconnect/
 const MOST_PICTURES = 80
@@ -179,7 +181,13 @@ class Visitor {
       if (message.type() === 'error' && !/ERR_NAME_NOT_RESOLVED|favicon/.test(message.text())) say({ kind: 'trouble', what: `the page's console: ${message.text().slice(0, 300)}` })
     })
     page.on('dialog', dialog => void dialog.accept().catch(() => {}))
+    // While a match runs, the line is for the match.
+    page.on('requestfinished', request => void request.sizes().then(({ responseBodySize: size }) => {
+      if (this.isPlaying && size > FETCHED && /^https?:/.test(request.url())) say({ kind: 'did', what: `fetches ${Math.round(size / 1000)} KB while he plays: ${new URL(request.url()).pathname.slice(-60)}` })
+    }, () => {}))
   }
+  /** His match runs. */
+  private isPlaying = false
   /** The link, as somebody opens it who has it in a chat. */
   private async visit(to: string): Promise<void> {
     const { door, browser } = this.options
@@ -355,6 +363,7 @@ class Visitor {
       say({ kind: 'match', game, place: me, engine: news.engine })
       say({ kind: 'did', what: `shows from now on what one machine says of match ${game}` })
     }
+    this.isPlaying = place === 'match'
     if (place === 'match') {
       this.lastFrame = news.frame
       return this.during(news, isWatching)

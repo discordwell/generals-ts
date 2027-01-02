@@ -199,6 +199,18 @@ test('everybody has a ticket before the last frame, and the machine leads when t
   }
 })
 
+test('a room in the public list goes over to a server and never to the computer of a player, and one that is entered by its link to either', () => {
+  for (const isListed of [true, false]) for (const isServer of [true, false]) {
+    const { company, machine, part, runs } = evening(3, { values: isListed ? { online: '1' } : {} })
+    if (!isServer) machine.free = machine.on = { token: toHex(company.tokens[2]!) }
+    company.wait(70)
+    part(1)
+    part(1)
+    const goesOver = isServer || !isListed
+    assert.deepEqual([machine.led.length, runs(), company.room.phase], [goesOver ? 1 : 0, goesOver ? (isServer ? 'server' : 'person') : undefined, 'playing'], `${isListed ? 'in the list' : 'by link'}, ${isServer ? 'a server' : 'a player'}`)
+  }
+})
+
 test('a map of the host goes to the machine with the match, and without it the match stays with the pages', () => {
   for (const hasCome of [true, false]) {
     const { company, machine, part } = evening(3, { values: { mapCRC: '7 7 7', map: 'userdata/maps/mine/mine.map' }, file: hasCome ? Uint8Array.of(5, 6, 7) : undefined })

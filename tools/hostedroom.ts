@@ -12,6 +12,7 @@
  * --one            with ONE_RUNS (src/net/runs.ts) as the lead will turn it on: the room says who runs the game. For more than eight, who do not choose it, there is tools/evening.ts
  * --over           each page works the match out, as usual, and while it runs one bit of the guest's game is turned twice (src/net/goesover.ts): the second time the match goes over to the machine, and is played there to its end. It says how long
  *                  each page had nothing new to show. 'rust/x wasm web' has to have made the engine before
+ * --computers N    so many hard computers play too, on the first map with starts for eight: then it is a war into which --over falls
  * --dies           two machines stand by for each other. In the middle of the first match both ask for a pause, and in it the one that plays is killed: the match goes on at the other one, nobody reads that it is paused, and the orders of both count
  * --buttons        a match before the others, in which the host does with his own buttons what he can do: 'Back to 1:00' when there is such a state, and 'End match' a while later
  * --at https://A   at the address of an evening that stands already (tools/evening-side.ts), with its relays and machines. The pages get the game as guests do, who choose its folder
@@ -41,7 +42,7 @@ import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  page: { type: 'boolean', default: false }, each: { type: 'boolean', default: false }, dies: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, one: { type: 'boolean', default: false }, over: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
+  computers: { type: 'string', default: '0' }, page: { type: 'boolean', default: false }, each: { type: 'boolean', default: false }, dies: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, one: { type: 'boolean', default: false }, over: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
 const { at } = values, root = resolve(import.meta.dirname, '..'), folder = at ? resolve(given) : withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
@@ -126,13 +127,27 @@ async function goesOver(players: readonly Player[]): Promise<void> {
   for (const { game } of players) await game.evaluate(`void (globalThis.seen = [], setInterval(() => {
     seen.push([performance.now(), self.guest?.letters?.ran > 0 ? 1 : 0, Engine.G.TheGameLogic.getFrame()])
   }, 10))`)
-  const spoil = (seed: number): Promise<void> => second.game.ask(seed => void (self as unknown as { rust: { spoil(seed: number): string } }).rust.spoil(seed), seed)
+  // Not each bit counts: what is written anew in the next step nobody ever finds.
+  let seed = 7
+  const spoil = async (): Promise<void> => {
+    for (const before = partings; partings === before; seed += 2) {
+      if (seed > 60) throw new Error('no bit is noticed')
+      second.say(`another bit: ${await second.game.ask(seed => (self as unknown as { rust: { spoil(seed: number): string } }).rust.spoil(seed), seed)}`)
+      for (const until = performance.now() + 15_000; partings === before && performance.now() < until;) await sleep(100)
+    }
+  }
   await sleep(Number(values.minutes) * 60_000)
-  await spoil(7)
+  await spoil()
   await sleep(20_000)
   if (await second.game.evaluate('self.guest != null')) throw new Error('it went over the first time')
   second.say('has healed once')
-  await spoil(3)
+  await spoil()
+  const many = await Promise.all(players.map(({ game }) => game.ask(() => {
+    let count = 0
+    for (let object = Engine.G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) count++
+    return count
+  })))
+  console.log(`so many things are on the pages when it goes over: ${many.join(' and ')}`)
   for (const player of players) await player.until('the first frame that the machine says', () => player.game.evaluate('self.guest?.letters?.ran > 30'), 90)
   for (const { game, name } of players) {
     const seen = await game.evaluate<[number, number, number][]>('seen'), at = seen.findIndex(([, by]) => by === 1), from = seen.findLastIndex(([,, frame], i) => i < at && frame !== seen[at - 1]![2]) + 1
@@ -193,12 +208,14 @@ values.twins ||= values.named
 Object.assign(process.env, values.page ? { ONE_RUNS: '1' } : { MACHINES: [port, ...(values.dies ? [port + 1] : [])].map(port => `ws://127.0.0.1:${port}`).join('+'), MACHINES_KEY: key, ...((values.one || values.over) && { ONE_RUNS: '1' }) })
 const { address, ticket, kill, end } = at ? servedThere() : values.twins ? await serveByTwins() : await serveHere()
 const players: Player[] = []
+/** So often a page has said that it had parted from the others. */
+let partings = 0
 /** So often the page that plays a match along has come to something else than the one that leads. */
 let parted = 0
 try {
   for (const name of ['host', 'guest']) {
     const code = players[0] ? await players[0].game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code) : ''
-    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket || (values.pass && !players[0] ? `pass=${values.pass}` : '')}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, rust: values.over ? '1' : undefined, isByHand: values.twins || at !== '', browserWords: values.browser.split(' ').filter(Boolean), onMessage: text => { if (/another state than the one that leads/.test(text)) ++parted; if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
+    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket || (values.pass && !players[0] ? `pass=${values.pass}` : '')}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, rust: values.over ? '1' : undefined, isByHand: values.twins || at !== '', browserWords: values.browser.split(' ').filter(Boolean), onMessage: text => { if (/another state than the one that leads/.test(text)) ++parted; if (/This machine had parted/.test(text)) ++partings; if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
     const player = new Player(game, name)
     await player.until('the menu', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 120)
     await game.evaluate(`void (self.eyes = (${makeEyes})())`)
@@ -246,6 +263,17 @@ try {
     if (!line.startsWith('Runs on ')) process.exitCode = 1
   }
   if (values.original) await first.game.ask(() => Engine.G.TheLAN!.RequestGameSetting('rules', Engine.RULES_ORIGINAL))
+  if (Number(values.computers) > 0) {
+    await first.game.ask(() => Engine.G.TheLAN!.RequestMap([...Engine.G.TheMapCache!].find(([, { m_numPlayers, m_isMultiplayer }]) => m_isMultiplayer && m_numPlayers === 8)![0]))
+    await sleep(3000)
+    await first.game.ask(count => {
+      const lan = Engine.G.TheLAN!
+      lan.RequestFill('computer', 'hard')
+      for (let slot = 2 + count; slot < 8; slot++) lan.m_lobby.tell({ kind: 'slot', slot, becomes: 'closed' })
+    }, Number(values.computers))
+    await sleep(3000)
+    console.log(`in the room: ${await first.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.seats.filter(({ place }) => place < 8).map(({ kind, values }) => `${kind} ${values.get('level') ?? ''}`.trim()).join(', '))}`)
+  }
   if (values.buttons) {
     await Promise.all([first.robot.sit(1, 2), second.robot.sit(2, 2)])
     const { page } = first.game

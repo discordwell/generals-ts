@@ -99,6 +99,8 @@ What heals once may not heal for ever: a computer whose memory turns bits does i
 4. **An order that was on its way** comes to the relay and not into any of its frames. It hands these on to the machine, for five seconds. So none is lost, and none counts twice.
 5. **What somebody has seen before** and does not see now he keeps in mind as it stands at that moment, since no page says to others how it was when he saw it last (`PartitionManager::beginsToRemember`).
 
+**In a room that stands in the public list a match never goes over to the computer of a player,** only to a server: anybody can bring it about by saying twice that his game is another one, and from then on one computer alone decides. There it goes on as it is, and who is out of step for good is told so and watches. In a room that one enters by its link, among friends, it goes over, and all read in that moment whose computer it is.
+
 On the computer of a player it goes on only with somebody who was not out of step himself. Where two differ and nobody can know who is right that is the host. What somebody says who only watches moves nothing.
 
 It stays as it was by the rules Original, where somebody who is gone loses (Tournament), with a mod or a map of a pack, where a page among those who play has not the engine in Rust, and where no machine is free. After the match the room is one like any other, and each page works the next one out.

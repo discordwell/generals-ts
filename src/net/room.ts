@@ -1687,7 +1687,8 @@ export class RelayRoom {
     if (!this.oneRuns || !machines || this.played || game?.phase !== 'playing' || !game.hasStates || values.get('rules') !== '1' || values.get(OTHER_GAME) || values.get('mapOf') === 'pack') return false
     if (this.nameOfMap() !== '' && !this.map) return false
     const free = game.whenGone === 'lost' || game.whenGone === 'allies' || this.next < this.triesAgainAt ? null : this.free
-    if (free === null) return false
+    // Anybody can bring it about, by saying twice that his game is another one, and one computer decides from then on. Among friends that may be a player's. In a room that strangers find in the list it is a server's or nobody's.
+    if (free === null || (values.get(LISTED) && this.runnerOn(free) !== SERVER)) return false
     this.overOn = free
     this.over = GoesOver.begin(game, machines, this.nameOfMatch, purpose, this.settingsNow, joined(this.map?.pieces ?? []), slotsIn(this.setupNow), this.next)
     return this.over !== null
