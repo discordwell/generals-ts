@@ -165,17 +165,20 @@ With them it is no rare find but the rule: what they wear was at hand, and of te
 - **Hat, shirt, trousers and shoes are drawn each for itself,** and every mixture of them sits right: all that is worn above lies on the same trunk, no hat comes nearer to a head than its hair, and what shows skin brings that skin along. All of a kind have one skin.
 - **Each kind keeps what one knows it by:** the rebel a cloth of the army's colour round head or neck, two yellow straps and his gun; the worker hammer and crate; the terrorist his block and his pack; the tunnel defender launcher, pack and mantle.
 - **Each piece carries as much of the army's colour as those with which it takes turns.** Who has a white shirt has a cloth of it round his hips, and who has a grey hat a large one round his shoulders. Apart from it nothing large is a warm red-brown or orange: on orange sand that took the men of a blue army for those of a red one.
+- **One sees their beards:** of ten rebels two at most have a cloth before the face.
 - **Trousers are bright from the knee down,** since each man stands in his own dark spot.
 - **A form stands in a file once,** however many cloths it is painted in: three heads and one cut of hair carry eight faces (`Piece` in `kit.py`). `gla.lighter` leaves out the same rows in all of them. Each further cloth costs 1 to 2 KB.
 
 | Who | What takes turns | Rare, one in how many |
 |---|---|---|
+| Rebel | 8 faces, 5 heads, 8 shirts, 5 trousers, 4 kinds of shoes | the cloth over his face, 8; nothing on his head but a band, 10; bare feet, 10; a welder's mask pushed up, 30; socks in his sandals, 25; sunglasses, 14; a bag, 7; beads round the stock, 10 |
 | Worker | 7 faces, 4 heads, 4 shirts, 2 trousers, 3 shoes | short shorts with long socks, 6; one sandal alone, 25 |
 | Tunnel defender | 8 faces, 5 heads, 3 jackets, 4 trousers | |
 | Stinger soldier | 8 faces, 5 heads, 3 waistcoats, 4 trousers | |
 | Terrorist | 8 faces, 5 heads, 4 shirts, 4 trousers | |
 | Hijacker | 8 faces, 4 heads, 4 coats, 3 trousers, 3 shoes | |
 | Saboteur | 4 hoods, 3 things on his brow, 4 trousers, 3 packs | |
+| Toxin rebel | 3 masks, 3 heads, 3 sleeves, 4 trousers | |
 
 ## How they move
 

@@ -106,7 +106,16 @@
     },
     // With the GLA no two are alike: hat, shirt, trousers and shoes are drawn each for itself, and every mixture of them sits right.
     "the GLA's soldiers": { face: { mesh: "a", often: "in turns" } },
-    "toxin rebel": { mask: { mesh: "a", often: "in turns" } },
+    "toxin rebel": {
+      mask: { mesh: "a", often: "in turns" },
+      hat: { mesh: "h", often: "in turns" },
+      sleeves: { mesh: "s", often: "in turns" },
+      trousers: { mesh: "p", often: "in turns" },
+      "bright belt": { mesh: "x:1", often: { veteran: "all" } },
+      "rings of grenades": { mesh: "t:1", often: { elite: "all" } },
+      "cartridges round his arms": { mesh: "u:1", often: { elite: "all" } },
+      "guards on his shoulders": { mesh: "r:1", often: { heroic: "all" } },
+    },
     "ranger": {
       gear: { mesh: "b", often: "in turns" },
       ace: { mesh: "c:1", often: "1 in 12", needs: "helmet" },
@@ -163,10 +172,13 @@
       "large helmet": { mesh: "d:2", often: "1 in 30", moves: "helmet" },
     },
     "pilot": {
-      board: { mesh: "b", often: "in turns" },
+      // 2027-01-02, asked for so: the pilot whom a film throws out of the burning Comanche (America's second mission of the first game) has no steering wheel in his hand. There it turns serious, and a joke has no place.
+      // All who are called CINE_.. have the pad for notes, whoever has that has no wheel, and of the others every second one has it: so it is one in four, as before. Do not turn that back.
+      "pad for notes": { mesh: "b:1", kind: "CINE_", excludes: "wheel" },
+      "pocket": { mesh: "b:2", often: "in turns" },
       shark: { mesh: "c:1", often: "1 in 10" },
       silk: { mesh: "d:1", often: "1 in 12" },
-      wheel: { mesh: "e:1", often: "1 in 4", moves: "wheel" },
+      wheel: { mesh: "e:1", often: "1 in 2", moves: "wheel" }, // one in four, see above
       visor: { mesh: "v", often: "in turns" },
       strokes: { mesh: "x:1", often: { veteran: "all" } },
       "more strokes": { mesh: "t:1", often: { elite: "all" } },
@@ -185,7 +197,24 @@
       tape: { mesh: "c:1", often: "1 in 11" },
       duck: { mesh: "d:1", often: "1 in 25" },
     },
-    "rebel": { shirt: { mesh: "b", often: "in turns" } },
+    "rebel": {
+      "welder's mask": { mesh: "h:7", often: "1 in 30" },
+      "cloth over his face": { mesh: "h:2", often: "1 in 8" }, // one should see the beards: no more than this
+      "bare head": { mesh: "h:6", often: "1 in 10" }, // dark hair is found less soon than a hat of the army's colour
+      hat: { mesh: "h", often: "in turns" },
+      shirt: { mesh: "s", often: "in turns" },
+      trousers: { mesh: "p", often: "in turns" },
+      "bare feet": { mesh: "f:5", often: "1 in 10" },
+      "socks in sandals": { mesh: "f:6", often: "1 in 25" },
+      shoes: { mesh: "f", often: "in turns" },
+      sunglasses: { mesh: "e:1", often: "1 in 14", excludes: "cloth over his face" },
+      bag: { mesh: "g:1", often: "1 in 7" },
+      beads: { mesh: "k:1", often: "1 in 10" },
+      "bright belt": { mesh: "x:1", often: { veteran: "all" } },
+      "rings of grenades": { mesh: "t:1", often: { elite: "all" } },
+      "cartridges round his arms": { mesh: "u:1", often: { elite: "all" } },
+      "guards on his shoulders": { mesh: "r:1", often: { heroic: "all" } },
+    },
     "worker": {
       "short shorts": { mesh: "p:2", often: "1 in 6" },
       trousers: { mesh: "p", often: "in turns" },

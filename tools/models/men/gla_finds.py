@@ -93,13 +93,13 @@ CHECKED = (rgb(232, 226, 206), rgb(240, 236, 222), rgb(206, 198, 176))
 def checked_cloth(m, scarf=True):
     """A pale cloth with lines of the army's colour across each other, tied behind; the one round his neck has all of it."""
     tied_behind(m, CHECKED, scarf=False); scarf and small_scarf(m)
-    for n in ('kerchief', 'kerchief-knot', 'kerchief-fall'): repaint(m.part(n), lambda c: c.lay(.92 * np.maximum(band(.0, .15, c.s % .46, .014), band(.0, .15, c.t % .46, .014)), ARMY, .9, team=True))
+    for n in ('kerchief', 'kerchief-knot', 'kerchief-fall'): repaint(m.part(n), lambda c: c.lay(.92 * np.maximum(band(.0, .22, c.s % .50, .014), band(.0, .22, c.t % .50, .014)), ARMY, .9, team=True))
 def olive_cap(m, cloth=True, close=1.):
-    """An old cap sewn out of eight pieces, every other one of them in the army's colour; the peak as well."""
-    old_cap(m, OLIVE, scarf=False, close=close); cloth and shoulder_cloth(m); repaint(m.part('cap'), lambda c: c.lay(step(-.06, .06, np.cos(4 * np.arctan2(c.y, c.x + .05))) * (c.u > c.row(3)), ARMY * .97, .9, team=True)); repaint(m.part('cap-peak'), lambda c: c.lay(c.all, ARMY * .9, .9, team=True))
+    """An old cap of the army's colour into which four narrow olive pieces have been sewn, since his head is larger than his father's."""
+    old_cap(m, OLIVE, scarf=False, close=close); cloth and shoulder_cloth(m); repaint(m.part('cap'), lambda c: c.lay(step(-.68, -.56, np.cos(4 * np.arctan2(c.y, c.x + .05))) * (c.u > c.row(3)), ARMY * .97, .9, team=True)); repaint(m.part('cap-peak'), lambda c: c.lay(c.all, ARMY * .9, .9, team=True))
 def grey_woollen(m):
     """A grey woollen hat; its edge that is turned up and a broad ring above it are in the army's colour."""
-    woollen_hat(m, GREYISH, scarf=False); shoulder_cloth(m); repaint(m.part('woolly'), lambda c: (c.lay(np.maximum((c.u < c.row(5)) * 1., band(.34, .74, (c.u - c.row(5)) / (1 - c.row(5)), .01)), ARMY, .95, team=True), c.__setattr__('col', c.col * np.where(c.u < c.row(5), .90 + .05 * np.sin(c.v * 2 * np.pi * 34), 1)[..., None])))
+    woollen_hat(m, GREYISH, scarf=False); shoulder_cloth(m); repaint(m.part('woolly'), lambda c: (c.lay(np.maximum((c.u < c.row(5)) * 1., band(.30, .78, (c.u - c.row(5)) / (1 - c.row(5)), .01)), ARMY, .95, team=True), c.__setattr__('col', c.col * np.where(c.u < c.row(5), .90 + .05 * np.sin(c.v * 2 * np.pi * 34), 1)[..., None])))
 def old_cap(m, colour=None, scarf=None, close=1.):
     """An old cap with a soft crown and a peak, washed until only the army's colour was left of it. close: less than 1 for who has a sight before his eye or a pack behind his head."""
     flat_cap(m, army=colour is None, colour=colour); small_scarf(m, colour, scarf)
@@ -155,13 +155,7 @@ def sleeves(m, hem, cloth, loose=1., lean=.90, name='arm'):
 def striped(c, pale=rgb(240, 232, 210), every=.60, wide=.15):
     """A football shirt: the army's colour with narrow pale stripes, lengthwise on the trunk and across on the arms. It belongs to no club."""
     c.lay(c.all, ARMY, .8, team=True); q = np.abs(c.y); d = np.abs((q + every / 2) % every - every / 2); c.lay(.96 * (1 - step(wide / 2 - .012, wide / 2 + .012, d)), pale, .8)
-def in_the_sun(m, paint):
-    """The trunk without a shirt, its hips in the cloth of his trousers. paint: more on it."""
-    return bare_trunk(m, thin_cloth(m), paint)
 def open_waistcoat(m, colour): bare_trunk(m, thin_cloth(m)); waist_cord(m); return waistcoat(m, bare_arms(m, lean=.84, paint=bands), colour)
-def guarded(c, leather=rgb(54, 48, 44)):
-    """A broad strip of the army's cloth tied round the upper arm, and leather round the wrist."""
-    mob.band_on(c, 2.05, 2.95); c.lay(band(4.95, 5.95, c.y, .015), leather, .8, .05); [seam(c, c.y - q, .03, .02, .12) for q in (5.12, 5.45, 5.78)]
 def bands(c): leather = rgb(70, 58, 50); c.lay(band(5.30, 5.85, c.y, .015), leather, .8, .05); [seam(c, c.y - q, .03, .02, .12) for q in (5.40, 5.75)]; c.lay(band(2.62, 2.84, c.y, .015), leather, .8, .04)
 def worker_undershirt(m, colour=rgb(240, 214, 150)):
     """An undershirt that was white once."""
@@ -185,59 +179,66 @@ def waistcoat_on(c, open_=.34):
     """A waistcoat in the army's colour over whatever is there."""
     on = c.rows(7, 15, .004) * (1 - (c.x > 0) * step(-.03, .03, open_ + (c.z - 9.1) * .10 - np.abs(c.y))); c.H *= 1 - .3 * on; c.lay(on, ARMY * .96, .9, .05, team=True)
 def his_shoulders(c, until=2.71): on = 1 - step(until - .03, until + .03, c.y + .08 * np.sin(c.v * 12.6)); c.lay(on, ARMY * .96, .9, .03, team=True)
-def shirt_and_waistcoat(m, colour=rgb(34, 33, 38), rolled=False):
-    """A long dark shirt and over it a waistcoat in the army's colour."""
-    cloth = one_cloth(colour); hung_over(m, cloth, 6.1, waistcoat_on); sleeves(m, 3.95 if rolled else 5.8, lambda c: (cloth(c), his_shoulders(c), rolled and [seam(c, c.y - q, .05, .03, .16) for q in (3.62, 3.78)]), loose=1.1)
+# From afar one finds a rebel by black arms and a black hem between the army's colour above and the yellow shins below, as in 2003 (the real count, 2 January: what has the army's colour round the hips or bare arms costs a tenth and more). So every top is dark there, and they differ where one looks at them from above: breast, back and shoulders.
+BLACK_CLOTH = rgb(34, 33, 38)
+def dark_sleeves(m, colour=BLACK_CLOTH, upper=None, cuff=True):
+    """Two long dark sleeves. upper: more paint, for what he has over them at the shoulder; cuff: yellow ones."""
+    cloth = one_cloth(colour); sleeves(m, 5.8, lambda c: (cloth(c), upper and upper(c), cuff and c.lay(band(5.34, 5.84, c.y, .02), YELLOW, .9, .03)), loose=1.12)
+def short_sleeve(colour, until=2.95, team=False):
+    """A short sleeve over the long ones."""
+    def paint(c): on = 1 - step(until - .03, until + .03, c.y); c.lay(on, colour, .9, .05, team=team); seam(c, c.y - until + .16, .03, .03, .14)
+    return paint
+def shirt_and_waistcoat(m, colour=BLACK_CLOTH, stripes=None):
+    """A long dark shirt and over it a waistcoat in the army's colour. stripes: thin pale ones, lengthwise; then his shoulders are bare of it, and a strip of the army's cloth is bound round each arm."""
+    plain_ = one_cloth(colour)
+    def cloth(c): plain_(c); stripes is not None and c.lay(.9 * step(.72, .90, np.cos(c.y * 15)), stripes, .9)
+    def upper(c):
+        if stripes is None: return his_shoulders(c)
+        c.lay(.9 * step(.72, .90, np.cos(c.v * 2 * np.pi * 8)), stripes, .9); mob.band_on(c, 1.95, 3.35)
+    hung_over(m, cloth, 6.1, waistcoat_on); dark_sleeves(m, colour, upper)
+def white_shirt(m, colour=rgb(214, 214, 202)):
+    """A short-sleeved shirt that was white, over a black one with long sleeves, and the waistcoat open over both."""
+    dark = one_cloth(BLACK_CLOTH)
+    def white(c): on = c.rows(7, 17, .004); c.lay(on, colour, .9); c.col = c.col * (1 - .16 * cloud(c.P, 1.3, 5, 2))[..., None]; waistcoat_on(c, .34)
+    hung_over(m, dark, 6.1, white); dark_sleeves(m, upper=lambda c: (short_sleeve(colour, 2.50)(c), c.lay(band(2.42, 3.62, c.y, .015), ARMY * .97, .9, .03, team=True)))
 def on_bare_skin(m):
-    """A long waistcoat in the army's colour and nothing under it."""
-    army = one_cloth(ARMY * .97, True)
-    def breast(c): on = (c.x > 0) * step(-.02, .02, .50 + (c.z - 9.1) * .10 - np.abs(c.y)) * (c.z > 8.9); c.H *= 1 - on; c.col = mix(c.col, mob.flesh(c, m.look['skin']), on); c.team = c.team * (1 - on); c.H -= .05 * on; y = np.abs(c.y); c.H += on * (.05 * np.exp(-((y - .5) / .4) ** 4 - ((c.z - 10.8) / .4) ** 4) - .04 * np.exp(-(y / .07) ** 2)); edge = np.abs(.50 + (c.z - 9.1) * .10 - y); seam(c, np.where((c.x > 0) & (on < .5), edge - .12, 9), .025, .02, .14)
-    hung_over(m, army, 7.1, breast); bare_arms(m, lean=.84, paint=guarded)
-def hip_cloth(m):
-    """A large cloth in the army's colour wound round his hips, over a shirt of any other: it hangs from the sash nearly to the knees, its edge aslant before him."""
-    def cloth(c): on = step(.0, .02, 8.9 - c.z); c.H *= .5; c.lay(on, ARMY * .97, .9, team=True); edge = np.where(c.x > 0, c.y - .55 + .42 * (c.z - 7.4), 9); seam(c, edge, .05, .05, .22); c.H += .05 * np.exp(-((edge - .14) / .10) ** 2); c.lay(band(.16, .30, c.z - 6.1, .012), ARMY * .55, .9, team=True)
-    repaint(m.part('skirt'), cloth)
-def long_shirt(m, colour=rgb(178, 184, 180), stripes=None, rolled=True):
-    """A shirt of pale cloth, washed until nobody knows its colour, and round his hips a cloth in the army's. stripes: of this colour, lengthwise."""
-    plain_ = one_cloth(colour, k=.2)
-    def cloth(c): plain_(c); stripes is not None and c.lay(.9 * step(.25, .55, np.cos(c.y * 17)), stripes, .9)
-    def front(c): seam(c, np.where(c.x > 0, c.y, 9), .03, .03, .2); c.lay(c.rows(15, 20, .004), colour * .9, .9)
-    def arm(c): plain_(c); stripes is not None and c.lay(.9 * step(.25, .55, np.cos(c.v * 2 * np.pi * 9)), stripes, .9); c.lay(step(2.58, 2.62, c.y) if rolled else step(4.50, 4.54, c.y), ARMY * .97, .9, .03, team=True); rolled and [seam(c, c.y - q, .05, .03, .16) for q in (3.62, 3.78)]          # the ends of its sleeves are from another one
-    hung_over(m, cloth, 6.1, front); hip_cloth(m); sleeves(m, 3.95 if rolled else 5.8, arm, loose=1.1)
-def undershirt_of_his(m, colour=rgb(178, 184, 180)):
-    """An undershirt that was white, bare arms, and a cloth in the army's colour round his hips."""
-    def cut(c):          # its neck hangs low and round, two straps go over the shoulders, and below the arms it is cut out (mob_parts.undershirt)
-        x, y, z = mob.on_faces(c); y = np.abs(y); low = np.where(x > 0, 10.85, 11.15); neck = np.where(z < low, z - low - .3 * y, .54 * np.sqrt(np.clip((z - low) / .75, 0, 1)) - y); arm = y - 1.10 + .16 * step(10.4, 11.5, z) - 5 * step(10.5, 9.9, z) + .30 * np.exp(-((z - 11.0) / .42) ** 2) * (z > 10)
-        d = blur(np.maximum(neck, arm), 1.2); free = step(-.045, .045, d); c.H *= 1 - step(-.30, -.05, d); c.col = c.col * (1 - .16 * band(-.15, -.05, d, .035))[..., None]; c.col = mix(c.col, mob.flesh(c, m.look['skin']), free); c.team = c.team * (1 - free)
-    hung_over(m, one_cloth(colour, k=.2), 6.1, cut); hip_cloth(m); bare_arms(m, lean=.84, paint=guarded)
+    """The waistcoat in the army's colour and nothing under it; a strip of its cloth round each arm, and black ones wound round the lower arms."""
+    def breast(c): on = (c.x > 0) * step(-.02, .02, .50 + (c.z - 9.1) * .10 - np.abs(c.y)) * (c.z > 8.9); c.lay(c.rows(7, 15, .004), ARMY * .97, .9, team=True); c.H *= 1 - on; c.col = mix(c.col, mob.flesh(c, m.look['skin']), on); c.team = c.team * (1 - on); c.H -= .05 * on; y = np.abs(c.y); c.H += on * (.05 * np.exp(-((y - .5) / .4) ** 4 - ((c.z - 10.8) / .4) ** 4) - .04 * np.exp(-(y / .07) ** 2)); edge = np.abs(.50 + (c.z - 9.1) * .10 - y); seam(c, np.where((c.x > 0) & (on < .5), edge - .12, 9), .025, .02, .14)
+    def arm(c): mob.band_on(c, 1.80, 3.15); q = c.y + .10 * np.sin(c.v * 12.6); on = band(3.55, 5.95, q, .02); c.H *= 1 - on; c.lay(on, BLACK_CLOTH, .9, .05); [seam(c, np.where(on > .5, q - w, 9), .05, .04, .2) for w in (3.95, 4.35, 4.75, 5.15, 5.55)]
+    hung_over(m, one_cloth(BLACK_CLOTH), 6.1, breast); bare_arms(m, lean=.90, paint=arm)
+def undershirt_of_his(m):
+    """An undershirt in the army's colour, worn over a black pullover: the nights are cold."""
+    dark = one_cloth(BLACK_CLOTH)
+    def over(c):          # its neck hangs low and round, two straps go over the shoulders, and below the arms it is cut out (mob_parts.undershirt)
+        x, y, z = mob.on_faces(c); y = np.abs(y); low = np.where(x > 0, 11.05, 11.30); neck = np.where(z < low, z - low - .3 * y, .44 * np.sqrt(np.clip((z - low) / .75, 0, 1)) - y); arm = y - 1.24 + .10 * step(10.4, 11.5, z) - 5 * step(10.5, 9.9, z) + .22 * np.exp(-((z - 11.0) / .42) ** 2) * (z > 10)
+        d = blur(np.maximum(neck, arm), 1.2); on = (1 - step(-.045, .045, d)) * (c.z > 8.6); c.lay(on, ARMY * .97, .9, .05, team=True); c.lay(on * band(-.17, -.05, d, .03), ARMY * .7, .9, team=True)
+    hung_over(m, dark, 6.1, over); dark_sleeves(m, upper=lambda c: mob.band_on(c, 1.85, 3.45), cuff=False)
 def tracksuit_top(m):
-    """The top of a tracksuit in the army's colour: dark at the sides, a collar that stands up, a zip, two pale stripes down each sleeve."""
-    dark = rgb(44, 44, 52)
-    def cloth(c): c.lay(c.all, ARMY * .97, .7, team=True); side = step(1.02, 1.07, np.abs(c.y) + .10 * (c.z < 9)); c.lay(side * (c.z < 10.7), dark, .8)
-    def front(c): c.lay(c.rows(15, 20, .004), dark, .8); c.lay((c.x > 0) * (1 - step(.035, .05, np.abs(c.y))) * (c.z > 8.8), rgb(206, 204, 196), .5, .02); c.lay((c.x > 0) * band(10.42, 10.54, c.z - .25 * np.abs(c.y), .012), PALE, .8)
-    def arm(c): c.lay(c.all, ARMY * .97, .7, team=True); up = np.abs(c.v - .5); [c.lay(band(q - .030, q + .030, up, .006) * (c.y > 1.5), PALE, .8) for q in (.045, .135)]; c.lay(step(5.42, 5.46, c.y), dark, .8)
-    hung_over(m, cloth, 7.1, front); sleeves(m, 5.8, arm, loose=1.1)
-def army_jacket(m, colour=rgb(66, 78, 50)):
-    """An old olive jacket of no army one could name. Its back is gone: a cloth in the army's colour has been sewn in from the collar to the hem."""
+    """The top of a tracksuit: black from the breast down and along the sleeves, the army's colour above and on the shoulders, between them two pale lines that go on down the arms; a collar that stands up, a zip."""
+    dark = rgb(32, 32, 40)
+    def cloth(c): z = c.z - .30 * np.abs(c.y); c.lay(c.all, dark, .7); c.lay(step(9.52, 9.55, z), ARMY * .97, .7, team=True); [c.lay(band(q - .05, q + .05, z, .012), PALE, .8) for q in (9.42, 9.24)]
+    def front(c): c.lay(c.rows(15, 20, .004), dark, .8); c.lay((c.x > 0) * (1 - step(.035, .05, np.abs(c.y))) * (c.z > 8.8), rgb(206, 204, 196), .5, .02)
+    def arm(c): c.lay(c.all, ARMY * .97, .7, team=True); up = np.abs(c.v - .5); c.lay(step(.20, .21, up), dark, .7); [c.lay(band(q - .024, q + .024, up, .006) * (c.y > 1.5), PALE, .8) for q in (.06, .145)]; c.lay(step(4.6, 4.64, c.y), dark, .8)
+    hung_over(m, cloth, 6.1, front); sleeves(m, 5.8, arm, loose=1.12)
+def army_jacket(m, colour=rgb(44, 54, 38)):
+    """An old olive jacket of no army one could name. Its back is gone: a cloth in the army's colour has been sewn in, and so have the shoulders before him."""
     dark = colour * .72; plain_ = one_cloth(colour, k=.2)
-    def cloth(c): plain_(c); on = step(.0, -.06, c.x + .15) * (c.z < 11.95); c.H *= 1 - .3 * on; c.lay(on, ARMY * .97, .9, .03, team=True)
     def patched(c):
-        y = np.abs(c.y); seam(c, np.where(c.x > 0, c.y - .05, 9), .03, .03, .25); q = np.maximum(np.abs(y - .74) - .36, np.abs(c.z - 9.98) - .32) + 9 * (c.x < 0); c.lay(1 - step(-.02, .02, q), colour * 1.16, .9, .05); c.lay((1 - step(-.02, .02, q)) * band(10.06, 10.14, c.z, .01), dark)
-    hung_over(m, cloth, 6.1, patched); sleeves(m, 5.8, lambda c: (plain_(c), c.lay(band(2.1, 3.0, c.y, .012), ARMY * .97, .9, .03, team=True), c.lay(band(5.30, 5.42, c.y, .012), dark)), loose=1.1)
+        y = np.abs(c.y); on = np.maximum(step(.0, -.06, c.x + .15), step(10.50, 10.54, c.z)) * c.rows(7, 15, .004); c.H *= 1 - .3 * on; c.lay(on, ARMY * .97, .9, .03, team=True); seam(c, np.where(c.x > 0, c.y - .05, 9), .03, .03, .25); q = np.maximum(np.abs(y - .74) - .36, np.abs(c.z - 9.90) - .32) + 9 * (c.x < 0); c.lay(1 - step(-.02, .02, q), colour * 1.3, .9, .05); c.lay((1 - step(-.02, .02, q)) * band(9.98, 10.06, c.z, .01), dark)
+    hung_over(m, plain_, 6.1, patched); dark_sleeves(m, colour, upper=lambda c: (c.lay(band(1.95, 3.45, c.y, .012), ARMY * .97, .9, .03, team=True), c.lay(band(5.30, 5.42, c.y, .012), dark)), cuff=False)
 def his_football_shirt(m):
-    hung_over(m, lambda c: (striped(c), c.lay(c.z < 7.28, PALE, .9)), 7.1, lambda c: c.lay(c.rows(15, 20, .004), PALE, .9)); sleeves(m, 3.35, lambda c: (c.lay(c.all, ARMY, .8, team=True), c.lay(step(3.08, 3.10, c.y), PALE, .9)), loose=1.12, lean=.84)
+    """Broad stripes of black and the army's colour, a pale collar, over a black pullover; it belongs to no club."""
+    def stripes(c): on = step(-.35, -.25, np.cos(c.y * 6.3)) * (c.z > 7.4); c.lay(c.all, BLACK_CLOTH, .8); c.lay(on, ARMY, .8, team=True)
+    hung_over(m, stripes, 6.1, lambda c: c.lay(c.rows(15, 20, .004), PALE, .9)); dark_sleeves(m, upper=short_sleeve(ARMY, 3.15, True))
 def sash(m, colour=rgb(207, 205, 46)):
-    def cloth(c): c.lay(c.all, colour, .9); folds(c, c.p.lu * .5, .3, 5, .05, .08, 1.2, (-.2, .2), seed=3)
+    """A black cloth round his waist with a yellow hem: between the army's colour above and the legs he is black, as in 2003."""
+    def cloth(c): c.lay(c.all, BLACK_CLOTH, .9); c.lay(1 - step(8.50, 8.53, c.z + .06 * np.sin(c.v * 12.6 + 1)), colour, .9); folds(c, c.p.lu * .5, .3, 5, .05, .08, 1.2, (-.2, .2), seed=3)
     a = np.array(round_(16)); m.add('sash', np.array([ring((-.03, 0, z), f, b, w, w, 2.3, a) for z, f, b, w in [(8.26, 1.08, 1.16, 1.62), (8.32, 1.22, 1.30, 1.76), (8.76, 1.24, 1.29, 1.74), (9.26, 1.13, 1.15, 1.60), (9.32, .94, .96, 1.42)]]), W_TRUNK, cloth)
 def straps(m, colour=rgb(184, 180, 172)):
     """Two broad yellow straps, straight down as in 2003, and between them two pale pouches before him; behind him they frame the army's colour. One knows the rebel by them, whatever he wears below."""
     def strap(c): c.lay(c.all, YELLOW, .8); seam(c, edge_of(c) - .05, .02, .02, .12)
     for name, y in (('strap', 1), ('strap2', -1)): m.over_chest(name, [(y * .98, 9.2), (y * 1.0, 9.8), (y * .97, 10.5), (y * .92, 11.1), (y * .84, 11.9)], .50, strap, back_=[(y * 1.12, 9.2), (y * 1.14, 9.8), (y * 1.10, 10.5), (y * 1.02, 11.1), (y * .88, 11.9)])
     for i, z in enumerate((9.78, 10.52)): m.pouch(f'mag{i}', (1, 0, z), 1.28, .62, .30, colour=colour, flap=.34, tab=False)
-def cartridges(m, leather=rgb(104, 74, 48)):
-    """A belt of cartridges from the left shoulder to the right hip, before him and behind him."""
-    def rounds(c): c.lay(c.all, leather, .8); d = c.s % .21 - .105; on = (1 - step(.060, .080, np.abs(d))) * band(.16, .84, c.v, .03); c.lay(on, rgb(196, 158, 84), .45, .05); c.lay(on * step(.70, .74, c.v), rgb(150, 104, 66), .5)
-    way = [(-1.35, 9.0), (-.7, 9.7), (.05, 10.45), (.7, 11.2), (.95, 11.85)]; m.over_chest('rounds', way, .52, rounds, back_=way)
 
 # ---------------------------------------------------------------- below
 def wide_trousers(m, **k): loose_trousers(m, thin_cloth(m), **k)
@@ -264,27 +265,39 @@ def bound_shins(m):
     def cloth(c):
         folk.cloth(c, rgb(44, 46, 56), 7, .16); c.lay(step(5.9, 6.2, c.z), rgb(34, 33, 38), .9)          # below his shirt as dark as that, since it is seen there when he bends
         z = c.z + .12 * np.sin(c.v * 2 * np.pi); on = 1 - step(3.95, 4.01, z); c.lay(on, YELLOW, .9, .03); d = (z - 1.0) % .5 - .25; c.H += on * .07 * step(-.25, -.12, d) * (1 - .8 * step(-.1, .25, d)); c.col = c.col * (1 - .16 * on * np.exp(-((np.abs(d) - .25) / .035) ** 2))[..., None]
-    folk.trousers(m, cloth, to=.66, wide=1.0)
-# All trousers are bright from the knee down: he stands in his own dark spot, and dark ones vanish in it.
-DUST = rgb(230, 196, 84)
-def jeans(m, blue=rgb(40, 66, 134)):
-    """Jeans, yellow to the knees with the dust of the road, and a knee that somebody has mended."""
+    legs_of(m, cloth)
+def legs_of(m, cloth, to=.66, k=.24):
+    """Two straight legs, as close as need be below the shirt that hangs over them and wide below it. All long ones have this one form."""
+    leg = folk.trousers(m, cloth, to=to, wide=1.0); N = leg.net; N[..., :2] = V(0, .8) + (N[..., :2] - V(0, .8)) * (1 + k * step(6.1, 4.9, N[..., 2:])); return leg
+# All trousers are black or nearly so above the knee, and yellow cloth of some kind is below it: by that one has known him since 2003, and each man stands in his own dark spot, in which dark shins vanish.
+def yellow_shins(c, top=3.95, slant=.12):
+    """Where it is; it has none of the shade that lies on his legs."""
+    z = c.z + slant * np.sin(c.v * 2 * np.pi); on = 1 - step(top - .03, top + .03, z); c.H *= 1 - .6 * on; c.lay(on, YELLOW * 1.06, .9, .04); c.open = np.maximum(c.open, .85 * on); return z, on
+def bound_shins(m):
+    """Black trousers, and yellow cloth wound round the shins."""
     def cloth(c):
-        folk.denim(blue)(c); n = cloud(c.P, 1.1, 9, 2); q = np.maximum(np.abs(c.y - .84) - .34, np.abs(c.z - 4.62) - .38) + 9 * (c.x < .2); on = 1 - step(-.015, .015, q); c.H *= 1 - on; c.lay(on, rgb(176, 204, 232), .95, .03)
-        c.lay(band(-.10, -.055, q, .008) * (np.sin((c.y + c.z) * 46) > .1), rgb(40, 48, 74), .9, .02); c.col = mix(c.col, DUST * (.90 + .2 * cloud(c.P, 2.2, 3, 2))[..., None], .93 * step(4.55, 3.55, c.z + 1.5 * (n - .5))); seam(c, c.z - 1.06, .03, .03, .2)
-    folk.trousers(m, cloth, to=.66, wide=1.0)
-def tracksuit_trousers(m, colour=rgb(42, 42, 50)):
-    """Black ones with a yellow stripe down the side, tucked into long yellow football socks."""
+        folk.cloth(c, rgb(38, 40, 48), 7, .16); z, on = yellow_shins(c); d = (z - 1.0) % .5 - .25; c.H += on * .07 * step(-.25, -.12, d) * (1 - .8 * step(-.1, .25, d)); c.col = c.col * (1 - .14 * on * np.exp(-((np.abs(d) - .25) / .030) ** 2))[..., None]
+    legs_of(m, cloth)
+def jeans(m, blue=rgb(28, 48, 110)):
+    """Dark jeans with a pale patch on the knee, tucked into yellow stockings."""
     def cloth(c):
-        folk.cloth(c, colour, 7, .12); side = np.abs(c.v - .75); c.lay(1 - step(.055, .065, side), YELLOW, .8); z = c.z + .05 * np.sin(c.v * 12.6); on = 1 - step(3.62, 3.68, z); c.H *= 1 - .6 * on; c.lay(on, YELLOW, .95, .05); c.H += on * .015 * np.sin(c.v * 2 * np.pi * 26); [c.lay(band(q - .09, q + .09, z, .012), colour * 1.1, .95) for q in (3.34, 3.02)]
-    folk.trousers(m, cloth, to=.66, wide=1.0)
-def wide_dark(m, colour=(rgb(40, 84, 62), rgb(52, 102, 76), rgb(30, 66, 48))):
-    """Wide trousers of dark green cloth, lengthened with a broad yellow hem: they were his brother's."""
-    mob.trousers(m, colour, to=.78, wide=.86, cuff=YELLOW, high=2.9)
-def rolled_up(m, colour=rgb(52, 66, 92)):
-    """Trousers rolled up below the knee: the way led through water. The roll shows their bright inner side."""
-    def cloth(c): folk.cloth(c, colour, 7, .14); c.lay(1 - step(4.06, 4.10, c.z), YELLOW, .9, .05); seam(c, c.z - 3.78, .05, .03, .14)
-    N = folk.trousers(m, cloth, to=3.5, wide=1.06).net; N[-4:, :, :2] = V(0, .8) + (N[-4:, :, :2] - V(0, .8)) * .80; N[-2:, :, 2] = np.array([[2.3], [2.2]]); repaint(m.leg, lambda c: c.z.min() < 3.4 and setattr(c, 'col', np.where((c.z < 3.44)[..., None], m.look['skin'] * .95 * V(1.05, 1.02, .96), c.col)))          # his shin is that of his feet from there on
+        folk.denim(blue)(c); q = np.maximum(np.abs(c.y - .84) - .32, np.abs(c.z - 4.66) - .34) + 9 * (c.x < .2); on = 1 - step(-.015, .015, q); c.H *= 1 - on; c.lay(on, rgb(176, 204, 232), .95, .03); c.lay(band(-.10, -.055, q, .008) * (np.sin((c.y + c.z) * 46) > .1), rgb(40, 48, 74), .9, .02); yellow_shins(c, 3.85); folds(c, c.p.lu - 1.2, .8, 6, .05, .12, 1., (-.3, .3), seed=8)
+    legs_of(m, cloth)
+def tracksuit_trousers(m, colour=rgb(34, 34, 42)):
+    """Black ones with a yellow stripe down the side, tucked into long yellow football socks with two black rings."""
+    def cloth(c):
+        folk.cloth(c, colour, 7, .12); side = np.abs(c.v - .75); c.lay(1 - step(.040, .050, side), YELLOW, .8); z, on = yellow_shins(c, 3.95, .04); c.H += on * .015 * np.sin(c.v * 2 * np.pi * 26); [c.lay(band(q - .07, q + .07, z, .012), colour * 1.1, .95) for q in (3.62, 3.34)]
+    legs_of(m, cloth)
+def laced_legs(m, colour=rgb(24, 46, 36)):
+    """Very dark green trousers, yellow cloth round the shins and a dark cord laced crosswise over it."""
+    def cloth(c):
+        folk.cloth(c, colour, 7, .16); z, on = yellow_shins(c, 4.05, .05); w = (c.v * 2) % 1; cord = np.minimum(*(np.abs((c.z * .62 + e * w) % 1 - .5) for e in (1, -1))); k = on * (1 - step(.018, .034, cord)); c.lay(k, rgb(96, 82, 50), .9, .04); c.lay(band(3.92, 4.08, z, .01), rgb(58, 50, 40), .9, .03)
+    legs_of(m, cloth)
+def striped_trousers(m, colour=rgb(36, 38, 50), pale=rgb(150, 160, 176)):
+    """The trousers of his pyjamas, dark with thin pale stripes, and yellow socks."""
+    def cloth(c):
+        folk.cloth(c, colour, 7, .12); c.lay(.85 * step(.80, .94, np.cos(c.v * 2 * np.pi * 9)), pale, .9); z, on = yellow_shins(c, 3.75, .05); c.lay(band(3.45, 3.60, z, .012), PALE, .95); c.H += on * .015 * np.sin(c.v * 2 * np.pi * 26)
+    legs_of(m, cloth)
 
 # ---------------------------------------------------------------- for who has clothes of his own: the same form in other cloth
 JEANS, OLIVE, BLACK, GREY_BLUE, GREEN = (tuple(c * k for k in (1., 1.16, .80)) for c in (rgb(48, 78, 146), rgb(84, 92, 56), rgb(38, 38, 46), rgb(76, 90, 116), rgb(44, 82, 62)))
@@ -299,8 +312,13 @@ def dyed(m, names, colours, stripe=None):
         if stripe is not None: repaint(m.part(n), lambda c: [c.lay(band(q - .022, q + .022, np.abs(c.v - .75), .006), stripe, .9) for q in (.035, .11)])
 
 # ---------------------------------------------------------------- on his feet
+def dusty(m):
+    """The dust of the road lies pale on bare feet and shins: dark ones vanish in his own shadow."""
+    for n in ('foot', 'shin'): repaint(m.part(n), lambda c: (setattr(c, 'col', mix(c.col, rgb(232, 206, 160), .55 * (.7 + .6 * cloud(c.P, 1.6, 9, 2)) * step(3.2, 1.6, c.z))), setattr(c, 'open', np.maximum(c.open, .7))))
 def bare(m, below=3.05): mob.sandals(m, below=below); m.part('foot').paint = lambda c: mob.bare_toes(m, c)
-def sandals(m, leather=rgb(112, 74, 44), below=3.05): mob.sandals(m, below=below, leather=leather); m.part('foot').net = m.part('foot').net
+def dusty_feet(m): bare(m); dusty(m)
+def dusty_sandals(m, leather=rgb(224, 204, 158)): sandals(m, leather); dusty(m)
+def sandals(m, leather=rgb(112, 74, 44), below=3.05): mob.sandals(m, below=below, leather=leather)
 def slippers(m, colour=rgb(222, 206, 166), below=3.05):
     """Slippers of rubber with one broad strap."""
     mob.sandals(m, below=below, leather=colour); old = m.part('foot')
@@ -313,13 +331,13 @@ def one_shoe(m, below=3.05):
 def ankles(m, paint, below=3.05):
     """What one sees above a low shoe when he lifts the foot: the legs of who is in sandals, in something else."""
     first = len(m.parts); mob.sandals(m, below=below); m.parts = [p for p in m.parts[:first]] + [p for p in m.parts[first:] if p.name == 'shin']; m.part('shin').paint = paint
-def suede_boots(m, colour=rgb(206, 190, 158)):
+def suede_boots(m, colour=rgb(228, 214, 184)):
     """Boots of pale suede."""
-    look = m.look; m.look = {**look, 'leather': colour}; first = len(m.parts); m.boots(length=.92, wide=.90, laced=False); m.look = look; m.parts = m.parts[:first] + [p for p in m.parts[first:] if p.name == 'shaft']; with_look(m, m.part('shaft'), leather=colour); mob.street_shoes(m, colour, sole=rgb(84, 68, 52), lace=rgb(140, 116, 80), dirt=.5)
+    look = m.look; m.look = {**look, 'leather': colour}; first = len(m.parts); m.boots(length=.92, wide=.90, laced=False); m.look = look; m.parts = m.parts[:first] + [p for p in m.parts[first:] if p.name == 'shaft']; with_look(m, m.part('shaft'), leather=colour); mob.street_shoes(m, colour, sole=rgb(84, 68, 52), lace=rgb(140, 116, 80), dirt=.3, size=1.07)
 def trainers(m, colour=rgb(224, 214, 194), stripe=rgb(52, 62, 84)):
     """White ones, as far as the road has left them white, with a dark stripe and no name."""
     ankles(m, lambda c: (c.lay(c.all, rgb(214, 204, 184), .95), setattr(c, 'H', c.H + .018 * np.sin(c.v * 2 * np.pi * 20))))
-    mob.street_shoes(m, colour, sole=rgb(204, 176, 132), lace=rgb(240, 234, 220), cap=rgb(206, 196, 172), dirt=.5); repaint(m.part('foot'), lambda c: [c.lay(.9 * band(q - .05, q + .05, c.x - .55 * (c.z - .6), .015) * step(.34, .38, c.z) * (1 - step(.30, .36, .9 - np.abs(c.y - .78 - .087 * np.maximum(c.x, 0)) * 1.6)), stripe, .7) for q in (.16, .42)])
+    mob.street_shoes(m, colour, sole=rgb(204, 176, 132), lace=rgb(240, 234, 220), cap=rgb(206, 196, 172), dirt=.5, size=1.07); repaint(m.part('foot'), lambda c: [c.lay(.9 * band(q - .05, q + .05, c.x - .55 * (c.z - .6), .015) * step(.34, .38, c.z) * (1 - step(.30, .36, .9 - np.abs(c.y - .78 - .087 * np.maximum(c.x, 0)) * 1.6)), stripe, .7) for q in (.16, .42)])
 def socks_in_sandals(m, below=3.05):
     """White socks in his sandals. His mother insists."""
     mob.sandals(m, below=below); knit = rgb(232, 224, 206); leather = rgb(112, 74, 44)
