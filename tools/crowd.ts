@@ -132,7 +132,9 @@ class Visitor {
   room: number | null = null
   ready: number | null = null
   begins: number[] = []
-  silences: { at: number; for: number }[] = []
+  silences: { at: number; for: number; how?: string }[] = []
+  /** What has come and gone since his last letter. A silence alone does not say whether his line was dead, or only nobody wrote to him. */
+  private since = { packets: 0, anew: 0, opened: 0, letters: 0, closed: '' }
   /** And without the room, as when its relay has died. */
   lost: { at: number; for: number }[] = []
   private lostAt: number | null = null
@@ -284,6 +286,18 @@ class Visitor {
     this.gaveUpAt = null
     this.matchAt = this.heardAt = now
     this.line = new HostedLine(lines.map(line => line.replace(/line$/, `play/${match}`)).map(reached(abreast)), ticket)
+    const line = this.line as unknown as { hear(packet: { letter?: unknown; anew?: unknown; closed?: string }, cameAt: number): void; open(): void }, hear = line.hear.bind(line), open = line.open.bind(line)
+    line.hear = (packet, cameAt) => {
+      ++this.since.packets
+      if (packet.letter) ++this.since.letters
+      if (packet.anew) ++this.since.anew
+      if (packet.closed) this.since.closed = packet.closed
+      hear(packet, cameAt)
+    }
+    line.open = () => {
+      ++this.since.opened
+      open()
+    }
     this.line.onDrop = why => {
       if (this.isCut) return
       ++this.drops
@@ -315,8 +329,14 @@ class Visitor {
     }
     const letters = line.letters()
     if (letters.length > 0 || !this.guest) {
-      if (this.guest && now - this.heardAt > SILENCE) this.silences.push({ at: inMatch / 1000, for: (now - this.heardAt) / 1000 })
-      if (this.guest || letters.length > 0) this.heardAt = now
+      if (this.guest && now - this.heardAt > SILENCE) {
+        const { packets, anew, opened, letters, closed } = this.since
+        this.silences.push({ at: inMatch / 1000, for: (now - this.heardAt) / 1000, how: `${packets} packets, ${letters} with a letter, ${anew} that ask who he is, his lines opened ${opened} times${closed && `, sent away: ${closed}`}` })
+      }
+      if (this.guest || letters.length > 0) {
+        this.heardAt = now
+        this.since = { packets: 0, anew: 0, opened: 0, letters: 0, closed: '' }
+      }
     }
     for (const letter of letters) {
       if (!setup) continue
@@ -458,7 +478,7 @@ say(`from the start to the first letter or frame: ${spread(all.flatMap(({ begins
 say(`over the line of the room to each: ${spread(numbers(({ roomBytes }) => roomBytes / 1000))} kB`)
 say(`letters or frames to each: ${spread(numbers(({ letters }) => letters), 0)}, with ${spread(numbers(({ bytes }) => bytes / 1000), 0)} kB`)
 const silent = all.flatMap(({ name, silences }) => silences.map(it => ({ name, ...it }))).toSorted((a, b) => b.for - a.for)
-say(`longer than a second without one: ${silent.length} times${silent.length > 0 ? `, the longest: ${silent.slice(0, 5).map(it => `${it.name} ${it.for.toFixed(1)} s at ${it.at.toFixed(0)} s`).join(', ')}` : ''}`)
+say(`longer than a second without one: ${silent.length} times${silent.length > 0 ? `, the longest: ${silent.slice(0, 5).map(it => `${it.name} ${it.for.toFixed(1)} s at ${it.at.toFixed(0)} s${it.how ? ` (${it.how})` : ''}`).join(', ')}` : ''}`)
 say(`SILENT ${JSON.stringify(silent)}`) // for tools/evening.ts
 // When it was, in tens of seconds of the match: what strikes all at once, such as the death of a relay, stands out there.
 const times = [...new Set(silent.map(({ at }) => Math.floor(at / 10) * 10))].sort((a, b) => a - b)
