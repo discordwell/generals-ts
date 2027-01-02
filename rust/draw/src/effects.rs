@@ -146,6 +146,8 @@ pub const FLAT: u8 = 1;
 pub const DEEP: u8 = 2;
 /// Of a `Particle`: it is a point of a band.
 pub const BAND: u8 = 4;
+/// A sign for the player, as the glint of a mine close above the ground. It is as bright there as anywhere, and not softened as smoke is where it comes out of the ground.
+pub const SIGN: u8 = 8;
 /// The first point of a band
 pub const BEGINS: u8 = 1;
 /// The whole band is a box of this width and no band: a rope, or what a bullet draws behind it. (`Line3DClass`)
@@ -177,7 +179,7 @@ struct Quad {
     look: u32,
 }
 const COVERS: u32 = 1 << 24;
-/// It lies on the ground.
+/// It lies on the ground, or is a `SIGN`: it does not fade where it comes near to something.
 const LIES: u32 = 1 << 25;
 /// It adds light to what is behind it. Between the two: what enhance_effects.rs says.
 const ADDS: u32 = 1 << 31;
@@ -866,7 +868,7 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     };
     let (way, look) = sight.look(puff.picture, puff.way);
     let look = sight.own.look(look, puff);
-    let look = if is_flat { look | LIES } else { look };
+    let look = if is_flat || puff.marks & SIGN != 0 { look | LIES } else { look };
     let colour = if puff.way == ALPHA { sight.own.dusty(puff, sight.ground) } else { puff.colour };
     let quad =
         |place: Vector| Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along: [0.0, 1.0], colours: [colour; 2], look };
@@ -1046,6 +1048,14 @@ mod tests {
         let halves: Vec<_> = effects.sorted.iter().map(corners).collect();
         // Cut from its first corner to its third, as the indices of PointGroupClass say: 0, 1, 2 and 2, 3, 0
         assert_eq!(halves, [vec![[-10, -10], [-10, 10], [10, 10]], vec![[-10, -10], [10, -10], [10, 10]]]);
+    }
+
+    #[test]
+    fn the_glint_of_a_mine_does_not_fade_at_the_ground() {
+        let glint = Puff { size: 10.0, way: ADD, ..Puff::default() };
+        let mut effects = effects(&[glint, Puff { marks: SIGN, ..glint }], &[]);
+        draw(&mut effects, 1.0, &[]);
+        assert_eq!(effects.sorted.iter().map(|quad| quad.look & LIES).sum::<u32>(), LIES);
     }
 
     #[test]
