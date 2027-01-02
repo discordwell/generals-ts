@@ -104,6 +104,16 @@ test('three marks for what it has shot have one lot together, and each waits for
   assert.deepEqual(['shot: "1, 2"', 'shot: 3', 'when: "healed, tunnel"', 'has: "Upgrade_Something"'].map(said => readTraitsTable(`traits: { tank: { a1: { mesh: "m:1", ${said} } } }`).mistakes.length), [1, 0, 0, 0])
 })
 
+test('a kind goes in step by a word of its own, and who is behind the others has no mesh for it and is drawn as all are', () => {
+  const of = (...lines: string[]) => byTable({ meshes: [], traits: traitsIn(MESHES), brings: [], together: false, asks: [] }, linesFor(readTraitsTable(`kinds: { rows: "man_a, man_b" }, traits: { ${lines.join(', ')} }`).table, 'man_a'))
+  const { together, traits } = of('rows: { together: true, late: { behind: .5, often: "1 in 25" } }'), late = traits.find(({ name }) => name === 'late')!
+  assert.deepEqual([together, late.behind, of('rows: { late: { behind: .5, often: "1 in 25" } }').together, of('man_a: { together: false }', 'rows: { together: true }').together], [true, 0.5, false, false])
+  assert.ok(Math.abs(sharesOf(traits).get('late')! * 25 - 1) < 0.1)
+  for (let outfit = 0; outfit < 1000; outfit++) assert.deepEqual(wornBy(outfit, traits).filter(one => one !== late).map(({ letter, number }) => letter + number), wornBy(outfit, traitsIn(MESHES)).map(({ letter, number }) => letter + number), 'nothing else of anybody changes')
+  const said = (text: string): string[] => { const { table, mistakes } = readTraitsTable(`traits: { man_a: { ${text} } }`); return [...mistakes, ...checkTable(table, new Map([['man_a', traitsIn(MESHES)]]))].map(({ text }) => text) }
+  assert.deepEqual([said('together: true'), said('late: { behind: .5, often: "1 in 25" }'), ...['together: "yes"', 'late: { behind: .5 }', 'late: { behind: 2, often: "all" }', 'late: { often: "1 in 25" }'].map(text => said(text).length)], [[], [], 1, 1, 1, 1])
+})
+
 test('what is wrong in the table is said with its line, and the rest counts', () => {
   const { table, mistakes } = readTraitsTable(`kinds: { men: "men, man_a", others: "ghost" },
 traits: {

@@ -543,8 +543,8 @@ impl Scene {
         Some(())
     }
     /// What each of our men does in this frame
-    fn play(&mut self, clock: u32, units: &[Unit]) {
-        self.plays.begin(clock, self.frames.number());
+    fn play(&mut self, clock: u32, logic: u32, units: &[Unit]) {
+        self.plays.begin(clock, self.frames.number(), logic);
         for group in &self.frames.groups {
             if let Some(moved) = self.ours.moved(group.model) {
                 group.all().for_each(|at| self.plays.drive(self.frames.id(at), self.frames.unit(at), self.frames.row(at), &moved));
@@ -629,7 +629,7 @@ impl Scene {
         let ([x, y, z, _], is_lower) = (self.weather.sun, self.is_clear());
         let high = if is_lower { z / x.hypot(y).max(1e-3) } else { 0.0 };
         self.frames.take(&frame, &left, &self.models, &self.weather.suns, at, is_seen, (is_winter, self.view.eye, high));
-        self.play(clock, frame.units);
+        self.play(clock, frame.head.logic, frame.units);
         self.look_at_houses();
         self.throw_powder(&frame);
         Some(())

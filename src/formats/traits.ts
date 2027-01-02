@@ -20,7 +20,13 @@ export interface Trait {
   when: readonly Condition[]
   /** Several of one letter with the same word here are steps of one thing, as one mark at a barrel, two and three: they have one lot together, and of what each waits for only one is so at a time. Empty: it is none. */
   steps: string
+  /** Of a kind that goes in step: so many steps he is behind the others. 0: he is with them. */
+  behind: number
 }
+/** In the place of the letter: a trait that changes what somebody does and nothing that one sees of him, so it has no mesh, and no file knows of it. */
+export const BARE = '-'
+/** What a trait says of which nobody has said more than its name */
+export const PLAIN = { shares: [], needs: [], excludes: [], movements: '', when: [], steps: '', behind: 0 } as const satisfies Partial<Trait>
 
 /** In the order in which they are drawn. In a letter each has a place of its own, as wide as its share for the highest rank, and fills it from its beginning as the rank rises: so nobody exchanges one for another.
  * `from`: where it begins, and `ends`: how far it goes at each rank */
@@ -58,7 +64,7 @@ export function traitsIn(names: readonly string[]): Drawn[] {
     }
     if (shares[0]! > 1) throw new Error(`'${name}': one in ${rare} there cannot be.`)
     if ((all.get(key) ?? { shares }).shares[0] !== shares[0]) throw new Error(`'${name}': others with ${key} say something else. All of them have to say how rare it is, and the same.`)
-    all.set(key, { name: key, letter: key[0]!, number: Number(key.slice(2)), shares, needs: [], excludes: [], movements: '', when: [], steps: '' })
+    all.set(key, { ...PLAIN, name: key, letter: key[0]!, number: Number(key.slice(2)), shares })
   }
   return settle([...all.values()])
 }
@@ -71,7 +77,7 @@ export function settle(traits: readonly Trait[]): Drawn[] {
   if (traits.length > MOST) throw new Error(`There are ${traits.length} traits, and ${MOST} are the most.`)
   const asked = new Map(letters.map(letter => [letter, new Set<string>()]))
   for (const { name, letter, shares, needs, excludes } of traits) {
-    if (!/^[a-z]$/.test(letter)) throw new Error(`${name}: '${letter}' is no letter from a to z.`)
+    if (!/^[a-z]$/.test(letter) && letter !== BARE) throw new Error(`${name}: '${letter}' is no letter from a to z.`)
     if (![0, 1, RANKS].includes(shares.length)) throw new Error(`${name}: one share for all, or one for each of the ${RANKS} ranks.`)
     if (!shares.every(share => share === 0 || (share >= RAREST && share <= 1)) || shares.at(-1) === 0) throw new Error(`${name}: a share goes from one in ${1 / RAREST} to 1.`)
     if (shares.some((share, rank) => share < (shares[rank - 1] ?? 0))) throw new Error(`${name}: whoever rises keeps what he has, so the shares may not fall from rank to rank.`)

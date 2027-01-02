@@ -31,7 +31,7 @@ const piece = (name: string, from: number, to: number): OwnMesh => ({
   name, trait: null, material: 0, places: new Float32Array([from, -10, 0, to, -10, 0, to, 10, 0]), normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), coordinates: new Float32Array(6), links: null, weights: null, bone: -1, corners: new Uint32Array([0, 1, 2]),
 })
 const own: OwnModel = {
-  replaces: [], treads: [], without: [], keep: [], carries: '', brings: [], asks: [], traits: [], bones: [], pictures: [],
+  replaces: [], treads: [], without: [], keep: [], carries: '', brings: [], together: false, asks: [], traits: [], bones: [], pictures: [],
   materials: [{ name: 'stone', isArmy: false, isTwoSided: false, holes: 0, colour: [1, 1, 1], metal: 0, rough: 1, shade: 0, bend: 1, lies: false, glow: [0, 0, 0], pictures: [-1, -1, -1, -1] }],
   meshes: [piece('bridge_left', -50, -30), piece('bridge_span', -30, 30), piece('bridge_right', 30, 50), piece('bridge_span shadow', -30, 30)],
 }

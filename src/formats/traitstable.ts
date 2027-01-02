@@ -4,11 +4,12 @@
 import { type Entry, Mistake, type Node, readJson5 } from '../packs/json5.ts'
 import { asksOf, type Condition, type ConditionName, CONDITIONS, kindOf, stepsOf } from './conditions.ts'
 import type { OwnModel } from './ownmodel.ts'
-import { type Drawn, keyOf, settle, wornBy } from './traits.ts'
+import { BARE, type Drawn, keyOf, PLAIN as SAYS_NOTHING, settle, wornBy } from './traits.ts'
 
 /** One trait as the table has it. What it does not say is as the names of the meshes have it. */
 export interface TraitLine {
   name: string
+  /** `BARE`: it has no mesh. Empty: it is no trait but a word for the whole kind, `together`. */
   letter: string
   /** null: all of its letter that have no line of their own. They are called `face 1`, `face 2`. */
   number: number | null
@@ -22,6 +23,10 @@ export interface TraitLine {
   kind: string
   /** While all of these hold it is seen. */
   when: Condition[]
+  /** As `Trait.behind` */
+  behind: number
+  /** Whether the whole kind goes in step, or null: this line does not say it. */
+  together: boolean | null
   /** In the file, from 1 on */
   line: number
 }
@@ -64,10 +69,14 @@ function sharesIn(value: Node): number[] {
   let last = 0
   return RANK_NAMES.map(name => (last = by.get(name) ?? last))
 }
+/** A part of a step. Two steps are a round, and behind that he would be with the others again. */
+const behindIn = ({ value, line }: Entry): number => (value.is === 'number' && value.number > 0 && value.number < 2 ? value.number : wrong(line, 'behind is how many steps he is behind the others, as .5, and less than 2'))
+const LINE: TraitLine = { name: '', letter: '', number: null, shares: null, needs: [], excludes: [], movements: '', kind: '', when: [], behind: 0, together: null, line: 1 }
 
 function readLine({ name, line, value }: Entry): TraitLine {
+  if (name === 'together') return value.is === 'yes' ? { ...LINE, name, together: value.yes, line } : wrong(line, 'together is true or false: whether all of this kind go in step')
   if (value.is !== 'group') return wrong(line, `behind ${name} stands a { }, as { mesh: "b:1", often: "1 in 12" }`)
-  const own: TraitLine = { name: simple(name), letter: '', number: null, shares: null, needs: [], excludes: [], movements: '', kind: '', when: [], line }
+  const own: TraitLine = { ...LINE, name: simple(name), needs: [], excludes: [], when: [], line }
   if (!/^[\p{L}\p{N}][\p{L}\p{N} '-]{0,39}$/u.test(own.name) || /^[a-z]$/.test(own.name)) wrong(line, `a trait has a name of two to forty letters, and not "${name.slice(0, 50)}"`)
   for (const { name: word, line, value: said } of value.all) {
     const text = said.is === 'text' ? simple(said.text) : ''
@@ -76,15 +85,18 @@ function readLine({ name, line, value }: Entry): TraitLine {
       own.letter = letter!
       own.number = number === undefined ? null : Number(number)
     } else if (word === 'often') own.shares = sharesIn(said)
+    else if (word === 'behind') own.behind = behindIn({ name: word, line, value: said })
     else if (word === 'needs' || word === 'excludes') own[word] = wordsOf(said, word)
     else if (word === 'moves') own.movements = /^[a-z][a-z0-9_]{0,23}$/.test(text) ? text : wrong(line, 'moves is one word, as "hat": of who carries a rifle the movements are called rifle_hat/run then')
     else if (word === 'kind') own.kind = /^\w{3,60}$/.test(text) ? text : wrong(line, 'kind is a piece of the name that the thing has in the files of the game, as "Rock"')
     else if (word === 'when') own.when.push(...wordsOf(said, word).map(name => (PLAIN.includes(name) ? { name: name as ConditionName, value: '' } : wrong(line, `when is ${PLAIN.join(', ')}, and not ${name}`))))
     else if (WITH_VALUE.includes(word)) own.when.push(conditionIn(word as ConditionName, said.is === 'number' ? String(said.number) : wordsOf(said, word).join(', '), line))
-    else wrong(line, `a trait has mesh, often, needs, excludes, moves, kind, when, ${WITH_VALUE.join(', ')}, and no ${word}`)
+    else wrong(line, `a trait has mesh, often, needs, excludes, moves, kind, behind, when, ${WITH_VALUE.join(', ')}, and no ${word}`)
   }
   if (own.kind !== '' && own.number === null) wrong(line, 'kind is for one thing with its number, as mesh: "b:1"')
-  return own.letter === '' ? wrong(line, `${name} does not say which meshes it has, as mesh: "b:1"`) : own
+  if (own.letter !== '') return own
+  if (own.behind === 0) wrong(line, `${name} does not say which meshes it has, as mesh: "b:1"`)
+  return own.shares?.length ? { ...own, letter: BARE } : wrong(line, `${name} has no mesh that would say how often, so it says so itself, as often: "1 in 25"`)
 }
 
 /** What is wrong in it is said, each with its line, and the rest counts. */
@@ -131,8 +143,11 @@ export function linesFor({ kinds, traits }: TraitsTable, file: string): TraitLin
 }
 
 /** What the names of its meshes say, and over it what the table says of this file. Throws with a word for people. */
-export function withTable(traits: readonly Drawn[], lines: readonly TraitLine[]): Drawn[] {
-  if (lines.length === 0) return [...traits]
+export function withTable(meshed: readonly Drawn[], all: readonly TraitLine[]): Drawn[] {
+  if (all.length === 0) return [...meshed]
+  // What has no mesh is there by its line alone. Of two with one name the upper one counts.
+  const bare = all.filter(({ letter, name }, at) => letter === BARE && all.findIndex(other => other.name === name) === at).map((line, at) => ({ ...line, number: at + 1 }))
+  const lines = [...all.filter(({ letter }) => letter !== BARE), ...bare], traits = [...meshed, ...bare.map(({ number }): Drawn => ({ ...SAYS_NOTHING, name: `${BARE}:${number}`, letter: BARE, number, from: 0, ends: [] }))]
   const lineOf = new Map<string, TraitLine>(), has = (line: TraitLine): Drawn[] => traits.filter(one => lineOf.get(keyOf(one)) === line)
   // Who is named by its number goes before all of a letter, and who stands further up before the rest.
   for (const line of [...lines.filter(({ number }) => number !== null), ...lines.filter(({ number }) => number === null)]) for (const one of traits) {
@@ -153,7 +168,7 @@ export function withTable(traits: readonly Drawn[], lines: readonly TraitLine[])
   const named = traits.map(one => {
     const line = lineOf.get(keyOf(one)), { when, steps, shares } = stepIn(one, line)
     // What the file says of its needs itself counts where the table says none.
-    return { ...one, name: nameOf(one), shares: shares ?? one.shares, needs: line?.needs.length ? [] : traits.filter(({ name }) => one.needs.includes(name)).map(nameOf), excludes: [] as string[], movements: line?.movements ?? '', when, steps, line }
+    return { ...one, name: nameOf(one), behind: line?.behind ?? 0, shares: shares ?? one.shares, needs: line?.needs.length ? [] : traits.filter(({ name }) => one.needs.includes(name)).map(nameOf), excludes: [] as string[], movements: line?.movements ?? '', when, steps, line }
   })
   /** A name of this table, `b:1` or `b` */
   const meant = (word: string): typeof named => named.filter(one => one.name === word || one.line?.name === word || keyOf(one) === word || one.letter === word)
@@ -184,7 +199,7 @@ export function byTable<Own extends Pick<OwnModel, 'meshes' | 'traits' | 'brings
   const traits = ofThing(withTable(whole.traits, lines), lines, thing), there = new Set(traits.map(keyOf)), said = new Map<string, string>()
   for (const { letter, number, movements } of lines) for (const one of traits) if (movements !== '' && one.movements === movements && one.letter === letter && one.number === (number ?? one.number)) said.set(keyOf(one), movements)
   const rest = whole.brings.filter(({ by }) => !said.has(by)), before = rest[0]?.by === 'armed' ? 1 : 0
-  return { ...whole, asks: asksOf(lines), meshes: whole.meshes.filter(({ trait }) => trait === null || there.has(trait)), traits, brings: [...rest.slice(0, before), ...[...said].map(([by, carries]) => ({ by, carries })), ...rest.slice(before)] }
+  return { ...whole, asks: asksOf(lines), together: lines.find(({ together }) => together !== null)?.together ?? false, meshes: whole.meshes.filter(({ trait }) => trait === null || there.has(trait)), traits, brings: [...rest.slice(0, before), ...[...said].map(([by, carries]) => ({ by, carries })), ...rest.slice(before)] }
 }
 /** What a thing of this name can have: of a letter in which something is meant for it that alone, and nothing that needs what others have. */
 function ofThing(traits: readonly Drawn[], lines: readonly TraitLine[], thing: string): Drawn[] {
@@ -218,11 +233,12 @@ export function neverWorn(traits: readonly Drawn[]): string[] {
   })
 }
 
+const hasMesh = ({ letter }: TraitLine): boolean => letter !== BARE && letter !== ''
 /** What the table says of one file, held against the traits that its meshes name: what is wrong, and which of them have no line */
 export function checkFile(table: TraitsTable, file: string, traits: readonly Drawn[]): { wrong: TableSaid[]; silent: string[] } {
   const lines = linesFor(table, file), line = lines[0]?.line ?? 1, name = simple(file).replace(/\.glb$/, ''), wrong: TableSaid[] = []
   try {
-    const has = (one: TraitLine): boolean => traits.some(({ letter, number }) => letter === one.letter && number === (one.number ?? number))
+    const has = (one: TraitLine): boolean => !hasMesh(one) || traits.some(({ letter, number }) => letter === one.letter && number === (one.number ?? number))
     // Of a word for several files not each has everything. checkTable says what none of them has.
     for (const { of, lines } of table.traits) if (of === name || (table.kinds.get(of)?.files.size === 1 && table.kinds.get(of)!.files.has(name))) for (const one of lines) if (!has(one)) wrong.push({ line: one.line, text: `${one.name}: no mesh of ${of} is called ${one.letter}:${one.number ?? 1}` })
     wrong.push(...neverWorn(withTable(traits, lines)).map(text => ({ line, text: `${name}: ${text}` })))
@@ -239,7 +255,7 @@ export function checkTable(table: TraitsTable, files: ReadonlyMap<string, readon
   for (const { of, line, lines } of table.traits) {
     const all = [...(table.kinds.get(of)?.files ?? [of])].filter(file => found.has(file)), there = all.flatMap(file => found.get(file)!)
     if (all.length === 0 && !table.kinds.has(of)) said.push({ line, text: `${of} is no word of kinds and no model` })
-    if (all.length > 1) for (const { name, letter, number, line } of lines) if (!there.some(one => one.letter === letter && one.number === (number ?? one.number))) said.push({ line, text: `${name}: no mesh of ${of} is called ${letter}:${number ?? 1}` })
+    if (all.length > 1) for (const { name, letter, number, line } of lines.filter(hasMesh)) if (!there.some(one => one.letter === letter && one.number === (number ?? one.number))) said.push({ line, text: `${name}: no mesh of ${of} is called ${letter}:${number ?? 1}` })
   }
   for (const [file, traits] of found) if (linesFor(table, file).length > 0) said.push(...checkFile(table, file, traits).wrong)
   return said.sort((a, b) => a.line - b.line)

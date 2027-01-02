@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::enhance_drive::{Drives, Exhaust, Moved};
+use crate::enhance_stride::{KINDS, LONGEST, Leg, lengthen};
 use crate::format::{Did, Unit, rows};
 use crate::gl;
 use crate::men_play::{
@@ -85,6 +86,8 @@ pub struct Men {
     names: Vec<(String, usize)>,
     /// `other`, in which only some movements put something
     other: Option<usize>,
+    /// The left and the right one
+    legs: [Leg; 2],
 }
 
 fn text(words: &[u32]) -> Option<(String, &[u32])> {
@@ -98,7 +101,14 @@ impl Men {
     /// From what `wordsOfMen` of src/formats/movements.ts writes
     pub fn read(words: &[u32]) -> Option<Men> {
         let (&[bones, tracks, movements, names, other], mut rest) = words.split_first_chunk()?;
-        let mut men = Men { parents: Vec::new(), tracks: Vec::new(), known: Vec::new(), names: Vec::new(), other: (other < bones).then_some(other as usize) };
+        let mut men = Men {
+            parents: Vec::new(),
+            tracks: Vec::new(),
+            known: Vec::new(),
+            names: Vec::new(),
+            other: (other < bones).then_some(other as usize),
+            legs: Default::default(),
+        };
         for bone in 0..bones {
             let (&[parent, ..], next) = rest.split_first_chunk::<9>()?;
             (parent == u32::MAX || parent < bone).then_some(())?;
@@ -129,6 +139,9 @@ impl Men {
             men.names.push((name, number as usize));
             rest = next;
         }
+        let legs = rest.first_chunk::<8>()?.map(|bone| bone as usize);
+        legs.iter().all(|&bone| bone < bones as usize).then_some(())?;
+        men.legs.as_flattened_mut().copy_from_slice(&legs);
         men.names.iter().any(|(name, _)| name.ends_with("/stand")).then_some(men)
     }
 
@@ -169,8 +182,8 @@ impl Men {
         (taken.at::<1>(part.second)[0] < 0.5).then_some(taken.bone)
     }
 
-    /// All bones in each picture of a movement, in the model
-    fn work_out(&self, number: usize, size: f32, rest: &[Pose]) -> (Vec<Pose>, u32) {
+    /// All bones in each picture of a movement, in the model, with steps so many times as long as in the file
+    fn work_out(&self, number: usize, stride: f32, size: f32, rest: &[Pose]) -> (Vec<Pose>, u32) {
         let (movement, tracks) = (&self.known[number].movement, self.tracks_of(number).collect::<Vec<_>>());
         let steps = (movement.seconds * RATE).round().max(1.0) as u32;
         // The last picture of a round is the first one again.
@@ -198,6 +211,9 @@ impl Men {
                     None => pose,
                 };
                 all.push(pose);
+            }
+            if stride != 1.0 {
+                lengthen(&mut all[first..], &own, &self.parents, &self.legs, stride);
             }
         }
         all.iter_mut().for_each(|pose| pose.place = pose.place.map(|k| k * size));
@@ -273,14 +289,18 @@ pub struct Man {
     brings: Vec<(When, String)>,
     /// What he can do, by its name, in the order of the names, for each set of `brings` (a bit for each) in which anybody has been. Each man asks for a dozen of them in each frame.
     can: BTreeMap<u32, Vec<(String, usize)>>,
+    /// All of his kind go in step.
+    together: bool,
+    /// What he wears (its bit in `worn`) that leaves him so many steps behind them
+    behind: Vec<(u32, f32)>,
     size: f32,
     /// At rest, in the model
     pub rest: Vec<Pose>,
     on_parents: Vec<Pose>,
     pub muzzle: u32,
     pub hung: Vec<Hung>,
-    /// Of each movement the first pose on the card, and how many pictures it has. None until he has made it.
-    made: Vec<Option<(u32, u32)>>,
+    /// Of each movement that he has made, and the length of his steps in it (`KINDS`), the first pose on the card, and how many pictures it has
+    made: BTreeMap<(usize, u32), (u32, u32)>,
 }
 
 impl Man {
@@ -303,6 +323,8 @@ impl Man {
         }
         // One that names nothing brings nothing.
         brings.retain(|(_, way)| men.of_way(way).next().is_some());
+        let (&[together, lags], rest) = rest.split_first_chunk()?;
+        let (behind, rest) = rest.split_at_checked((lags as usize).checked_mul(2)?)?;
         let (&[bones, muzzle, hung], rest) = rest.split_first_chunk()?;
         let (parts, rest) = rest.split_at_checked(hung as usize)?;
         let (&size, rest) = rest.split_first()?;
@@ -315,12 +337,14 @@ impl Man {
             carries,
             brings,
             can: BTreeMap::new(),
+            together: together != 0,
+            behind: behind.as_chunks().0.iter().map(|&[bit, steps]| (bit, f32::from_bits(steps))).collect(),
             size,
             rest: rest.iter().map(|pose| Pose { place: pose.place.map(|k| k * size), ..*pose }).collect(),
             on_parents,
             muzzle,
             hung: parts.iter().zip(hung).map(|(&part, &pose)| Hung { part, pose, bone: 0 }).collect(),
-            made: vec![None; men.known.len()],
+            made: BTreeMap::new(),
         })
     }
 
@@ -342,11 +366,17 @@ impl Man {
         })
     }
 
+    /// How many steps he is behind the others
+    fn behind(&self, worn: u64) -> f32 {
+        self.behind.iter().filter(|(bit, _)| worn.checked_shr(*bit).unwrap_or(0) & 1 != 0).map(|(_, steps)| steps).sum()
+    }
+
     /// The row for one of the two movements between which he is. `step`: seconds since the frame before. A movement that nobody has made before him is now behind the others in `poses`.
     fn says(&mut self, men: &Men, part: Part, step: f32, poses: &mut Poses) -> [u32; 4] {
         let Movement { seconds, is_round, .. } = men.known[part.movement].movement;
-        let (base, frames) = *self.made[part.movement].get_or_insert_with(|| {
-            let (made, frames) = men.work_out(part.movement, self.size, &self.on_parents);
+        let kind = (part.stride.clamp(0.0, LONGEST) * KINDS).round();
+        let (base, frames) = *self.made.entry((part.movement, kind as u32)).or_insert_with(|| {
+            let (made, frames) = men.work_out(part.movement, kind / KINDS, self.size, &self.on_parents);
             (poses.add(&made), frames)
         });
         let steps = (if is_round { frames } else { frames - 1 }) as f32 / seconds;
@@ -385,6 +415,13 @@ impl Mine {
     }
 }
 
+/// Whose steps are longer than one kind of his movement has them and shorter than the next: these two, and how far he is from the second to the first. The card mixes them, as it does where he passes over from one thing to another.
+fn between_strides(part: Part) -> Option<([Part; 2], f32)> {
+    let at = part.stride.clamp(0.0, LONGEST) * KINDS;
+    let of = |kind: f32| Part { stride: kind / KINDS, ..part };
+    (at.fract() != 0.0).then(|| ([of(at.floor() + 1.0), of(at.floor())], at.fract()))
+}
+
 /// What somebody threw away before an order took him away from there: it goes on by itself.
 struct Left {
     id: u32,
@@ -407,12 +444,15 @@ pub struct Plays {
     frames: u32,
     /// Of this frame: whose engine smokes
     pub exhausts: Vec<Exhaust>,
+    /// The same of the match, for who goes in step: each player's page has begun at another time, and a game that was saved goes on where it was.
+    beat: u32,
 }
 
 impl Plays {
-    /// Before the men of a frame. `clock` is that of the game, in milliseconds, or 0; `frame` the number of the frame.
-    pub fn begin(&mut self, clock: u32, frame: u32) {
+    /// Before the men of a frame. `clock` is that of the game, in milliseconds, or 0; `frame` the number of the frame, and `logic` how many the match has had, or 0.
+    pub fn begin(&mut self, clock: u32, frame: u32, logic: u32) {
         let was = std::mem::replace(&mut self.clock, if clock == 0 { frame.wrapping_mul(STEP) } else { clock });
+        self.beat = if logic == 0 { self.clock } else { logic.wrapping_mul(STEP) };
         let step = self.clock.wrapping_sub(was) as f32 / 1000.0;
         self.left.iter_mut().for_each(|left| left.part.second += if step <= GONE { step } else { f32::INFINITY });
         self.rows.clear();
@@ -444,11 +484,12 @@ impl Plays {
         let Did { states, shots, hit, lasts, number } = unit.did();
         let size = man.size;
         let carries = man.way(states, worn);
+        let (together, behind) = (man.together, man.behind(worn));
         let all = Own { men, can: man.can(men, carries) };
         let before = self.playing.remove(&number).and_then(|mine| Some((mine.away(self.clock)?, mine)));
         let step = before.as_ref().map_or(0.0, |&(step, _)| step);
         let speed = way / if step > 0.0 { step } else { STEP as f32 / 1000.0 } / size;
-        let doing = Doing { states: states & !ARMED, shots, hit, speed, lasts, number, carries, clock: self.clock };
+        let doing = Doing { states: states & !ARMED, shots, hit, speed, lasts, number, carries, clock: self.beat, together, behind };
         let mut mine = match before {
             Some((_, mine)) => mine,
             None => Mine { playing: Playing::begin(&doing, &all), seen: self.clock, used_up: None, left: None, dies: false },
@@ -473,16 +514,18 @@ impl Plays {
             }
         }
         mine.dies = mine.playing.dies(&all);
-        let playing = &mine.playing;
+        let Playing { now, before, over, over_pace, .. } = mine.playing;
+        let (parts, over, over_pace) =
+            between_strides(now).filter(|_| over >= 1.0 && over_pace == 0.0).map_or(([now, before], over, over_pace), |(two, over)| (two, over, 0.0));
         let mut said = [0; WORDS];
-        for (part, to) in [&playing.now, &playing.before].into_iter().zip(said.chunks_exact_mut(4)) {
-            to.copy_from_slice(&man.says(men, *part, step, poses));
+        for (part, to) in parts.into_iter().zip(said.as_chunks_mut::<4>().0) {
+            *to = man.says(men, part, step, poses);
         }
         // Until the next frame what he leaves behind is still with him.
         let [used_up, left] = [mine.used_up, gone[1].and(mine.left)].map(|bone| bone.map_or(0, |bone| bone as u8 + 1));
         said[8..].copy_from_slice(&[
-            playing.over.to_bits(),
-            (playing.over_pace * step).to_bits(),
+            over.to_bits(),
+            (over_pace * step).to_bits(),
             man.hung.iter().enumerate().map(|(at, hung)| (away.checked_shr(hung.bone as u32).unwrap_or(0) as u32 & 1) << at).sum(),
             u32::from_le_bytes([men.parents.len() as u8, used_up, left, 0]),
         ]);
@@ -591,13 +634,14 @@ mod tests {
         for (number, (names, ..)) in movements.iter().enumerate() {
             names.iter().for_each(|name| words.extend([said(name), vec![number as u32]].concat()));
         }
+        words.extend([0; 8]);
         words
     }
     /// The words of a man with so many bones
     fn man_of(carries: &str, brings: &[(u32, &str)], bones: usize) -> Vec<u32> {
         let ways = brings.iter().flat_map(|(when, way)| [vec![*when], said(way)].concat()).collect();
         let rest = REST.repeat(bones).iter().map(|k| k.to_bits()).collect();
-        [said(carries), vec![brings.len() as u32], ways, vec![bones as u32, 0, 0, 1f32.to_bits()], rest].concat()
+        [said(carries), vec![brings.len() as u32], ways, vec![0, 0], vec![bones as u32, 0, 0, 1f32.to_bits()], rest].concat()
     }
 
     /// A root and an arm that hangs on it, 2 above; in `all/stand` the arm turns from rest to a quarter about X in a second, and the root goes 3 along.
@@ -611,7 +655,7 @@ mod tests {
     #[test]
     fn an_arm_goes_with_its_root_and_a_larger_man_goes_farther() {
         let men = Men::read(&men()).unwrap();
-        let (poses, frames) = men.work_out(0, 2.0, &[Pose::default(), Pose { place: [0.0, 0.0, 2.0], ..Pose::default() }]);
+        let (poses, frames) = men.work_out(0, 1.0, 2.0, &[Pose::default(), Pose { place: [0.0, 0.0, 2.0], ..Pose::default() }]);
         assert_eq!((frames, poses.len()), (31, 62));
         let last = poses[61];
         assert!((0..3).all(|k| (last.place[k] - [6.0, 0.0, 4.0][k]).abs() < 1e-4), "{last:?}");
@@ -640,7 +684,7 @@ mod tests {
         let mut unit = Unit { place: [70.0, 30.0, 5.0], sun: f32::from_bits(number), ..Unit::default() };
         for frame in 1..300 {
             unit.treads[0] = (frame > 1) as i16;
-            plays.begin(0, frame);
+            plays.begin(0, frame, 0);
             plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, 0, &mut Poses::default());
             let now = plays.playing[&number].playing.now;
             if men.loads(now) && now.second >= second {
@@ -664,7 +708,7 @@ mod tests {
         let mut lay = 0;
         for frame in first..first + 90 {
             let left = plays.left(Some(&men));
-            plays.begin(0, frame);
+            plays.begin(0, frame, 0);
             unit.place[0] += 0.7;
             plays.go_on(&men, &mut man, &unit, 0, 0.7, 0, 0, &mut Poses::default());
             if frame == first {
@@ -682,7 +726,7 @@ mod tests {
         }
         assert!((57..63).contains(&lay), "once, and until it has sunk into the ground, two seconds later: {lay} frames");
         unit.treads[0] = 2;
-        plays.begin(0, first + 90);
+        plays.begin(0, first + 90, 0);
         plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, 0, &mut Poses::default());
         assert_eq!(away(&plays, 0), [0, 2, 0]);
     }
@@ -693,7 +737,7 @@ mod tests {
         let mut plays = Plays::default();
         let unit = Unit { reach: f32::from_bits(crate::men_play::state::MOVING), sun: f32::from_bits(4), ..Unit::default() };
         let mut at = |clock: u32, way: f32| {
-            plays.begin(clock, 1);
+            plays.begin(clock, 1, 0);
             plays.go_on(&men, &mut man, &unit, 0, way, 0, 0, &mut Poses::default());
             assert_eq!(name_of(&men, plays.playing[&4].playing.now.movement), "tube/run", "{clock}");
             plays.rows[0]
@@ -726,7 +770,7 @@ mod tests {
             let mut did = Vec::new();
             for picture in 0..=60 {
                 let clock = 10_000 + 1000 * picture / 30 + if picture == 60 { 1000 * away } else { 0 };
-                plays.begin(clock, 0);
+                plays.begin(clock, 0, 0);
                 let is_busy = picture > 40;
                 for number in 100..if is_busy { 180 } else { 110 } {
                     plays.go_on(&men, &mut other, &Unit { sun: f32::from_bits(number), ..Unit::default() }, 0, 0.0, 0, 0, &mut Poses::default());
@@ -761,7 +805,7 @@ mod tests {
             let (mut man, mut plays) = (Man::read(&man_of("stones", brings, 1), &men).unwrap(), Plays::default());
             let all = (0..90).map(|frame| {
                 let unit = Unit { reach: f32::from_bits(states[frame as usize / 30]), sun: f32::from_bits(4), ..Unit::default() };
-                plays.begin(0, frame + 1);
+                plays.begin(0, frame + 1, 0);
                 plays.go_on(&men, &mut man, &unit, 0, 0.0, worn, 0, &mut Poses::default());
                 (name_of(&men, plays.playing[&4].playing.now.movement), plays.rows[0])
             });
@@ -803,7 +847,7 @@ mod tests {
         (man.hung[0].bone, man.hung[1].bone) = (70, 5);
         let mut plays = Plays::default();
         let mut says = |away: u64| {
-            plays.begin(0, 1);
+            plays.begin(0, 1, 0);
             plays.go_on(&men, &mut man, &Unit::default(), 0, 0.0, 0, away, &mut Poses::default());
             plays.rows[0][10]
         };
@@ -849,7 +893,7 @@ mod tests {
         for frame in 1..30 {
             let next = plays.clock / STEP + 1;
             assert!(plays.left(Some(&men)).is_empty(), "{frame}");
-            plays.begin(0, next);
+            plays.begin(0, next, 0);
             plays.go_on(&men, &mut man, &unit, 0, 0.7, 0, 0, &mut Poses::default());
             assert_eq!(away(&plays, 0), [0; 3]);
         }

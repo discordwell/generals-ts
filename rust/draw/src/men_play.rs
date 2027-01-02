@@ -19,6 +19,8 @@
 //!
 //! Who marches (`march`) is in step with all others who do: the same foot comes down in the same picture, since his second in it is that of the match's clock and no chance's.
 //!
+//! Whose kind goes together (`Doing::together`, China's rows) does so wherever he walks or runs: all of them set down the same foot by the match's clock, 120 times a minute, or 180 where they run, and how fast one of them is says how long his steps are (enhance_stride.rs). So nobody falls out of step who sets off late, turns or climbs, and two kinds of unlike pace have one beat. And somebody may always be a part of a step behind the others (`Doing::behind`).
+//!
 //! Who gives himself up lays down his gun and kneels (`surrender`), and stays there with his hands up (`give_up`).
 //!
 //! Who is shot at what he has set up before him (a hacker at the keys) and has `die_at_work` falls over it.
@@ -84,8 +86,12 @@ pub struct Doing {
     pub number: u32,
     /// Which of his ways to carry something he has now: another number when the `Repertoire` is another one.
     pub carries: u32,
-    /// Milliseconds of the match: the beat for who marches
+    /// Milliseconds of the match, the same for everybody who sees it: the beat for who marches
     pub clock: u32,
+    /// He goes in step with all others of whom this is so.
+    pub together: bool,
+    /// So many steps he is behind them.
+    pub behind: f32,
 }
 
 /// What the file says of a movement
@@ -104,12 +110,19 @@ pub trait Repertoire {
     fn of(&self, movement: usize) -> Movement;
 }
 
-#[derive(Clone, Copy, Default, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct Part {
     pub movement: usize,
     pub second: f32,
     /// How many of its seconds pass in one second
     pub pace: f32,
+    /// How long his steps are, beside those of the movement
+    pub stride: f32,
+}
+impl Default for Part {
+    fn default() -> Part {
+        Part { movement: 0, second: 0.0, pace: 0.0, stride: 1.0 }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -142,6 +155,10 @@ pub struct Playing {
     chance: u32,
     /// `Doing::clock`
     clock: u32,
+    /// `Doing::together`
+    together: bool,
+    /// For so many seconds he is on his way and slower than who runs.
+    slow: f32,
 }
 
 /// From here on he runs, and below the second one he walks again.
@@ -189,6 +206,10 @@ const SHOT_IS_OVER: f32 = 0.8;
 const USUAL: f32 = 20.0;
 /// So much faster or slower than the ground wants it, and no more, he sets his feet to come back into the step of those who march with him: nobody sees them slide.
 const CATCHES_UP: f32 = 0.08;
+/// How often in a minute those who go together set down a foot: quick time, and double time.
+const STEPS: [(&str, u32); 2] = [("walk", 120), ("run", 180)];
+/// And they walk only when they have been slow for so many seconds: who sets off, turns or is held up for a moment makes short steps at the beat of those who run.
+const SLOW_FOR: f32 = 0.35;
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
 
@@ -223,6 +244,8 @@ impl Playing {
             since_flinch: f32::INFINITY,
             chance: doing.number.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995,
             clock: doing.clock,
+            together: doing.together,
+            slow: if doing.states & MOVING != 0 { SLOW_FOR } else { 0.0 },
         };
         playing.goal = playing.wanted(doing, all);
         playing.start(playing.goal, all);
@@ -252,6 +275,8 @@ impl Playing {
 
     fn go_on_by(&mut self, doing: &Doing, all: &impl Repertoire, step: f32) {
         self.clock = doing.clock;
+        self.together = doing.together;
+        self.slow = if doing.states & MOVING == 0 || doing.speed > RUNS[1] { 0.0 } else { self.slow + step };
         let rounds = advance(&mut self.now, all, step);
         advance(&mut self.before, all, step);
         let was = self.over;
@@ -423,7 +448,7 @@ impl Playing {
             if is(MARCHES) && has("march").is_some() {
                 return "march";
             }
-            let runs = doing.speed > RUNS[(self.goal == "run") as usize];
+            let runs = doing.speed > RUNS[(self.goal == "run") as usize] || self.together && self.slow < SLOW_FOR && !is(REALLYDAMAGED);
             return if runs || has("walk").is_none() {
                 "run"
             } else if is(REALLYDAMAGED) && has("limp").is_some() {
@@ -631,6 +656,8 @@ impl Playing {
                 (_, "charge") | ("charge", "run" | "walk" | "stand") => 0.2,
                 // Out of the quiet into the step, and out of it again
                 (_, "march") | ("march", "stand") => 0.2,
+                // Each has a beat of its own.
+                ("walk", "run") | ("run", "walk") if self.together => 0.2,
                 ("hang", "surrender") | ("give_up", _) => 0.3,
                 ("crash", "stand") => 0.5,
                 // He comes into the middle of what he does there.
@@ -639,12 +666,19 @@ impl Playing {
                 _ => 0.1,
             };
         self.name = name;
-        self.now = Part { movement, second, pace: 1.0 };
+        self.now = Part { movement, second, pace: 1.0, stride: 1.0 };
     }
 
     /// Feet do not slide, and what the logic gives a time for takes that long.
     fn set_pace(&mut self, doing: &Doing, all: &impl Repertoire) {
         let Movement { seconds, way, is_round } = all.of(self.now.movement);
+        if let Some(&(_, steps)) = STEPS.iter().find(|(name, _)| self.together && *name == self.name).filter(|_| way > 0.0) {
+            // A round is two steps.
+            let (round, all) = (120.0 / steps as f32, (self.clock as u64 * steps as u64 % 120_000) as f32 / 120_000.0);
+            self.now =
+                Part { second: (all - doing.behind / 2.0).rem_euclid(1.0) * seconds, pace: seconds / round, stride: doing.speed * round / way, ..self.now };
+            return;
+        }
         self.now.pace = if self.name == "climb" {
             (doing.states & MOVING != 0) as u32 as f32
         } else if way > 0.0 {
@@ -1011,6 +1045,56 @@ mod tests {
                 assert!(at.len() == 40 && apart < 0.034, "all in one step at {frame}: {apart} s apart");
             }
         }
+    }
+
+    #[test]
+    fn a_kind_that_goes_together_sets_down_the_same_foot_whatever_each_ones_pace_and_no_foot_slides() {
+        // Two kinds of unlike pace. Each sets off at a time of his own, some come into sight on their way, and each turns once, where he nearly stands for a moment, and climbs once.
+        let mut men: Vec<(u32, Option<Playing>)> = (0..60).map(|number| (number, None)).collect();
+        for frame in 0..400_u32 {
+            let clock = 70_000_000 + 33 * frame;
+            for (number, playing) in &mut men {
+                let (sets_off, turns, climbs) = (*number * 7 % 60, 100 + *number, 200 + *number * 3);
+                let full = if *number % 2 == 0 { 25.25 } else { 20.2 + 0.1 * *number as f32 };
+                let speed = match frame {
+                    _ if frame < sets_off => 0.0,
+                    _ if (turns..turns + 7).contains(&frame) => 6.0,
+                    _ if (climbs..climbs + 40).contains(&frame) => 0.7 * full,
+                    _ => full.min(3.4 * (frame - sets_off + 1) as f32),
+                };
+                let behind = if *number == 31 { 0.5 } else { 0.0 };
+                let doing = Doing { states: if speed > 0.0 { MOVING } else { 0 }, speed, number: *number, clock, together: true, behind, ..Doing::default() };
+                match playing {
+                    _ if *number % 5 == 0 && frame < sets_off + 10 => continue,
+                    None => *playing = Some(Playing::begin(&doing, &SOLDIER)),
+                    Some(playing) => playing.go_on(&doing, &SOLDIER, 0.033),
+                }
+                let playing = playing.as_ref().unwrap();
+                assert_eq!(playing.name, if speed == 0.0 { "stand" } else { "run" }, "{number} at {frame}");
+                if speed > 0.0 {
+                    let Movement { seconds, way, .. } = SOLDIER.of(playing.now.movement);
+                    let (is, all) = (playing.now.second / seconds, (clock as f64 / 1000.0 * 1.5 % 1.0) as f32);
+                    let apart = (all - is - behind / 2.0).rem_euclid(1.0);
+                    assert!(apart.min(1.0 - apart) < 1e-3, "{number} at {frame}: {is} of a round, and the beat is at {all}");
+                    assert!((playing.now.pace / seconds * playing.now.stride * way - speed).abs() < 1e-3, "his feet do not slide");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn who_goes_together_walks_when_he_stays_slow_and_all_who_walk_have_one_beat_too() {
+        let mut men = [(10.1, 0), (12.0, 9)].map(|(speed, late)| {
+            let doing = Doing { states: MOVING, speed, number: late, together: true, ..Doing::default() };
+            (Playing::begin(&Doing { states: 0, speed: 0.0, ..doing }, &SOLDIER), doing, late)
+        });
+        for frame in 0..60 {
+            for (playing, doing, late) in &mut men {
+                playing.go_on(&Doing { states: if frame < *late { 0 } else { MOVING }, clock: 33 * frame, ..*doing }, &SOLDIER, 0.033);
+            }
+        }
+        let [a, b] = men.map(|(playing, ..)| (playing.name, playing.now.second));
+        assert!(a == b && a.0 == "walk", "{a:?} and {b:?}");
     }
 
     #[test]

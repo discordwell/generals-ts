@@ -140,6 +140,7 @@ export function wordsOfMen({ bones, movements }: Men): Uint32Array {
     push(tracks.length, ...tracks.map(track => trackNumberOf.get(track)!))
   }
   for (const { name, tracks } of movements) push(...wordsOfText(name), numberOf.get(tracks)!)
+  push(...['leg_l', 'shin_l', 'foot_l', 'toes_l', 'leg_r', 'shin_r', 'foot_r', 'toes_r'].map(name => bones.findIndex(bone => bone.name === name) >>> 0))
   return words.subarray(0, count)
 }
 /** How many letters it has, and these, four in a word: `text` of rust/draw/src/enhance_men.rs */

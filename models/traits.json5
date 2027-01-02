@@ -71,6 +71,7 @@
 
     "America's soldiers": "ranger, missile defender, pathfinder, pilot, officer, biohazard, secret service",
     "China's soldiers": "red guard, tank hunter, minigunner, hacker, commissar",
+    "China's rows": "red guard, tank hunter, minigunner",
     "the GLA's soldiers": "rebel, tunnel defender, stinger soldier, terrorist, worker",
     "vehicles that rise": "crusader, humvee, battlemaster, scorpion, technical, paladin, laser tank, tomahawk, avenger, microwave tank, comanche, raptor, aurora, stealth fighter, sentry drone, quad cannon, marauder, rocket buggy, toxin tractor, scud launcher, battle bus, combat bike, gattling tank, dragon tank, overlord, emperor, inferno cannon, nuke cannon, mig, helix",
   },
@@ -103,6 +104,7 @@
   //   has: "Upgrade_Name"    the same: it has this upgrade, or its player has. An enemy sees it only where the game shows another weapon for it
   //   stood: 60              the same: it has done nothing for so many seconds, counted from when you have it in sight
   //   part: "!BURNERFX01"    the same by a part of the game's own model: while that one is not shown, and without the ! while it is. Of several with commas one is enough.
+  //   behind: .5             he has nothing that one sees, and so no mesh: in a kind that goes in step he is so many steps behind the others. It wants often.
   //   moves: "hat"           he does things in a way of his own: who carries a rifle by the movements rifle_hat/run, rifle_hat/stand and so on, and what is not there as usual. Of two such things the upper one goes first.
   //                          "night" is his only by night: shoulder_night. Who has above it a thing that moves: "shoulder", as he usually does, does all as by day.
   traits: {
@@ -172,6 +174,10 @@
       "collar of feathers": { mesh: "r:1", often: { heroic: "all" } },
     },
     // China is nearly alike, so that one laughs when one finds the exception.
+    "China's rows": {
+      together: true,
+      "half a step behind": { behind: .5, often: "1 in 25" }, // 2027-01-02, asked for so: always half a step behind the others, and nothing else about him is different. Keep him.
+    },
     "red guard": {
       cap: { mesh: "d:1", often: "in turns" }, // all who have neither of the next two
       hat: { mesh: "d:2", often: "1 in 28", moves: "hat" }, // he has lost his cap, and holds his own hat on as he runs

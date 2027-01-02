@@ -27,6 +27,7 @@ pub mod enhance_roads;
 pub mod enhance_shapes;
 pub mod enhance_shore;
 pub mod enhance_snow;
+pub mod enhance_stride;
 pub mod enhance_tiles;
 pub mod enhance_tracks;
 pub mod enhance_water;

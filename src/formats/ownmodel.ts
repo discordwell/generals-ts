@@ -74,6 +74,8 @@ export interface OwnModel {
   carries: string
   /** What brings him another way to carry, and which, those first that count first: `armed`, the weapon that an upgrade gives him, or one of his choices, `d:2`. What that way lacks he does as before. */
   brings: { by: string; carries: string }[]
+  /** One of our men: all of his kind go in step (`Doing::together` of rust/draw/src/men_play.rs). */
+  together: boolean
   /** What the row of a thing that has it answers, bit by bit: for the traits that wait for something of the match */
   asks: readonly Condition[]
   /** `parent` in this list, or -1 */
@@ -146,7 +148,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   countAll(json)
   const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; brings?: unknown; needs?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
-  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', brings: said.flatMap(({ brings }) => Object.entries(typeof brings === 'object' ? brings ?? {} : {})).flatMap(([by, way]) => listOf(way).slice(0, 1).map(carries => ({ by: by.trim().toLowerCase(), carries }))), treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), asks: [], bones: [], materials: [], meshes: [], traits: [], pictures: [] }
+  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', brings: said.flatMap(({ brings }) => Object.entries(typeof brings === 'object' ? brings ?? {} : {})).flatMap(([by, way]) => listOf(way).slice(0, 1).map(carries => ({ by: by.trim().toLowerCase(), carries }))), treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), together: false, asks: [], bones: [], materials: [], meshes: [], traits: [], pictures: [] }
 
   // Where each node is
   const parents = new Array<number>(nodes.length).fill(-1), places: (Matrix | undefined)[] = []
@@ -480,7 +482,7 @@ const ARMED = 0xffffffff, BY_NIGHT = 64
 /** The one way that somebody has only by night, `rifle_night` of who carries a rifle */
 const NIGHTLY = /^(\w+_)?night$/
 /** `Man::read` of rust/draw/src/enhance_men.rs: how he carries what he has, and what brings him another way, his bones at rest, and which parts of the game's model hang at the end of his barrel, and how. */
-function wordsOfMan({ carries, brings, traits, without }: OwnModel, { rest, size }: Laid, { bones, parts }: Theirs, men: Men): Uint32Array {
+function wordsOfMan({ carries, brings, together, traits, without }: OwnModel, { rest, size }: Laid, { bones, parts }: Theirs, men: Men): Uint32Array {
   const named = bones.filter(({ name }) => MUZZLE.test(name)), ends = named.filter(({ name }) => /\d/.test(name) && !/FX/i.test(name)), far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
   // Of several weapons in one model each flash belongs to the barrel that it lies at
   const endOf = ({ place }: (typeof bones)[number]) => (ends.length ? ends : named).reduce((best, end) => (far(end.place, place) < far(best.place, place) ? end : best))
@@ -495,7 +497,8 @@ function wordsOfMan({ carries, brings, traits, without }: OwnModel, { rest, size
     return bit >= 0 && NIGHTLY.test(way) ? bit + BY_NIGHT : bit
   }
   const others = brings.map(({ by, carries }) => ({ by: by === 'armed' ? ARMED : bitOf(by, carries), carries })).filter(({ by }) => by >= 0)
-  const words = [...wordsOfText(carries), others.length, ...others.flatMap(({ by, carries: way }) => [by, ...wordsOfText(wayOf(carries, way, men))]), rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
+  const behind = traits.flatMap(({ behind }, bit) => (behind > 0 ? [bit, new Uint32Array(Float32Array.of(behind).buffer)[0]!] : []))
+  const words = [...wordsOfText(carries), others.length, ...others.flatMap(({ by, carries: way }) => [by, ...wordsOfText(wayOf(carries, way, men))]), together ? 1 : 0, behind.length / 2, ...behind, rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
   const all = new Uint32Array(words.length + 1 + 8 * poses.length), numbers = new Float32Array(all.buffer)
   all.set(words)
   numbers[words.length] = size

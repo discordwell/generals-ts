@@ -32,7 +32,7 @@ test('a pack has a table of its own for who wears what of its models, and what i
   assert.deepEqual(pack!.traits.get('Wizard.glb')!.map(({ name, shares }) => [name, shares]), [['hat', [1 / 12]]])
   assert.equal(pack!.set.includes('hat'), false)
   assert.match(said({ 'traits.json5': table }).join(), /^traits\.json5:2: mage: there is no model wizard\.glb in assets\/$/)
-  assert.match(said({ 'traits.json5': 'traits: { wizard: {\n hat: { mesh: "b:1", speed: 7 } } }', 'assets/wizard.glb': '1' }).join(), /^traits\.json5:2: a trait has mesh, often, needs, excludes, moves, kind, when, [a-z, ]+, and no speed$/)
+  assert.match(said({ 'traits.json5': 'traits: { wizard: {\n hat: { mesh: "b:1", speed: 7 } } }', 'assets/wizard.glb': '1' }).join(), /^traits\.json5:2: a trait has mesh, often, needs, excludes, moves, kind, behind, when, [a-z, ]+, and no speed$/)
 })
 
 test('all that is wrong is told at once, each with its file and line', () => {

@@ -205,6 +205,17 @@ Both need Python with numpy, which Blender brings along: `blender -b --factory-s
 man's own file. `load`, `other` and the strap also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. Of each it says `seconds`; `also`, the names under which other ways to carry do the very same; `round`, if its end goes over into its beginning; of walking and running `way`, how
 far one round carries him, so that his feet do not slide at any speed, and `steps`, when the left and the right foot come down.
 
+### Who goes in step
+
+Each of our men begins his run where chance wants it, so that five Rangers are five people. China's rows (`together: true` in `models/traits.json5`: Red Guard, tank hunter, Minigunner) set down the same foot in the same picture, as soldiers do who have learnt it: 180 steps a minute where they run, 120 where they walk, counted from the match's frames. So it
+is the same step on every player's screen, for who comes late, and after a saved game was loaded.
+
+**What differs by pace is how long a step is.** A beat that went by the pace would not do: in 2003's rules a man who runs aslant over the map is up to 1.4 times as fast as one who runs along its edge, so in one row hardly two are equally fast. So the crate works out a round with longer and shorter steps (`rust/draw/src/enhance_stride.rs`): what stands on the
+ground goes back below him just as fast as he goes ahead, and between hip and foot the leg is laid anew. All above the hips stays as it is. Nobody has to catch up, no foot slides, whoever sets off late, turns or climbs makes short steps at the same beat, and a tank hunter at 20 steps of the world a second runs in step with a Red Guard at 25.
+Who is badly hurt limps for himself.
+
+**And one in 25 is always half a step behind** (`behind: .5`). Nothing else about him is different: while the whole row comes down on the left foot he is still on his right one.
+
 ### How large
 
 One looks at them from far above, where a man is 70 points high. So they act large: **one must see from there what he has just done.** That is what each movement is judged by, and not whether a man would do it so.
@@ -271,7 +282,7 @@ Something may bring a man another way to carry what he has: the weapon that an u
 |---|---|
 | `stand`, `look_about`, `shift_weight`, `helmet` | waiting; all begin and end in the same pose, so each may follow each |
 | `stand_2`, `stand_3`, `cheer_2` | only for who has them (`folk`, `skirt`, `handbag`, `angry`, `angry_throw`): other ways to wait, or to cheer, that take turns with the first, round by round. Each begins and ends in the same pose. So somebody looks at the sky, folds his arms, tells something with his hands; and the mob brandishes what it has, raises its fists, steps ahead and back |
-| `walk`, `run` | rounds of two steps |
+| `walk`, `run` | rounds of two steps. Each begins them somewhere else, but for who [goes in step](#who-goes-in-step) |
 | `charge` | only the terrorist (`bomber`): he runs at whom he was told to attack, both arms thrown up. On every other way he runs |
 | `march` | only for who goes on parade (`bayonet`): upright, the rifle in both hands slantwise before his breast, the bayonet up, each leg flies up straight; no arm swings. All who march are in one step: where they are in the round is where the match's clock is (`beat` in `men_play.rs`), and who was held up sets his feet a little faster until he is in it again. The round is made for who goes fourteen steps of the world a second, as the parades in Beijing do. He holds it so high, and it is so much larger there (`LARGE` in `moves_march.py`), that from above, too, barrel and bayonet stand out over his right shoulder |
 | `panic`, `panic_2` | who lives on the maps flees: he throws himself ahead on long leaps, both arms flung out before him and up, and stumbles now and then; or bent with one arm over his head and the other one thrown ahead, with a look back. Which one he does by chance, and until he is safe |
