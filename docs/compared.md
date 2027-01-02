@@ -80,7 +80,7 @@ Only then is it loaded: it is a script of its own, 1.6 MB packed. Two of the rec
 All other recordings play in the usual engine as before: those of Generals, of later builds and of other rules.
 
 `node judge/retail.ts <Zero Hour> <folder of recordings> --as-sold` plays a whole folder, in another engine too with `--engine`. `judge/retail/words.ts` finds the first frame and the first number that differ, with TheSuperHackers' build for Visual C++ as a second reference
-([tools/original/visualc](../tools/original/README.md#the-program-that-was-sold)). Recordings are of real people: neither they nor their names are in this repository.
+([tools/original/visualc](../tools/original/README.md#the-program-that-was-sold)). Whoever has a recording that leaves the copy, and not that build, learns with `judge/retail/rare.ts` which lines of the engine run between the last checksum that is right and the first that is not, and never before. Recordings are of real people: neither they nor their names are in this repository.
 
 ## How it is measured
 
