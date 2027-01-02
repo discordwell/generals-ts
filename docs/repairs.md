@@ -319,3 +319,11 @@ This (2027-01-01) is a fault of the original too. A game that says 7 goes on wit
 
 - **Soldiers in a vehicle that is gone.** A transport that comes with soldiers makes them in its first turn, and while it hangs in a parachute it has none. When the parachute was destroyed, the transport went with it, was no longer held, and had that first turn in the same frame: its soldiers were made, and sat for ever in what was deleted a moment later. Nobody saw them or could shoot at them, and they counted as units of their player, who could not be beaten.
   The original goes on asking their vehicle, whose memory somebody else has by then. **Now** nobody is made for a transport that is taken away. Found by a recording of the program that was sold. *Place:* `update` in `transportcontain.ts`, `createPayload` in `rust/contain/src/transportcontain.rs`.
+
+# What is only seen
+
+This (2027-01-02) is a fault of the original by both sets of rules, and repaired by both: it changes no battle, and a game says nothing of it.
+
+- **A loaded map without its lamps and stalls.** Behind a saved game all telephone boxes, tents, letter boxes, lamps, stalls and benches of the map were gone. A saved game has none of these, and where it is loaded the original sets up nothing but the trees again (`GameLogic::startNewGame`).
+  **Now** they come back, but for what stood where somebody has built since: no saved game says what had to go, so it is taken away from under each house that somebody has built. *What remains:* where a house was built over a stall and has fallen since, the stall stands there again after loading. The same is so for who comes into a running game and gets its state from another machine.
+  In a mission that was begun with the finest details these things are objects, as in the original, and the saved game has them. *Place:* `props.ts`.

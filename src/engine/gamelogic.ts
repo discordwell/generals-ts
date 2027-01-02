@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, type GameMessage, isCrew, isNetworkGame, isOrderHarmless, withEachHand, withHandOf, addEventArmy, addEventPlaces, addPartners, placePartners, addEventScripts, beatenByEvents, hasEventArmy, PACK_ARMY, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH,
+  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, type GameMessage, isCrew, isFluff, isNetworkGame, type Prop, isOrderHarmless, withEachHand, withHandOf, addEventArmy, addEventPlaces, addPartners, placePartners, addEventScripts, beatenByEvents, hasEventArmy, PACK_ARMY, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH,
   writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
 } from './all.ts'
 
@@ -507,6 +507,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   m_rankLevelLimit: number = 1000
   m_superweaponRestriction: number = 0
   m_loadScreen: LoadScreen | null = null
+  /** Of the map of a saved game that is loaded, until all of it stands: props.ts */
+  readonly m_propsToCome: Prop[] = []
   m_gamePaused: boolean = false
   /** Latches used to remember what to restore to after we unpause */
   m_inputEnabledMemory: boolean = true
@@ -1146,6 +1148,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     let objectCount = 0, objectsDone = 0
     for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) ++objectCount
     if (loadingSaveGame) {
+      this.m_propsToCome.length = 0
       // Loading a loadingSaveGame, need to add the trees to the client. jba. [8/11/2003]
       for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
         // get thing template based from map object name
@@ -1158,6 +1161,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         pos.z = fround(pos.z + G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y))
         const angle = normalizeAngle(pMapObj.getAngle())
         if (thingTemplate.isKindOf(KindOfType.KINDOF_OPTIMIZED_TREE)) createOptimizedTree(thingTemplate, pos, angle)
+        // Not in the C++: once the ground is that of the saved game it is too low for them where somebody has built.
+        else if (thingTemplate.isKindOf(KindOfType.KINDOF_PROP) || isFluff(thingTemplate)) this.m_propsToCome.push({ kind: thingTemplate, pos, angle })
       }
     } else {
       for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
@@ -1194,13 +1199,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           createOptimizedTree(thingTemplate, pos, angle)
           continue
         }
-        const isProp = thingTemplate.isKindOf(KindOfType.KINDOF_PROP)
-        let isFluff = false
-        if (!RTS.GENERALS && thingTemplate.isKindOf(KindOfType.KINDOF_CLEARED_BY_BUILD)) {
-          // Objects that are cleared by building, but aren't fences, are fluff. jba. [7/14/2003]
-          if (thingTemplate.getFenceWidth() === 0) isFluff = true
-        }
-        if (isProp || (isFluff && forceFluffToProp)) {
+        if (thingTemplate.isKindOf(KindOfType.KINDOF_PROP) || (forceFluffToProp && isFluff(thingTemplate))) {
           G.TheTerrainVisual!.addProp(thingTemplate, pos, angle)
           continue
         }

@@ -1,6 +1,6 @@
-// The ground as Rust has it, when a game goes on here from the state of another machine. What has become of it is no thing, and no row tells of it: what was dug for buildings, and the trees that had to go for them.
+// The ground as Rust has it, when a game goes on here from the state of another machine. What has become of it is no thing, and no row tells of it: what was dug for buildings, and the trees and stalls that had to go for them.
 
-import { G, ICoord2D, KindOfType } from '../engine/all.ts'
+import { G, ICoord2D, clearUnderBuildings } from '../engine/all.ts'
 
 const at = new ICoord2D()
 
@@ -15,7 +15,5 @@ export function digAsThere(heights: Uint8Array): void {
     at.y = Math.floor(i / across) - border
     visual.setRawMapHeight(at, heights[i]!)
   }
-  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) {
-    if (it.isKindOf(KindOfType.KINDOF_STRUCTURE) && it.getControllingPlayer()?.isPlayableSide()) visual.removeTreesAndPropsForConstruction(it.getPosition(), it.getGeometryInfo(), it.getOrientation())
-  }
+  clearUnderBuildings()
 }
