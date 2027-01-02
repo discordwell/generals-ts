@@ -540,9 +540,17 @@ def finish(b, grey=False):
     """Paints all pieces point by point, on b.pages pictures. Out, for each: its pieces as {part: (places, normals, coordinates, triangles)}, the picture with the army's share as its alpha; where snow and dust lie (red) and how rough all is (green); what shines at night."""
     tank.drop_hidden(b, Sky(b)); sky, room, pages, out = Sky(b), lambda p: sum(np.prod(np.ptp(sh.flat[sh.tri].reshape(-1, 2), axis=0) * p.fine + 1.2) for sh in p.sheets), [[] for _ in range(b.pages)], []
     for p in b.pieces: p.sheets = [new for sh in p.sheets for new in (shorter(sh) if p.part == 'body' else [sh])]
-    for p in sorted(b.pieces, key=room, reverse=True): min(pages, key=lambda q: sum(map(room, q))).append(p)
+    day = [p for p in b.pieces if getattr(p, 'shines', 0)]
+    for p in sorted((p for p in b.pieces if p not in day), key=room, reverse=True): min(pages, key=lambda q: sum(map(room, q))).append(p)
     for b.pieces in pages: tank.pack(b, 0); pictures = page(b, sky, grey); out.append((tank.meshes(b), pictures))
-    b.pieces = [p for q in pages for p in q]; return out
+    if day:
+        full, tank.SIZE, b.pieces = tank.SIZE, GLOW, day
+        try: tank.pack(b, 0); pictures = page(b, sky, grey); out.append((tank.meshes(b), pictures)); b.days = {len(pages): day[0].shines}
+        finally: tank.SIZE = full
+    b.pieces = [p for q in (*pages, day) for p in q]; return out
+def always(b, since, share=1.):
+    """What has been built since `since` (a number of pieces) shines by day too, with so much of its c.glow: the eye of a reactor, a tank of poison. It gets a small picture and a material of its own, since a material says it for all that lies on it. One share for a house."""
+    for p in b.pieces[since:]: p.shines = share
 
 def page(b, sky, grey):
     N = tank.SIZE; C = np.zeros((N * N, 9)); full = np.zeros(N * N, bool); sheets = [sh for p in b.pieces for sh in p.sheets]
@@ -566,6 +574,11 @@ HOLE = 28 / 255                                                          # the a
 def wire(n=128, mesh=4, thick=.085, colour=rgb(206, 208, 204)):
     """Chain link: wires that cross, and holes between them."""
     y, x = (np.mgrid[:n, :n] + .5) / n * mesh; d = np.minimum(*(np.abs((q + .5) % 1 - .5) for q in (x + y, x - y))) / math.sqrt(2); return np.dstack([np.broadcast_to(colour, (n, n, 3)) * (1 - .3 * step(0, thick, d))[..., None], np.maximum(step(thick * 1.6, thick * .4, d), HOLE)])
+
+LEAST = 28 / 255
+def filled(a):
+    """A picture with holes, none of them emptier than LEAST: below that Safari takes the colour away as well, and what stands beside the hole gets a dark edge. A hole it is all the same, up to .35."""
+    a = np.array(a, float); a[..., 3] = np.maximum(a[..., 3], LEAST); return a
 
 
 # ---------------------------------------------------------------- the file
@@ -593,8 +606,9 @@ def write(path, b, made, name, extras):
     colour_ = lambda a: picture(a, min(QUALITY, b.quality[0]), extras=dict(quality=QUALITY))
     for number, (_, (colour, facts, glow)) in enumerate(made):
         materials.append(dict(name=f'{name}{number or ""}_army', pbrMetallicRoughness=dict(baseColorTexture=colour_(colour), metallicRoughnessTexture=picture(facts, b.quality[1]), metallicFactor=0, roughnessFactor=1)))
+        if number in getattr(b, 'days', {}): materials[-1] |= dict(name=f'{name}_shines', extras=dict(always=b.days[number]))
         if glow.max() > 0: materials[-1] |= dict(emissiveTexture=picture(np.dstack([glow, np.ones(glow.shape[:2])]), 85), emissiveFactor=[1, 1, 1])
-    if b.wires: materials.append(dict(name='wire', alphaMode='MASK', alphaCutoff=.35, pbrMetallicRoughness=dict(baseColorTexture=colour_(wire(**b.wiring)), metallicFactor=0, roughnessFactor=.7)))
+    if b.wires: materials.append(dict(name='wire', alphaMode='MASK', alphaCutoff=.35, pbrMetallicRoughness=dict(baseColorTexture=colour_(filled(wire(**b.wiring))), metallicFactor=0, roughnessFactor=.7)))
     used = [i for n in nodes for i in n.get('children', ())]; text = json.dumps(dict(asset=dict(version='2.0', generator='tools/models/buildings'), scene=0, scenes=[dict(nodes=[i for i in range(len(nodes)) if i not in used], extras=extras)], nodes=nodes, meshes=meshes_, skins=skins, materials=materials, textures=[dict(extensions=dict(EXT_texture_webp=dict(source=i))) for i in range(len(images))],
                            extensionsUsed=['EXT_texture_webp', 'KHR_mesh_quantization'], extensionsRequired=['EXT_texture_webp'], images=images, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))]), separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(text) + len(out) + 28) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))

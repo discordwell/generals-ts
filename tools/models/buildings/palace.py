@@ -69,7 +69,7 @@ def wings(b, H):
         plan = box(-16.4, -2.9, y0, y1); b.add([panel(put((0, 0, 13.9)), plan), panel(put((0, 0, 13.3)), plan, back=True)], packed(TARRED * 1.25, 6))
     for i, (y0, y1) in enumerate(((26.6, 39.4), (-38.3, -25.8))):
         names = [f'TARP0{k + 3 * i}' for k in (1, 2, 3)]; y = (33.71, -31.44)[i]; cloth = H['awning'][i]
-        if cloth: old_awning(b, (1.7, y0, 16.1), (1.7, y1, 16.1), (12.5, 0), 5.1, STRIPED(y0), bones=None if b.still else dict(zip(names, ((1.7, y, 16.07), (7.84, y, 11.8), (11.69, y, 10.76)))), seed=3 + i)
+        if cloth: old_awning(b, (1.7, y0, 16.1), (1.7, y1, 16.1), (12.5, 0), 5.1, STRIPED(y0), bones=dict(zip(names, ((1.7, y, 16.07), (7.84, y, 11.8), (11.69, y, 10.76)))), seed=3 + i, **(dict(cols=9, rows=5) if b.garrisoned and not b.hurt and not b.fort else {}))
         elif cloth is None:          # burnt: a piece still hangs on the wall, poles lie about
             s, t = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 1, 9)); net = np.stack([2.3 + 5.5 * s ** 1.6 + .5 * np.sin(t * 9), y0 + (y1 - y0) * (t * .62 + .1 * s), 15.8 - 9.6 * s ** .8 - 1.2 * np.sin(t * 7) * s], -1); rag(b, net, STRIPED(y0), [(7, y0 + 7.4, 7, 2.6), (4, y0 + 8.6, 11, 1.7), (8, y0 + 1, 6, 1.8)])
             b.rods([((9.6, y0 - 1., .42), (17.8, y0 + 5.4, .46))], .34, TIMBER * .66, 5); snapped(b, [((7.4, y0 + 9.6, .5), (11.5, y0 + 10.7, .6)), ((17.6, y0 + 12.8, .42), (13.6, y0 + 10.9, .5))], .32, TIMBER * .62, 5)          # its poles lie flat and apart, one of them broken: two that cross at a right angle are a gallows, or a letter
@@ -210,13 +210,13 @@ def models():
         out |= {k: [f'ubpalace{look}{"_" * bool(n)}{n}' for n in names] for k, look, names in ((state, '', plain), (f'garrison_{state}', '', manned), (f'fort_{state}', 'eg', plain), (f'fort_garrison_{state}', 'egx', plain))}
     return out
 REPLACES = models()
-# Of the game's wire, boards and barricades nothing stays, though one sees through them. With men in it and in snow the bones of its awnings lie elsewhere than by day, and so they hang still while men are in it.
+# Of the game's wire, boards and barricades nothing stays, though one sees through them. Where men are in it and it has snowed the bones of its awnings lie elsewhere than by day: there they hang still.
 WIRES = {'fort': ['1BLOCKEDWINDOW0', '1BARBWIRE01', '1BARICADEX01'], 'garrison': ['BWRSM_LT', *(f'BWRSM_LT0{i}' for i in range(1, 8))]}
 LOOKS = {'whole': dict(bright=.95), 'damaged': dict(bright=1., dusty=.26), 'ruin': dict(bright=.94, dusty=.32)}
 def make(state='whole'):
     """Hall and left wing of the ruin sink: whatever belongs to them is built first and then gives way."""
     fort, garrison = 'fort' in state, 'garrison' in state; now = state.replace('fort', '').replace('garrison', '').strip('_') or 'whole'; H = {'whole': CALM, 'damaged': HURT, 'ruin': RUIN}[now]
-    lighter_pictures({'whole': 82 if fort else 85}.get(now, 70 if fort else 77)); b = Building(mud(), now, hidden=WIRES['fort'] if fort else WIRES['garrison'] if garrison else [], pages=2); b.fort, b.garrisoned, b.faces, b.still = fort, garrison, [], state == 'garrison_whole'; b.soot = BURNS[now]; b.look |= dict(side=.97, deep=.42, dusty=.22) | LOOKS[now]
+    lighter_pictures({'whole': 82 if fort else 85}.get(now, 70 if fort else 77)); b = Building(mud(), now, hidden=WIRES['fort'] if fort else WIRES['garrison'] if garrison else [], pages=2); b.fort, b.garrisoned, b.faces = fort, garrison, []; b.soot = BURNS[now]; b.look |= dict(side=.97, deep=.42, dusty=.22) | LOOKS[now]
     court(b, H); first = len(b.pieces); hall(b, H)
     if now == 'ruin': sunk(b, sink, 6, 20, b.pieces[first:])
     wings(b, H); towers(b, H); things(b, H); fallen(b, H)

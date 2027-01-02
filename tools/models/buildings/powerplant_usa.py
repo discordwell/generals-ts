@@ -196,7 +196,7 @@ def reactor(b, w):
         c.glow = c.glow + GREEN * (.42, .62, .42) * (np.exp(-(q / 1.05) ** 2) * (1 - .6 * bar_))[:, None] * dim; c.lies -= 1; c.edge[:] = 9
         if b.hurt: crack = step(.16, .06, np.abs(cloud(c.P, .5, 9, 2) - .5)) * (1 if b.ruin else .6); c.lay(crack, DARK); c.glow = c.glow * (1 - crack)[:, None]
     # It looks up, as far as light is concerned: so it is as bright as a roof on the side that lies in the shade, and seems to shine by day as well
-    disc = lathe([(9.55, 3.15), (9.55, 1.6), (9.55, 0)], 26, 0); disc[0].normal = np.broadcast_to(unit(V(.2, 0, 1)), disc[0].normal.shape).copy(); b.add(disc, eye, at, fine=1.3)
+    since = len(b.pieces); disc = lathe([(9.55, 3.15), (9.55, 1.6), (9.55, 0)], 26, 0); disc[0].normal = np.broadcast_to(unit(V(.2, 0, 1)), disc[0].normal.shape).copy(); b.add(disc, eye, at, fine=1.3); always(b, since, .75)
     b.box((MID - 4.4, MID + 4.4), (-9.4, -3), (-.5, 2.6), wall)
     for x in (MID - 2.2, MID + 2.2)[:1 if b.ruin else 2]: b.pipe([(x, -7.4, 10.8), (x, -7.4, 15), (x, -3, 15)], 1.05, silver, 10)
     q = arch(6, 13.2, 16.1, 18.6)
