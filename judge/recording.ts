@@ -97,17 +97,18 @@ export function readRecording(bytes: Uint8Array): Recording {
 
 /** Of a game between people: for each frame with a checksum the one that the players' programs made. Where they had lost their step and made different ones it ends. */
 export function checksumsOf(recording: Recording): Map<number, number> {
-  const every = Number(/;C=(\d+);/.exec(recording.options)?.[1] ?? 100), sums = new Map<number, Set<number>>(), counts = new Map<number, number>(), before = new Map<number, number>()
-  for (const { type, player, args } of recording.orders) {
+  const every = Number(/;C=(\d+);/.exec(recording.options)?.[1] ?? 100), sums = new Map<number, Set<number>>(), counts = new Map<number, number>(), before = new Map<number, { sum: number; frame: number }>()
+  for (const { type, player, args, frame: said } of recording.orders) {
     if (type !== GameMessage_Type.MSG_LOGIC_CRC) continue
-    // At the end of a game a program may say its last one again, hundreds of frames later.
-    if (before.get(player) === args[0]!.value) continue
-    before.set(player, args[0]!.value as number)
+    const sum = args[0]!.value as number, last = before.get(player)
+    before.set(player, { sum, frame: said })
+    // At the end of a game a program may say its last one again, hundreds of frames later. One in its time is another one: as long as nothing moves they are all the same.
+    if (last?.sum === sum && said - last.frame > 1.5 * every) continue
     // Each comes some frames later, when the network has brought it to everybody. The first is that of frame 100: nothing goes over the network before the game has begun.
     const count = (counts.get(player) ?? 0) + 1, frame = count * every
     counts.set(player, count)
     if (!sums.has(frame)) sums.set(frame, new Set())
-    sums.get(frame)!.add((args[0]!.value as number) >>> 0)
+    sums.get(frame)!.add(sum >>> 0)
   }
   const parted = Math.min(...[...sums].filter(([, those]) => those.size > 1).map(([frame]) => frame))
   return new Map([...sums].filter(([frame]) => frame < parted).map(([frame, [sum]]) => [frame, sum!]))
