@@ -51,6 +51,10 @@ export class Turns {
   private before = 0
   private step = 0
   private frame = 0
+  /** So many frames of the logic the last one is behind the one before it */
+  private frames = 1
+  /** No less is shown of the way: as far all had gone beyond the tape before. */
+  private least = 0
   private beyond = 0
   private isAtOnce = true
 
@@ -71,16 +75,19 @@ export class Turns {
       const { frame, step, beyond, isAtOnce } = tape.time
       // In a game over a network the clock of the line is put right now and then, and then a frame is due just behind the last one, or before it. All that moves would go its way at once.
       const at = tape.time.at > this.at - BREAK ? Math.max(tape.time.at, this.at + (frame > this.frame ? step * LEAST : 0)) : tape.time.at
+      const isNext = frame > this.frame, frames = isNext ? frame - this.frame : 1
+      this.least = isNext ? Math.max(0, this.phase - 1) * this.frames / frames : 0
       this.before = Math.min(at, Math.max(this.at, at - BREAK))
-      Object.assign(this, { frame, at, step, beyond, isAtOnce })
+      Object.assign(this, { frame, frames, at, step, beyond, isAtOnce })
     }
     return this.coming.shift()!
   }
   /** 0 is where the tape before the last one that next() gave has it, 1 where that one has it. */
   get phase(): number {
     if (this.isAtOnce) return 1
-    const way = Math.max(1, this.step * LEAST, this.at - this.before)
-    return Math.max(0, Math.min(1 + (this.now - this.delay.behind - this.at) / way, 1 + this.beyond * this.step / way))
+    const way = Math.max(1, this.step * LEAST, this.at - this.before), past = this.now - this.delay.behind - this.at
+    // Who has gone faster to be there in time does not go on so.
+    return Math.max(this.least, 1 + (past < 0 ? past / way : Math.min(past, this.beyond * this.step) / Math.max(way, this.step)))
   }
   /** Will the next picture look like this one, if no tape comes? */
   get isSettled(): boolean { return this.phase >= 1 && this.beyond === 0 && this.coming.length === 0 || this.now > this.at + 1000 }

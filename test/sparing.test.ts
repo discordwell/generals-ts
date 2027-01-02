@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Even, everyOf, isUnseen, LEVELS, sixtyOf, Sparing, TELLS } from '../src/browser/sparing.ts'
+import { Even, everyOf, isUnseen, LEVELS, shownOf, sixtyOf, Sparing, TELLS } from '../src/browser/sparing.ts'
 import { StepDown, stepsOf } from '../src/browser/stepdown.ts'
 
 /** Some seconds of a game of 30 frames each on a machine where a frame takes as long as `tookAt` says at a level, and begins later the longer that is too long. What was at which second */
@@ -169,9 +169,21 @@ test('on another screen pictures come as often as before, and more when there is
 
 test('where the processors have no time 60 pictures come before 45, on a screen that has more', () => {
   const quick = new Sparing(), rules = new Sparing(TELLS)
-  quick.shown = rules.shown = 120
+  quick.shown = rules.shown = shownOf(1000 / 120, 240)
   const first = play(0.9, () => 40, quick)
   assert.deepEqual([first.changes, quick.now.pictures, quick.now.graphics], [1, 60, 'all'])
   play(0.9, () => 40, rules)
   assert.deepEqual([rules.now.pictures, rules.now.rounds], [60, 0])
+})
+
+// "No more than 60" left 38 of a screen of 75 and 45 of one of 90, also where the rules have a processor for themselves and win nothing by it.
+test('where 60 pictures are left none goes on a screen that has hardly more', () => {
+  for (const rate of [60, 75, 90]) {
+    const rules = new Sparing(TELLS)
+    assert.ok(TELLS.every(({ pictures }) => everyOf(1000 / rate, 240, pictures) === 1), `${rate}`)
+    rules.shown = shownOf(1000 / rate, 240)
+    play(0.9, () => 40, rules)
+    assert.equal(rules.now.rounds, 50, `${rate}: what helps comes at once`)
+  }
+  assert.deepEqual([120, 144, 240].map(rate => Math.round(rate / everyOf(1000 / rate, 240, 60))), [60, 72, 60])
 })

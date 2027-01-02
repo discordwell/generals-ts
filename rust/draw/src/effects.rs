@@ -839,7 +839,12 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     let left = sight.view.phase - 1.0;
     let colour = on_its_way(puff.was, puff.colour, left);
     // What has just come or is as good as gone
-    if puff.was != puff.colour && if puff.way == ADD { colour[..3] == [0; 3] } else { colour[3] == 0 } {
+    let is_unseen = match puff.way {
+        ADD => colour[..3] == [0; 3],
+        MULTIPLY => false, // It darkens however thin it is.
+        _ => colour[3] == 0,
+    };
+    if is_unseen && puff.was != puff.colour {
         return;
     }
     let puff = &Puff { colour, ..*puff };

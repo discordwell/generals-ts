@@ -7,10 +7,11 @@
 //   --screen 120      so many pictures a second has the screen. The page is told so and needs none; with --window 0 stands for the one that is there
 //   --window          with a window, on the screen of this machine. It takes the focus
 //   --rate 240        "Frame rate" of the settings: 30, 60, or 240 for the highest
-//   --only march,battle   march: a few drive and the camera goes to and fro. battle: 1,000 against 1,000, in the thick of it. after: as the battle, from when most of it is over
+//   --only march,battle   march: a few drive and the camera goes to and fro. flight: the same where a script flies the camera. battle: 1,000 against 1,000, in the thick of it
 //   --patience 30     so many seconds at most it waits before each scene until the page has made its larger pictures
 //   --hold            no picture gives way, whatever it costs: for whoever asks what 120 take beside 60. --profile: which functions of the worker that draws take the most of it
-//   --army 1000  --threads 4  --size 1440x900  --enhance 324  --map NAME
+//   --threads 4       of the engine in Rust. 0: the one in TypeScript plays.
+//   --army 1000  --size 1440x900  --enhance 324  --map NAME
 //   --each FILE       for each picture a line with tabs: milliseconds, which moment of the game it shows, turns of the screen that it stood, what is on, where the camera is
 //
 // For each scene: pictures a second and in the worst second, how many came as long after the one before as they should, and of what moves how many steps were too short, too long, none or back. Then the speed of the game, what the card and the two threads took,
@@ -39,22 +40,35 @@ const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTi
 
 interface Scene { hasCamera?: boolean; prepare(game: Game): Promise<void>; meanwhile?(game: Game, until: number): Promise<void> }
 const middle = `(${middleOfMap})(Engine)`, place = (count: number): string => `void ((${placeArmies})(Engine, ${count}, ${middle}), Engine.G.TheTacticalView.lookAt(${middle}), globalThis.rust?.again())`
+/** In sight of the camera, so that somebody is always on his way there */
+const THERE_AND_BACK = `{ for (const order of many.orders) [order.x, order.y, order.homeX, order.homeY] = [order.homeX, order.homeY, order.x, order.y]; (${orderMany})(Engine, many) }`
 const SCENES: Record<string, Scene> = {
   march: {
     hasCamera: true,
-    prepare: game => game.evaluate(`{ const { G } = Engine; globalThis.many = (${placeMany})(Engine, { scene: 'block', count: 60, kinds: [] }, (${kindsOf})(Engine)); globalThis.rust?.again(); (${orderMany})(Engine, many)
-      const x = many.units.reduce((sum, unit) => sum + unit.x, 0) / 60, y = many.units.reduce((sum, unit) => sum + unit.y, 0) / 60; G.TheTacticalView.lookAt(new Engine.Coord3D(x, y, 0)); for (const order of many.orders) Object.assign(order, { homeX: x, homeY: y }) }`),
+    prepare: game => game.evaluate(`{ const { G } = Engine; globalThis.many = (${placeMany})(Engine, { scene: 'block', count: 60, kinds: [] }, (${kindsOf})(Engine)); globalThis.rust?.again()
+      const x = many.units.reduce((sum, unit) => sum + unit.x, 0) / 60, y = many.units.reduce((sum, unit) => sum + unit.y, 0) / 60; G.TheTacticalView.lookAt(new Engine.Coord3D(x, y, 0)); for (const order of many.orders) Object.assign(order, { x: x + 150, y, homeX: x - 150, homeY: y }) }`),
     async meanwhile(game, until) {
       const { keyboard } = game.page
       for (let i = 0; performance.now() < until - 3000; i++) {
-        // There and back, so that somebody is always on his way.
-        if (i % 8 === 7) await game.evaluate(`{ for (const order of many.orders) [order.x, order.y, order.homeX, order.homeY] = [order.homeX, order.homeY, order.x, order.y]; (${orderMany})(Engine, many) }`)
+        if (i % 4 === 0) await game.evaluate(THERE_AND_BACK)
         const key = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'][i % 4]!
         await keyboard.down(key)
         await sleep(1200)
         await keyboard.up(key)
         await sleep(300)
       }
+    },
+  },
+  // A script's camera: each round of the page is a frame of the logic then, and nobody tells of the camera between two.
+  flight: {
+    hasCamera: true,
+    async prepare(game) {
+      await SCENES.march!.prepare(game)
+      await game.evaluate(`void (globalThis.flies = setInterval(() => { const view = Engine.G.TheTacticalView, { x, homeX, y } = many.orders[0]; if (view.isCameraMovementFinished()) view.moveCameraTo(new Engine.Coord3D((x + homeX) / 2 + 300 * (globalThis.side = -(globalThis.side ?? 1)), y + 200 * side, 0), 4000, 0, false, 0, 0) }, 100))`)
+    },
+    async meanwhile(game, until) {
+      for (; performance.now() < until - 7000; await sleep(6000)) await game.evaluate(THERE_AND_BACK)
+      await game.evaluate('clearInterval(flies)')
     },
   },
   battle: { prepare: game => game.evaluate(place(Number(values.army))), meanwhile: async (game, until) => { for (; performance.now() < until - 2500; await sleep(2000)) await game.evaluate(`void (${lookAtFight})(Engine)`) } },
@@ -105,7 +119,7 @@ for (const name of values.only.split(',')) {
     const took = seen.map(({ took }) => took), card = seen.map(({ card }) => card)
     console.log(`${name}, a screen with ${Math.round(1000 / turn)}, ${values.threads} threads, ${width}x${height}:
   ${text}
-  the game went at ${a(speed)} %; a picture took the worker that draws ${a(middleOf(took))} ms (95 of 100: ${a(middleOf(took, 0.95))}), the card ${a(middleOf(card))} (${a(middleOf(card, 0.95))})
+  the game went at ${a(speed)} % with ${spared.at(-1)?.[2] ?? 30} steps a second; a picture took the worker that draws ${a(middleOf(took))} ms (95 of 100: ${a(middleOf(took, 0.95))}), the card ${a(middleOf(card))} (${a(middleOf(card, 0.95))})
   gave way: ${gone.length === 0 ? 'nothing' : gone.slice(0, 30).join('; ')}; at the end ${Math.round(1000 / turn / seen.at(-1)!.turns)} pictures, graphics ${seen.at(-1)!.enhance.toString(16)}`)
     const parts = [...now].map(([thread, { name, milliseconds }]) => ({ name, part: (milliseconds - (had.get(thread)?.milliseconds ?? 0)) / passed / 10 })).filter(({ part }) => part >= 2).sort((a, b) => b.part - a.part)
     if (parts.length > 0) console.log(`  of a processor: ${parts.map(({ name, part }) => `${name} ${a(part)} %`).join(', ')}`)

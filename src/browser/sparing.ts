@@ -37,7 +37,7 @@ const ROOM = 0.7, PATIENCE = 8_000, MOST_PATIENCE = 240_000, STAYED = 60_000
 
 export class Sparing {
   level = 0
-  /** So many pictures a second the player wants and the screen has. A level that leaves as many as there are is passed over. */
+  /** So many pictures a second come when nothing is spared (`shownOf`). A level that leaves as many as there are is passed over. */
   shown = 60
   private readonly levels: readonly Spared[]
   private changed = -Infinity
@@ -93,8 +93,12 @@ export class Sparing {
   }
 }
 
-/** Every so manieth picture of a screen that shows one each `step` milliseconds, so that all stand equally long and no more than these come in a second. A tenth less may come than asked for. */
-export const everyOf = (step: number, pictures: number, spared: number): number => Math.max(1, Math.floor(1000 / step / (pictures * 0.9)), Math.ceil(1000 / step / (spared * 1.1)))
+/**
+ * Every so manieth picture of a screen that shows one each `step` milliseconds, so that all stand equally long and no more than these come in a second. A tenth less may come than asked for, so 60 are 72 on a screen of 144 and all on one of 75 or 90. Only where
+ * fewer than 60 are left it is never more than that.
+ */
+export const everyOf = (step: number, pictures: number, spared: number): number =>
+  Math.max(1, Math.floor(1000 / step / (Math.min(pictures, Math.max(spared, 60)) * 0.9)), spared < 60 ? Math.ceil(1000 / step / (spared * 1.1)) : 1)
 
 /**
  * Whether a game that somebody plays alone stands still since nobody sees the page. The browser says when it is hidden. Where it does not, a page that is covered is only asked for no picture any more, and a slow computer asks for the next one late:
@@ -105,6 +109,8 @@ const COVERED = 3000
 
 /** So many turns of a screen a picture stands where some 60 come in a second. What is more than that goes before anything of the graphics does. */
 export const sixtyOf = (step: number): number => everyOf(step, 60, Infinity)
+/** So many pictures a second there are at most where the player wants so many, as `LEVELS` count them: some 60 are 60, also on a screen of 75 or 90. */
+export const shownOf = (step: number, pictures: number): number => everyOf(step, pictures, Infinity) < sixtyOf(step) ? pictures : Math.min(pictures, 60)
 
 /** The worker that draws, or the card, needs so much of the time between two pictures for one. More, and some would come after one turn of the screen and some after two: then each comes after two. */
 const FULL = 0.9, CARD_FULL = 0.8

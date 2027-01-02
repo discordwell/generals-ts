@@ -41,27 +41,26 @@ test('what moves goes evenly from picture to picture, however unevenly the tapes
   }
 })
 
-// In a room all went back a little for a picture when a letter had been held up for long, and far ahead when the clock of the line was put right between two frames.
+// In a room all went back by up to a whole frame when a letter was held up or the clock of the line was put right between two frames: it was shown beyond its last place by then, and began its way to the next one anew.
 test('nothing goes back or leaps ahead, also when letters are held up and the clock of the line is put right', () => {
-  const chance = random(5)
-  for (const beyond of [0, FARTHEST]) {
-    const turns = new Turns(), shown: number[] = []
-    let sent = 0
+  for (const beyond of [0, FARTHEST]) for (const right of [-40, -12, 0, 40]) for (const held of [0, 30, 700]) {
+    const chance = random(5), turns = new Turns(), shown: number[] = [], where = `${beyond} beyond, ${right} ms put right, ${held} ms held up`
+    let sent = 0, frame = 0
     const tapes = Array.from({ length: 900 }, (_, i) => {
-      const at = i * 1000 / 30 + (i % 50 === 9 ? -40 : 6 * chance())
-      sent = Math.max(sent, i * 1000 / 30 + 5 + 10 * chance() + (i % 90 === 40 ? 700 : 0))
+      const at = i * 1000 / 30 + (i % 50 === 9 ? right : 6 * chance())
+      sent = Math.max(sent, i * 1000 / 30 + 5 + 10 * chance() + (i % 90 === 40 ? held : 0))
       return { time: { frame: i, at, step: 1000 / 30, beyond, isAtOnce: false }, sent } as Tape
     })
     for (let now = 0; now < 28_000; now += 1000 / 120) {
       while (tapes[0]!.sent + 1 <= now) turns.add(tapes.shift()!)
       turns.tick(now)
-      while (turns.next());
-      const { before, at } = turns as unknown as { before: number; at: number }
-      assert.ok(turns.phase <= 1 + 2 * beyond, `${turns.phase} of the way`)
-      if (now > 1000) shown.push(before + (at - before) * turns.phase)
+      for (let tape = turns.next(); tape; tape = turns.next()) ({ frame } = tape.time!)
+      assert.ok(turns.phase <= 1 + beyond, `${where}: ${turns.phase} of the way`)
+      if (now > 1000) shown.push(frame - 1 + turns.phase)
     }
-    const least = Math.min(...shown.slice(1).map((time, i) => time - shown[i]!))
-    assert.ok(least > -0.01, `${least} ms`)
+    const steps = shown.slice(1).map((place, i) => place - shown[i]!)
+    assert.ok(Math.min(...steps) > -0.001, `${where}: ${Math.min(...steps)} of a frame`)
+    if (held === 0) assert.ok(Math.max(...steps) < 1, `${where}: ${Math.max(...steps)} frames at once`)
   }
 })
 

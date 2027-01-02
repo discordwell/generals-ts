@@ -24,7 +24,7 @@ import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { letWait, letWaitForProgram, playsNow } from '../waits.ts'
 import { KeptFiles } from '../stored.ts'
-import { isUnseen, Sparing, TELLS } from '../sparing.ts'
+import { isUnseen, shownOf, Sparing, TELLS } from '../sparing.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
 import { addressesOf, Ways } from '../../net/either.ts'
@@ -1065,7 +1065,7 @@ let ahead = Infinity
 link.on<Tick>('tick', ({ time, step }) => {
   if (!isDivided && isUnseen(false, quiet * STEP)) G.TheFramePacer?.forgive()
   quiet = 0
-  sparing.shown = Math.min(settings.pictures, 1000 / step)
+  sparing.shown = shownOf(step, settings.pictures)
   try {
     const begun = performance.now()
     ahead = Math.min(ahead, begun - time)
