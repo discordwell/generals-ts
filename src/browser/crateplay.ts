@@ -27,6 +27,8 @@ export class CratePlayer implements CrateHere {
   private better = 0
   private grounds = 0
   private isBroken = false
+  /** The one before: the next one goes on in its memory. */
+  private last: Drawing | null = null
   private readonly broken: (error: unknown) => void
   readonly own: OwnGrounds
   private readonly puffs: OwnPuffs
@@ -40,7 +42,8 @@ export class CratePlayer implements CrateHere {
     this.own = new OwnGrounds(gl)
     this.puffs = new OwnPuffs(gl)
     this.models = new OwnModels(gl)
-    new Drawing(gl, module).destroy() // Whoever cannot make one says so now.
+    this.last = new Drawing(gl, module, this.hear) // Whoever cannot make one says so now.
+    this.last.destroy()
   }
 
   /** How many of our own pictures are still being drawn, and how many of our models are on their way: ownpaint.ts, ownmodels.ts */
@@ -48,13 +51,13 @@ export class CratePlayer implements CrateHere {
 
   /** What breaks in it does not end the game: the engine draws by itself then. */
   private with<T>(work: (drawing: Drawing) => T): T | null {
-    if (this.gl.isContextLost()) this.drawing = null
+    if (this.gl.isContextLost()) this.drawing = this.last = null
     if (!this.drawing) return null
     try {
       return work(this.drawing)
     } catch (error) {
       const { drawing } = this
-      this.drawing = null
+      this.drawing = this.last = null // It has stopped in the middle of something.
       if (this.gl.isContextLost()) return null // In the middle of it, and then WebGL answers with nothing. That is no fault of the crate.
       this.isBroken = true
       drawing.destroy()
@@ -75,8 +78,9 @@ export class CratePlayer implements CrateHere {
     }
     this.models.restart()
     this.with(drawing => drawing.destroy())
-    this.drawing = this.isBroken || this.gl.isContextLost() ? null : new Drawing(this.gl, this.module, texture => this.onBound?.(texture))
+    this.drawing = this.isBroken || this.gl.isContextLost() ? null : this.last = new Drawing(this.gl, this.module, this.hear, this.last)
   }
+  private readonly hear = (texture: WebGLTexture | null): void => this.onBound?.(texture)
   addTexture(number: number, texture: WebGLTexture, layers: number, filters: Iterable<number>): void { this.with(drawing => drawing.addTexture(number, texture, layers, filters)) }
   setRelief(number: number, relief: Uint8Array): void { this.with(drawing => drawing.tell('set_relief', number, relief)) }
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number, enhance: number, strength: number): void {

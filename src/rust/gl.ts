@@ -46,6 +46,13 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
   }
 
   return {
+    /** No function of the crate's: `objects` is empty again, since all of them were given back. */
+    begin_anew() {
+      uniforms.length = 0
+      building.clear()
+      program = layers = null
+      putBack = () => {}
+    },
     clear: mask => gl.clear(mask!),
     clear_color: (r, g, b, a) => gl.clearColor(r!, g!, b!, a!),
     viewport: (x, y, width, height) => gl.viewport(x!, y!, width!, height!),

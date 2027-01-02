@@ -32,6 +32,12 @@ pub extern "C" fn room(words: usize) -> *mut u32 {
     })
 }
 
+/// Another game begins, and nothing of the last one is known any more. Its memory is there for this one: a memory of WebAssembly never gets smaller, and one that nobody has any more stays until the browser looks for garbage.
+#[unsafe(no_mangle)]
+pub extern "C" fn begin_anew() {
+    PAGE.with_borrow_mut(|page| *page = Page { scene: Scene::new(), block: Vec::new() });
+}
+
 /// For tools/laptop.ts: says what of this memory is taken by what.
 #[unsafe(no_mangle)]
 pub extern "C" fn weigh() {

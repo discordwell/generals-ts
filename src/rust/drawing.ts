@@ -7,6 +7,7 @@ import { systemFor } from './system.ts'
 interface Exports {
   memory: WebAssembly.Memory
   _initialize?(): void
+  begin_anew(): void
   room(words: number): number
   add_model(): number
   add_animation(model: number): number
@@ -80,19 +81,30 @@ export const TILES = 0xfffffffe, CLOUDS = 0xfffffffd, NOISE = 0xfffffffc
 export class Drawing {
   readonly gl: WebGL2RenderingContext
   private readonly crate: Exports
+  private readonly calls: ReturnType<typeof glImports>
   /** Of WebGL, by the numbers that the crate knows them by */
-  private readonly objects: unknown[] = [null]
+  private readonly objects: unknown[]
   /** Those that somebody else has made. */
   private readonly borrowed = new Set<WebGLTexture | WebGLFramebuffer>()
 
-  /** Without a card for whoever only wants `paintGround`. */
-  constructor(gl: WebGL2RenderingContext | null, module: WebAssembly.Module, onBound?: (texture: WebGLTexture | null) => void) {
+  /** Without a card for whoever only wants `paintGround`. `last`: one that is destroyed, with the same card and the same `onBound`. This one begins in its memory. */
+  constructor(gl: WebGL2RenderingContext | null, module: WebAssembly.Module, onBound?: (texture: WebGLTexture | null) => void, last: Drawing | null = null) {
     this.gl = gl!
+    this.objects = last?.objects ?? [null]
+    this.objects.length = 1
     gl?.getExtension('WEBGL_compressed_texture_s3tc')
+    if (last) {
+      this.crate = last.crate
+      this.calls = last.calls
+      this.calls.begin_anew!()
+      this.crate.begin_anew()
+      return
+    }
     let crate: Exports | null = null
     const memory = (): WebAssembly.Memory => crate!.memory
     const system = systemFor(module, memory, { words: ['draw'], print: line => console.log(line) })
-    const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl!, memory, this.objects, onBound) })
+    this.calls = glImports(gl!, memory, this.objects, onBound)
+    const instance = new WebAssembly.Instance(module, { ...system, gl: this.calls })
     this.crate = crate = instance.exports as unknown as Exports
     crate._initialize?.()
   }
