@@ -285,6 +285,7 @@ They are made in `tools/models/houses/`: a program for one house or for some tha
 - **Torn places** on walls have ragged arms, dark at their upper and light at their lower edge, few and unlike each other (`pocked`, `struck`, america_parts.py); round dots look like a cow. Nothing may lie below a hole in a roof that reaches to the ground, so that grass and snow show. Measure how much of the game's strip in the army's colour one sees over a roof that sinks.
 - **What the game lays over a house** in the colour of its army has its middle hidden in the roof: our roof stays below it (`below`, `calm`, landmarks_parts.py), or the strip is not seen. The shadow of a figure is thrown by the same forms with few corners, a little inside of them (`shade`): a box that stands out of it leaves bright ground.
 - **What opens or tips** is built closed and moved at the end to where the game's file has it at rest (`pose`, rockets_parts.py), with a shadow body for each part that moves (`hung`). Look at the original in a match first: what its model shows as solid may be seen through there, as scaffolds are.
+- **A burn on the ground** is a star with ragged rays whose veil only darkens, so that tiles, grass and ways show through, with a small black heart (plates_parts.py). Lawns want strokes half as long as one would think. A frame round each flat piece (`spread`) keeps white lines of snow off the seams.
 
 ## What the generals have of their own, walls, and what stands alone
 
