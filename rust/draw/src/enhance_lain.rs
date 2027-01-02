@@ -30,7 +30,7 @@ const LANDED: f32 = 60.0;
 /// Who belongs to an army never gets more, or one would not know whose he is, and not what: units, and houses
 const MOST: [f32; 2] = [0.5, 0.76];
 /// The same of sand, with which a unit looks like the ground on which it stands
-const MOST_SAND: [f32; 2] = [0.3, 0.9];
+const MOST_SAND: [f32; 2] = [0.3, 0.5];
 /// So much is the shader told, in the bit above it whether it is sand, and in the 16 bits above that a number that is its own, so that no two beside each other have the same patches.
 const WHOLE: f32 = 32767.0;
 const IS_SAND: u32 = 1 << 15;
@@ -128,7 +128,7 @@ impl Lain {
             let most = match unit {
                 // Who comes driving into sight, or out of a factory, would be white for a single picture.
                 _ if unit.marks & CLEAN != 0 || (is_guess && unit.marks & STANDS == 0 && !is_begin) => 0.0,
-                _ if unit.house == 0 && (!is_sand || unit.marks & STANDS != 0) => 1.0,
+                _ if unit.house == 0 && !is_sand => 1.0,
                 _ => [MOST, MOST_SAND][is_sand as usize][(unit.marks & STANDS != 0) as usize],
             };
             let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * most * stays;
@@ -175,9 +175,10 @@ macro_rules! in_both {
         const COVERED: &str = concat!("float ", stringify!($name), "(float ", stringify!($first), $(", float ", stringify!($more),)* ") { return ", stringify!($value), "; }\n");
     };
 }
-// Snow where the painter of a model has said where it stays: closed or not at all, with a soft edge. He says it with the thin film of a desert in mind, where a third is much. Taken for how thick it lies here too, that left whole bases
-// brown on white ground.
-in_both!(covered(ready, told, wild) smoothstep(0.0, 0.6, ready * smoothstep(0.0, 0.5, told) - 0.32 * wild));
+// Snow where the painter of a model has said where it stays: closed or not at all, with an edge that frays into grains, and a frost where he wants little. He says it with the thin film of a desert in mind, where a third is much. Taken for
+// how thick it lies here too, that left whole bases brown on white ground.
+in_both!(covered(ready, told, wild, grain)
+    smoothstep(0.0, 0.6, ready * smoothstep(0.0, 0.5, told + 0.22 * (grain - 0.5) * smoothstep(0.0, 0.1, told)) - 0.32 * wild) * (0.6 + 0.4 * smoothstep(0.2, 0.5, told)));
 #[cfg(test)]
 fn smoothstep(from: f32, to: f32, at: f32) -> f32 {
     let part = ((at - from) / (to - from)).clamp(0.0, 1.0);
@@ -212,6 +213,7 @@ float coverAt(vec3 n, float his, float told, vec3 below) {
   float edge = smoothstep(.45 - .2 * much, .95 - .25 * much, n.z);
   float wide = wildAt(lainAt * .13), wild = .45 * wide + .35 * wildAt(lainAt * .5) + .2 * wildAt(lainAt * 2.1);
   snow *= .9 + .2 * wide + .08 * wild;
+  float grain = wildAt(lainAt * 5.3);
   float shown = mix(1., isSand ? .35 : .3, lain < 0. ? 1. : his) * (isSand && told >= 0. ? told : 1.);
   // Sand is a film that lets one see what is below, a little thicker here than there. Leaves, nets and fences hold none.
 #ifdef ALPHA_TEST
@@ -221,8 +223,8 @@ float coverAt(vec3 n, float his, float told, vec3 below) {
   float most = max(below.g, below.b);
   if (isSand) return (much - 2.) * .78 * smoothstep(.35, .85, n.z) * smoothstep(.1, .75, wild) * shown * smoothstep(.22, .1, (most - below.r) / max(most, .01));
   // On models that say nothing it lies thick where it lies, its edge is soft, and from what is flat the wind takes some of it again.
-  float cover = told < 0. ? smoothstep(.0, .2, 1.15 * much * edge - .3 * much * smoothstep(.93, .99, n.z) - .95 * wild - .06) : covered(1.15 * much * edge, told, wild);
-  return cover * (.8 + .2 * wildAt(lainAt * 5.3)) * shown;
+  float cover = told < 0. ? smoothstep(.0, .2, 1.15 * much * edge - .3 * much * smoothstep(.93, .99, n.z) - .95 * wild - .06) : covered(1.15 * much * edge, told, wild, .5 * wildAt(lainAt * 2.7) + .5 * grain);
+  return cover * (.8 + .2 * grain) * shown;
 }
 ";
 
@@ -233,9 +235,9 @@ mod tests {
     /// China's bases and the old town stood dry in the snow: on most of their roofs a third was painted, for the desert.
     #[test]
     fn a_roof_on_which_a_third_stays_is_white_in_the_snow() {
-        let roof = |told: f32| covered(1.15 * MOST[1], told, 0.5);
-        assert!(roof(0.33) > 0.85 && roof(1.0) == 1.0);
-        assert_eq!(covered(1.15, 0.0, 0.0), 0.0);
+        let roof = |told: f32| covered(1.15 * MOST[1], told, 0.5, 0.5);
+        assert!(roof(0.33) > 0.6 && roof(0.5) > 0.95 && roof(1.0) == 1.0);
+        assert_eq!(covered(1.15, 0.0, 0.0, 1.0), 0.0);
     }
 
     const SNOW: Here = Here { snow: 1.0, sand: 0.0, flies: false, is_burnt: false };
