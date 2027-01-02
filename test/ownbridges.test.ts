@@ -9,7 +9,9 @@ import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
 import { D3DFMT_A8R8G8B8, D3DFMT_D24S8, Matrix3D, type MeshClass, Vector3, W3DBridge } from '../src/engine/all.ts'
 import { fitOwnModel, type OwnMesh, type OwnModel, type Theirs } from '../src/formats/ownmodel.ts'
+import { Drawing } from '../src/rust/drawing.ts'
 import { IdleCard } from '../tools/idlecard.ts'
+import { built } from '../tools/rust/built.ts'
 
 /** A plate as the game might have one: from x to x, 20 wide, its top at 0 */
 const plate = (from: number, to: number): MeshClass => {
@@ -38,8 +40,8 @@ const own: OwnModel = {
 /** It lies there for as many pictures as ours wait for. */
 const rest = (bridges: CrateBridges, one: W3DBridge): void => { for (let i = 0; i < RESTS; i++) bridges.show([one]) }
 /** What the crate is told of it */
-function told(one: W3DBridge, ours: string[]): { bridges: CrateBridges; theirs: Theirs[] } {
-  const theirs: Theirs[] = [], sink: Sink = { addModel: () => 7, addAnimation: () => 0, addSkin: () => true, addOwn: (_, __, them) => void theirs.push(them) }
+function told(one: W3DBridge, ours: string[], addModel: Sink['addModel'] = () => 7): { bridges: CrateBridges; theirs: Theirs[] } {
+  const theirs: Theirs[] = [], sink: Sink = { addModel, addAnimation: () => 0, addSkin: () => true, addOwn: (_, __, them) => void theirs.push(them) }
   const bridges = new CrateBridges(new CrateModels([], sink, new Map<string, OwnAddress>(ours.map(name => [name, { address: `${name}.glb`, men: null, treads: [] }]))))
   rest(bridges, one)
   return { bridges, theirs }
@@ -87,6 +89,13 @@ test('a bridge that goes along with the mouse in the editor is ours again when i
   rest(bridges, moves)
   assert.equal(bridges.lookOf(moves), 7)
   assert.equal(theirs.length, 2)
+})
+
+// The material of a model had got four numbers more, and the box that stands for a bridge had not: the crate refused it, and on each map with such a bridge Upscaled went off for good.
+const program = built('drawpage')
+test('the crate takes the box that stands for a bridge', { skip: program ? false : 'the page is without the crate that draws: rust/x wasm drawpage' }, () => {
+  const drawing = new Drawing(new IdleCard().gl, new WebAssembly.Module(program![0]!)), one = bridge(new Vector3(0, 0, 0), new Vector3(100, 0, 0))
+  assert.equal(told(one, ['stone'], words => drawing.addModel(words)).bridges.lookOf(one), 0)
 })
 
 // The landmark bridge of two missions shows the broken form of such a bridge as a thing of its own, by the names of the same pieces.

@@ -14,8 +14,6 @@ import { FlagsType } from '../formats/w3d_file.ts'
 const SKIN = 1, SORT = 2, CASTS = 4, HOUSE_COLOUR = 8, TREAD_LEFT = 16, TREAD_RIGHT = 32
 /** In the third word of a model: it lies on the ground as roads do, and what drives over it is drawn behind it (`Part::Laid` of scene.rs). */
 const LAID = 4
-/** What `writeMaterial` writes */
-const MATERIAL_WORDS = 20
 /** The sides of a box, whose corners stand in the order of the bits x, y, z, seen from outside */
 const BOX = [0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5]
 /** `ShaderClass`: what the second texture may do for the crate. Nothing, darken, or be added. */
@@ -268,7 +266,8 @@ export class CrateModels {
     words.list(BOX)
     words.numbers(new Float32Array(4 * places))
     words.words(1)
-    words.list(new Uint32Array(MATERIAL_WORDS + places)) // Black, and all of it has that one.
+    this.writeMaterial(words, new VertexMaterialClass())
+    words.list(new Uint32Array(places)) // All of it has that one.
     words.list(new Uint32Array(places).fill(0xffffffff))
     words.words(1, (ShaderClass._PresetOpaqueSolidShader as unknown as { ShaderBits: number }).ShaderBits, 0, 0)
     words.list(new Uint32Array(sides))
