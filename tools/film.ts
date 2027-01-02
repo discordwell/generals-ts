@@ -285,11 +285,13 @@ async function shoot(cut: Cut): Promise<void> {
       for (let frame = -warm; frame < cut.seconds * FRAMES && (2 * frame < to || part === parts); frame++) {
         await it.step(viewAt(cut.camera, (frame + 1) / FRAMES, it.usualDown))
         for (const half of [0, 1]) {
-          const number = 2 * frame + half, isAgain = last !== null && number === next - 1 && isFirst
-          if (!isAgain && (number < next || !isWanted(number))) continue
+          // The first step that a page draws has not all of its light yet, so it is the one before the first that is wanted.
+          const number = 2 * frame + half, isAhead = number < next && number >= next - 2, isAgain = last !== null && number === next - 1
+          if (!isAhead && (number < next || !isWanted(number))) continue
           const { picture, missing } = await it.draw((half + 1) / 2, isFirst ? Number(options.patience) : 10)
           if (isFirst || missing.length > 0) console.log(`${cut.name} ${number}, after ${passed()}: ${missing.length} larger textures are not there${missing.length ? `: ${missing.slice(0, 20).join('; ')}` : ''}`)
           isFirst = false
+          if (isAhead && !isAgain) continue
           if (isAgain) {
             let apart = 0
             for (let i = 0; i < picture.length; i++) apart += Math.abs(picture[i]! - last![i]!)
