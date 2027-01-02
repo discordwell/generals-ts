@@ -155,6 +155,11 @@ function readBy(number: number): GameMessage {
   msg.appendIntegerArgument(0)
   return msg
 }
+/** Of what a program has said at its end the error, with the lines behind it where the first one says nothing. */
+function messageIn(said: string): string {
+  const lines = said.split('\n').map(line => line.trim()).filter(Boolean), at = lines.findIndex(line => /^\w*Error\b|panicked/.test(line))
+  return lines.slice(Math.max(at, 0), Math.max(at, 0) + 4).join(' | ').slice(0, 600)
+}
 async function again(file: string): Promise<string> {
   const { mission, frames, random, state } = JSON.parse(readFileSync(file, 'utf8')) as Stream, rust = await begin(values.engine!), known = new Map(random)
   const line = new OwnLine(Number(values.seat), frames.map(entries => entries.map(({ slot, bytes }) => ({ slot, bytes: Uint8Array.from(Buffer.from(bytes, 'latin1')) }))))
@@ -183,7 +188,7 @@ else {
   })
   const run = promisify(execFile), own = (...words: string[]): Promise<string> =>
     run(process.execPath, ['--no-warnings', '--max-old-space-size=4000', import.meta.filename, game, '--people', values.people, '--armies', values.armies, `--side=${values.side}`, '--level', values.level, '--last', values.last, '--seed', values.seed, '--pace', values.pace, '--maker', values.maker, ...(values.generals ? ['--generals'] : []), ...(values.optimized ? ['--optimized'] : []), ...words], { maxBuffer: 1e9 })
-      .then(({ stdout }) => stdout.trim().split('\n').at(-1) ?? '', error => `STOPPED: ${String(error.stderr ?? error).match(/^\w*(?:Error|panicked).*$/m)?.[0] ?? String(error).slice(0, 300)}`)
+      .then(({ stdout }) => stdout.trim().split('\n').at(-1) ?? '', error => `STOPPED: ${messageIn(String(error.stderr || error))}`)
   let faults = 0
   const one = async (mission: string, number: number): Promise<void> => {
     const file = join(folder, `${number}.json`), stopped = await own('--plays', mission, '--file', file)
