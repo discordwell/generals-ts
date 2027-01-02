@@ -1206,3 +1206,19 @@ test('whoever watches sees the match go evenly, also when what came first was a 
   }
   assert.ok(farthest < 1 + BRIDGED, `the pictures were ${farthest} frames beyond the last one that had come`)
 })
+
+test('whoever gets all of the match, and of whom nothing gets to the relay, reads after some three seconds that his line is not well, and no more when it is', () => {
+  const table = new Table(2)
+  table.start()
+  const { client } = table.robots[1]!, transport = client['line']!, send = transport.send.bind(transport), from = table.world.now
+  const after = (seconds: number): boolean => {
+    table.wait(from / 1000 + seconds - table.world.now / 1000)
+    return client.isLost
+  }
+  transport.send = () => {}
+  const frame = table.frame(1)
+  assert.deepEqual([after(1.5), after(5)], [false, true])
+  assert.ok(table.frame(1) > frame + 120, 'the match goes on for him')
+  transport.send = send
+  assert.equal(after(7), false)
+})

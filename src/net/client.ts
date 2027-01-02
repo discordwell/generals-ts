@@ -133,6 +133,8 @@ export class Client implements Line, States {
   /** Milliseconds without a word from the relay, over this connection and at all. The time in which this machine was busy itself does not count. */
   private silent: number = 0
   private lostFor: number = 0
+  /** The same since he sent the last packet of which he knows that it got there. */
+  private unheardFor: number = 0
   private sentAt: number = -Infinity
   private confirmedAt: number = -Infinity
   private confirmedTo: number = 0
@@ -274,9 +276,13 @@ export class Client implements Line, States {
   get speed(): number {
     return this.pace.speed
   }
-  /** Nothing comes from the relay any more, and this end tries again. */
+  /**
+   * Nothing comes from the relay any more, and this end tries again. Or the match goes on here as if all were well, and nothing that he says gets there, as when somebody in the house sends a film: no order of his counts, and
+   * after a while a computer has his army.
+   */
   get isLost(): boolean {
-    return this.room !== null && !this.closed && this.lostFor > LOST + this.roundTrip * 2
+    const isUnheard = this.room?.phase === 'playing' && this.unheardFor > LOST + PINGS + this.roundTrip * 2
+    return this.room !== null && !this.closed && (this.lostFor > LOST + this.roundTrip * 2 || isUnheard)
   }
   /** How far this player is: frames that he has run, and that the relay has closed. */
   get progress(): { ran: number; closed: number } {
@@ -462,6 +468,7 @@ export class Client implements Line, States {
     this.busy(now)
     this.silent += passed
     this.lostFor += passed
+    this.unheardFor += passed
     this.steppedAt = now
     if (this.closed) return
     if (!this.line) {
@@ -608,7 +615,8 @@ export class Client implements Line, States {
         while (this.letters.length > 0 && this.letters[0]!.end <= confirmed) this.letters.shift()
       }
       if (pong && this.pings.has(pong.id)) {
-        const trip = Math.max(0, now - this.pings.get(pong.id)! - pong.held)
+        const since = now - this.pings.get(pong.id)!, trip = Math.max(0, since - pong.held)
+        this.unheardFor = Math.min(this.unheardFor, since)
         this.pings.delete(pong.id)
         this.roundTrip = this.roundTrip === 0 ? trip : this.roundTrip * 0.7 + trip * 0.3
       }
