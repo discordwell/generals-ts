@@ -56,7 +56,7 @@ Another worker draws than the one in which the engine runs, from a tape of what 
   takes it back: then the engine makes up for all the steps in between.
 - **The ground** goes another way, since roads, marks, bridges and shores lie on it at the same depth. `heightmap.ts` sets all states and textures as ever, and only where it would draw it asks `Crate.ground`. That is `GROUND` on the tape, a draw
   like any other, for which the crate brings nothing but triangles and a program (`Device.lendDraw`). `src/browser/ground.ts` tells the crate the map once, and then what has changed. Trees go the same way (`w3dtreebuffer.ts`, `src/browser/trees.ts`). Roads are still drawn by the tape, but all
-  of a map lie on the card for good, as the ground does (`w3droadbuffer.ts`).
+  of a map lie on the card for good, as the ground does (`w3droadbuffer.ts`). So are bridges, but for those of our own ([own-models.md](own-models.md), "Bridges").
 - `src/browser/crateplay.ts` calls it with the camera of the tape. `Device.lendCard` of `d3d8.ts` lets it have the card with bare states, and forgets afterwards what it knew of them.
 
 **Light.** Each unit takes its four strongest lights, as in the original: the three suns of the hour, and those of explosions and shots near it, which can push a weak sun out (`Frames::shine`). They also make all of it a little brighter,

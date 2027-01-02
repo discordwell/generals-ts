@@ -31,7 +31,7 @@ Our files lie in the folder `models/`, one `.glb` for each, and the houses of th
 - **Where snow, dust and mud stay:** `lies`, beside `replaces`, with the value `red`: the red of the metal and roughness picture says it, 1 all and 0 nothing. Of sand and dust so much stays. Of snow it says where: closed on a house above .5, a frost with a frayed edge at .2 to .4, none at .1.
 - **Where shots start** is a bone of the game's. The end of the barrel has to lie there.
 - **Materials, up to eight:** colour, normals (OpenGL, green is up), metal and roughness, and shade in the red of that picture if the material also names it as occlusion. Each can be a picture or a plain number. Pictures are PNG, JPEG or WebP in the file
-  itself, or beside it. What is as rough as cloth, rubber or soot, .9 and more, has no gloss in the sun, so black stays black there; what is smoother than .5 has all of it. `alphaMode` MASK makes holes. Not taken: BLEND, colours of corners, a second unfolding.
+  itself, or beside it. What is as rough as cloth, rubber or soot, .9 and more, has no gloss in the sun, so black stays black there; what is smoother than .5 has all of it. `alphaMode` MASK makes holes. BLEND is for an edge that runs out on the ground, such as the earth at the end of a bridge: whoever has it is drawn in his turn like everybody, so behind him one sees only what came before, and that is the ground. Not taken: colours of corners, a second unfolding.
 - **Pictures that several models share** lie beside them as files of their own, and each model names them: `images[].uri` is `desert-walls.webp`, a plain name and no way to another folder (Blender: export as glTF Separate, or change the file with a program). Such a
   picture is fetched once and is on the graphics card once, however many houses have it: for the card twelve houses of a town with one set of walls and roofs are one house. In a pack each model has its pictures inside.
 - **What shines by night,** windows and lamps: `emissiveTexture` and `emissiveFactor` of the material (Blender: Emission). It is added to the light when it is night on the map, and by day nobody sees it, unless the material says `always` in its extras (Blender: a custom property of it): `always: 0.5` gives half of that light by day too, as the eye
@@ -189,6 +189,21 @@ has none, so there the pictures wait until it runs once more outside.
 - **The movements of our men** are no animations of glTF any more but five long rows of numbers ([men.md](men.md)): 24,000 tracks took more room for their description than for what they say.
 
 `smaller.Glb` reads a file in Python, in whatever form its numbers are.
+
+## Bridges
+
+Most bridges are no things of their own: a map says from where to where one goes and of which kind it is, and `Roads.ini` of the game names a model for each kind, whole, damaged, badly damaged and broken. The engine makes one mesh of it: the left end, as many
+spans as fit, and the right end, all a little longer or shorter until they reach from bank to bank, and leaning where one bank is higher (`W3DBridge.getPieces`). Ours is put together in the same way, and a file for it has
+
+- **three pieces, `bridge_left`, `bridge_span` and `bridge_right`,** and no bones. All three lie in the file as they do in the game's model, where one begins at the X at which the other ends. What lies at the end of a span comes again at the beginning of the next one, so planks, stones and
+  spots have to fit there.
+- **The way at the height 0,** over all the width between the parapets: units drive there, and neither a pavement nor a kerb may stand out of it by more than .3.
+- **Its ends run out on the bank:** the map may have asphalt there, gravel or grass, and a straight edge lies on that like a board. So the last units of both ends are a material with `alphaMode` BLEND, whose alpha goes down to 0.
+- **The shadow** of a piece is an object with the name of the piece and ` shadow` behind it, closed and a little inside.
+- **Its name** is that of the game's model. Several kinds of bridges have one model and other pictures on it: `cbbridgearc cbbridgearc2`, with a blank between them, is that model with this picture and no other, and it counts more than the model alone.
+- Landmark bridges and the dam are things like houses, and have files like houses.
+
+The crate draws it where the engine draws the game's, behind the ground and before tracks, dust and dark spots, and what the tape has of the game's is left out there (`OP.INSTEAD`, `Part::Laid`). A bridge for which there is no file, or whose file is still on its way, stays as it was.
 
 ## In a pack
 

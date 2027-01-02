@@ -14,7 +14,11 @@ export interface Theirs {
   bones: readonly { name: string; place: readonly number[]; turn: readonly number[] }[]
   /** `isSeen`: it is a mesh, and not a box for the pointer. `isSolid`: nothing is seen through it, so it is no flash, no pane and no lamp. `size`: how many corners it has. */
   parts: readonly { name: string; bone: number; isSkin: boolean; isSeen: boolean; isSolid?: boolean; size: number }[]
+  /** A bridge that a map lays like a road: our file is put together of its pieces as the game puts its own together, so many spans between both ends. */
+  pieces?: readonly Piece[]
 }
+/** `bridge_left`, `bridge_span` or `bridge_right`, and where it lies: three rows of four, X, Y and Z in the world for a place in the file. */
+export interface Piece { name: string; way: readonly number[] }
 
 export interface OwnMaterial {
   name: string
@@ -23,6 +27,8 @@ export interface OwnMaterial {
   isTwoSided: boolean
   /** Below this alpha is a hole. 0: it has none. */
   holes: number
+  /** What its alpha says of a point is laid over what was drawn before, so an edge can run out on the ground. */
+  isSoft?: boolean
   colour: number[]
   metal: number
   rough: number
@@ -179,7 +185,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   for (const { name = '', pbrMetallicRoughness: base = {}, normalTexture, occlusionTexture, emissiveTexture, emissiveFactor = [0, 0, 0], alphaMode, alphaCutoff = 0.5, doubleSided = false, extras } of materials) {
     const matter = picture(base.metallicRoughnessTexture, `The metal and roughness of '${name}'`), isLaid = lies && matter >= 0, always = Number((extras as { always?: unknown } | null | undefined)?.always)
     model.materials.push({
-      name, isArmy: /_army$/i.test(name.replace(/\.\d{3}$/, '')), isTwoSided: doubleSided, holes: alphaMode === 'MASK' ? alphaCutoff : 0, colour: (base.baseColorFactor ?? [1, 1, 1]).slice(0, 3),
+      name, isArmy: /_army$/i.test(name.replace(/\.\d{3}$/, '')), isTwoSided: doubleSided, holes: alphaMode === 'MASK' ? alphaCutoff : 0, isSoft: alphaMode === 'BLEND', colour: (base.baseColorFactor ?? [1, 1, 1]).slice(0, 3),
       metal: base.metallicFactor ?? 1, rough: base.roughnessFactor ?? 1, shade: occlusionTexture && matter >= 0 && !isLaid && picture(occlusionTexture, `The shade of '${name}'`) === matter ? occlusionTexture.strength ?? 1 : 0, bend: normalTexture?.scale ?? 1, lies: isLaid,
       pictures: [picture(base.baseColorTexture, `The colour of '${name}'`), picture(normalTexture, `The normals of '${name}'`), matter, picture(emissiveTexture, `What shines of '${name}'`)], glow: emissiveFactor.slice(0, 3), always: always > 0 ? Math.min(always, 1) : 0,
     })
@@ -259,8 +265,8 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
 
 /** Bones that may lie elsewhere in each man than in the skeleton that they all have, as his weapon and his things want it */
 const HIS_OWN = ['muzzle', 'load', 'pack', 'bag']
-/** A mesh of this name is never seen: it throws the shadow in place of all others. */
-const isShadow = ({ name }: OwnMesh): boolean => plainName(name) === 'shadow'
+/** A mesh of this name is never seen: it throws the shadow in place of all others. Of a bridge each piece has its own, with the name of the piece before it. */
+const isShadow = ({ name }: OwnMesh): boolean => /(^| )shadow$/.test(plainName(name))
 const SHADOW: OwnMaterial = { name: 'shadow', isArmy: false, isTwoSided: false, holes: 0, colour: [0, 0, 0], metal: 0, rough: 1, shade: 0, bend: 0, lies: false, glow: [0, 0, 0], pictures: [-1, -1, -1, -1] }
 /** What hangs at the end of the game's barrel hangs at the end of ours. */
 const MUZZLE = /^MUZZLE/i
@@ -332,11 +338,34 @@ function layOnMen({ bones }: OwnModel, { bones: men }: Men, scale: number): Laid
   } }
 }
 
+/** All that belongs to a piece has its name, and what throws the shadow `shadow` behind it. */
+const PIECE_SHADOW = / shadow$/
+/** A bridge, put together of the pieces in the file. It hangs on the one bone that it has, and nothing of the game's is left. */
+export function putTogether(own: OwnModel, pieces: readonly Piece[]): OwnModel {
+  const made = pieces.flatMap(({ name, way }) => own.meshes.filter(mesh => plainName(mesh.name).replace(PIECE_SHADOW, '') === name).map((mesh): OwnMesh => {
+    const places = new Float32Array(mesh.places.length), normals = new Float32Array(mesh.normals.length), row = (i: number): number[] => way.slice(4 * i, 4 * i + 3)
+    // A way that makes longer and leans turns a normal otherwise than a place: as the cross products of its rows do.
+    const across = [0, 1, 2].map(i => { const [a, b, c] = row((i + 1) % 3) as [number, number, number], [d, e, f] = row((i + 2) % 3) as [number, number, number]; return [b * f - c * e, c * d - a * f, a * e - b * d] })
+    for (let v = 0; v < places.length; v += 3) {
+      const at = mesh.places.subarray(v, v + 3), up = mesh.normals.subarray(v, v + 3), by = (row: number[], to: Float32Array): number => row[0]! * to[0]! + row[1]! * to[1]! + row[2]! * to[2]!
+      const normal = across.map(row => by(row, up)), long = Math.hypot(...normal) || 1
+      for (let i = 0; i < 3; i++) {
+        places[v + i] = by(row(i), at) + way[4 * i + 3]!
+        normals[v + i] = normal[i]! / long
+      }
+    }
+    return { ...mesh, name: PIECE_SHADOW.test(plainName(mesh.name)) ? 'shadow' : 'bridge', places, normals, links: null, weights: null, bone: 0 }
+  }))
+  for (const name of new Set(pieces.map(({ name }) => name))) if (!own.meshes.some(mesh => plainName(mesh.name) === name)) throw new Error(`It has no ${name}, of which the bridge is put together.`)
+  return { ...own, without: ['solid'], keep: [], carries: '', bones: [{ name: 'root', place: [0, 0, 0], parent: -1 }], meshes: made }
+}
+
 /** Ours laid on theirs, as the crate takes it (`Words::read` of rust/draw/src/enhance_own.rs). `skins` are the numbers that the crate has for our pictures. `men`: the skeleton and the movements of our men, for one of them.
  * `isOfPack`: whoever made it need not know how the game's models are made. What hangs on no bone stands on the root, and when the file does not say what it leaves out it is all that is solid.
  * `madeFor`: it was made for another model of the same thing, with these parts, and stands for this one for a moment, as a whole tank for one that was hit, whose chassis has another name. Whatever has no place on it stands on the root, and what is solid and was not
  * there before is not seen. */
 export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly number[], men: Men | null = null, isOfPack = false, madeFor: readonly string[] | null = null): Uint32Array {
+  if (theirs.pieces) own = putTogether(own, theirs.pieces)
   const { meshes, traits, keep, carries } = own, without = isOfPack && own.without.length === 0 && !carries ? ['solid'] : own.without, { scale, parts } = theirs, materials = meshes.some(isShadow) ? [...own.materials, SHADOW] : own.materials
   // The shadow comes behind all that is seen.
   const materialOf = (mesh: OwnMesh): number => (isShadow(mesh) ? own.materials.length : mesh.material)
@@ -373,9 +402,9 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   const HEAD = 5 + gone.length, MATERIAL = 17, words = new Uint32Array(HEAD + drawn.length + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1 + 1) + 3 * faces), floats = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
   let at = HEAD + drawn.length
   const row = (count: number): number => (at += count) - count
-  materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, lies, glow, always = 0, pictures }, number) => {
+  materials.forEach(({ isArmy, isTwoSided, isSoft, holes, colour, metal, rough, shade, bend, lies, glow, always = 0, pictures }, number) => {
     const from = row(MATERIAL)
-    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0) | (lies ? 4 : 0) | (number === own.materials.length ? 8 : 0) | (Math.round(255 * always) << 24), sorted.reduce((sum, mesh, i) => sum + (materialOf(mesh) === number ? triangles[i]! : 0), 0)], from)
+    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0) | (lies ? 4 : 0) | (number === own.materials.length ? 8 : 0) | (isSoft ? 16 : 0) | (Math.round(255 * always) << 24), sorted.reduce((sum, mesh, i) => sum + (materialOf(mesh) === number ? triangles[i]! : 0), 0)], from)
     floats.set([colour[0]!, colour[1]!, colour[2]!, metal, rough, shade, bend, holes, glow[0]!, glow[1]!, glow[2]!], from + 6)
   })
   const [places, normals, coordinates, links, weights, mesh, sides, order] = [3, 3, 2, 1, 1, 1, 1].map(wide => row(wide * corners)).concat(row(3 * faces)) as [number, number, number, number, number, number, number, number]

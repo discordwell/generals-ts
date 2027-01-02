@@ -1025,6 +1025,10 @@ impl Ground {
     pub fn draw(&mut self, part: Part, turn: &Turn, lights: &[Light], enhance: Enhance) {
         gl::active_texture(gl::TEXTURE0 + CORNERS);
         self.send_changed();
+        // Once for a picture, and before all else: the shroud comes behind bridges of our own, and lies on this same form of the ground.
+        if part == Part::Cells {
+            self.is_smooth = enhance.shapes > 1;
+        }
         let is_own = part != Part::Bare && self.own.is_on(enhance);
         if is_own {
             self.join_kinds();

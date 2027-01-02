@@ -371,6 +371,8 @@ pub enum Part {
     Glass,
     /// What burns, smokes and shines
     Effects,
+    /// Bridges that a map lays like roads, of which only ours are drawn here: behind the ground, and before the dust and the dark spots that lie on them
+    Laid,
 }
 
 impl Scene {
@@ -523,6 +525,10 @@ impl Scene {
             self.ours.are_ready();
         }
         waits
+    }
+    /// Ours stands in its place, and not the game's.
+    pub fn shows(&self, model: usize) -> bool {
+        self.ours.is_shown(model, self.enhance.shapes)
     }
     pub fn is_there(&self, model: usize) -> bool {
         self.frames.groups.iter().any(|group| group.model == model)
@@ -1073,6 +1079,7 @@ impl Scene {
                 self.draw_spots();
                 self.draw_solid();
             }
+            Part::Laid => self.draw_laid(),
             Part::Shadows => {
                 let marks = if self.behind.is_empty() { 0 } else { MARKS };
                 if self.casters.iter().any(|runs| runs.all().count > 0) {
@@ -1363,6 +1370,21 @@ impl Scene {
         gl::disable(gl::STENCIL_TEST);
     }
 
+    /// Nobody stands behind them for whom they would have marks: they are a part of the ground.
+    fn draw_laid(&mut self) {
+        self.is_glaring = self.light.begin_glare();
+        for number in 0..self.frames.groups.len() {
+            let model = self.frames.groups[number].model;
+            if self.models[model].is_laid {
+                let runs = self.runs[number][Seen::Whole as usize];
+                (OURS..ALL).filter(|&level| runs.counts[level] > 0).for_each(|level| self.draw_ours(number, level, Seen::Whole));
+            }
+        }
+        if std::mem::take(&mut self.is_glaring) {
+            self.light.shed(0);
+        }
+    }
+
     /// `marks`: with a stencil buffer that notes where somebody is seen who shines through buildings
     fn draw_stages(&mut self, stages: &[Stage], wants: impl Fn(&Group) -> bool, marks: bool) {
         self.is_glaring = stages.contains(&Stage::Solid) && self.light.begin_glare();
@@ -1395,7 +1417,7 @@ impl Scene {
                 }
                 for (number, runs) in runs.iter().enumerate() {
                     let group = self.frames.groups[number];
-                    if wants(&group) && runs[Seen::Whole as usize].counts[level] > 0 {
+                    if wants(&group) && !self.models[group.model].is_laid && runs[Seen::Whole as usize].counts[level] > 0 {
                         if marks {
                             gl::stencil_mask(if group.marks & SHINES_THROUGH != 0 { 255 } else { 0 });
                         }
@@ -1453,7 +1475,7 @@ impl Scene {
         (if self.models[model].is_controlled { CONTROLLED } else { 0 }) | if self.ours.is_man(model) { MEN } else { 0 }
     }
     fn traits_of_ours(&self, model: usize, material: &enhance_own::Material, is_sampled: bool, glows: bool, glares: bool, is_veiled: bool) -> Traits {
-        let has_holes = material.holes > 0.0;
+        let (has_holes, is_veiled) = (material.holes > 0.0, is_veiled || material.marks & enhance_own::SOFT != 0);
         let traits = [
             (self.ours.sides(model).is_some(), DRIVES),
             (is_veiled, VEILED),
@@ -1473,11 +1495,6 @@ impl Scene {
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         gl::depth_mask(1);
         gl::depth_func(gl::LEQUAL);
-        if is_veiled {
-            gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA)
-        } else {
-            gl::blend_func(gl::ONE, gl::ZERO)
-        }
         self.leave_points(level);
         let mut last = None;
         for at in from..to {
@@ -1492,11 +1509,15 @@ impl Scene {
     }
 
     fn take_material(&mut self, model: usize, material: &enhance_own::Material, is_veiled: bool) {
+        let is_soft = material.marks & enhance_own::SOFT != 0;
+        gl::blend_func(gl::ONE, if is_veiled || is_soft { gl::ONE_MINUS_SRC_ALPHA } else { gl::ZERO });
+        let mut numbers = material.numbers();
+        numbers[2][2] = (is_soft && self.models[model].is_laid) as u32 as f32;
         let is_sampled = self.light.is_sampled() && material.holes > 0.0 && !is_veiled;
         let traits = self.traits_of_ours(model, material, is_sampled, self.is_glowing, self.is_glaring, is_veiled);
         let program = self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
         gl::use_program(program.number);
-        gl::uniform4fv(program.matter, &material.numbers());
+        gl::uniform4fv(program.matter, &numbers);
         gl::uniform4f(program.scroll, 0.0, 0.0, 0.0, 0.0);
         if self.light.is_open {
             if is_sampled { gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE) } else { gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE) }

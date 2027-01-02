@@ -3,8 +3,9 @@
 import {
   type AABoxClass, Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, DX8Wrapper, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
   type RenderObjClass, type Rows, type RTS3DScene, type SegmentedLineClass, ShaderClass, type SnowManager, shownColor, shroudStatusOf, Stage, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
-  type HAnimClass, type ThingTemplate,
+  type HAnimClass, type ThingTemplate, type W3DBridge,
 } from '../engine/all.ts'
+import { CrateBridges } from './bridges.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
 import { lookOf, MARK, numberOfLight, RowWriter, type Shown, washNow, weather } from './cratelook.ts'
@@ -33,6 +34,7 @@ export class CrateRows implements Rows {
   readonly models: CrateModels
   private readonly writer: RowWriter
   private readonly effects: EffectRows
+  private readonly laid: CrateBridges
   private hasEffects = false
   private scene: RTS3DScene | null = null
   private readonly taken: RenderObjClass[] = []
@@ -61,6 +63,7 @@ export class CrateRows implements Rows {
       addOwn: (model, own, theirs) => tape.tellCrate(TELL.OWN, model, new TextEncoder().encode(JSON.stringify({ ...own, ...theirs } satisfies OwnWish))),
     }, ours)
     this.writer = new RowWriter(this.models)
+    this.laid = new CrateBridges(this.models)
     this.effects = new EffectRows((number, texture) => {
       tape.tellSkin(number, [LINEAR, LINEAR, CLAMP, CLAMP], true, [recordedOf(texture)!])
       const own = ownPuff(texture)
@@ -95,13 +98,15 @@ export class CrateRows implements Rows {
   write(): void {
     const { taken, writer, tape, models } = this
     if (isMirror()) return
-    const time = WW3D.Get_Sync_Time(), lent = Crate.lender?.draw(time) ?? null
-    this.hasRows = taken.length > 0 || lent !== null
+    const time = WW3D.Get_Sync_Time(), lent = Crate.lender?.draw(time) ?? null, bridges = this.laid.take()
+    this.hasRows = taken.length > 0 || lent !== null || bridges.length > 0
     if (!this.hasRows) return
     taken.sort((a, b) => a.Get_Number() - b.Get_Number())
     const player = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     writer.begin()
+    let bridge = 0
     for (const robj of taken) {
+      while (bridge < bridges.length && bridges[bridge]!.number < robj.Get_Number()) bridges[bridge++]!.write(writer)
       const shown = this.look(robj, player)
       if (!shown) continue
       if (robj instanceof Animatable3DObjClass) {
@@ -115,6 +120,7 @@ export class CrateRows implements Rows {
         Crate.lender.offer(robj, draw, row, controls, known.isMan, (shown.marks & MARK.SHROUDED) !== 0)
       }
     }
+    while (bridge < bridges.length) bridges[bridge++]!.write(writer)
     Crate.lender?.settle()
     const shine = (light: LightClass): void => { if (light.Get_Type() === LightClass_LightType.POINT) this.light(light) }
     for (const light of this.scene!.createLightsIterator()) shine(light)
@@ -171,7 +177,7 @@ export class CrateRows implements Rows {
         this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
         this.hasEffects = !isEmpty
       }
-    } else if (isMirror() || stage === Stage.GROUND || !this.hasRows) return
+    } else if (isMirror() || stage === Stage.GROUND || (!this.hasRows && stage !== Stage.BRIDGES)) return
     DX8Wrapper.Apply_View()
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }
@@ -184,6 +190,8 @@ export class CrateRows implements Rows {
     this.tape.water(isBegin ? null : WW3D.Get_Sync_Time())
   }
   painted(what: 0 | 1 | 2): void { this.tape.painted(what) }
+  bridges(shown: readonly W3DBridge[]): void { if (!isMirror() && this.laid.show(shown)) this.turn(Stage.BRIDGES) }
+  instead(bridge: W3DBridge | null): void { if (!isMirror()) this.tape.instead(bridge && this.laid.lookOf(bridge)) }
   done(): void { this.tape.done() }
 
   /** The engine lets the bytes of a picture go as soon as it has loaded it, so here it is loaded once more. */

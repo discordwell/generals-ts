@@ -214,6 +214,8 @@ pub struct Model {
     pub ball: [f32; 4],
     /// Some of its bones do not follow an animation: its poses are worked out anew for each frame of the logic.
     pub is_controlled: bool,
+    /// It lies on the map as roads do, and has its turn with them: `Part::Laid`.
+    pub is_laid: bool,
     pub spot: Option<Spot>,
     /// Of our model in its place: by what one of its kind differs from another
     pub traits: Traits,
@@ -458,6 +460,8 @@ pub struct ModelParts {
     pub is_controlled: bool,
     /// All its bones come to the card, and not only those that something hangs on: a model of our own may want others (enhance_own.rs).
     pub is_whole: bool,
+    /// `Model::is_laid`
+    pub is_laid: bool,
     pub spot: Option<Spot>,
     /// The bones at rest, where they are in the model
     pub rest: Vec<Pose>,
@@ -474,7 +478,7 @@ impl ModelParts {
         let spot = from.rows::<Spot>(1)?.first().copied().filter(|spot| spot.texture != 0);
         let rest = from.rows::<Pose>(bones)?.to_vec();
         let meshes = (0..from.word()?).map(|_| MeshParts::read(from)).collect::<Option<_>>()?;
-        Some(ModelParts { parents, is_controlled: how & 1 != 0, is_whole: how & 2 != 0, spot, rest, meshes })
+        Some(ModelParts { parents, is_controlled: how & 1 != 0, is_whole: how & 2 != 0, is_laid: how & 4 != 0, spot, rest, meshes })
     }
 }
 
@@ -483,7 +487,7 @@ impl ModelParts {
     pub fn write(&self) -> Vec<u32> {
         let mut to: Vec<u32> = vec![self.parents.len() as u32];
         to.extend(self.parents.iter().map(|&parent| if parent == NO_BONE { u32::MAX } else { parent as u32 }));
-        to.push(self.is_controlled as u32 | (self.is_whole as u32) << 1);
+        to.push(self.is_controlled as u32 | (self.is_whole as u32) << 1 | (self.is_laid as u32) << 2);
         to.extend_from_slice(words(&[self.spot.unwrap_or_default()]));
         to.extend_from_slice(words(&self.rest));
         to.push(self.meshes.len() as u32);
@@ -598,6 +602,7 @@ impl Model {
             radius: 0.0,
             ball: [0.0; 4],
             is_controlled: parts.is_controlled,
+            is_laid: parts.is_laid,
             spot: parts.spot,
             traits: Traits::default(),
             lights: Vec::new(),

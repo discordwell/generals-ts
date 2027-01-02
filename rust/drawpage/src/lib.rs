@@ -107,6 +107,12 @@ pub extern "C" fn is_there(model: u32) -> bool {
     with(|scene, _| scene.is_there(model as usize))
 }
 
+/// One of ours stands in the place of this model, as far as the better graphics go now.
+#[unsafe(no_mangle)]
+pub extern "C" fn shows(model: u32) -> bool {
+    with(|scene, _| scene.shows(model as usize))
+}
+
 /// The skeleton and the movements of our own men: what src/formats/movements.ts makes of their file
 #[unsafe(no_mangle)]
 pub extern "C" fn set_men() -> bool {
@@ -269,7 +275,7 @@ pub extern "C" fn begin() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn draw_part(part: usize, kept: u32) {
     with(|scene, _| {
-        if let Some(&part) = [Part::Ground, Part::Solid, Part::Shadows, Part::Glass, Part::Effects].get(part) {
+        if let Some(&part) = [Part::Ground, Part::Solid, Part::Shadows, Part::Glass, Part::Effects, Part::Laid].get(part) {
             scene.draw_part(part, kept);
         }
     });

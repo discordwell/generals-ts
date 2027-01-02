@@ -36,6 +36,8 @@ pub const LIES: u32 = 4;
 pub const SHADOW: u32 = 8;
 /// From this bit of the marks on: how much of what shines by night does so by day too, 255 for all
 const ALWAYS: u32 = 24;
+/// The alpha of its picture says how much of a point covers what was drawn before it, as at the end of a bridge, whose earth runs out on that of the bank.
+pub const SOFT: u32 = 16;
 /// What belongs to a trait, a card on a helmet, and is smaller than so many times what a level may be off, nobody sees from there: it would be a point or two.
 const SPECK: f32 = 2.0;
 /// How far off what throws the shadow may be, in steps of the world, and in points of the picture. A shadow has no paint and a soft edge, and the card works out each wall of it: three for two triangles.
@@ -73,7 +75,18 @@ impl Material {
             [r, g, b, if self.marks & ARMY != 0 { 1.0 } else { 0.0 }],
             [self.metal, self.rough, self.shade, self.bend],
             // The programs of the game's units let through what has less than 96 of 255.
-            [if self.holes > 0.0 { 96.0 / 255.0 / self.holes } else { 0.0 }, if self.marks & LIES != 0 { 1.0 } else { 0.0 }, 0.0, 0.0],
+            [
+                if self.marks & SOFT != 0 {
+                    1.0
+                } else if self.holes > 0.0 {
+                    96.0 / 255.0 / self.holes
+                } else {
+                    0.0
+                },
+                if self.marks & LIES != 0 { 1.0 } else { 0.0 },
+                0.0,
+                0.0,
+            ],
             [x, y, z, (self.marks >> ALWAYS) as f32 / 255.0],
         ]
     }

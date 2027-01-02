@@ -21,8 +21,8 @@
 // The simulation needs a part of this without a screen as well: loadBridges finds the bridges of the map, measures their models and hands them to the logic.
 
 import {
-  BodyDamageType, BridgeInfo, Coord3D, D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNDUV1, FLAG_BRIDGE_POINT1, FLAG_BRIDGE_POINT2, G,
-  IndexBufferClass_WriteLockClass, MAX_GLOBAL_LIGHTS, MIP_LEVELS_3, MapObject, Matrix3D, REAL_TO_INT_FLOOR, SHADE_CNST, ShaderClass, ShaderClass_AlphaTestType,
+  BodyDamageType, BridgeInfo, Coord3D, Crate, D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNDUV1, FLAG_BRIDGE_POINT1, FLAG_BRIDGE_POINT2, G,
+  IndexBufferClass_WriteLockClass, MAX_GLOBAL_LIGHTS, MIP_LEVELS_3, MapObject, Matrix3D, REAL_TO_INT_FLOOR, RenderObjClass, SHADE_CNST, ShaderClass, ShaderClass_AlphaTestType,
   ShaderClass_ColorMaskType, ShaderClass_CullModeType, ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType,
   ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType, ShaderClass_PriGradientType, ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, Vector3,
   VertexBufferClass_WriteLockClass, VERTEX_FORMAT, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager,
@@ -62,6 +62,11 @@ function transformedVertex(mtx: Matrix3D, vertices: Float32Array, i: number): Ve
   return vert
 }
 
+/** A piece of a bridge: its mesh as the file has it, moved by `mtx` and then along X by `offset`. */
+export interface BridgePiece { name: 'left' | 'span' | 'right'; mesh: MeshClass; mtx: Matrix3D; offset: number }
+/** Where a bridge lies, for getIndicesNVertices and for the crate: X, Y and Z of its model go along these, from m_start on. */
+export interface BridgePieces { x: Vector3; y: Vector3; z: Vector3; list: BridgePiece[] }
+
 /** The individual data for a bridge. */
 export class W3DBridge {
   /** Drawing location */
@@ -99,6 +104,14 @@ export class W3DBridge {
   m_templateName = ''
   m_curDamageState: BodyDamageType = BodyDamageType.BODY_PRISTINE
   m_enabled = false
+  /** Not in the C++, for the crate: of the file that its model and its picture are from, without an end */
+  m_modelName = ''
+  m_textureName = ''
+  /** Goes up with each other model, and with each other place. */
+  m_changes = 0
+  private m_number = 0
+  /** That of no other thing: RenderObjClass.Get_Number */
+  getNumber(): number { return (this.m_number ||= ++RenderObjClass.Last_Number) }
 
   destroy(): void { this.clearBridge() }
 
@@ -147,6 +160,7 @@ export class W3DBridge {
     this.m_end.set(toLoc)
     this.m_templateName = bridgeTemplateName
     this.m_enabled = true
+    this.m_number = 0
   }
 
   /** Loads a bridge model(if not already loaded) and gets meshes for use at specified location. */
@@ -181,6 +195,10 @@ export class W3DBridge {
         modelName = bridge.getBridgeModelNameBroken()
         break
     }
+
+    this.m_modelName = toLower(modelName)
+    this.m_textureName = toLower(textureFile).replace(/\.\w+$/, '')
+    this.m_changes++
 
     const pMgr = WW3DAssetManager.Get_Instance()!
     let left = `${modelName}.BRIDGE_LEFT`
@@ -365,53 +383,9 @@ export class W3DBridge {
     return numVertex
   }
 
-  /** Gets the vertex values for a section of a fixed bridge. */
-  getModelVerticesFixed(destination_vb: D3DPOINTER, curVertex: number, mtx: Matrix3D, pMesh: MeshClass | null, pLights: readonly LightClass[] | null): number {
-    if (pMesh === null) return 0
-
-    const vec = this.m_end.minus(this.m_start)
-    if (vec.Length2() < 1) {
-      vec.Normalize()
-    }
-    const vecNormal = new Vector3(-vec.Y, vec.X, 0)
-    vecNormal.Normalize()
-    let deltaZ = fround(this.m_end.Z - this.m_start.Z)
-    deltaZ = fround(deltaZ / vec.Length())
-    const deltaX = fround(Math.sqrt(1 - fround(deltaZ * deltaZ)))
-    const vecZ = new Vector3(-deltaZ, 0, deltaX)
-    vec.dividedByEquals(this.m_length)
-    vecNormal.timesEquals(this.m_scale)
-    vecZ.timesEquals(this.m_scale)
-    const xOffset = -this.m_leftMinX
-    return this.getModelVertices(destination_vb, curVertex, xOffset, vec, vecNormal, vecZ, this.m_start, mtx, pMesh, pLights)
-  }
-
-  /** Gets the index values and vertex values for a bridge. */
-  getIndicesNVertices(
-    destination_ib: D3DPOINTER, destination_vb: D3DPOINTER, curIndexP: Ref<number>, curVertexP: Ref<number>, pLights: readonly LightClass[] | null,
-  ): void {
-    this.m_firstVertex = curVertexP.value
-    this.m_firstIndex = curIndexP.value
-    this.m_numVertex = 0
-    this.m_numPolygons = 0
-
-    /** Counts the vertices of a mesh and adds its indices. False if there is not enough room for one of them. */
-    const add = (numV: number, pMesh: MeshClass | null): boolean => {
-      if (!numV) return false
-      const numI = this.getModelIndices(destination_ib, curIndexP.value, curVertexP.value, pMesh)
-      if (!numI) return false
-      curIndexP.value += numI
-      curVertexP.value += numV
-      this.m_numVertex += numV
-      this.m_numPolygons += numI / 3
-      return true
-    }
-
-    if (this.m_sectionMesh === null) {
-      add(this.getModelVerticesFixed(destination_vb, curVertexP.value, this.m_leftMtx, this.m_leftMesh, pLights), this.m_leftMesh)
-      return
-    }
-
+  /** Where its pieces lie. Null if it has no model. */
+  getPieces(): BridgePieces | null {
+    if (this.m_leftMesh === null) return null
     const vec = this.m_end.minus(this.m_start)
     if (vec.Length2() < 1) {
       vec.Normalize()
@@ -429,6 +403,14 @@ export class W3DBridge {
     const vecZ = new Vector3(-deltaZ, 0, deltaX)
     vecZ.timesEquals(this.m_scale)
 
+    const xOffset = -this.m_leftMinX
+    const list: BridgePiece[] = [{ name: 'left', mesh: this.m_leftMesh, mtx: this.m_leftMtx, offset: xOffset }]
+    if (this.m_sectionMesh === null) {
+      // A fixed bridge
+      vec.dividedByEquals(this.m_length)
+      return { x: vec, y: vecNormal, z: vecZ, list }
+    }
+
     const spanLength = fround(this.m_rightMinX - this.m_leftMaxX)
     let numSpans = 1
     if (this.m_bridgeType !== FIXED_BRIDGE) {
@@ -437,22 +419,34 @@ export class W3DBridge {
       if (numSpans < 0) numSpans = 0
     }
 
-    const bridgeLength = fround(this.m_length + fround((numSpans - 1) * spanLength))
-    const xOffset = -this.m_leftMinX
+    vec.dividedByEquals(fround(this.m_length + fround((numSpans - 1) * spanLength)))
+    for (let i = 0; i < numSpans; i++) list.push({ name: 'span', mesh: this.m_sectionMesh, mtx: this.m_sectionMtx, offset: fround(xOffset + fround(i * spanLength)) })
+    if (this.m_rightMesh) list.push({ name: 'right', mesh: this.m_rightMesh, mtx: this.m_rightMtx, offset: fround(xOffset + fround((numSpans - 1) * spanLength)) })
+    return { x: vec, y: vecNormal, z: vecZ, list }
+  }
 
-    // Draw the left end.
-    vec.dividedByEquals(bridgeLength)
-    if (!add(this.getModelVertices(destination_vb, curVertexP.value, xOffset, vec, vecNormal, vecZ, this.m_start, this.m_leftMtx, this.m_leftMesh, pLights), this.m_leftMesh)) return
+  /** Gets the index values and vertex values for a bridge. */
+  getIndicesNVertices(
+    destination_ib: D3DPOINTER, destination_vb: D3DPOINTER, curIndexP: Ref<number>, curVertexP: Ref<number>, pLights: readonly LightClass[] | null,
+  ): void {
+    this.m_firstVertex = curVertexP.value
+    this.m_firstIndex = curIndexP.value
+    this.m_numVertex = 0
+    this.m_numPolygons = 0
 
-    // draw the spans.
-    for (let i = 0; i < numSpans; i++) {
-      const at = fround(xOffset + fround(i * spanLength))
-      if (!add(this.getModelVertices(destination_vb, curVertexP.value, at, vec, vecNormal, vecZ, this.m_start, this.m_sectionMtx, this.m_sectionMesh, pLights), this.m_sectionMesh)) return
+    const pieces = this.getPieces()
+    if (!pieces) return
+    const { x, y, z, list } = pieces
+    for (const { mesh, mtx, offset } of list) {
+      const numV = this.getModelVertices(destination_vb, curVertexP.value, offset, x, y, z, this.m_start, mtx, mesh, pLights)
+      if (!numV) return
+      const numI = this.getModelIndices(destination_ib, curIndexP.value, curVertexP.value, mesh)
+      if (!numI) return
+      curIndexP.value += numI
+      curVertexP.value += numV
+      this.m_numVertex += numV
+      this.m_numPolygons += numI / 3
     }
-
-    // Draw the right end.
-    const at = fround(xOffset + fround((numSpans - 1) * spanLength))
-    add(this.getModelVertices(destination_vb, curVertexP.value, at, vec, vecNormal, vecZ, this.m_start, this.m_rightMtx, this.m_rightMesh, pLights), this.m_rightMesh)
   }
 
   /** Gets the index values for a particular mesh section of the bridge. */
@@ -659,6 +653,8 @@ export class W3DBridgeBuffer {
     if (this.m_curNumBridgeIndices.value === 0) {
       return
     }
+    const shown = this.m_bridges.slice(0, this.m_numBridges).filter(bridge => bridge.isEnabled() && bridge.isVisible())
+    Crate.rows?.bridges(shown)
 
     DX8Wrapper.Set_Material(this.m_vertexMaterial)
     // Setup the vertex buffer, shader & texture.
@@ -674,12 +670,11 @@ export class W3DBridgeBuffer {
       W3DShaderManager.setShader(W3DShaderManager_ShaderTypes.ST_CLOUD_TEXTURE, 1)
     }
 
-    for (let curBridge = 0; curBridge < this.m_numBridges; curBridge++) {
-      const bridge = this.m_bridges[curBridge]!
-      if (bridge.isEnabled() && bridge.isVisible()) {
-        bridge.renderBridge(wireframe)
-      }
+    for (const bridge of shown) {
+      Crate.rows?.instead(bridge)
+      bridge.renderBridge(wireframe)
     }
+    Crate.rows?.instead(null)
 
     if (!wireframe && cloudTexture) {
       // Force a cloud texture projection into stage 1
@@ -699,13 +694,12 @@ export class W3DBridgeBuffer {
       // Apply custom shroud projection shader.
       W3DShaderManager.setTexture(0, shroud.getShroudTexture())
       W3DShaderManager.setShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE, 0)
-      for (let curBridge = 0; curBridge < this.m_numBridges; curBridge++) {
-        const bridge = this.m_bridges[curBridge]!
-        if (bridge.isEnabled() && bridge.isVisible()) {
-          // Pretend we're in wireframe so function doesn't reset the shroud texture.
-          bridge.renderBridge(true)
-        }
+      for (const bridge of shown) {
+        Crate.rows?.instead(bridge)
+        // Pretend we're in wireframe so function doesn't reset the shroud texture.
+        bridge.renderBridge(true)
       }
+      Crate.rows?.instead(null)
       W3DShaderManager.resetShader(W3DShaderManager_ShaderTypes.ST_SHROUD_TEXTURE)
     }
   }

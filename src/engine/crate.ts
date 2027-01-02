@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, W3DModelDraw, Vector3, W3DTreeBuffer } from './all.ts'
+import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, W3DBridge, W3DModelDraw, Vector3, W3DTreeBuffer } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -16,6 +16,8 @@ export const Stage = {
   GLASS: 3,
   /** What burns, smokes and shines, behind all else of the world */
   EFFECTS: 4,
+  /** Bridges that a map lays like roads, where the engine draws its own: behind the ground and before all that lies on them */
+  BRIDGES: 5,
 } as const
 
 export interface Rows {
@@ -56,6 +58,10 @@ export interface Rows {
   water(isBegin: boolean): void
   /** What is drawn from here on lies on the ground and has the light of the map in the colours of its corners: 1 roads and bridges, 2 the marks of blasts. 0: until here. */
   painted(what: 0 | 1 | 2): void
+  /** These bridges of the map come now. For some there may be ones of our own, and those the crate draws here. */
+  bridges(shown: readonly W3DBridge[]): void
+  /** What is drawn from here on is this one, and nobody sees it where the crate has drawn ours. Null: until here. */
+  instead(bridge: W3DBridge | null): void
   /** The world of this picture is drawn. What comes now lies flat on the screen. */
   done(): void
   /** How somebody looks now who was drawn before, in a word. */

@@ -15,6 +15,7 @@ interface Exports {
   drop_own(model: number): void
   show_ours(): number
   is_there(model: number): number
+  shows(model: number): number
   set_men(): number
   add_skin(number: number): void
   add_texture(number: number, texture: number, layers: number): void
@@ -163,6 +164,8 @@ export class Drawing {
   showOurs(): boolean { return this.crate.show_ours() !== 0 }
   /** Somebody in the newest frame has this model. */
   isThere(model: number): boolean { return this.crate.is_there(model) !== 0 }
+  /** One of ours stands in the place of this model, as the better graphics are set. */
+  shows(model: number): boolean { return this.crate.shows(model) !== 0 }
   /** The skeleton and the movements of our own men (src/formats/movements.ts), before the first of them. */
   setMen(words: Uint32Array): void {
     this.put(words)

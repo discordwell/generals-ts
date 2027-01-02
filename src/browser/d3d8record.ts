@@ -154,6 +154,12 @@ export class Recorder {
     this.w[at] = isBegin ? 1 : 0
     this.f[at + 1] = time
   }
+  /** What is drawn from here on the crate may have a model of ours for, by its number there, and it has drawn that already. Null: for nothing, or until here. */
+  instead(model: number | null): void {
+    const number = model === null ? 0 : model + 1
+    if (number !== this.isInstead) this.w[this.op(OP.INSTEAD, 2)] = this.isInstead = number
+  }
+  private isInstead = 0
   /** The world is drawn. */
   done(): void { this.op(OP.DONE, 1) }
   /** The other worker needs it no more. */

@@ -556,8 +556,15 @@ void main() {
 #endif
   c.rgb = min(c.rgb + glow, 1.);
   if (isShrouded != 0u) c.rgb *= shroudAt(world);
+#if defined(OURS) && defined(VEILED)
+  // The ground gets its shroud behind the bridges, and below the edge of one of ours it would get none.
+  if (isShrouded != 0u && matter[2].z > 0.) c.a = 1. - (1. - c.a) * shroudAt(world).g;
+#endif
   pixel = c;
 #ifdef GLARES
+#ifdef VEILED
+  mirrored *= c.a;
+#endif
   shed = vec4(mirrored * (isShrouded != 0u ? shroudAt(world) : vec3(1.)), c.a);
 #elif defined(SHINES)
   shed = c;

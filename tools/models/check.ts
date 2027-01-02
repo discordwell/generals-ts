@@ -92,7 +92,8 @@ const LOOKS: Record<string, UnitLook> = {
 /** Around the game's model in this frame of a movement */
 function boxAt({ name, meshes, bones }: GameModel, movement: string | null, frame: number): Box {
   const moved = movement && movementOf(name, movement)?.frames[frame]
-  const all = meshes.filter(({ isSolid }) => isSolid).flatMap(({ places, bones: links }) => places.map((place, v) => {
+  // Of some bridges all is drawn with holes, and nothing counts as solid.
+  const solid = meshes.filter(({ isSolid }) => isSolid), all = (solid.length ? solid : meshes).flatMap(({ places, bones: links }) => places.map((place, v) => {
     const rest = bones[links[v]!]!, [x, y, z, w] = rest.turn, now = moved ? moved[links[v]!]! : rest
     return add(now.place, rotate(now.turn, rotate([-x, -y, -z, w], add(place, rest.place.map(value => -value) as [number, number, number]))))
   }))

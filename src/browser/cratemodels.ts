@@ -2,16 +2,22 @@
 
 import {
   Crate, AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
-  D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, ModelConditionFlagType, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
-  RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager, toLower,
+  D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, ModelConditionFlagType, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_MESH,
+  RenderObjClass_CLASSID_OBBOX, ShaderClass, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager, toLower,
 } from '../engine/all.ts'
 import { asksOf } from '../formats/conditions.ts'
-import type { OwnTread, Theirs } from '../formats/ownmodel.ts'
+import type { OwnTread, Piece, Theirs } from '../formats/ownmodel.ts'
 import { linesOfThing, type TraitLine } from '../formats/traitstable.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
 /** Flags of a mesh: rust/draw/src/model.rs */
 const SKIN = 1, SORT = 2, CASTS = 4, HOUSE_COLOUR = 8, TREAD_LEFT = 16, TREAD_RIGHT = 32
+/** In the third word of a model: it lies on the ground as roads do, and what drives over it is drawn behind it (`Part::Laid` of scene.rs). */
+const LAID = 4
+/** What `writeMaterial` writes */
+const MATERIAL_WORDS = 20
+/** The sides of a box, whose corners stand in the order of the bits x, y, z, seen from outside */
+const BOX = [0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5]
 /** `ShaderClass`: what the second texture may do for the crate. Nothing, darken, or be added. */
 const DETAILS = [0, 2, 4]
 /** How a texture may lie on a mesh for the crate: as the file says, moving by itself, as what the surface mirrors, or with several pictures in it that take turns. */
@@ -226,6 +232,35 @@ export class CrateModels {
       const until = known.isMan ? [] : lessHurt(template, robj.Get_Name().toLowerCase()).map(name => ownFor(this.ours, name, template)).filter((one): one is OwnAddress => one !== undefined && one.men === null && one.address !== own.address)
       this.sink.addOwn?.(known.look, { ...own, ...([own, ...until].some(hasKinds) && { thing: template?.getName() ?? '' }), ...(until.length > 0 && { until }) }, this.theirs(robj, tree))
     }
+    return known
+  }
+  private readonly bridges = new Map<string, number | null>()
+  /**
+   * A bridge that the map lays like a road, out of these pieces: `W3DBridge`. Null if there is none of ours under one of these names, or what it is for the crate: a box around all of it, whose eight corners these are, that nobody sees. What the game has in
+   * its place stays on the tape.
+   */
+  bridge(names: readonly string[], corners: Float32Array, pieces: readonly Piece[]): number | null {
+    const own = names.map(name => this.ours.get(name)).find(own => own !== undefined)
+    if (!own || !this.sink.addOwn) return null
+    const key = `${own.address} ${JSON.stringify(pieces)}`
+    let known = this.bridges.get(key)
+    if (known !== undefined) return known
+    const words = this.words.again(), places = corners.length / 3, sides = BOX.length / 3
+    words.words(1, 0xffffffff, LAID)
+    words.words(0, 0, 0, 0, 0)
+    words.numbers([0, 0, 0, 1, 0, 0, 0, 1])
+    words.words(1, 0, CASTS, 0, places, sides, 1)
+    words.numbers(corners)
+    words.numbers(new Float32Array(3 * places).fill(1))
+    words.list(BOX)
+    words.numbers(new Float32Array(4 * places))
+    words.words(1)
+    words.list(new Uint32Array(MATERIAL_WORDS + places)) // Black, and all of it has that one.
+    words.list(new Uint32Array(places).fill(0xffffffff))
+    words.words(1, (ShaderClass._PresetOpaqueSolidShader as unknown as { ShaderBits: number }).ShaderBits, 0, 0)
+    words.list(new Uint32Array(sides))
+    this.bridges.set(key, (known = this.sink.addModel(words.take())))
+    this.sink.addOwn(known, own, { scale: 1, bones: [{ name: 'ROOT', place: [0, 0, 0], turn: [0, 0, 0, 1] }], parts: [{ name: 'BOX', bone: 0, isSkin: false, isSeen: true, isSolid: true, size: places }], pieces })
     return known
   }
   /** On what a model of our own has to fit. */

@@ -124,6 +124,8 @@ export const OP = {
   PAINTED: 75,
   /** 1: what is drawn from here on are the tracks of vehicles as the original has them, and the crate may have its own in their place. 0: until here. f milliseconds of the game's clock. */
   TRACKS: 73,
+  /** The number of a model of the crate, from 1 on: what is drawn from here on is that, and is left out if the crate has one of ours in its place. 0: until here. */
+  INSTEAD: 76,
   /** The world is drawn, and what comes now lies flat on the screen. */
   DONE: 71,
 } as const

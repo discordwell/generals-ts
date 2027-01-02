@@ -197,6 +197,20 @@ export class RowWriter {
     u32[at + 19] = info?.m_answers ?? 0
     if (known.isMan && draw) this.did(at, robj, draw, motion)
   }
+  /** What lies on the map and is no thing. It has the light of the map, and is not turned. Of its model in the crate nothing is seen but ours: all its parts are hidden. */
+  lay(look: number, id: number, place: readonly [number, number, number], marks: number, reach: number): void {
+    const at = this.units.room(UNIT_WORDS), { f32, u32, i16 } = this.units
+    u32.fill(0, at, at + UNIT_WORDS)
+    f32.set(place, at)
+    i16[2 * at + 11] = 32767
+    u32[at + 6] = look
+    u32[at + 7] = 0xffffffff
+    i16[2 * at + 19] = 65535
+    u32[at + 11] = ((SET.MAP << 8) | (marks << 24)) >>> 0
+    u32[at + 12] = id
+    f32[at + 15] = 1
+    f32[at + 16] = reach
+  }
   /** What `add` has written last, and its controls */
   get last(): { row: Uint32Array; controls: Uint32Array } {
     const row = this.units.u32.subarray(this.units.length - UNIT_WORDS, this.units.length)

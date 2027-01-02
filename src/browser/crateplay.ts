@@ -109,6 +109,12 @@ export class CratePlayer implements CrateHere {
   }
   layOnRoads(view: Float32Array, enhance: number): void { if (picturesOf(enhance) >= 2) this.with(drawing => drawing.layOnRoads(view)) }
   drawTracks(view: Float32Array, enhance: number): boolean { return picturesOf(enhance) >= 2 && this.with(drawing => drawing.drawTracks(view)) === true }
+  shows(model: number, enhance: number, strength: number): boolean {
+    return this.with(drawing => {
+      drawing.setEnhance(enhance, strength)
+      return drawing.shows(model)
+    }) === true
+  }
   swapTexture(from: WebGLTexture, to: WebGLTexture): void { this.with(drawing => drawing.swapTexture(from, to)) }
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void {
     this.with(drawing => {

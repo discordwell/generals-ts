@@ -53,6 +53,8 @@ export interface CrateHere {
   layOnRoads(view: Float32Array, enhance: number): void
   /** What vehicles leave on roads and bridges. False: with these steps the original's tracks are to be seen. */
   drawTracks(view: Float32Array, enhance: number): boolean
+  /** With these steps a model of ours stands in the place of this one. */
+  shows(model: number, enhance: number, strength: number): boolean
   /** The better light has the world drawn into a framebuffer of its own until it is done. Null: with these steps it does not. */
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
   /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. From then on the world is drawn into this framebuffer. */
@@ -712,7 +714,7 @@ export class Player {
     }
     /** The better light has darkened this world, and leaves out the draw that would do it. */
     let isDarkened = false, isLeftOut = false
-    /** The crate has tracks of its own, and the original's are left out. */
+    /** The crate has tracks or bridges of its own, and the original's are left out. */
     let areOurs = false
     /** Sets all as it was where the commands of the water begin, and says where that is */
     let again: (() => number) | null = null
@@ -924,6 +926,7 @@ export class Player {
         case OP.TRACKS:
           areOurs = w[at] === 1 && !(isUnseen && isScreen) && crate !== null && card!.lendCard(() => crate.drawTracks(this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), enhance))
           break
+        case OP.INSTEAD: areOurs = w[at]! > 0 && !(isUnseen && isScreen) && crate !== null && crate.shows(w[at]! - 1, enhance, this.strength); break
         case OP.DONE: this.close(); break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
         case OP.DRAWINDEXED: if (!areOurs && beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break
