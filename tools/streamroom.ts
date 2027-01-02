@@ -145,7 +145,9 @@ try {
   /** By the time of the match. The window says whole seconds, and its second is up to one old. */
   const checkLate = async (what = 'the window'): Promise<void> => {
     const [now, clock] = await Promise.all([newest(player), view.locator('#list header b').innerText()]), behind = now - secondsIn(clock)
-    check(behind >= late - 0.5 && behind < late + 6, `${what} is ${behind.toFixed(1)} s of the match behind the one who plays`)
+    // When the computers have beaten him he has the line too, and sees the rest as late as the window.
+    const isOut = await lineOf(player) !== '', due = isOut ? 0 : late
+    check(behind >= due - 0.5 && behind < due + 6, `${what} is ${behind.toFixed(1)} s of the match behind the one who ${isOut ? 'has lost, and watches as late' : 'plays'}`)
   }
   for (let minute = 2; minute <= Number(values.minutes); minute += 2) {
     await until(`minute ${minute}`, async () => await ask(player, () => Engine.G.TheGameLogic!.getFrame()) >= minute * 1800, 400)
