@@ -8,7 +8,7 @@ use enums::*;
 use field::*;
 use math::basetype::Coord3D;
 use object::*;
-use scripts::{Begin, Parameter, Script, ScriptAction, ScriptEngine, ScriptList, THIS_TEAM};
+use scripts::{Begin, Condition, Parameter, Script, ScriptAction, ScriptEngine, ScriptList, THIS_TEAM};
 use world::{Now, Order};
 
 const THINGS: &str = "
@@ -600,6 +600,40 @@ fn a_dead_man_gets_no_window() {
     }
 }
 
+/// A closed fault: scripts hear once of whoever goes into a house, whichever step it is. With 60 steps a second they look in every second one, and heard of it every second time.
+#[test]
+fn scripts_hear_of_who_goes_into_a_house() {
+    use Parameter_ParameterType as P;
+    let parameter = |kind, int, string: &str| Parameter { m_int: int, m_string: string.into(), ..Parameter::new(kind, int) };
+    for game in GAMES {
+        for late in 0..4 {
+            let mut f = fieldWith(2000.0, game, &format!("{THINGS}{GUARDS}{ROUND_HOUSE}"), if game.0 == FAST { rules::REPAIRS } else { 0 });
+            let isEntered = Condition {
+                m_conditionType: Condition_ConditionType::BUILDING_ENTERED_BY_PLAYER,
+                m_parms: vec![parameter(P::SIDE, 0, "one"), parameter(P::UNIT, 0, "house")],
+                ..Default::default()
+            };
+            let count = ScriptAction {
+                m_actionType: ScriptAction_ScriptActionType::INCREMENT_COUNTER,
+                m_parms: vec![parameter(P::INT, 1, ""), parameter(P::COUNTER, 0, "count")],
+            };
+            let script =
+                Script { m_scriptName: "hears".into(), m_isOneShot: false, m_condition: vec![vec![isEntered]], m_action: vec![count], ..Default::default() };
+            let list = ScriptList { m_firstScript: vec![script], ..Default::default() };
+            f.w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+            let house = f.put(b"House", 1, 300.0, 300.0);
+            let more = f.w[house].m_more.unwrap();
+            f.w[more].m_name = "house".into();
+            let man = f.put(b"Man", 1, 300.0, 270.0);
+            (0..5 + late).for_each(|_| logic::update(&mut f.w));
+            enter(&mut f, &[man], house);
+            f.until(10, "he is in", |w| inside(w, house) == 1);
+            (0..f.steps).for_each(|_| logic::update(&mut f.w));
+            let heard = f.w.the::<ScriptEngine>().getCounter(b"count").map_or(0, |it| it.value);
+            assert_eq!(heard, 1, "{game:?}, {late} steps later")
+        }
+    }
+}
 /// A script does this with the team of player 1, now.
 fn letTeam(f: &mut Field, does: ScriptAction_ScriptActionType, more: &[(Parameter_ParameterType, &str)]) {
     let named = |(kind, name): (Parameter_ParameterType, &str)| Parameter { m_paramType: kind, m_string: name.into(), ..Default::default() };

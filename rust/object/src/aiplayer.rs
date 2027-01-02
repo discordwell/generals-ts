@@ -408,21 +408,28 @@ pub struct ScriptTurns {
     pub each: u32,
     /// The same for computers, if each has a step of his own
     pub ofComputers: Option<u32>,
+    /// In this step all have had theirs but for these computers.
+    pub isNow: bool,
+}
+/// Some things last a single step, and scripts ask for them: that somebody is at the end of his way, or has gone into a house, or that a bridge has fallen. With 60 steps a second scripts look in every second one, so it has to last until
+/// they have looked: whether that is so.
+pub fn haveScriptsLooked(w: &W) -> bool {
+    w.repairs() < 10 || ScriptTurns::of(w).isNow
 }
 const COMPUTERS_AT_ONCE: usize = 32;
 impl ScriptTurns {
     /// As it was when this step began: nobody has to look at the players for it.
     pub fn of(w: &W) -> ScriptTurns {
-        w.the::<GameLogic>().m_scriptTurns.unwrap_or(ScriptTurns { each: frames(w, 1).max(1), ofComputers: None })
+        w.the::<GameLogic>().m_scriptTurns.unwrap_or(ScriptTurns { each: frames(w, 1).max(1), ofComputers: None, isNow: true })
     }
     /// For whoever begins a step
     pub fn count(w: &W) -> ScriptTurns {
         if w.isMacro() {
-            return ScriptTurns { each: stepsOfATurn(w), ofComputers: None };
+            return ScriptTurns { each: stepsOfATurn(w), ofComputers: None, isNow: true };
         }
         let each = frames(w, 1);
         let alive = || w.the::<PlayerList>().m_players.iter().filter(|player| w[**player].m_isSkirmishAI && w[**player].isPlayerActive()).count();
-        ScriptTurns { each, ofComputers: isManyPlayers(w).then(|| each * if alive() > COMPUTERS_AT_ONCE { 2 } else { 1 }) }
+        ScriptTurns { each, ofComputers: isManyPlayers(w).then(|| each * if alive() > COMPUTERS_AT_ONCE { 2 } else { 1 }), isNow: true }
     }
     pub fn has(&self, w: &W, player: Idx<Player>, step: u32) -> bool {
         match self.ofComputers.filter(|_| w[player].m_isSkirmishAI) {

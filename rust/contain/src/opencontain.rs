@@ -162,7 +162,7 @@ impl OpenContain {
     /// called once per frame. What it changes of itself it does at once, and whoever sits inside is moved by a deed.
     pub fn update(w: &mut W, this: Mine<OpenContain>) -> SleepTime {
         // Whoever writes here has a copy of the whole row made, and there are thousands of houses in which nothing happens.
-        if !w[this].m_playerEnteredMask.isEmpty() {
+        if !w[this].m_playerEnteredMask.isEmpty() && haveScriptsLooked(w) {
             w[this].m_playerEnteredMask = Players::NONE
         }
         // we need to monitor changes in the art and position
@@ -188,7 +188,11 @@ impl OpenContain {
             return UPDATE_SLEEP_NONE;
         }
         // Nobody is inside or comes, no door is open, and the model is the one that it knows: that is so until somebody comes or its object looks another way. In the turn in which it shuts the door it does not know that yet.
-        if !isDoorOpen && w[this].m_containList.is_empty() { w.dozesBeside(UPDATE_SLEEP_FOREVER) } else { UPDATE_SLEEP_NONE }
+        if !isDoorOpen && w[this].m_containList.is_empty() && w[this].m_playerEnteredMask.isEmpty() {
+            w.dozesBeside(UPDATE_SLEEP_FOREVER)
+        } else {
+            UPDATE_SLEEP_NONE
+        }
     }
     /// Check to see if our internal knowledge of the artwork matches the current state of the model being displayed. When changes occur (a new damage state) we will want to redeploy all our occupants to be at new fire points that
     /// are reflected in the new artwork

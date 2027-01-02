@@ -511,10 +511,11 @@ impl ScriptEngine {
     pub fn update(w: &mut World) {
         // Its own count, since the world's stands still while a script has frozen time.
         let turns = w.ask(ScriptTurns::count);
-        w.the_mut::<GameLogic>().m_scriptTurns = Some(turns);
         let it = w.the_mut::<ScriptEngine>();
         it.m_step = it.m_step.wrapping_add(1);
         let (step, isOfAll) = (it.m_step, it.m_step.is_multiple_of(turns.each));
+        w.the_mut::<GameLogic>().m_scriptTurns = Some(ScriptTurns { isNow: isOfAll, ..turns });
+        let it = w.the::<ScriptEngine>();
         // In the steps between it is the turn of some computers alone, when each has one of his own.
         if (isOfAll || turns.ofComputers.is_some() && !it.m_firstUpdate) && !it.m_isNowhere() {
             players::countMany(w);

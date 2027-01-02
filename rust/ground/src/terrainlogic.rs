@@ -510,7 +510,9 @@ fn isObjectOnBridgeEnd(obj: &Object, bridge: &Bridge) -> bool {
 /// TerrainLogic::update
 pub fn update(w: &mut World) {
     // bridge damage states have not changed this frame now
-    w.the_mut::<TerrainLogic>().m_bridgeDamageStatesChanged = false;
+    if w.ask(haveScriptsLooked) {
+        w.the_mut::<TerrainLogic>().m_bridgeDamageStatesChanged = false
+    }
     let count = w.the::<TerrainLogic>().m_waterToUpdate.len();
     if count == 0 {
         return;

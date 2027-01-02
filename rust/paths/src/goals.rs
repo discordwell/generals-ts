@@ -252,7 +252,11 @@ pub fn lookForOtherWays(w: &mut Now, building: Obj, isAsked: impl Fn(Option<u8>)
         let Some(ai) = w[unit].m_ai.filter(|ai| w[*ai].m_hasPath && w[*ai].m_ignoreObstacleID != id) else { return false };
         // lookForWayAgain: who moves on the ground has no quick path.
         let isLooking = w[ai].m_waitingForPath || w[ai].m_isMovingOutOfTheWay;
+        // Whom a script leads from point to point, whatever is there, has not asked for his way. He got one to wherever he had wanted to go last, or to the corner of the map.
+        let [asTeam, alone] = [AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT, AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT];
+        let isLed = w.repairs() >= 10 && (w[ai].isInState(asTeam) || w[ai].isInState(alone));
         !isLooking
+            && !isLed
             && isAsked(Object::getPlayerIndex(w, unit))
             && w[ai].m_path.is_some_and(|path| leadsThrough(&w[path], &place, radius))
             && AIUpdateInterface::isDoingGroundMovement(w, ai)

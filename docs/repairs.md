@@ -1,6 +1,6 @@
 # Known faults of the original that are repaired
 
-**Both engines have them up to number 8. A new one goes into `rust/` alone, as 9 has:** the rules in TypeScript are only a fallback, and finished.
+**Both engines have them up to number 8. A new one goes into `rust/` alone, as 9 and 10 have:** the rules in TypeScript are only a fallback, and finished.
 
 In a game by the rules "Optimized", in both games, these faults do not exist. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. By the rules "Original" all of them are there, as in 2003. All but two, with which nobody can play on. In the Generals Challenge, on the map of the laser general, helicopters that wait to be built count as destroyed, and his script orders new ones for each of them. They double until the game stands still: seen after 37 minutes. By both rules no more than 500 teams of a kind wait now. And in a mission a convoy that follows the way of a script can wedge at a narrow place, seen in the second mission of the USA in Zero Hour: who is barred and still has to turn never gets to the original's own way out, which is to go through the other one after a second, and the mission can neither be won nor lost. Who follows such a way in a mission and has stood blocked on one spot for a minute goes through whoever bars it, and nobody else does. (By "Optimized" vehicles steer around each other in another way, and of two that lock each other one is let through.)
 
@@ -89,6 +89,14 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 - **Why:** a way is found once. Whoever is under way when a building is begun on it walks through the building.
 - **The repair:** when `classifyObjectFootprint` has put in a structure, in any frame but the first (0), every unit that has a way, moves on the ground and does not ignore this structure looks for its way again, if a piece of it (between the nodes of `getNextOptimized`) comes nearer to the structure's middle than
   the radius of its bounding circle and 10. It asks for the same way again (`m_waitingForPath`, `queueForPath`) and goes on by the old one until then. Whoever already waits for a way, needs no search, or only makes room for another unit, is left out.
+
+- **Who is left out since number 10:** whom a script leads exactly from point to point (`AI_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT`, `..._AS_INDIVIDUALS_EXACT`). His way was never asked for, so `m_requestedDestination` says where he wanted to go before, or the corner of the map, and he drove there.
+
+## What scripts hear of
+
+- **A fault of ours, with 60 steps a second:** some things last a single step: that somebody is at the end of his way (`m_completedWaypoint`), that somebody has gone into a house (`m_playerEnteredMask`), that a bridge has fallen or stands again (`m_bridgeDamageStatesChanged`).
+  Scripts have their turn 30 times a second, in every second step, and missed about half of it. In a mission of Zero Hour trucks full of explosives reached their buildings and stood there.
+- **The repair (number 10, in Rust alone):** it lasts until the scripts have had their turn (`haveScriptsLooked`). Whoever asks for it in each turn hears of it once, as with 30 steps.
 
 ## Power for nothing, and power lost for ever
 

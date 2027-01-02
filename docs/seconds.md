@@ -157,7 +157,7 @@ Two hard computers on a map for two, each of the twelve sides against each and a
 
 ## Scripts of maps
 
-With 60 steps in a second the scripts of a map still have their turn 30 times in a second: in every second step. Then nothing that counts turns has to be read anew, and only what a script hands to a unit, a power or the picture is turned into steps of the game. `node judge/seconds/scripts.ts <folder>` goes through the scripts of all maps, 152 of Zero Hour and 57 of Generals with the sets for skirmishes, and lists what goes by the clock in them:
+With 60 steps in a second the scripts of a map still have their turn 30 times in a second: in every second step. Then nothing that counts turns has to be read anew, and only what a script hands to a unit, a power or the picture is turned into steps of the game. What lasts a single step, as that somebody is at the end of his way, lasts until they have had their turn ("What scripts hear of" in repairs.md). `node judge/seconds/scripts.ts <folder>` goes through the scripts of all maps, 152 of Zero Hour and 57 of Generals with the sets for skirmishes, and lists what goes by the clock in them:
 
 | What | In Zero Hour | In Generals | With 60 steps in a second |
 |---|---:|---:|---|

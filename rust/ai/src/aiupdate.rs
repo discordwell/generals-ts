@@ -823,7 +823,9 @@ impl AIUpdateInterface {
     pub fn update(w: &mut W, this: Ai) -> SleepTime {
         let me = w.me();
         w[this].m_isInUpdate = true;
-        w[this].m_completedWaypoint = WaypointID::INVALID_WAYPOINT_ID;
+        if haveScriptsLooked(w) {
+            w[this].m_completedWaypoint = WaypointID::INVALID_WAYPOINT_ID
+        }
         // assume we can sleep forever, unless the state machine (or turret, etc) demand otherwise
         let mut subMachineSleep = match AIStateMachine::updateStateMachine(w, this) {
             Sleep(frames) => frames.min(UPDATE_SLEEP_FOREVER),

@@ -8,7 +8,7 @@ use ground::{TerrainLogic, Waypoint, Waypoints};
 use ini::INI;
 use math::basetype::{Coord3D, Region3D};
 use object::*;
-use scripts::{Begin, ScriptEngine};
+use scripts::{Begin, Condition, Parameter, Script, ScriptAction, ScriptEngine, ScriptList};
 use std::sync::Arc;
 use teams::*;
 use threads::Threads;
@@ -32,9 +32,11 @@ struct Field {
     lorry: ThingTemplateRef,
     /// With money in it
     crate_: ThingTemplateRef,
+    /// Long and thin
+    wall: ThingTemplateRef,
 }
 fn field(order: Order, steps: i32) -> Field {
-    let mut rules = Rules::default();
+    let mut rules = Rules { repairs: if order == FAST { rules::REPAIRS } else { 0 }, ..Default::default() };
     let mut bytes = RULES.as_bytes().to_vec();
     INI::ready(&mut bytes);
     INI::new(&bytes, b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
@@ -81,6 +83,12 @@ fn field(order: Order, steps: i32) -> Field {
         ..Default::default()
     };
     let crate_ = rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Crate"), crate_, false);
+    let wall = ThingTemplate {
+        m_kindof: KindOfMaskType::of([KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE]),
+        m_geometryInfo: GeometryInfo::new(GeometryType::GEOMETRY_BOX, false, 10.0, 100.0, 5.0),
+        ..Default::default()
+    };
+    let wall = rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Wall"), wall, false);
     rules.isLoaded = true;
     let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps as u32)), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
     // What a person has sent out does not drive after whoever it finds by itself.
@@ -88,7 +96,7 @@ fn field(order: Order, steps: i32) -> Field {
     w[computer].m_playerType = PlayerType::PLAYER_COMPUTER;
     logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: Coord3D::default(), hi: Coord3D { x: 2000.0, y: 2000.0, z: 1.0 } }));
     paths::newMap(&mut w);
-    Field { w, tank, truck, lorry, crate_ }
+    Field { w, tank, truck, lorry, crate_, wall }
 }
 /// From where they stand first, which is well inside the map
 fn at(x: Real, y: Real) -> Coord3D {
@@ -120,7 +128,8 @@ impl Field {
             }
             logic::update(&mut self.w)
         }
-        let all: Vec<_> = self.w.all::<Object>().map(|it| (self.w.number(it), self.state(it), *self.w[it].getPosition())).collect();
+        let all: Vec<_> =
+            self.w.all::<Object>().filter(|it| self.w[*it].m_ai.is_some()).map(|it| (self.w.number(it), self.state(it), *self.w[it].getPosition())).collect();
         panic!("not in {most} steps: {all:?}")
     }
     fn isGone(&self, it: u32) -> bool {
@@ -270,9 +279,66 @@ fn way() -> Waypoints {
         m_id: i as i32 + 1,
         m_location: *m_location,
         m_links: if i < 2 { vec![i as u32 + 1] } else { vec![] },
+        m_pathLabels: ["way".into(), "".into(), "".into()],
         ..Default::default()
     };
     Waypoints(places.iter().enumerate().map(way).collect())
+}
+/// A closed fault: scripts hear once that somebody is at the end of his way, whichever step it was. With 60 steps a second they look in every second one, and heard of it every second time. A truck full of explosives came to its
+/// building and stood there.
+#[test]
+fn scripts_hear_of_the_end_of_a_way() {
+    use AICommandType as C;
+    use Parameter_ParameterType as P;
+    let parameter = |kind, int, string: &str| Parameter { m_int: int, m_string: string.into(), ..Parameter::new(kind, int) };
+    for (order, second) in GAMES {
+        for cmd in [C::AICMD_FOLLOW_WAYPOINT_PATH, C::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM, C::AICMD_FOLLOW_WAYPOINT_PATH_EXACT, C::AICMD_WANDER] {
+            for late in 0..4 {
+                let mut f = field(order, second);
+                let isThere = Condition {
+                    m_conditionType: Condition_ConditionType::NAMED_REACHED_WAYPOINTS_END,
+                    m_parms: vec![parameter(P::UNIT, 0, "truck"), parameter(P::WAYPOINT_PATH, 0, "way")],
+                    ..Default::default()
+                };
+                let count = ScriptAction {
+                    m_actionType: ScriptAction_ScriptActionType::INCREMENT_COUNTER,
+                    m_parms: vec![parameter(P::INT, 1, ""), parameter(P::COUNTER, 0, "count")],
+                };
+                let script =
+                    Script { m_scriptName: "hears".into(), m_isOneShot: false, m_condition: vec![vec![isThere]], m_action: vec![count], ..Default::default() };
+                let list = ScriptList { m_firstScript: vec![script], ..Default::default() };
+                f.w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+                f.w.the_mut::<TerrainLogic>().m_waypoints = way();
+                let truck = f.put(f.truck, 1, 0.0, 0.0);
+                let more = f.w[truck].m_more.unwrap();
+                f.w[more].m_name = "truck".into();
+                f.steps(5 + late);
+                f.order(&[truck], AICommandParms { m_waypoint: WaypointID(1), ..says(cmd) });
+                f.until(60 * second, |f| f.away(truck, 800.0, 200.0) < 100.0);
+                f.steps(5 * second);
+                let heard = f.w.the::<ScriptEngine>().getCounter(b"count").map_or(0, |it| it.value);
+                assert_eq!(heard, 1, "{order:?} at {second}, {cmd:?}, {late} steps later")
+            }
+        }
+    }
+}
+/// A closed fault: whom a script leads from point to point goes on so when a building comes beside his way. He was sent to look for another way, and got one to the corner of the map.
+#[test]
+fn who_is_led_goes_on_when_something_is_built() {
+    use AICommandType as C;
+    for (order, second) in GAMES {
+        for cmd in [C::AICMD_FOLLOW_WAYPOINT_PATH_EXACT, C::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT] {
+            let mut f = field(order, second);
+            f.w.the_mut::<TerrainLogic>().m_waypoints = way();
+            let truck = f.put(f.truck, 1, 0.0, 0.0);
+            f.steps(5);
+            f.order(&[truck], AICommandParms { m_waypoint: WaypointID(1), ..says(cmd) });
+            f.steps(second);
+            let wall = f.put(f.wall, 1, 600.0, 250.0);
+            f.w.now(wall, |w| Pathfinder_addObjectToPathfindMap(w, wall));
+            f.until(30 * second, |f| f.away(truck, 800.0, 200.0) < 20.0)
+        }
+    }
 }
 /// Together along the waypoints of the map: nobody leaves the others, all are there at the end, and with an order to attack whoever stands near the way is shot.
 #[test]
