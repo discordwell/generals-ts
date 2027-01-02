@@ -30,7 +30,7 @@ const LOOKS: u32 = 2000;
 
 /// So long a thread sleeps at a time, and behind each nap it asks something of the page (`yield_now`). Safari before 27.3 ends no worker that waits for ever, nor one whose loop never leaves WebAssembly, and keeps the memory of
 /// every game that has ended (WebKit 147482360; tried by tools/guests/safari.ts).
-pub(crate) const NAP: Duration = Duration::from_secs(1);
+pub const NAP: Duration = Duration::from_secs(1);
 
 type Job<'a> = &'a (dyn Fn(usize) + Sync);
 
