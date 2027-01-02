@@ -1,4 +1,4 @@
-# What is painted on the ground of America's airfield: the plate on which aircraft roll, the place for helicopters, what has burnt on both, and where snow and sand stay. airfield_usa.py lays it, and airfield_usa_site.py does while it is built.
+# What is painted on the ground of America's airfield: the plate on which aircraft roll, the place for helicopters, what has burnt on both, and where snow and sand stay. airfield_usa.py lays it, and america_site.py does while it is built.
 from buildings.warfactory_parts import *
 
 LANES = (-13.1, -49)                                                      # the middle of both runways, and of both gates of the hall
