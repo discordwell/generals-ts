@@ -218,7 +218,11 @@ pub struct Model {
     /// Bones with a light that can cover much of the picture, counted as in `seen`. Their movements are here too: with the original's graphics its triangles are sorted among the smoke.
     lights: Vec<u16>,
     light_poses: Vec<Pose>,
+    /// For each frame of the animations in which that is so for some: on which of the first 64 bones of `seen` nothing is to be seen
+    away: Vec<u64>,
 }
+/// Movements lay what nobody is to see far below the ground: the flash of a weapon that somebody has put away.
+const DEEP: f32 = -20.0;
 
 /// What one sees through, with no more than so many triangles, is a light that is sorted by them if it reaches so far in the world.
 pub const TRIANGLES: u32 = 32;
@@ -235,6 +239,8 @@ pub struct Animation {
     pub base: u32,
     /// In `Model::light_poses`
     lights: usize,
+    /// In `Model::away`, if it has anything there
+    away: Option<usize>,
 }
 
 /// `ShaderClass`: the bits of its word
@@ -555,6 +561,7 @@ impl Model {
             spot: parts.spot,
             traits: Traits::default(),
             lights: Vec::new(),
+            away: Vec::new(),
             light_poses: Vec::new(),
         };
         let mut heaps: Vec<Heap> = Vec::new();
@@ -603,7 +610,13 @@ impl Model {
         let (first, frames) = (self.poses.len(), (poses.len() / bones) as u32);
         let base =
             if self.is_controlled { 0 } else { card.add(poses.chunks_exact(bones).flat_map(|frame| self.seen.iter().map(move |&bone| &frame[bone as usize]))) };
-        self.animations.push(Animation { first, frames, is_whole: false, base, lights: self.light_poses.len() });
+        let is_away = |pose: &Pose| pose.seen == 0.0 || pose.place[2] < DEEP;
+        let away =
+            poses.chunks_exact(bones).map(|frame| self.seen.iter().take(64).enumerate().map(|(at, &bone)| (is_away(&frame[bone as usize]) as u64) << at).sum());
+        let away: Vec<u64> = Some(away.collect()).filter(|away: &Vec<u64>| away.iter().any(|&bones| bones != 0)).unwrap_or_default();
+        let from = (!away.is_empty()).then_some(self.away.len());
+        self.away.extend(away);
+        self.animations.push(Animation { first, frames, is_whole: false, base, lights: self.light_poses.len(), away: from });
         self.light_poses.reserve_exact(frames as usize * self.lights.len());
         self.light_poses.extend(poses.chunks_exact(bones).flat_map(|frame| self.lights.iter().map(|&bone| frame[self.seen[bone as usize] as usize])));
         // How it stands at first is asked for again when it becomes round.
@@ -625,6 +638,12 @@ impl Model {
         let Animation { first, frames, .. } = self.animations.get(animation as usize).unwrap_or(&self.animations[0]);
         let from = first + nearest(frame, *frames) as usize * bones;
         &self.poses[from..from + bones]
+    }
+
+    /// The bones of `seen` on which the original shows nothing in a frame of an animation, a bit for each
+    pub fn away(&self, animation: u16, frame: f32) -> u64 {
+        let Animation { away, frames, .. } = self.animations.get(animation as usize).unwrap_or(&self.animations[0]);
+        away.map_or(0, |from| self.away[from + nearest(frame, *frames) as usize])
     }
 
     /// Where a bone of `seen` is in a frame of an animation, if it has a large light. Of the others only the card knows it, and this is where it is at rest.
@@ -763,6 +782,21 @@ mod tests {
     #[test]
     fn an_animation_that_is_a_hair_late_leaves_no_frame_out() {
         assert_eq!([0.0, 0.999, 1.998, 2.997, 3.996].map(|frame| nearest(frame, 4)), [0, 1, 2, 3, 0]);
+    }
+
+    #[test]
+    fn what_a_movement_lays_far_below_the_ground_or_does_not_show_is_away() {
+        let parts = ModelParts { parents: vec![NO_BONE, 0, 1], rest: vec![Pose::default(); 3], is_whole: true, ..ModelParts::default() };
+        let mut model = Model::build(&parts, &mut Geometry::default());
+        let at = |z: f32, seen: f32| Pose { place: [1.0, 0.0, z], seen, ..Pose::default() };
+        let stands = [[at(0.0, 1.0), at(9.0, 1.0), at(-3.0, 1.0)]; 2].concat();
+        let runs =
+            [[at(0.0, 1.0), at(-33.0, 1.0), at(8.0, 1.0)], [at(0.0, 1.0), at(9.0, 1.0), at(8.0, 0.0)], [at(0.0, 1.0), at(-33.0, 1.0), at(-34.0, 1.0)]].concat();
+        let numbers = [&parts.rest, &stands, &runs].map(|poses| model.add_animation(poses, &mut Poses::default()) as u16);
+        assert_eq!(numbers, [0, 1, 2]);
+        assert_eq!([model.away(1, 0.0), model.away(1, 1.0)], [0, 0]);
+        assert_eq!([0.0, 0.9, 2.0].map(|frame| model.away(2, frame)), [1 << 1, 1 << 2, 1 << 1 | 1 << 2]);
+        assert_eq!(model.away.len(), 3, "only for who has any");
     }
 
     /// The wreck of a bike was as yellow as its player, which in the original it is not.

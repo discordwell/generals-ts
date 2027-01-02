@@ -296,7 +296,7 @@ impl Ours {
     /// Puts one in the place of this model, and says by what one of them differs from another. None if the words are none, or if it hangs on what the model does not have.
     pub fn add(&mut self, number: usize, model: &Model, geometry: &mut Geometry, men: Option<&Men>, words: &[u32], is_always: bool) -> Option<Traits> {
         let own = Words::read(words)?;
-        let man = match own.man {
+        let mut man = match own.man {
             Some(words) => Some(Man::read(words, men?)?),
             None => None,
         };
@@ -386,7 +386,8 @@ impl Ours {
             is_always,
         };
         let hung: &[Hung] = man.as_ref().map_or(&[], |man| &man.hung);
-        let hung_of = |part: u8| hung.iter().find(|hung| hung.part == part as u32);
+        let hung_of = |part: u8| hung.iter().position(|hung| hung.part == part as u32);
+        let mut bones = vec![0; hung.len()];
         let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
         let range = |(first, count): Span| first as usize..(first + count) as usize;
         let sizes: Vec<(u32, f32)> = own.traits.parts.iter().map(|part| (part.number, own.size_of(part.number))).collect();
@@ -444,14 +445,20 @@ impl Ours {
             let begin = geometry.indices.len();
             for at in range((batch.first, batch.count)) {
                 let vertex = geometry.vertices[geometry.indices[at] as usize];
-                let Some(Hung { pose, .. }) = hung_of(vertex.mesh) else { continue };
-                let muzzle = man.as_ref().map_or(0, |man| man.muzzle as u16);
+                let Some(at) = hung_of(vertex.mesh) else { continue };
+                let pose = &hung[at].pose;
+                bones[at] = vertex.bone;
+                // And which one of them it is: `hang` of enhance_men.rs
+                let muzzle = man.as_ref().map_or(0, |man| man.muzzle as u16) | (at as u16 + 1) << 8;
                 let place = add(pose.place, rotate(pose.turn, vertex.place));
                 let normal = rotate(pose.turn, vertex.normal.map(|k| k as f32)).map(|k| k as i16);
                 geometry.indices.push(geometry.vertices.len() as u32);
                 geometry.vertices.push(Vertex { place, normal, bone: muzzle, ..vertex });
             }
             made.hung.push((begin as u32, (geometry.indices.len() - begin) as u32));
+        }
+        if let Some(man) = &mut man {
+            man.hung.iter_mut().zip(bones).for_each(|(hung, bone)| hung.bone = bone);
         }
         made.man = man;
         self.corners.extend(corners);

@@ -493,7 +493,9 @@ impl Scene {
                 let [was, is] = self.frames.spheres[at];
                 let way = ((is[0] - was[0]) * (is[0] - was[0]) + (is[1] - was[1]) * (is[1] - was[1])).sqrt();
                 // As it came: what he throws away has his outfit.
-                self.plays.go_on(men, man, &units[self.frames.row(at)], self.frames.row(at), way, self.frames.worn(at), &mut self.poses);
+                let unit = &units[self.frames.row(at)];
+                let away = self.models[group.model].away(unit.animation, unit.frame);
+                self.plays.go_on(men, man, unit, self.frames.row(at), way, self.frames.worn(at), away, &mut self.poses);
             }
         }
         if drives {

@@ -241,10 +241,11 @@ fn unit(turn: [f32; 4]) -> [f32; 4] {
     turn.map(|k| k / length)
 }
 
-/// A part of the game's model that hangs at the end of his barrel: its number, and where it lies there
+/// A part of the game's model that hangs at the end of his barrel: its number, where it lies there, and the bone that it has in the game, as `Model::seen` counts them
 pub struct Hung {
     pub part: u32,
     pub pose: Pose,
+    pub bone: u16,
 }
 
 /// What brings somebody another way to carry something
@@ -293,7 +294,7 @@ impl Man {
         let (&size, rest) = rest.split_first()?;
         let (rest, hung) = rows::<Pose>(rest, bones as usize)?;
         let (hung, _) = rows::<Pose>(hung, parts.len())?;
-        (rest.len() == men.parents.len() && muzzle < bones).then_some(())?;
+        (rest.len() == men.parents.len() && muzzle < bones && parts.len() <= u32::BITS as usize).then_some(())?;
         let size = f32::from_bits(size);
         let on_parents = rest.iter().zip(&men.parents).map(|(pose, parent)| parent.map_or(*pose, |parent| rest[parent].back().of(pose))).collect();
         Some(Man {
@@ -304,7 +305,7 @@ impl Man {
             rest: rest.iter().map(|pose| Pose { place: pose.place.map(|k| k * size), ..*pose }).collect(),
             on_parents,
             muzzle,
-            hung: parts.iter().zip(hung).map(|(&part, &pose)| Hung { part, pose }).collect(),
+            hung: parts.iter().zip(hung).map(|(&part, &pose)| Hung { part, pose, bone: 0 }).collect(),
             made: vec![None; men.known.len()],
         })
     }
@@ -408,8 +409,8 @@ impl Plays {
         self.say(row, said);
     }
 
-    /// Goes on with a man and says it to the card, in the row that his unit has in the table of the units. `way`: how far he has gone since the frame before. `worn`: a bit for each of his choices that he wears. A movement that nobody has made before him comes behind the others in `poses`.
-    pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, worn: u64, poses: &mut Poses) {
+    /// Goes on with a man and says it to the card, in the row that his unit has in the table of the units. `way`: how far he has gone since the frame before. `worn`: a bit for each of his choices that he wears. `away`: a bit for each bone on which the game shows nothing now (`Model::away`). A movement that nobody has made before him comes behind the others in `poses`.
+    pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, worn: u64, away: u64, poses: &mut Poses) {
         let Did { states, shots, hit, lasts, number } = unit.did();
         let size = man.size;
         let carries = man.way(states & ARMED != 0, worn);
@@ -451,7 +452,7 @@ impl Plays {
         said[8..].copy_from_slice(&[
             playing.over.to_bits(),
             (playing.over_pace * step).to_bits(),
-            0,
+            man.hung.iter().enumerate().map(|(at, hung)| (away.checked_shr(hung.bone as u32).unwrap_or(0) as u32 & 1) << at).sum(),
             u32::from_le_bytes([men.parents.len() as u8, used_up, left, 0]),
         ]);
         self.say(row, said);
@@ -516,6 +517,9 @@ Bone madeBy(uvec4 part, uint bone) {
   return mixed(poseAt(part.x + one * bones + bone), poseAt(part.x + next * bones + bone), at - whole);
 }
 bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal) {
+  // Behind the number of the bone stands which of `Man::hung` it is, from 1 on. What the game does not show now is not seen at the end of his barrel either.
+  if (bone > 255u && ((made.how.z >> ((bone >> 8) - 1u)) & 1u) != 0u) return false;
+  bone &= 255u;
   // Two bones of which nothing is there now, and one beside which there is nothing else: each its number and 1
   uvec3 away = (uvec3(made.how.w) >> uvec3(8, 16, 24)) & 255u;
   if (bone + 1u == away.x || bone + 1u == away.y || away.z != 0u && bone + 1u != away.z) return false;
@@ -605,7 +609,7 @@ mod tests {
         for frame in 1..300 {
             unit.treads[0] = (frame > 1) as i16;
             plays.begin(0, frame);
-            plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, &mut Poses::default());
+            plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, 0, &mut Poses::default());
             let now = plays.playing[&number].playing.now;
             if men.loads(now) && now.second >= second {
                 return Some((men, man, plays, unit));
@@ -630,7 +634,7 @@ mod tests {
             let left = plays.left(Some(&men));
             plays.begin(0, frame);
             unit.place[0] += 0.7;
-            plays.go_on(&men, &mut man, &unit, 0, 0.7, 0, &mut Poses::default());
+            plays.go_on(&men, &mut man, &unit, 0, 0.7, 0, 0, &mut Poses::default());
             if frame == first {
                 assert!(left.is_empty());
                 assert_eq!(away(&plays, 0), [3, 0, 0], "in this frame it is still with him");
@@ -647,7 +651,7 @@ mod tests {
         assert!((57..63).contains(&lay), "once, and until it has sunk into the ground, two seconds later: {lay} frames");
         unit.treads[0] = 2;
         plays.begin(0, first + 90);
-        plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, &mut Poses::default());
+        plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, 0, &mut Poses::default());
         assert_eq!(away(&plays, 0), [0, 2, 0]);
     }
 
@@ -658,7 +662,7 @@ mod tests {
         let unit = Unit { reach: f32::from_bits(crate::men_play::state::MOVING), sun: f32::from_bits(4), ..Unit::default() };
         let mut at = |clock: u32, way: f32| {
             plays.begin(clock, 1);
-            plays.go_on(&men, &mut man, &unit, 0, way, 0, &mut Poses::default());
+            plays.go_on(&men, &mut man, &unit, 0, way, 0, 0, &mut Poses::default());
             assert_eq!(name_of(&men, plays.playing[&4].playing.now.movement), "tube/run", "{clock}");
             plays.rows[0]
         };
@@ -684,7 +688,7 @@ mod tests {
             let all = (0..90).map(|frame| {
                 let unit = Unit { reach: f32::from_bits(states[frame as usize / 30]), sun: f32::from_bits(4), ..Unit::default() };
                 plays.begin(0, frame + 1);
-                plays.go_on(&men, &mut man, &unit, 0, 0.0, worn, &mut Poses::default());
+                plays.go_on(&men, &mut man, &unit, 0, 0.0, worn, 0, &mut Poses::default());
                 (name_of(&men, plays.playing[&4].playing.now.movement), plays.rows[0])
             });
             all.collect::<Vec<_>>()
@@ -704,6 +708,27 @@ mod tests {
                 assert_eq!(plays(none, [states, states | ARMED, states], 0), plays(none, [states; 3], 0), "{none:?}");
             }
         }
+    }
+
+    /// The boy of the mob had a flame at the tip of his rifle while he ran: the flash of the pistol that he had before, which the game keeps alight, and far below the ground.
+    #[test]
+    fn what_the_game_does_not_show_is_not_seen_at_the_end_of_his_barrel_either() {
+        let (men, _) = loader();
+        let mut words = man_of("tube", &[], 3);
+        // Two flashes: their numbers stand behind how many bones he has, which is the muzzle, and how many hang there.
+        let at = words.len() - 3 * REST.len() - 4;
+        words[at + 2] = 2;
+        words.splice(at + 3..at + 3, [7, 8]);
+        words.extend(REST.repeat(2).iter().map(|k| k.to_bits()));
+        let mut man = Man::read(&words, &men).unwrap();
+        (man.hung[0].bone, man.hung[1].bone) = (70, 5);
+        let mut plays = Plays::default();
+        let mut says = |away: u64| {
+            plays.begin(0, 1);
+            plays.go_on(&men, &mut man, &Unit::default(), 0, 0.0, 0, away, &mut Poses::default());
+            plays.rows[0][10]
+        };
+        assert_eq!([0, 1 << 5, 1 << 4, u64::MAX].map(&mut says), [0, 2, 0, 2]);
     }
 
     #[test]
@@ -746,7 +771,7 @@ mod tests {
             let next = plays.clock / STEP + 1;
             assert!(plays.left(Some(&men)).is_empty(), "{frame}");
             plays.begin(0, next);
-            plays.go_on(&men, &mut man, &unit, 0, 0.7, 0, &mut Poses::default());
+            plays.go_on(&men, &mut man, &unit, 0, 0.7, 0, 0, &mut Poses::default());
             assert_eq!(away(&plays, 0), [0; 3]);
         }
     }
