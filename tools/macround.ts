@@ -160,7 +160,7 @@ async function end(child: ChildProcess): Promise<void> {
 
 async function countInSafari(): Promise<never> {
   const { art } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { art: string[] }, count = Number(values.games ?? (values.rooms ? 50 : 10))
-  const { address, ticket, server } = await serve(Number(values.port), games, undefined, art), pages = (values.rooms ? ['host', 'guest'] : ['']).map(as => ({ as, way: `${address}?ten=${count}${as && `&as=${as}`}&engine=${values.typescript ? 'ts' : 'rust'}&threads=${values.threads}`, last: null as Ten | null, heard: performance.now(), isSilent: false }))
+  const { address, ticket, server } = await serve(Number(values.port), games, undefined, art), pages = (values.rooms ? ['host', 'guest'] : ['']).map(as => ({ as, way: `${address}?ten=${count}${as && `&as=${as}`}&engine=${values.typescript ? 'ts' : 'rust'}&threads=${values.threads}&run=${Date.now().toString(36)}`, last: null as Ten | null, heard: performance.now(), isSilent: false }))
   server.on('request', ({ url = '' }) => {
     if (!url.startsWith('/ten-says?')) return
     const ten = JSON.parse(decodeURIComponent(url.slice(10))) as Ten & { as: string }, page = pages.find(({ as }) => as === ten.as), was = page?.last

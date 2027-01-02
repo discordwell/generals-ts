@@ -91,7 +91,7 @@ export const PARTS: Part[] = [
   { name: 'loading', calls: MAPS.flatMap(({ calls }) => calls), rows: MAPS.map(({ row }, i) => row(MAPS.slice(0, i).reduce((sum, { calls }) => sum + calls.length, 0))) },
   {
     name: 'models',
-    calls: [{ words: ['tools/draw/light.ts', 'FOLDER', 'CARD', '--of', 'models', '--size', '1920x1200', '--ratio', '1', '--out', 'PICTURES/models'], usual: 4, limit: 8 }],
+    calls: [{ words: ['tools/draw/light.ts', 'FOLDER', 'CARD', '--of', 'models', '--after', '600', '--size', '1920x1200', '--ratio', '1', '--out', 'PICTURES/models'], usual: 4, limit: 8 }],
     rows: [{
       label: 'our models, 1,000 a side, the card ms: ours : the game\'s own, ours, own, ours without light', aims: [{ most: 1.25 }, { most: 16 }, {}, {}], last: '1.56, 12.6, 8.1, 8.9 (2 Jan, busy)',
       read: ([text]) => { const [ours, own, unlit] = ['ours', "the game's own", 'no light on ours'].map(name => lightOf(text, name)) as [number, number, number]; return [ours / own, ours, own, unlit] },

@@ -31,7 +31,8 @@ const MAPS = [['Tournament Desert', 1], ['Twilight Flame', 3], ['Twilight Flame'
 
 const words = new URLSearchParams(location.search), as = words.get('as') ?? ''
 export const isTen = words.has('ten')
-const KEY = `generals-ts ten ${as}`, FILES = 'generals-ts ten files'
+/** `run` in the address: another word there, and it counts from the beginning. */
+const COUNTS = 'generals-ts ten ', KEY = `${COUNTS}${as} ${words.get('run') ?? ''}`, FILES = 'generals-ts files of ten'
 /** The server says so when all matches are through. */
 const OVER = 'over'
 // The page that came into a room has its code in the address, and would go back there when it is loaded anew.
@@ -107,6 +108,7 @@ async function join(play: Play, code: string): Promise<void> {
 /** Goes on where the page before this one has stopped. */
 export async function playTen(play: Play): Promise<void> {
   ofBrowser.set(FILES, ofTab.get(KEPT))
+  for (const key of ofBrowser.keys()) if (key.startsWith(`${COUNTS}${as} `) && key !== KEY) ofBrowser.set(key, null)
   const plate = document.createElement('div')
   plate.id = 'ten'
   let ten = ofBrowser.read<Ten>(KEY) ?? fresh(Number(words.get('ten')) || 10), now = 'loading'
