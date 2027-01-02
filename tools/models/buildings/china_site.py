@@ -1,4 +1,4 @@
-# What stands round each building of China while it is built: a fence of bamboo on rough stone, what lies ready behind it, the scaffold of bamboo with its green nets, the crane. First made for the power plant (powerplant_china_site.py); the sizes are given by whoever calls.
+# What stands round each building of China while it is built: a fence of bamboo on rough stone, what lies ready behind it, the scaffold of bamboo with its green nets, the crane. What of it stands on the sites today is in built_cn.py; the sizes are given by whoever calls.
 #
 # fence, poster                a wall of canes with dark posts on a stone foot; torn posters on it
 # pipes, container, beams, canes, deck, crates, generator    what lies ready
