@@ -20,16 +20,18 @@ const PIECE = 2048
 /** So often the shortest way is looked for, each time by the codes that came out of the last one. */
 const ROUNDS = 7
 
+/** Where three bytes stood last, and -1 for all between two uses: to make it anew takes longer than a small piece does. */
+const last = new Int32Array(1 << 24).fill(-1)
 /** What stands earlier and is the same: for each place from `from[place]` on, longer and longer, and each as near as it is to be had */
-function repetitions(bytes: Uint8Array): { from: Uint32Array; lengths: number[]; distances: number[] } {
-  const from = new Uint32Array(bytes.length + 1), lengths: number[] = [], distances: number[] = [], last = new Int32Array(1 << 24).fill(-1), before = new Int32Array(bytes.length)
+function repetitions(bytes: Uint8Array, looks: number): { from: Uint32Array; lengths: number[]; distances: number[] } {
+  const from = new Uint32Array(bytes.length + 1), lengths: number[] = [], distances: number[] = [], before = new Int32Array(bytes.length), keyAt = (i: number): number => bytes[i]! | (bytes[i + 1]! << 8) | (bytes[i + 2]! << 16)
   for (let i = 0; i < bytes.length; i++) {
     from[i] = lengths.length
     const most = Math.min(LONGEST, bytes.length - i)
     if (most < SHORTEST) continue
-    const key = bytes[i]! | (bytes[i + 1]! << 8) | (bytes[i + 2]! << 16)
+    const key = keyAt(i)
     let best = SHORTEST - 1
-    for (let at = last[key]!, looks = LOOKS; at >= 0 && i - at <= FARTHEST && best < most && looks > 0; at = before[at]!, looks--) {
+    for (let at = last[key]!, left = looks; at >= 0 && i - at <= FARTHEST && best < most && left > 0; at = before[at]!, left--) {
       if (bytes[at + best] !== bytes[i + best]) continue
       let length = SHORTEST
       while (length < most && bytes[at + length] === bytes[i + length]) length++
@@ -40,6 +42,7 @@ function repetitions(bytes: Uint8Array): { from: Uint32Array; lengths: number[];
     before[i] = last[key]!
     last[key] = i
   }
+  for (let i = 0; i + SHORTEST <= bytes.length; i++) last[keyAt(i)] = -1
   from[bytes.length] = lengths.length
   return { from, lengths, distances }
 }
@@ -225,21 +228,23 @@ function write(bytes: Uint8Array, steps: Steps, blocks: readonly Block[]): Uint8
   return out.end()
 }
 
-function deflated(bytes: Uint8Array): Uint8Array {
-  const found = repetitions(bytes)
+function packing(bytes: Uint8Array, looks: number, rounds: number): { bits: number; steps: Steps; blocks: Block[] } {
+  const found = repetitions(bytes, looks)
   let blocks: Block[] = [], best: { bits: number; steps: Steps; blocks: Block[] } | null = null
-  for (let round = 0; round < ROUNDS; round++) {
+  for (let round = 0; round < rounds; round++) {
     const steps = shortest(bytes, found, blocks), { pieces, behind } = counted(bytes, steps)
     blocks = blocksOf(pieces, bytes.length)
     const bits = blocks.reduce((sum, { codes }) => sum + codes.bits, behind)
     if (!best || bits < best.bits) best = { bits, steps, blocks }
   }
-  return write(bytes, best!.steps, best!.blocks)
+  return best!
 }
+/** About how many bits these bytes take, in a small part of the time: to choose between two ways to write the same */
+export const roughly = (bytes: Uint8Array): number => packing(bytes, 16, 1).bits
 
 /** No name, no time and no machine stands in it. */
 export function gzipped(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  const packed = deflated(bytes), all = new Uint8Array(10 + packed.length + 8), view = new DataView(all.buffer)
+  const { steps, blocks } = packing(bytes, LOOKS, ROUNDS), packed = write(bytes, steps, blocks), all = new Uint8Array(10 + packed.length + 8), view = new DataView(all.buffer)
   all.set([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255])
   all.set(packed, 10)
   view.setUint32(all.length - 8, crc32(bytes), true)

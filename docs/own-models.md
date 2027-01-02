@@ -76,6 +76,10 @@ SHA-256 of its content. `models/store.json` on `main` is the list: name, sum, si
 `packed` is the sum of the file itself, and on the branch its name ends in `.glb.gz`. The sum is looked at before anything is unpacked, and no more comes out than the 16 MB that a model may have. What lies there from before is as it was, and a page reads both. `tools/models/gzip.ts` packs: a twelfth smaller than node's own, and the same file on every machine.
 Pictures are packed already and stay as they are.
 
+**Before that its rows of numbers are written as differences** (`tools/models/differences.ts`), which takes another fifth off. Corners that follow each other lie near each other, so the difference of each from the one before it is a small number, and the order of the corners counts on by threes. Each row is written in the form that packs best, as it
+is or as differences, and with its bytes together or apart, all low ones first. A head before the file says which rows were changed and how, and `src/formats/differences.ts` adds them up again behind the unpacking: the file itself comes out, to the last byte, in 0.2 ms for a house and 1 ms for the largest, while reading it takes 3 and 20. What has no such head is a
+file as it always was. A head that makes no sense is an error, and the game's own model stays.
+
 - **Only what stands on the map,** and not before the first picture of a game has been seen for two seconds; two houses at a time. Until one is there, and where it does not come, the game's own stands there. A page that somebody has built himself, a relay and the download have the same list
   and carry none of these files. Whoever plays without the internet sees the game's own houses.
 - **One program writes it,** `tools/models/store.ts`. Several may do so in the same minute: who pushes says from which state of the branch he began, and if that is no longer the one he begins anew. What `main`, `built`, `stable`, the download or a page for relays names stays, and for a day

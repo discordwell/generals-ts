@@ -1,6 +1,7 @@
 // Models of our own in the place of the game's, in the worker that draws (docs/own-models.md). The engine says which of the models that it shows we have one for; its file is fetched when the better graphics are on, and the crate
 // draws it from the picture on in which it is there. Whatever is wrong with a file, the game's own model stays.
 
+import { addedUp } from '../formats/differences.ts'
 import { pictureSize } from '../formats/picturesize.ts'
 import { sha256 } from '../formats/sha256.ts'
 import { through } from '../formats/zip.ts'
@@ -419,7 +420,7 @@ export class OwnModels {
   private fetch({ address, pictures: lying = {} }: OwnFile, isAhead = false): Promise<void> {
     this.files.set(address, null)
     return this.bytes(address, async bytes => {
-      const model = readOwnModel(address.endsWith('.gz') ? await through(bytes, new DecompressionStream('gzip'), MOST.bytes) : bytes, address)
+      const model = readOwnModel(address.endsWith('.gz') ? addedUp(await through(bytes, new DecompressionStream('gzip'), MOST.bytes)) : bytes, address)
       const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type))))
       const points = model.pictures.reduce((sum, one) => { const size = 'bytes' in one ? pictureSize(one.bytes) : null; return sum + (size ? size.width * size.height : 0) }, 0)
       model.pictures.length = 0 // Each has its own by now, and nobody reads them in the file once more.

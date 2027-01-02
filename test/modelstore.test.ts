@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
+import { asDifferences } from '../tools/models/differences.ts'
 import { gzipped } from '../tools/models/gzip.ts'
 import { fileOf, type Stored, storeText, listWith } from '../tools/models/list.ts'
 
@@ -22,14 +24,21 @@ function git(folder: string, ...words: string[]): string {
   return stdout.trim()
 }
 const sumOf = (text: string | Uint8Array): string => createHash('sha256').update(text).digest('hex')
-/** Puts a file with this text there, from this machine, as if it were that day. */
-const keeping = (folder: string, text: string, daysAgo = 0): Promise<string> => new Promise(resolve => {
-  const program = `import { keepOnBranch } from './tools/models/store.ts'\nkeepOnBranch(new Map(${JSON.stringify(text)} ? [['${sumOf(text)}.glb', new TextEncoder().encode(${JSON.stringify(text)})]] : []), Date.now() - ${daysAgo} * 86400000)`
+/** Puts a file with this content there, from this machine, as if it were that day. */
+const keeping = (folder: string, content: string | Uint8Array, daysAgo = 0, end = '.glb'): Promise<string> => new Promise(resolve => {
+  const program = `import { keepOnBranch } from './tools/models/store.ts'\nkeepOnBranch(new Map(${content.length} ? [['${sumOf(content)}${end}', Buffer.from('${Buffer.from(content).toString('base64')}', 'base64')]] : []), Date.now() - ${daysAgo} * 86400000)`
   const child = spawn(process.execPath, ['--input-type=module', '--eval', program], { cwd: folder, env })
   let said = ''
   child.stderr.on('data', data => (said += String(data)))
   child.on('exit', code => resolve(code === 0 ? '' : said || 'it has failed'))
 })
+/** A model of so many triangles */
+function wall(triangles: number): Uint8Array {
+  const json: Gltf = { asset: { version: '2.0' }, meshes: [] }, glb = new GlbWriter(json)
+  const attributes = { POSITION: glb.numbers(Float32Array.from({ length: 3 * triangles + 6 }, (_, i) => i + ((i * 7919) % 1000) / 8), 'VEC3') }
+  json.meshes!.push({ primitives: [{ attributes, indices: glb.numbers(Uint32Array.from({ length: 3 * triangles }, (_, i) => (i % 3) + Math.floor(i / 3)), 'SCALAR') }] })
+  return glb.end()
+}
 const onBranch = (): string[] => git(github, 'ls-tree', '--name-only', 'models-built:files').split('\n')
 /** These texts are named by a commit, which goes onto the branches. */
 function name(texts: string[], ...branches: string[]): void {
@@ -41,7 +50,7 @@ function name(texts: string[], ...branches: string[]): void {
 
 git(place, 'init', '--quiet', '--bare', '--initial-branch=main', github)
 git(place, 'clone', '--quiet', github, one)
-for (const path of ['tools/models/store.ts', 'tools/models/list.ts', 'tools/models/beside.ts', 'tools/models/gzip.ts', 'tools/rust/built.ts', 'src/formats', 'src/engine/giveback.ts', 'package.json', 'LICENSE.md', 'NOTICES.md']) cpSync(join(root, path), join(one, path), { recursive: true })
+for (const path of ['tools/models/store.ts', 'tools/models/list.ts', 'tools/models/beside.ts', 'tools/models/gzip.ts', 'tools/models/differences.ts', 'tools/rust/built.ts', 'src/formats', 'src/engine/giveback.ts', 'package.json', 'LICENSE.md', 'NOTICES.md']) cpSync(join(root, path), join(one, path), { recursive: true })
 mkdirSync(join(one, 'models/towns'), { recursive: true })
 name([], 'main')
 git(place, 'clone', '--quiet', github, other)
@@ -93,37 +102,41 @@ test('what a version names that somebody may have stays, and so does what came t
   assert.equal(onBranch().length, 2)
 })
 
-test('models lie there packed: a version from before finds its own as they were, and whoever gets them has the files themselves', async () => {
+test('models lie there packed, with their numbers as differences: a version from before finds its own as they were, and whoever gets them has the files themselves', async () => {
   git(github, 'update-ref', '-d', 'refs/heads/models-built')
   git(github, 'update-ref', '-d', 'refs/heads/download')
   git(one, 'update-ref', '-d', 'refs/remotes/origin/download')
-  const house = 'a wall and a wall and a wall and a wall', list = (): Stored[] => JSON.parse(readFileSync(join(one, 'models/store.json'), 'utf8')) as Stored[]
+  const house = wall(90), barn = wall(70), earlier = gzipped(barn), list = (): Stored[] => JSON.parse(readFileSync(join(one, 'models/store.json'), 'utf8')) as Stored[]
   const run = (...words: string[]): string => {
     const { status, stdout, stderr } = spawnSync(process.execPath, ['tools/models/store.ts', ...words], { cwd: one, encoding: 'utf8', env })
     assert.equal(status, 0, stderr)
     return stdout
   }
-  for (const text of [house, 'a barn and a barn']) assert.equal(await keeping(one, text), '')
-  name([house], 'stable', 'main')
-  const [before] = list()
-  assert.match(run('pack'), /^1 models are packed now/)
-  const [after] = list(), lies = spawnSync('git', ['show', `models-built:files/${fileOf(after!)}`], { cwd: github }).stdout
-  assert.deepEqual(after, { ...before, sum: sumOf(lies), size: lies.length, packed: before!.sum })
-  assert.equal(gunzipSync(lies).toString(), house)
-  assert.deepEqual(onBranch(), [`${sumOf(house)}.glb`, `${sumOf('a barn and a barn')}.glb`, `${sumOf(lies)}.glb.gz`].sort())
-  // Both kinds in one list, and the second time there is nothing to pack.
-  const barn: Stored = { name: 'towns/barn.glb', sum: sumOf('a barn and a barn'), size: 17, replaces: ['barn'] }
-  writeFileSync(join(one, 'models/store.json'), storeText([after!, barn]))
-  assert.match(run('get', join(place, 'got')), /^2 files/)
-  assert.deepEqual([after!, barn].map(({ name }) => readFileSync(join(place, 'got', name), 'utf8')), [house, 'a barn and a barn'])
-  assert.match(run('get', join(place, 'got')), /^0 files/)
-  // Two days later stable still has the file as it was, and main the packed one.
-  writeFileSync(join(one, 'models/store.json'), storeText([after!]))
-  git(one, 'commit', '--quiet', '--all', '--message=packed')
-  git(one, 'push', '--quiet', 'origin', 'HEAD:main')
+  assert.equal(await keeping(one, house), '')
+  assert.equal(await keeping(one, earlier, 0, '.glb.gz'), '')
+  /** One lies there as it is, and one as it was packed before there were differences. */
+  const before: Stored[] = [{ name: 'towns/barn.glb', sum: sumOf(earlier), size: earlier.length, packed: sumOf(barn), replaces: ['barn'] }, { name: 'towns/house.glb', sum: sumOf(house), size: house.length, replaces: ['house'] }]
+  const names = (list: Stored[], ...branches: string[]): void => {
+    writeFileSync(join(one, 'models/store.json'), storeText(list))
+    git(one, 'commit', '--quiet', '--all', '--message=names')
+    git(one, 'push', '--quiet', '--force', 'origin', ...branches.map(branch => `HEAD:refs/heads/${branch}`))
+  }
+  names(before, 'stable', 'main')
+  assert.match(run('get', join(place, 'before')), /^2 files/)
+  assert.match(run('pack'), /^2 models are packed now/)
+  const after = list(), lying = after.map(one => spawnSync('git', ['show', `models-built:files/${fileOf(one)}`], { cwd: github }).stdout)
+  assert.deepEqual(after, before.map(({ name, replaces }, i) => ({ name, sum: sumOf(lying[i]!), size: lying[i]!.length, packed: sumOf([barn, house][i]!), replaces })))
+  assert.ok(after[0]!.size < 0.9 * earlier.length, `${earlier.length} > ${after[0]!.size}`)
+  for (const folder of ['before', 'after']) {
+    if (folder === 'after') assert.match(run('get', join(place, folder)), /^2 files/)
+    assert.deepEqual(before.map(({ name }) => sumOf(readFileSync(join(place, folder, name)))), [barn, house].map(sumOf))
+  }
+  assert.match(run('get', join(place, 'after')), /^0 files/)
+  // Two days later stable still has its files, and main the new ones.
+  names(after, 'main')
   assert.match(run('pack'), /^0 models/)
   assert.equal(await keeping(one, '', -2), '')
-  assert.deepEqual(onBranch(), [`${sumOf(house)}.glb`, fileOf(after!)].sort())
+  assert.deepEqual(onBranch(), [...before, ...after].map(fileOf).sort())
 })
 
 test('the same bytes are the same file when they are packed, whatever the machine, and what comes out is what went in', () => {
@@ -132,6 +145,7 @@ test('the same bytes are the same file when they are packed, whatever the machin
   for (let i = 0, seed = 1; i < noise.length; i++) noise[i] = (seed = (seed * 48271) % 0x7fffffff) >> 8
   for (const bytes of [corners, noise, new Uint8Array(100_000), new Uint8Array(0), new Uint8Array([7]), new TextEncoder().encode('ababababab')]) assert.deepEqual(new Uint8Array(gunzipSync(gzipped(bytes))), bytes)
   assert.equal(sumOf(gzipped(corners)), 'f3cc6a320a1c5f7ba82ecca6a0e9c5a2bc8d105ec5097bcb5c2696a651de189f')
+  assert.equal(sumOf(gzipped(asDifferences(wall(900)))), '98726f99362d66b1c9530dfc96d71da378d38be945fc38d62b903d844285c247')
 })
 
 test('nothing is pushed that nobody has looked at', () => {

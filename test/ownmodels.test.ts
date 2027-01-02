@@ -11,6 +11,7 @@ import { traitsIn } from '../src/formats/traits.ts'
 import type { Drawing } from '../src/rust/drawing.ts'
 import { CardCount } from '../tools/cardcount.ts'
 import { IdleCard } from '../tools/idlecard.ts'
+import { asDifferences } from '../tools/models/differences.ts'
 
 /** Words of a material: `Material` of rust/draw/src/enhance_own.rs */
 const MATERIAL = 17
@@ -328,20 +329,21 @@ test('the store is asked behind the first picture that somebody sees, for two at
   })
 })
 
-test('the store has packed models beside plain ones: one that is damaged on its way, is no packed one or gets far too large is not shown', async () => {
-  const gzip = (bytes: Uint8Array): Uint8Array => gzipSync(bytes), [plain, packed, damaged, none, large] = [file(), gzip(file()), gzip(file({ at: 2 })), file({ at: 1 }), gzip(new Uint8Array(MOST.bytes + 1))] as const
-  const files = { [`${sumOf(plain)}.glb`]: plain, ...Object.fromEntries([packed, damaged, none, large].map(bytes => [`${sumOf(bytes)}.glb.gz`, bytes])) }, names = Object.keys(files)
+test('the store has packed models beside plain ones: one that is damaged on its way, is no packed one, gets far too large or has a head that makes no sense is not shown', async () => {
+  const gzip = (bytes: Uint8Array): Uint8Array => gzipSync(bytes), house = file({ corners: Array.from({ length: 90 }, (_, k) => k % 3) }), changed = asDifferences(house)
+  const [plain, packed, rows, damaged, none, large, headless, cut] = [file(), gzip(file()), gzip(changed), gzip(file({ at: 2 })), file({ at: 1 }), gzip(new Uint8Array(MOST.bytes + 1)), gzip(changed.map((byte, i) => (i === 7 ? 1 : byte))), gzip(changed.subarray(0, 200))] as const
+  const files = { [`${sumOf(plain)}.glb`]: plain, ...Object.fromEntries([packed, rows, damaged, none, large, headless, cut].map(bytes => [`${sumOf(bytes)}.glb.gz`, bytes])) }, names = Object.keys(files)
   await withLine({ ...files, [`${sumOf(damaged)}.glb.gz`]: damaged.map((byte, i) => (i === 30 ? byte ^ 1 : byte)) }, async asked => {
-    const models = new OwnModels({} as WebGL2RenderingContext, [0], 0), taken: number[] = [], drawing = { setOwn: (number: number) => taken.push(number) > 0 } as unknown as Drawing, said: string[] = []
+    const models = new OwnModels({} as WebGL2RenderingContext, [0], 0), taken: [number, number][] = [], drawing = { setOwn: (number: number, words: Uint32Array) => taken.push([number, words[1]!]) > 0 } as unknown as Drawing, said: string[] = []
     console.warn = (text: string) => void said.push(text.replace(/^.*gz is/, 'is'))
     names.forEach((name, number) => models.want(number, { address: `https://example.com/files/${name}`, men: null, ...theirs }))
     do {
       models.look(drawing)
       await new Promise(resolve => setTimeout(resolve, 1))
     } while (models.waiting > 0 || asked.length < names.length || models.look(drawing))
-    assert.deepEqual([asked.toSorted(), taken.toSorted()], [names.toSorted(), [0, 1]])
-    assert.equal(said.length, 3)
-    assert.deepEqual([said.filter(text => /another file/.test(text)).length, said.filter(text => /too large/.test(text)).length], [1, 1], said.join())
+    assert.deepEqual([asked.toSorted(), taken.toSorted()], [names.toSorted(), [[0, 2], [1, 2], [2, 60]]], 'triangles')
+    assert.equal(said.length, 5)
+    assert.deepEqual([said.filter(text => /another file/.test(text)).length, said.filter(text => /too large/.test(text)).length, said.filter(text => /as its head says/.test(text)).length], [1, 1, 2], said.join())
   })
 })
 

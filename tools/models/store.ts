@@ -3,7 +3,7 @@
 //
 //   node tools/models/store.ts put GAME FILE...   looks at these files of models/ (sizes, words.ts, whose pictures they are), puts them onto the branch, and writes the list. GAME holds both games. Nothing is pushed when one of them is not right
 //   node tools/models/store.ts get [FOLDER]       puts all that is in the list into a folder, models/ if none is named, for --models and for whoever makes more of them
-//   node tools/models/store.ts pack               packs what still lies there as it is, and writes the list
+//   node tools/models/store.ts pack               packs anew what does not lie there as `put` packs it today, and writes the list
 //   node tools/models/store.ts tidy               takes from the branch what no version names any more that somebody may have. `put` does that too
 //
 // Several may put something there in the same minute, on any machine: whoever pushes says from which state of the branch he began, GitHub takes it only if that is still the one, and otherwise he begins anew with what the others have put there.
@@ -14,10 +14,12 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { readMen } from '../../src/formats/movements.ts'
+import { addedUp } from '../../src/formats/differences.ts'
 import { MOST as MOST_READ, readOwnModel } from '../../src/formats/ownmodel.ts'
 import { pictureSize, type PictureSize } from '../../src/formats/picturesize.ts'
 import { fetchBranch, folderOf, git, keep, must, put, tipOf } from '../rust/built.ts'
 import { picturesBeside } from './beside.ts'
+import { asDifferences } from './differences.ts'
 import { gzipped } from './gzip.ts'
 import { fileOf, FILES, LIST, listWith, readStore, type Stored, storeText } from './list.ts'
 
@@ -71,22 +73,22 @@ function write(files: ReadonlyMap<string, Uint8Array>, now: number): void {
   put(BRANCH, tip, tipOf('main'), about, list.length > 0 ? [[FILES, folderOf(list.map(({ file }) => lineOf.get(file)!))]] : [], list)
 }
 /** The file itself, as whoever made it has sent it */
-function contentOf(one: Stored): Buffer {
+function contentOf(one: Stored): Uint8Array {
   const lies = git(['show', `origin/${BRANCH}:${FILES}/${fileOf(one)}`])
   if (!lies || sumOf(lies) !== one.sum) throw new Error(`The branch ${BRANCH} does not have ${one.name} as the list names it.`)
   return one.packed ? unpacked(lies, one.packed) : lies
 }
 const sumOf = (content: Uint8Array): string => createHash('sha256').update(content).digest('hex')
 const sumOfFile = ({ sum, packed = sum }: Stored): string => packed
-function unpacked(lies: Uint8Array, sum: string): Buffer {
-  const content = gunzipSync(lies, { maxOutputLength: MOST_READ.bytes })
+function unpacked(lies: Uint8Array, sum: string): Uint8Array {
+  const content = addedUp(new Uint8Array(gunzipSync(lies, { maxOutputLength: MOST_READ.bytes })))
   if (sumOf(content) !== sum) throw new Error('what comes out of it is not what was packed')
   return content
 }
 /** What lies there of a file, and what the list says of it then. Of a picture nothing would come off. */
 function packed({ name, sum, size, ...more }: Stored, content: Uint8Array): { one: Stored; lies: Uint8Array } {
   if (!name.endsWith('.glb')) return { one: { name, sum, size, ...more }, lies: content }
-  const lies = gzipped(content)
+  const lies = gzipped(asDifferences(content))
   unpacked(lies, sum)
   return { one: { name, sum: sumOf(lies), size: lies.length, packed: sum, ...more }, lies }
 }
@@ -160,9 +162,9 @@ async function putAll(game: string, paths: readonly string[]): Promise<string[]>
 function packAll(): void {
   fetchBranch('origin', BRANCH)
   const lying = new Map<string, Uint8Array>(), before = readStore(), list = before.map(was => {
-    if (was.packed || !was.name.endsWith('.glb')) return was
-    const { one, lies } = packed(was, contentOf(was))
-    lying.set(fileOf(one), lies)
+    if (!was.name.endsWith('.glb')) return was
+    const { one, lies } = packed({ ...was, sum: sumOfFile(was) }, contentOf(was))
+    if (one.sum !== was.sum) lying.set(fileOf(one), lies)
     return one
   }), sizeOf = (list: readonly Stored[]): string => (list.reduce((sum, { size }) => sum + size, 0) / MB).toFixed(1)
   keepOnBranch(lying)

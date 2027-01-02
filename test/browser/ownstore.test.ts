@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
 import { type Gltf, GlbWriter } from '../../src/formats/glb.ts'
 import { MOST } from '../../src/formats/ownmodel.ts'
+import { asDifferences } from '../../tools/models/differences.ts'
 import { gzipped } from '../../tools/models/gzip.ts'
 import { startOrSkip } from './start.ts'
 
@@ -32,14 +33,14 @@ const worker = `
     const models = new OwnModels({}, [0], 0), came = [], said = []
     console.warn = text => said.push(text)
     addresses.forEach((address, number) => models.want(number, { address, men: null, ...theirs }))
-    for (const end = performance.now() + 60_000; came.length + said.length < addresses.length && performance.now() < end; await new Promise(resolve => setTimeout(resolve, 2))) models.look({ setOwn: (number, words) => came.push([number, words.length]) > 0 })
+    for (const end = performance.now() + 60_000; came.length + said.length < addresses.length && performance.now() < end; await new Promise(resolve => setTimeout(resolve, 2))) models.look({ setOwn: (number, words) => came.push([number, words.reduce((sum, word) => (31 * sum + word) | 0, words.length)]) > 0 })
     postMessage({ came: came.sort(([a], [b]) => a - b), said: said.sort() })
   }`
 
 for (const name of ['chromium', 'firefox', 'webkit'] as const) {
   test(`the store's packed models in ${name}`, { timeout: 180_000 }, async context => {
-    const plain = house(900), packed = gzipped(plain), damaged = gzipped(house(20)), large = gzipSync(new Uint8Array(MOST.bytes + 1))
-    const files = new Map([[plain, '.glb'], [packed, '.glb.gz'], [damaged, '.glb.gz'], [large, '.glb.gz']].map(([bytes, end]) => [`/files/${createHash('sha256').update(bytes as Uint8Array).digest('hex')}${end as string}`, bytes as Uint8Array]))
+    const plain = house(900), packed = gzipped(plain), damaged = gzipped(house(20)), large = gzipSync(new Uint8Array(MOST.bytes + 1)), rows = gzipped(asDifferences(plain))
+    const files = new Map([[plain, '.glb'], [packed, '.glb.gz'], [damaged, '.glb.gz'], [large, '.glb.gz'], [rows, '.glb.gz']].map(([bytes, end]) => [`/files/${createHash('sha256').update(bytes as Uint8Array).digest('hex')}${end as string}`, bytes as Uint8Array]))
     const addresses = [...files.keys()], { outputFiles } = await build({ stdin: { contents: worker, resolveDir: '/' }, bundle: true, format: 'esm', target: 'es2023', write: false })
     files.set(addresses[2]!, damaged.map((byte, i) => (i === 40 ? byte ^ 4 : byte)))
     const server = createServer(({ url = '' }, response) => {
@@ -57,8 +58,8 @@ for (const name of ['chromium', 'firefox', 'webkit'] as const) {
         worker.onmessage = ({ data }) => resolve(data as { came: [number, number][]; said: string[] })
         worker.postMessage(order)
       }), { addresses, theirs: { scale: 1, bones: [{ name: 'ROOT', place: [0, 0, 0], turn: [0, 0, 0, 1] }], parts: [] } })
-      deepEqual(came.map(([number]) => number), [0, 1], said.join('\n'))
-      deepEqual(came[0]![1], came[1]![1], 'packed and plain are the same model')
+      deepEqual(came.map(([number]) => number), [0, 1, 4], said.join('\n'))
+      deepEqual(new Set(came.map(([, words]) => words)).size, 1, 'plain, packed and packed with its numbers as differences it is the same model')
       const why = (address: string): string => said.find(text => text.startsWith(address)) ?? ''
       match(why(addresses[2]!), /another file/)
       match(why(addresses[3]!), /too large/)
