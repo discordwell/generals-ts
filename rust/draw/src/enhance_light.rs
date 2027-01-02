@@ -1038,7 +1038,11 @@ float facing = 0.;
 vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
   vec3 light = vec3(0.), there = vec3(0.), sight = normalize(eye.xyz - world), bright = normalize(uneven);
   mirrored = vec3(0.);
+#ifdef OURS
+  vec3 sum = under * (.85 + .15 * n.z); // `own` is another thing there: `MADE`
+#else
   vec3 sum = under * (.85 + .15 * n.z) + own;
+#endif
   int set = int(lamps.x & 65535u), many = int(up.w);
   for (int i = 0; i < 4; i++) {
     int which = int((lamps.y >> (8 * i)) & 255u) - 1;

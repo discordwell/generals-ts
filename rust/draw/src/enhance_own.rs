@@ -490,7 +490,8 @@ impl Ours {
         }
         own.traits.parts.iter().for_each(|part| marks[part.number as usize] = marks[part.of as usize]);
         let side_of = |v: usize| if own.sides[v] & KIND == 0 { 0 } else { own.sides[v] };
-        let colour_of = |v: usize| if own.sides[v] & KIND == 0 && own.sides[v] != 0 { (own.sides[v] >> 8 | 255 << 24).to_le_bytes() } else { [255; 4] };
+        // What the colour of a corner takes away from that of the picture: nothing where it has none of its own
+        let taken = |v: usize| if own.sides[v] & KIND == 0 && own.sides[v] != 0 { [8, 16, 24].map(|bits| 255 - (own.sides[v] >> bits) as u8) } else { [0; 3] };
         let sides = sides(own.places, own.normals, own.coordinates, own.corners, side_of);
         let along = |v: usize| sides.and_then(|sides| sides.along.get((side_of(v) & KIND).wrapping_sub(LEFT) as usize).copied()).unwrap_or(0.0);
         let simpler = self
@@ -507,7 +508,6 @@ impl Ours {
                 Some((on_bone(pose, own.places[v]), normal, seen[bone as usize], weight))
             });
             let (place, normal, bone, _) = one.filter(|one| one.2 != NO_BONE)?;
-            let colour @ [red, green, blue, _] = colour_of(v);
             let mut corner = Corner {
                 vertex: Vertex {
                     place,
@@ -515,8 +515,9 @@ impl Ours {
                     bone,
                     coordinates: own.coordinates[painted_as],
                     detail: [along(v), own.traits.shifted(own.parts[v]) as f32],
-                    diffuse: colour,
-                    ambient: [red, green, blue],
+                    diffuse: [255; 4],
+                    ambient: [255; 3],
+                    emissive: taken(v),
                     mesh: own.parts[v] as u8,
                     marks: FADES | GLOWS | marks[own.parts[v] as u8 as usize],
                     ..Vertex::default()
@@ -764,7 +765,9 @@ vec3 turnedBy(vec3 n, vec2 at) {
 }
 vec4 madeOf(out vec3 mirrored) {
   vec2 at = coordinate.xy;
+  vec3 kept = 1. - own; // Nothing of ours shines by its corners: there stands what the colour of a corner takes away.
   vec4 own = texture(ownColour, at);
+  own.rgb *= kept;
 #ifdef PLAIN
   mirrored = vec3(0.);
   return vec4(own.rgb * matter[0].rgb, 1.);
