@@ -149,7 +149,7 @@ Whoever looks closely finds people: one Ranger in twelve has an ace of spades ta
 
 | Who | What, and one in how many |
 |---|---|
-| Ranger | the ace of spades taped to his helmet, 12; a photograph under its band, 14; sunglasses at its back, 13; one arm bare to the shoulder and the other sleeve let down, 10; a tin mug at his belt, 12; a pitcher's old glove there, 10; a paperback in the pocket on his thigh, 11; dark goggles, 3; a soft hat in place of the helmet, 25; two odd socks at his belt to dry, 25; a small stuffed bear on his pack, 30 |
+| Ranger | the ace of spades taped to his helmet, ahead on the left and behind on the right, so large that one reads it from where one plays, 12; a photograph under its band, 14; sunglasses at its back, 13; one arm bare to the shoulder and the other sleeve let down, 10; a tin mug at his belt, 12; a pitcher's old glove there, 10; a paperback in the pocket on his thigh, 11; dark goggles, 3; a soft hat in place of the helmet, 25; two odd socks at his belt to dry, 25; a small stuffed bear on his pack, 30 |
 | Missile defender | a sofa cushion on his shoulder for the tube, 10; a toothbrush under the band of his helmet, 13; he sits down on his helmet, 8; dark goggles, 2; a soft hat, 30 |
 | Pathfinder | a cloth over mouth and nose, 3; the feather of a hawk in his hood, 11; two daisies there, 13 |
 | Pilot | the steering wheel of his wreck, 4; a shark's grin on his visor, 10; a silk scarf, 12 |

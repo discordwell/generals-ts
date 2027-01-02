@@ -54,14 +54,17 @@ def spade(x, y, r):
     return np.maximum(np.maximum(inside(leaf), inside(lobe)), inside(stem))
 
 # The owner, 2027-01-01: "one with an ace of spaces taped to his helmet". It is the first of them and stays.
-def ace(m, on='helmet', turn=72, lean=9, w=.60, h=.84, name='ace'):
-    """A playing card, the ace of spades, its foot below the band of his helmet, its head held by a strip of tape, one corner free and bent. Its sign alone: no letter on it."""
-    part = m.part(on); foot = lambda y: .045 - .075 * step(-.80, -1, y); net = tucked(part, turn, w, h, 6, 5, lambda x, y: foot(y) + .13 * max(0, .55 * x + .6 * y - .55) ** 1.5 + .012 * (1 - x * x), lean=lean)
+def ace(m, on='helmet', w=1.18, h=1.34, tape=.16, over=.84, name='ace', turns=(66, -111)):
+    """A playing card, the ace of spades, its sign alone and no letter on it, its foot at the band of his helmet; and another one. They are twice as large as life, and dark tape goes round each and from one to the other over the crown: so one reads them from where one plays. At one corner the tape has come off, and the card stands up there.
+    turns: 90 is his left side, -90 his right. One sits ahead on the left and one behind on the right: whichever way he runs one sees a card nearly from before, where of two that sit straight on the sides one sees from ahead and from behind none. Between them is room for what others have under the band and at the back. over: how wide the strip over the crown is."""
+    part = m.part(on); W_, H_ = w + 2 * tape, h + 2 * tape; lift = lambda x, y: .050 + .13 * max(0, .55 * x + .6 * y - .80) ** 1.4 + .012 * (1 - x * x) - .06 * step(-.85, -1, y); TAPE = rgb(34, 35, 38)
     def card(c):
-        x, y = (c.v - .5) * w, (c.u - .5) * h; worn(c, x, y, w, h, rgb(236, 226, 200)); ink = rgb(22, 22, 27); c.lay(spade(x, y + .01, .225), ink, .5); c.lay(spade(x + .215, y - .315, .062), ink, .5); c.lay(spade(-x + .215, -y - .315, .062), ink, .5); c.open = .55
-    m.add(name, net, HEAD, card, loop=False, fine=2.3, inside=(0, 0, 13.2)); c = net[-1, 1] * .55 + net[-1, 0] * .45
-    def tape(c): c.lay(c.all, rgb(104, 108, 88), .8); c.H += .012 * np.sin(c.t * 26 + 3 * c.s); c.col = c.col * (.94 + .1 * cloud(c.P, 5, 3, 2))[..., None]; c.lay(.5 * (1 - step(.0, .03, np.minimum(c.t, c.p.lv - c.t))), rgb(74, 78, 66))
-    m.add(name + '-tape', patch(part, c, .52, .17, 2, 4, lambda x, y: .075 - .05 * abs(x) ** 3, lean=lean - 14), HEAD, tape, loop=False, fine=1.2, inside=(0, 0, 13.2))
+        x, y = (c.v - .5) * W_, (c.u - .5) * H_; worn(c, x, y, w, h, rgb(250, 244, 226)); ink = rgb(14, 14, 18); c.lay(spade(x, y + .02, .56), ink, .5); [c.lay(spade(k * x + w / 2 - .105, k * y - h / 2 + .125, .062), ink, .5) for k in (1, -1)]
+        d = np.maximum(np.abs(x) - w / 2, np.abs(y) - h / 2) + .012 * np.sin(23 * x + 17 * y); stuck_ = step(.10, .0, (x - w / 2) * .7 + (y - h / 2) * .7 + .17); on_ = step(-.045, -.030, d) * stuck_; c.lay(on_, TAPE, .85, .02); c.H += on_ * .010 * np.sin(31 * (x - y)); c.open = .8; c.glow += (.10 * (1 - on_) * (c.col.mean(-1) > .5))[..., None]
+    def strip(c): c.lay(c.all, TAPE, .85); c.H += .012 * np.sin(c.s * 26 + 3 * c.t); c.col = c.col * (.9 + .2 * cloud(c.P, 5, 3, 2))[..., None]
+    nets = [tucked(part, turn, W_, H_, 7, 6, lift, lean=6 if turn > 0 else -6) for turn in turns]; a, b = (net[-2].mean(0) for net in nets); side = unit(np.cross(V(0, 0, 1), (b - a) * V(1, 1, 0)))
+    if over: q = np.array([[a + (b - a) * t + side * over / 2 * e for e in (-1, 0, 1)] for t in np.linspace(0, 1, 6)]); on_it, n = surface(part, q.reshape(-1, 3) * V(1, 1, 0) + V(0, 0, 15.2)); m.add(name + '-strip', (on_it + n * .045).reshape(q.shape), HEAD, strip, loop=False, fine=.8, inside=(0, 0, 13.2))
+    for k, net in enumerate(nets): m.add(name + ('' if k == 0 else str(k + 1)), net, HEAD, card, loop=False, fine=2.0, inside=(0, 0, 13.2), **(dict(like=name) if k else {}))
 
 def photograph(m, on='helmet', turn=-60, lean=-11, w=.74, h=.82, name='photo'):
     """A small photograph with a white border, tucked in beside the bracket: somebody at home before a pale sky, as small as that."""
