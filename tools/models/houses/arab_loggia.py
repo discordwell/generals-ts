@@ -49,7 +49,7 @@ def make(house, state='whole'):
     bare = H.get('bare', []); tile = tiled(TILES_, bare=bare)
     hip(b, (-20, 20), (-15, 16), E_, H.get('hat', 8.9), .7, tile, holes=H.get('holes', {}))
     if b.hurt: b.floor(box(-19, 19, -14, 15), E_ - 1, rgb(30, 26, 20), fine=.3); state == 'damaged' and b.rods([((3, -15, 44.5), (3, -4, 50)), ((8, -15, 44.5), (7, -3, 50)), ((20, -2, 44.5), (9, -1, 49)), ((20, 4, 44.5), (9, 3, 49))], .45, TIMBER * .7, 5)
-    b.casts(shrink(UPPER, .8), (0, E_)); b.casts(box(-19, 19, -29, -14), (0, 20)); b.casts(box(-13.6, 13.6, 15, 31), (0, 34)); state != 'ruin' and b.casts(shrink(UPPER, 9), (44, 50))
+    b.casts(shrink(UPPER, .8), (0, E_)); b.casts(box(-19, 19, -29, -14), (0, 20)); b.casts(box(-13.6, 13.6, 15, 31), (0, 34)); state != 'ruin' and b.casts(shrink(UPPER, 9), (44, 47.5))
     if b.hurt: grimy(b, lambda P: np.where(P[:, 1] < -16, 22., np.where(P[:, 1] > 17, 36., E_)), .5)
     if state == 'ruin': sinks(b)
     if not b.hurt: lived(b)
