@@ -371,7 +371,7 @@ void main() {
 }
 ";
 
-/// For enhance_ground.rs, in this order: `strew` lays needles and leaves on ground that grows something, `churn` makes mud of it where many have driven, then vehicles press it; `rainOn` wets what has come of it, and `shineOn` and
+/// For enhance_ground.rs, in this order: `strew` lays needles and leaves on ground that grows something, `churn` treads it down where many have driven, then vehicles press it; `rainOn` wets what has come of it, and `shineOn` and
 /// `mistOver` come when the light has fallen on it.
 pub const PIXEL: &str = "
 uniform sampler2D grown; // the shade of trees, how much lies under them, the light out of windows, how many have driven there
@@ -406,17 +406,28 @@ void strew(inout Soil soil, float whose, float much) {
   soil.height = mix(soil.height, look.z, there);
 }
 
-void churn(inout Soil soil, float whose, float many) {
-  float gives = likesOf(whose).y * (1. - soil.snow);
-  float much = smoothstep(.3, .78, many + .45 * ragged + .3 * (.5 - soil.height) - .25 * (1. - green[3].z) * (1. - gives)) * min(gives * 1.5, 1.) * min(1.2 * green[3].y, 1.);
-  if (much < .01 || green[5].w < 0.) return;
+/// Many have gone over it: one calm place. Its grain is trodden flat, grass is worn and a little dry, with some earth where the most have been, and snow is packed and a little grey. Where it rains grass and earth turn to mud.
+void churn(inout Soil soil, vec4 kind[4], float many) {
+  vec4 likes = likesOf(kind[0].z);
+  float much = smoothstep(.12, .95, many * (1. + .9 * ragged)), gives = min(1.6 * likes.y, 1.);
+  soil.colour *= mix(vec3(1.), vec3(.93, .945, .965), much * soil.snow);
+  packed = max(packed, .6 * much * soil.snow);
+  soil.lean *= 1. - .6 * much * max(gives, soil.snow);
+  much *= gives * gives * (1. - soil.snow) * min(1.2 * green[3].y, 1.);
+  if (much < .01) return;
+  vec3 calm = kind[0].x < 0. ? soil.colour : kind[1].rgb;
+  float bright = dot(calm, vec3(.3, .59, .11)), bare = likes.w * smoothstep(.45, 1., many) * smoothstep(.5, .75, .5 + ragged + .5 * (wideNear.w - .5));
+  vec3 worn = mix(calm * .96, mix(mix(vec3(bright), calm, .6) * vec3(1.03, .98, .88), bright * vec3(1.13, .98, .8), .6 * bare), likes.w);
+  soil.colour = mix(soil.colour, worn, .7 * much);
+  float wet = smoothstep(.05, .5, green[3].z) * much;
+  if (wet < .01 || green[5].w < 0.) return;
   vec4 look; vec2 slope;
   lay(vec3(world.yx * .0135, green[5].w), right.yx * .0135, down.yx * .0135, look, slope);
-  float bright = mix(dot(soil.colour, vec3(.3, .59, .11)), .27, .6) * mix(1., .86, green[3].z);
-  vec3 mud = bright * vec3(1.2, .96, .68) * max(.4, 1. + .3 * (look.x * 2. - 1.) + .3 * (look.w * 2. - 1.) + .2 * ragged);
-  soil.colour = mix(soil.colour, mud, much);
-  soil.lean = mix(soil.lean, vec3(-.8 * slope.yx, 0.), much);
-  soil.height = mix(soil.height, .45 * look.z, much);
+  bright = mix(dot(soil.colour, vec3(.3, .59, .11)), .27, .6) * mix(1., .86, green[3].z);
+  vec3 mud = bright * vec3(1.14, .97, .75) * max(.4, 1. + .3 * (look.x * 2. - 1.) + .3 * (look.w * 2. - 1.) + .2 * ragged);
+  soil.colour = mix(soil.colour, mud, .85 * wet);
+  soil.lean = mix(soil.lean, vec3(-.8 * slope.yx, 0.), wet);
+  soil.height = mix(soil.height, .45 * look.z, wet);
 }
 
 /// A few flowers in a meadow, in patches of one kind each, where nobody has driven and no tree stands

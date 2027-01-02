@@ -87,16 +87,15 @@ pub struct Dust {
     pub hangs: f32,
 }
 
-/// What a vehicle does to it: what is left of its colour where it is pressed down, and how deep that goes.
+/// What a vehicle does to it: what is left of its colour where it is pressed down, and how deep that goes. Above .6 it is so loose that an edge of it stands beside the track (`press`).
 fn pressed(kind: Option<Kind>, is_laid: bool) -> [f32; 4] {
     match kind {
         Some(Kind::Sand) => [0.87, 0.85, 0.83, 0.64],
         Some(Kind::Dunes) => [0.88, 0.86, 0.84, 0.68],
-        // Dark and wet
-        Some(Kind::Earth) => [0.72, 0.68, 0.65, 0.68],
+        Some(Kind::Earth) => [0.77, 0.75, 0.73, 0.55],
         Some(Kind::Gravel) => [0.84, 0.82, 0.81, 0.42],
         // Blades lie flat, and some of the earth below is seen.
-        Some(Kind::Grass | Kind::Litter) => [0.84, 0.75, 0.66, 0.4],
+        Some(Kind::Grass | Kind::Litter) => [0.82, 0.80, 0.73, 0.4],
         // What is blue in it comes from how it leans: enhance_snow.rs
         Some(Kind::Snow) => [0.88, 0.88, 0.89, 0.7],
         Some(Kind::Concrete | Kind::Asphalt) => [0.95, 0.94, 0.93, 0.05],
@@ -512,7 +511,7 @@ uniform highp sampler2DArray looks; // of each kind grain and tone, height and w
 uniform sampler2D wide;
 uniform vec4 sun; // towards it, and how much of the light on level ground is its own
 uniform vec4 lively[MOODS]; // `LIVELY`
-uniform vec4 winter[4]; // the layer of snow, sparks, seconds, how loud tracks are; the eye; what clear air makes of the light, and how bright snow is; one over the size of `lies` and its border
+uniform vec4 winter[4]; // the layer of snow, sparks, seconds, how loud tracks are in it; the eye, how loud they are elsewhere; what clear air makes of the light, and how bright snow is; one over the size of `lies` and its border
 
 struct Soil { vec3 colour; vec3 lean; float height; float snow; };
 vec3 up, right, down;
@@ -532,6 +531,8 @@ vec2 anywhere(vec2 patch2) {
   return vec2(n & 0xffffu, n >> 16) / 65536.;
 }
 vec2 shift(float k) { return anywhere(vec2(k, 7.)); }
+/// 0 near by, 1 from where one plays
+float farFrom() { return smoothstep(150., 290., distance(winter[1].xyz, world)); }
 
 WIND
 GRASS
@@ -585,12 +586,18 @@ Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileD
 }
 
 /// A vehicle has driven here (enhance_tracks.rs). What lies high crumbles at the edge of its track, in the bed the grains are pressed flat, and beside it lies loose what was pushed out.
-void press(inout Soil soil, vec4 track, float whose) {
+/// Near by a track is as fine as that. From where one plays a battlefield full of them is a net, and the eye would go there and not to the tanks: there they are a soft shade. Least of all they have a light edge beside the dark
+/// bed, which draws the eye the most: only snow and sand show one, a soft one. `many`: what is trodden already takes up less.
+void press(inout Soil soil, vec4 track, float whose, float many) {
   vec4 how = whose < 0. ? vec4(.84, .82, .8, .5) : texelFetch(classes, ivec2(4, int(whose)), 0);
+  float far = farFrom(), loose = max(step(.6, how.a), soil.snow), loud = mix(mix(1., winter[1].w, far), 1., soil.snow) * (1. - .6 * min(many, 1.));
   if (soil.snow > 0.) how = mix(how, bedOfSnow(), soil.snow);
-  float height = track.z + .35 * (soil.height - .5) * min(1., 4. * abs(track.z)) * how.a, bed = clamp(-height * 1.3, 0., 1.), rim = clamp(height * 1.4, 0., 1.);
-  soil.lean = soil.lean * (1. - .75 * bed * min(how.a, 1.)) + vec3(track.xy * how.a, 0.);
-  soil.colour *= mix(vec3(1.), how.rgb, bed) * (1. + .1 * rim * min(how.a, 1.));
+  float height = track.z + .35 * (soil.height - .5) * min(1., 4. * abs(track.z)) * how.a, bed = clamp(-height * 1.3, 0., 1.) * loud, rim = clamp(height * 1.4, 0., 1.) * loud * loose;
+  vec2 lean = track.xy * how.a * loud * mix(1., mix(.5, 1., soil.snow), far);
+  lean *= dot(lean, sun.xy) > 0. ? mix(mix(.5, 1., loose), mix(.15, .6, loose), far) : 1.;
+  soil.lean = soil.lean * (1. - .75 * bed * min(how.a, 1.)) + vec3(lean, 0.);
+  // Where its form is no longer seen its colour says more.
+  soil.colour *= mix(vec3(1.), how.rgb * mix(vec3(1.), how.rgb, far * (1. - soil.snow)), bed) * (1. + .1 * rim * min(how.a, 1.));
   if (soil.snow > 0.) earthIn(soil, bed);
 }
 
@@ -665,11 +672,11 @@ pub const PIXEL_COLOUR: &str = "
   Soil soil = soilOf(firstClass, first, pictures.xy, tileRight.xy, tileDown.xy);
   vec4 over = grownAt(world.xy);
   if (over.g > 0.) strew(soil, firstClass[0].z, over.g);
-  if (over.a > .1) churn(soil, firstClass[0].z, over.a);
+  if (over.a > .05) churn(soil, firstClass, over.a);
   float wet = worldAndWet.w;
   if (wet > 0.) soak(soil, firstClass[0].z, wet);
   vec4 track = pressedAt(world.xy);
-  if (track.a > 0.) press(soil, track, firstClass[0].z);
+  if (track.a > 0.) press(soil, track, firstClass[0].z, over.a);
   float share = 1.;
   vec4 likes = likesOf(firstClass[0].z);
   vec3 dry = dryOf(firstClass);
@@ -677,9 +684,9 @@ pub const PIXEL_COLOUR: &str = "
   if (colour.a > 0.) {
     Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw);
     if (over.g > 0.) strew(upper, secondClass[0].z, over.g);
-    if (over.a > .1) churn(upper, secondClass[0].z, over.a);
+    if (over.a > .05) churn(upper, secondClass, over.a);
     if (wet > 0.) soak(upper, secondClass[0].z, wet);
-    if (track.a > 0.) press(upper, track, secondClass[0].z);
+    if (track.a > 0.) press(upper, track, secondClass[0].z, over.a);
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
     vec4 others = likesOf(secondClass[0].z);
     // One meadow goes over into another without an edge.
@@ -730,7 +737,7 @@ pub const LEAN_COLOUR: &str = "
 #endif
   if (worldAndWet.w > 0.) soak(soil, whose, worldAndWet.w);
   vec4 track = pressedAt(world.xy);
-  if (track.a > 0.) press(soil, track, whose);
+  if (track.a > 0.) press(soil, track, whose, 0.);
   if (holesWay[2].w > 0.) burn(soil, 0.);
 #ifdef FINE
   vec4 c = vec4(soil.colour * lightAt(colour.rgb, up, up + soil.lean), share);

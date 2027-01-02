@@ -25,6 +25,8 @@ const BLUE: f32 = 0.75;
 const BLUE_SHADE: Vector = [0.86, 1.0, 1.28];
 /// How loud the tracks of vehicles are in it: quiet, as players have it, and as loud as they were on the first day. For whoever compares `Enhance::lively` chooses, as for the other grounds.
 const TRACKS: [f32; 3] = [0.3, 0.5, 1.0];
+/// And on all other grounds from where one plays, beside what they are near by
+const ELSEWHERE: [f32; 3] = [0.35, 0.55, 1.0];
 /// The sun stands so much lower for whoever throws a shadow: they are longer than the map says by a quarter, but for those that the game keeps short itself.
 pub const LOW: f32 = 0.8;
 /// The dark spot at the feet of a soldier is darker where snow lies, which is brighter around him than it was: red by the most, so it becomes as blue as the other shadows there.
@@ -252,7 +254,7 @@ impl Winter {
                 self.clock * 0.001 % 600.0,
                 TRACKS[if asked == 0 { 1 } else { asked as usize - 1 }],
             ],
-            [eye[0], eye[1], eye[2], 0.0],
+            [eye[0], eye[1], eye[2], ELSEWHERE[if asked == 0 { 1 } else { asked as usize - 1 }]],
             [tint[0], tint[1], tint[2], shown],
             [across[0], across[1], border * across[0], border * across[1]],
         ]
@@ -476,7 +478,7 @@ void snowOf(inout Soil soil, float tone) {
 
 /// For `press`: a track is a soft shadow, a little grey, and what is blue in it comes from the side that lies away from the sun. Near by it is finer than from where one plays: there thirty tanks would else draw a net of lines, and the
 /// eye would go there and not to the tanks. A low sun does not reach the bed, and its walls stand out by as much as it makes of them.
-float loud() { return mix(min(1., 1.6 * winter[0].w), pow(winter[0].w, 1.4), smoothstep(.05, .1, length(right.xy))); }
+float loud() { return mix(min(1., 1.6 * winter[0].w), pow(winter[0].w, 1.4), farFrom()); }
 vec4 bedOfSnow() {
   float low = clamp(1.25 - 1.1 * sun.z, .25, 1.), much = loud();
   vec3 grey = mix(vec3(.90, .91, .935), vec3(.82, .85, .895), low), deep = mix(vec3(.84, .88, .94), vec3(.67, .76, .91), low);

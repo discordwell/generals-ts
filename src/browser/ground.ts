@@ -1,7 +1,7 @@
 // The ground of the map as the engine has it, in the words that rust/draw/src/ground.rs takes: heights, the pictures of each cell and the light of the sun. Told once whole, and then what has changed.
 
 import {
-  type BaseHeightMapRenderObjClass, DX8Wrapper, G, GroundPart, type GroundRows, type LightClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, type RTS3DScene, ShaderClass, TEXTURE_WIDTH, Vector3, W3DDisplay, type WorldHeightMap, ref, waterAtCorners,
+  type BaseHeightMapRenderObjClass, DX8Wrapper, G, GroundPart, type GroundRows, type LightClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, type RTS3DScene, ShaderClass, TEXTURE_WIDTH, Vector3, W3DDisplay, type WorldHeightMap, ref, waterAtCorners, WW3D,
 } from '../engine/all.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
@@ -16,6 +16,8 @@ const SQUARE_CELLS = 32
 const SQUARE = 32
 /** From here on it is the number of a stretched one. */
 const STRETCHED_PICTURE = 0x80000000
+/** When a mark came of which nobody knows it: enhance_holes.rs */
+const LONG_AGO = -1e9
 
 /** A list of words that grows. */
 class Words {
@@ -174,11 +176,11 @@ export class GroundTeller {
   }
 
   /** `isNew`: it happens now, and has not been there when the crate heard of this map. */
-  burn(marks: readonly { location: Vector3; radius: number }[], isNew: boolean): void {
+  burn(marks: readonly { location: Vector3; radius: number; time?: number }[], isNew: boolean): void {
     if (!this.map || !this.isLoose || !marks.length) return
     const words = new Words()
     words.words([BURNT, marks.length, isNew ? 1 : 0])
-    for (const { location, radius } of marks) words.numbers([location.X, location.Y, location.Z, radius])
+    for (const { location, radius, time = LONG_AGO } of marks) words.numbers([location.X, location.Y, location.Z, radius, time])
     this.send(words.take())
   }
 
@@ -369,7 +371,7 @@ export class CrateGround implements GroundRows {
   private readonly teller: GroundTeller
   constructor(tape: Recorder) { this.teller = new GroundTeller(block => tape.tellCrate(TELL.GROUND, 0, block)) }
   get isLoose(): boolean { return this.teller.isLoose }
-  burn(location: Vector3, radius: number): void { this.teller.burn([{ location, radius }], true) }
+  burn(location: Vector3, radius: number): void { this.teller.burn([{ location, radius, time: WW3D.Get_Sync_Time() }], true) }
   tell(terrain: BaseHeightMapRenderObjClass): void { this.teller.tell(terrain) }
   madeNow(): void { this.teller.madeNow(G.TheTerrainRenderObject!) }
   draw(part: GroundPart, thrown: number): void {

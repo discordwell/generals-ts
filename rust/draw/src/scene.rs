@@ -728,7 +728,7 @@ impl Scene {
             let [x, y] = [0, 1].map(|k| unit.place[k] + way[k] * (tube * unit.scale).max(size * 1.35));
             shots.push(Shot { place: [x, y, ground.height_at(x, y)], way: [way[0], way[1]], size, dust });
         }
-        for Hole { place, size } in std::mem::take(&mut ground.blasts) {
+        for Hole { place, size, .. } in std::mem::take(&mut ground.blasts) {
             match ground.hangs(place) {
                 Some(None) => self.effects.powder.burst(place, size),
                 Some(Some(dust)) => self.effects.powder.whirl(place, size, dust),
@@ -976,7 +976,7 @@ impl Scene {
         let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return };
         ground.own.pressed = self.tracks.press(view, self.view.time, ground, self.enhance.lively == 3);
         let way = flattened(view, ground);
-        ground.hollow = Pressed { texture: ground.holes.draw(way, [view.viewport[2], view.viewport[3]]), way };
+        ground.hollow = Pressed { texture: ground.holes.draw(way, [view.viewport[2], view.viewport[3]], self.view.time), way };
         if !self.enhance.has(0, Without::Green) {
             ground.grown = Pressed::default();
             return;

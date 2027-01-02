@@ -31,7 +31,7 @@ import {
   ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType,
   ShaderClass_PriGradientType, ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, TerrainLOD, TextureClass,
   TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexBufferClass_WriteLockClass, VertexMaterialClass, VertexMaterialClass_PresetType, W3DBibBuffer, W3DBridgeBuffer,
-  W3DPropBuffer, W3DRoadBuffer, W3DShaderManager, W3DShroud, W3DTreeBuffer, W3DWaypointBuffer, WWMath, waterAtCorners, WorldHeightMap, fast_float2long_round,
+  W3DPropBuffer, W3DRoadBuffer, W3DShaderManager, W3DShroud, W3DTreeBuffer, W3DWaypointBuffer, WW3D, WWMath, waterAtCorners, WorldHeightMap, fast_float2long_round,
   fast_float_floor, ref, type CameraClass, type Coord3D, type D3DPOINTER, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type LightClass, type Object,
   type ObjectID, type RGBColor, type RTS3DScene, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
   type W3DSnowManager, type W3DTerrainLogic, type W3DTreeDrawModuleData, type Xfer,
@@ -70,6 +70,8 @@ interface TScorch {
   location: Vector3
   radius: number
   scorchType: number
+  /** Not in the C++: when it came, by WW3D.Get_Sync_Time(). A saved game does not say it. */
+  time?: number
 }
 
 interface shoreLineTileInfo {
@@ -1455,7 +1457,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
       }
     }
 
-    this.m_scorches.push({ location: location.clone(), radius, scorchType: type })
+    this.m_scorches.push({ location: location.clone(), radius, scorchType: type, time: WW3D.Get_Sync_Time() })
     Crate.ground?.burn(location, radius)
     this.m_scorchesInBuffer = 0 // force buffer regenerations.
   }

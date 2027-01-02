@@ -27,33 +27,23 @@ const SQUARE: f32 = 160.0;
 const MOST: usize = 700;
 /// Beside how much of it is there: of somebody who turned on the spot this is the arc
 const ARC: u32 = 1 << 16;
-/// So much is left of one behind which so many newer ones have come there: they drive it flat, and where hundreds have been the ground is churned and calm, and no net of sharp edges.
-fn trodden(newer: usize) -> f32 {
-    match newer {
-        0..100 => 1.0,
-        100..400 => 1.0 - 0.6 * (newer - 100) as f32 / 300.0,
-        _ => 0.4 * (MOST - newer) as f32 / 300.0,
-    }
+/// Milliseconds: until when a track is as it was, when half of it is left, and when none. The original's have as long at most. Loose ground fills them up with the wind, and their walls slide first (`SLIDES`).
+const LASTS: [f32; 3] = [20_000.0, 70_000.0, 200_000.0];
+const FILLS: [f32; 3] = [25_000.0, 90_000.0, 270_000.0];
+const SLIDES: [f32; 3] = [15_000.0, 60_000.0, 200_000.0];
+/// How much is left of what is so old
+pub(crate) fn left(age: f32, [fresh, half, gone]: [f32; 3]) -> f32 {
+    if age < half { (1.0 - 0.5 * (age - fresh) / (half - fresh)).min(1.0) } else { (0.5 * (gone - age) / (gone - half)).max(0.0) }
 }
-/// Loose ground fills them up with the wind: until when one is as it was, when half of it is left and when a fifth, in milliseconds. In sand it takes longer than in snow.
-const FILLS: [[f32; 3]; 2] = [[20_000.0, 90_000.0, 300_000.0], [45_000.0, 200_000.0, 600_000.0]];
-/// How much is left of one: never more than what a track has lost by its age.
-fn blown(age: f32, [fresh, half, pale]: [f32; 3]) -> f32 {
-    if age < fresh {
-        1.0
-    } else if age < half {
-        1.0 - 0.5 * (age - fresh) / (half - fresh)
-    } else {
-        (0.5 - 0.3 * (age - half) / (pale - half)).max(0.2)
-    }
-}
-/// And where many have driven over the same place in snow, in so many of them each way of a square, the older ones have no edges any more: it is one trodden place, and not ten lines.
+/// Where many have driven over the same place, in so many of them each way of a square, the older ones are no lines any more: so many newer ones leave one as it is, and behind so many more it is gone. What all of them have
+/// left there is one trodden place (`What::Count`), and not a net.
 const LANES: usize = 8;
+const LINES: [f32; 2] = [2.0, 7.0];
 /// How much is left of its edges, in 8 bits, beside how much of it is there
 const EDGES: u32 = 24;
 /// How far beside the place where it begins somebody's stretch may still reach
 const REACH: f32 = 45.0;
-/// Milliseconds for which a track is as it was, and until it is gone
+/// Milliseconds for which a place stays as trodden as it is, and until it has recovered. That is longer than one sees each track.
 const FRESH: f32 = 150_000.0;
 const GONE: f32 = 600_000.0;
 /// Pieces into which a stretch is cut for its bend
@@ -160,9 +150,10 @@ pub struct Tracks {
     sheet: Option<Sheet>,
     /// Who has started within the last second or so, for the earth that flies
     starts: Vec<Row>,
-    /// Of this picture: a row's place and how much of it is still there, those on roads and bridges last
+    /// Of this picture: a row's place and how much of it is still there, those on roads and bridges, and all that have trodden the ground
     seen: Vec<[u32; 2]>,
     laid: Vec<[u32; 2]>,
+    trodden: Vec<[u32; 2]>,
     /// Nothing has changed since the picture was drawn with this camera, at this time.
     drawn: Option<([[f32; 4]; 4], f32, bool)>,
     /// How often it has been drawn
@@ -231,9 +222,10 @@ impl Tracks {
     }
 
     /// Which are in sight, and how much of each is there by now
-    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32, loose: impl Fn([f32; 2]) -> Loose) {
+    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32, is_loud: bool, loose: impl Fn([f32; 2]) -> Loose) {
         self.seen.clear();
         self.laid.clear();
+        self.trodden.clear();
         let planes = sides(camera);
         for (square, rows) in &self.squares {
             let low = square.map(|k| k as f32 * SQUARE - REACH);
@@ -246,21 +238,24 @@ impl Tracks {
                 let row = &self.rows[at as usize];
                 let age = now - row.time as f32;
                 let old = (self.newest - self.numbers[at as usize]) as f32 / ROWS as f32;
-                let mut left = ((GONE - age) / (GONE - FRESH)).min(trodden(rank)).min((1.0 - old) * 8.0);
-                let mut edges = 1.0;
-                let loose = loose([row.from[0], row.from[1]]);
-                if loose == Loose::Sand {
-                    left = left.min(blown(age, FILLS[1]));
-                    // Its walls slide first.
-                    edges = blown(age, FILLS[0]).max(0.3);
+                // The oldest make room, softly.
+                let room = ((MOST - rank) as f32 / 100.0).min((1.0 - old) * 8.0).min(1.0);
+                let trod = ((GONE - age) / (GONE - FRESH)).min(room);
+                if trod > 0.0 && row.lies() != BRIDGE {
+                    self.trodden.push([at, (trod * 65535.0) as u32]);
                 }
-                if loose == Loose::Snow {
-                    let [column, line] = [0, 1].map(|k| ((0.5 * (row.from[k] + row.to[k])).rem_euclid(SQUARE) / SQUARE * LANES as f32) as usize % LANES);
-                    let crossed = &mut newer[line * LANES + column];
-                    edges = 1.0 - ((*crossed as f32 - 2.0) / 6.0).clamp(0.0, 1.0);
-                    *crossed += 1;
-                    left = left.min(blown(age, FILLS[0]));
-                }
+                let [column, line] = [0, 1].map(|k| ((0.5 * (row.from[k] + row.to[k])).rem_euclid(SQUARE) / SQUARE * LANES as f32) as usize % LANES);
+                let crossed = &mut newer[line * LANES + column];
+                let over = *crossed as f32;
+                *crossed += 1;
+                let (lasts, slides) = match loose([row.from[0], row.from[1]]) {
+                    _ if is_loud => ([FRESH, (FRESH + GONE) / 2.0, GONE], None),
+                    Loose::No => (LASTS, None),
+                    _ => (FILLS, Some(SLIDES)),
+                };
+                let line = if is_loud { 1.0 } else { 1.0 - ((over - LINES[0]) / LINES[1]).clamp(0.0, 1.0) };
+                let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line;
+                let left = self::left(age, lasts).min(room) * line;
                 if left <= 0.0 {
                     continue;
                 }
@@ -281,7 +276,7 @@ impl Tracks {
     }
 
     /// Before anything of a picture is drawn into the world: the tracks in sight, as seen by this camera. Whoever has bound a framebuffer binds it again.
-    /// `is_loud`: also in snow none fills up, for whoever compares.
+    /// `is_loud`: each stays for ten minutes, however many there are, for whoever compares.
     pub fn press(&mut self, view: &View, now: f32, ground: &Ground, is_loud: bool) -> Pressed {
         if self.rows.is_empty() {
             return Pressed::default();
@@ -289,7 +284,7 @@ impl Tracks {
         let way = flattened(view, ground);
         if self.drawn.is_none_or(|(camera, time, was_loud)| camera != view.camera || (now - time).abs() > 500.0 || was_loud != is_loud) {
             self.drawn = Some((view.camera, now, is_loud));
-            self.look(&view.camera, now, |place| if is_loud { Loose::No } else { ground.loose(place) });
+            self.look(&view.camera, now, is_loud, |place| ground.loose(place));
             self.send();
             self.times += 1;
             if !self.seen.is_empty() {
@@ -308,11 +303,11 @@ impl Tracks {
 
     /// For enhance_green.rs: another number whenever what is pressed has changed, and 0 where nothing is
     pub fn pressed(&self) -> u32 {
-        if self.seen.is_empty() { 0 } else { self.times }
+        if self.trodden.is_empty() { 0 } else { self.times }
     }
-    /// Adds to the fourth number of what is bound how many have gone over each place. 1 is some six of them.
+    /// Adds to the fourth number of what is bound how many have gone over each place. 1 is some ten of them.
     pub fn count_over(&mut self, way: [[f32; 4]; 3]) {
-        if !self.seen.is_empty() {
+        if !self.trodden.is_empty() {
             self.run(What::Count, &[way[0], way[1], way[2], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]]);
         }
     }
@@ -406,7 +401,7 @@ impl Tracks {
         let (program, list) = match what {
             What::Press => (&programs.press, &self.seen),
             What::Dust => (&programs.dust, &self.laid),
-            What::Count => (&programs.count, &self.seen),
+            What::Count => (&programs.count, &self.trodden),
         };
         gl::active_texture(gl::TEXTURE0);
         gl::bind_texture(gl::TEXTURE_2D, table.texture);
@@ -529,11 +524,12 @@ void main() {
     at = vec2(edge * 1.25 * size.z, angle);
     place += ahead * at.x;
   } else {
-    // The inner side of a bend goes less far.
+    float reach = size.y * (1.6 + .5 * slip);
 #ifdef COUNT
-    slip = 2.4; // Mud lies farther around than the tread that made it.
+    slip = reach = .8 * size.x + 3. * size.y; // Trodden is also what lies between both treads and beside them.
 #endif
-    at = vec2(edge * size.y * (1.6 + .5 * slip), along + t * far - side * size.x * angle);
+    // The inner side of a bend goes less far.
+    at = vec2(edge * reach, along + t * far - side * size.x * angle);
     place += left * at.x;
   }
   there = vec3(much, slip, float(which.y >> 24) / 255.);
@@ -604,7 +600,8 @@ float smearedAt(vec2 p, float soft) {
 void main() {
   bool isSmear = how.x != 0;
 #ifdef COUNT
-  pixel = vec4(0., 0., 0., .17 * there.x * smoothstep(1., .35, abs(at.x) / (isSmear ? 1.25 * tread.y : 2.8 * tread.x)));
+  float aside = at.x / (isSmear ? 1.25 * tread.y : there.y);
+  pixel = vec4(0., 0., 0., .09 * there.x * (1. - aside * aside) * (1. - aside * aside));
   return;
 #endif
   float wide = tread.x * (1. + .3 * there.y);
@@ -668,39 +665,54 @@ mod tests {
         Row { from: [x, 5.0, 0.0], to: [x + 9.0, 5.0, 0.0], time, ..Row::default() }
     }
 
+    const CAMERA: [[f32; 4]; 4] = [[0.001, 0.0, 0.0, 0.0], [0.0, 0.001, 0.0, 0.0], [0.0, 0.0, 0.0, 0.5], [0.0, 0.0, 0.0, 1.0]];
+    fn much(of: &[[u32; 2]]) -> Vec<u32> {
+        of.iter().map(|one| one[1] & 65535).collect()
+    }
+
     #[test]
-    fn the_oldest_go_first_and_softly() {
-        let camera = [[0.001, 0.0, 0.0, 0.0], [0.0, 0.001, 0.0, 0.0], [0.0, 0.0, 0.0, 0.5], [0.0, 0.0, 0.0, 1.0]];
+    fn a_track_fades_and_leaves_trodden_ground_for_a_while() {
         let mut tracks = Tracks::default();
         // One that goes on is the same one.
         tracks.take(0, at(10.0, 0));
         tracks.take(0, at(10.0, 1000));
-        tracks.look(&camera, 1000.0, |_| Loose::No);
+        tracks.look(&CAMERA, 1000.0, false, |_| Loose::No);
         assert_eq!(tracks.seen, [[0, 65535 | 255 << EDGES]]);
-        // By its age
-        tracks.look(&camera, 1000.0 + (FRESH + GONE) / 2.0, |_| Loose::No);
-        assert!((30000..35000).contains(&(tracks.seen[0][1] & 65535)));
-        tracks.look(&camera, 2000.0 + GONE, |_| Loose::No);
-        assert!(tracks.seen.is_empty());
-        // In snow sooner, and who drives where others have driven leaves no ten lines
-        tracks.look(&camera, 91_000.0, |_| Loose::Snow);
-        assert!((30000..35000).contains(&(tracks.seen[0][1] & 65535)));
-        (1..10).for_each(|number| tracks.take(number, at(10.0, 1000)));
-        tracks.look(&camera, 1000.0, |_| Loose::Snow);
-        assert!(tracks.seen.iter().map(|seen| seen[1] >> EDGES).is_sorted() && tracks.seen[0][1] >> EDGES == 0 && tracks.seen[9][1] >> EDGES == 255);
-        // Where many drive
-        (1..2000).for_each(|number| tracks.take(number, at(10.0, 1000)));
+        tracks.look(&CAMERA, 1000.0 + LASTS[1], false, |_| Loose::No);
+        assert!((32000..33000).contains(&much(&tracks.seen)[0]));
+        tracks.look(&CAMERA, 2000.0 + LASTS[2], false, |_| Loose::No);
+        assert!(tracks.seen.is_empty() && tracks.trodden.len() == 1);
+        tracks.look(&CAMERA, 2000.0 + GONE, false, |_| Loose::No);
+        assert!(tracks.trodden.is_empty());
+    }
+
+    #[test]
+    fn where_many_drive_there_is_one_trodden_place_and_no_net_of_lines() {
+        for loose in [Loose::No, Loose::Sand, Loose::Snow] {
+            let mut tracks = Tracks::default();
+            (0..20).for_each(|number| tracks.take(number, at(10.0, 1000)));
+            tracks.take(20, at(50.0, 1000));
+            tracks.look(&CAMERA, 1000.0, false, |_| loose);
+            let [here, beside]: [Vec<_>; 2] = [0..20, 20..21].map(|range| tracks.seen.iter().copied().filter(|seen| range.contains(&seen[0])).collect());
+            assert!(here.len() < 10 && much(&here).is_sorted() && much(&here)[here.len() - 1] == 65535);
+            assert_eq!((much(&beside), tracks.trodden.len()), (vec![65535], 21));
+        }
+    }
+
+    #[test]
+    fn the_oldest_make_room() {
+        let mut tracks = Tracks::default();
+        (0..2000).for_each(|number| tracks.take(number, at(10.0, 1000)));
         tracks.take(2000, at(-900.0, 1000));
-        tracks.look(&camera, 1000.0, |_| Loose::No);
-        assert_eq!(tracks.seen.len(), MOST + 1);
-        let left: Vec<u32> = tracks.seen.iter().filter(|seen| seen[0] != 2000).map(|seen| seen[1] & 65535).collect();
-        assert!(left[0] < 1000 && left.is_sorted() && left[MOST / 2] < 40000 && left[MOST - 50] == 65535);
+        tracks.look(&CAMERA, 1000.0, false, |_| Loose::No);
+        let left = much(&tracks.trodden.iter().copied().filter(|one| one[0] != 2000).collect::<Vec<_>>());
+        assert!(left.len() == MOST && left[MOST - 1] < 1000 && left[MOST / 2] == 65535);
         // And when all places are taken: the one that stands alone is the last of its time.
         (2001..ROWS as u32 + 1990).for_each(|number| tracks.take(number, at(10.0, 1000)));
-        tracks.look(&camera, 1000.0, |_| Loose::No);
+        tracks.look(&CAMERA, 1000.0, false, |_| Loose::No);
         assert!(tracks.seen.iter().any(|seen| seen[0] == 2000 && seen[1] & 65535 < 1000));
         (0..20).for_each(|number| tracks.take(ROWS as u32 + 1990 + number, at(10.0, 1000)));
-        tracks.look(&camera, 1000.0, |_| Loose::No);
-        assert!(tracks.seen.len() == MOST && tracks.squares.values().map(VecDeque::len).sum::<usize>() == MOST);
+        tracks.look(&CAMERA, 1000.0, false, |_| Loose::No);
+        assert!(tracks.trodden.len() == MOST && tracks.squares.values().map(VecDeque::len).sum::<usize>() == MOST);
     }
 }

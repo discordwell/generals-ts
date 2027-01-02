@@ -1,11 +1,13 @@
 //! "Upscaled", pictures from step 2 on: what a blast leaves in the ground. In the original it is a dark picture laid upon it (BaseHeightMapRenderObjClass::addScorch, at most 500); here, where snow lies, a hole that it has melted down
-//! to the black earth, with a rim that it has thrown up and rays of soot and of snow; and in sand and bare earth a hollow with a rim, on which the original's dark picture lies.
+//! to the earth, with soot around it, no two alike; and in sand and bare earth a shallow hollow, in which the original's dark picture lies. Snow falls into the one and wind fills the other: after some minutes hardly more than a
+//! grey dent is left, and where there are many each of them is quieter.
 //!
 //! For each picture those in sight are drawn into one of their own, as enhance_tracks.rs does it with the tracks: how high the ground lies there, how much of it is melted, how much soot lies on it. The pixel of the ground reads it.
 
 use std::collections::VecDeque;
 
 use crate::enhance_light::Sheet;
+use crate::enhance_tracks::left;
 use crate::format::Plain;
 use crate::gl;
 use crate::pose::Vector;
@@ -21,8 +23,15 @@ pub struct Hole {
     pub place: Vector,
     /// How far the original's picture reaches
     pub size: f32,
+    /// When it came, in milliseconds of the game's clock. Nobody knows it of one that a saved game has: far below 0
+    pub time: f32,
 }
 impl Plain for Hole {}
+
+/// Milliseconds: until when one is new, when half of that is left, and when nothing
+const FILLS: [f32; 3] = [15_000.0, 75_000.0, 300_000.0];
+/// It is looked at again after so many.
+const EACH: f32 = 1000.0;
 
 #[derive(Default)]
 pub struct Holes {
@@ -32,7 +41,7 @@ pub struct Holes {
     array: u32,
     list: u32,
     sheet: Option<Sheet>,
-    drawn: Option<[[f32; 4]; 3]>,
+    drawn: Option<([[f32; 4]; 3], f32)>,
 }
 
 impl Holes {
@@ -58,8 +67,18 @@ impl Holes {
         self.sheet.take().into_iter().for_each(Sheet::free);
     }
 
+    /// For the card: where each is, how large, and how new. The more newer ones lie around it the older it looks.
+    fn list(&self, now: f32) -> Vec<[f32; 4]> {
+        let near = |a: &Hole, b: &Hole| (a.place[0] - b.place[0]).hypot(a.place[1] - b.place[1]) < 2.0 * (a.size + b.size);
+        let of = |(at, hole): (usize, &Hole)| {
+            let newer = self.all.range(at + 1..).filter(|other| near(hole, other)).count();
+            [hole.place[0], hole.place[1], hole.size, left(now - hole.time, FILLS) / (1.0 + 0.12 * newer as f32)]
+        };
+        self.all.iter().enumerate().map(of).collect()
+    }
+
     /// Before anything of a picture is drawn into the world. `way` leads from a place of the map into it, as for the tracks. The texture, or 0 if there is no hole. Whoever has bound a framebuffer binds it again.
-    pub fn draw(&mut self, way: [[f32; 4]; 3], [width, height]: [i32; 2]) -> u32 {
+    pub fn draw(&mut self, way: [[f32; 4]; 3], [width, height]: [i32; 2], now: f32) -> u32 {
         if self.all.is_empty() {
             return 0;
         }
@@ -74,20 +93,20 @@ impl Holes {
             }
         }
         let Some(sheet) = &self.sheet else { return 0 };
-        if !is_new && self.drawn == Some(way) {
+        if !is_new && self.drawn.is_some_and(|(was, time)| was == way && (now - time).abs() < EACH) {
             return sheet.texture;
         }
-        self.drawn = Some(way);
+        self.drawn = Some((way, now));
         if self.array == 0 {
             self.array = gl::create_vertex_array();
             self.list = gl::create_buffer();
             gl::bind_vertex_array(self.array);
             gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
             gl::enable_vertex_attrib_array(0);
-            gl::vertex_attrib_pointer(0, 4, gl::FLOAT, 0, size_of::<Hole>() as u32, 0);
+            gl::vertex_attrib_pointer(0, 4, gl::FLOAT, 0, size_of::<[f32; 4]>() as u32, 0);
             gl::vertex_attrib_divisor(0, 1);
         }
-        let list: Vec<Hole> = self.all.iter().copied().collect();
+        let list = self.list(now);
         gl::bind_framebuffer(gl::FRAMEBUFFER, sheet.frame);
         gl::viewport(0, 0, size[0], size[1]);
         gl::color_mask(gl::COLOUR | gl::ALPHA);
@@ -113,15 +132,17 @@ impl Holes {
 
 const VERTEX: &str = "#version 300 es
 precision highp float;
-layout(location=0) in vec4 hole; // Hole
+layout(location=0) in vec4 hole; // Holes::list
 uniform vec4 way[3];
 out vec2 at; // 1 is how far the original's picture reaches
 flat out float chance;
 flat out float size;
+flat out float fresh;
 void main() {
   int corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID];
   at = (vec2(corner & 1, corner >> 1) * 2. - 1.) * 1.7;
-  size = hole.w;
+  size = hole.z;
+  fresh = hole.w;
   chance = fract(sin(dot(hole.xy, vec2(12.9898, 78.233))) * 43758.5453);
   vec3 o = vec3(hole.xy + at * size, 1.);
   gl_Position = vec4(dot(o, way[0].xyz), dot(o, way[1].xyz), 0., dot(o, way[2].xyz));
@@ -133,6 +154,7 @@ precision highp float;
 in vec2 at;
 flat in float chance;
 flat in float size;
+flat in float fresh;
 out vec4 pixel; // how high, .5 is level; melted; soot; all of it multiplied by the last one, how much the hole counts here
 float random(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -141,19 +163,23 @@ float noise(vec2 p) {
   return mix(mix(random(whole), random(whole + vec2(1., 0.)), part.x), mix(random(whole + vec2(0., 1.)), random(whole + 1.), part.x), part.y);
 }
 void main() {
-  float far = length(at);
-  vec2 way = far > 0. ? at / far : vec2(1., 0.);
+  // Long or round, large or small, deep or hardly so
+  float turn = chance * 6.2832, slim = fract(chance * 7.31), small = fract(chance * 13.7), deep = .55 + .6 * fract(chance * 23.3);
+  vec2 to = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * at * vec2(1., 1. + .5 * slim) * (.95 + .5 * small);
+  float far = length(to);
+  vec2 way = far > 0. ? to / far : vec2(1., 0.);
   vec2 from = at * size * .35 + chance * 91.;
   float lumps = noise(from) * .6 + noise(from * 2.3) * .4;
   // Rays go out from it, each as long as it likes.
-  float rays = noise(way * 3.1 + chance * 37.) * .55 + noise(way * 8.3 + chance * 53.) * .45;
-  float r = far / (.52 + .22 * rays + .16 * (lumps - .5));
-  float melted = smoothstep(1.02, .74, r);
-  float bed = -smoothstep(1.05, .45, r), rim = exp(-pow((r - 1.18) * 4.2, 2.)) * (.45 + .9 * lumps);
-  float ray = smoothstep(.52, .8, rays + .25 * (lumps - .5)) * smoothstep(3.1, 1., r);
-  float soot = clamp(.95 * smoothstep(1.25, .5, r) + .55 * ray * smoothstep(.9, 1.2, r) + .3 * smoothstep(1.9, 1., r) * lumps, 0., 1.);
-  float counts = smoothstep(1.7, 1.25, far) * clamp(max(max(melted, rim * 1.6), max(soot * 1.3, ray)), 0., 1.);
-  pixel = vec4(.5 + .5 * clamp(.85 * bed + .55 * rim, -1., 1.), melted, soot, 1.) * counts;
+  float rays = noise(way * 2.3 + chance * 37.) * .6 + noise(way * 6.1 + chance * 53.) * .4;
+  float r = far / (.44 + .3 * rays + .34 * (lumps - .5));
+  // Snow falls into it by and by, here sooner than there.
+  float bed = smoothstep(1.2, .3, r), old = 1.15 * (1. - fresh), melted = smoothstep(1.1, .45, r) * smoothstep(old - .3, old + .3, .25 + .6 * noise(from * 1.7 + 5.) + .3 * noise(from * 4.1));
+  float rim = exp(-pow((r - 1.25) * 2.6, 2.)) * (.3 + .9 * lumps);
+  float ray = smoothstep(.5, .85, rays + .3 * (lumps - .5)) * smoothstep(2.8, 1., r);
+  float soot = clamp(.8 * smoothstep(1.3, .4, r) + .4 * ray * smoothstep(.8, 1.2, r) + .3 * smoothstep(2., .9, r) * lumps, 0., 1.) * mix(.2, 1., fresh);
+  float counts = smoothstep(1.7, 1.1, length(at)) * clamp(max(max(bed, rim * 1.3), max(soot * 1.3, ray)), 0., 1.);
+  pixel = vec4(.5 + .5 * clamp((.25 * rim - .8 * bed) * deep * mix(.3, 1., fresh), -1., 1.), melted, soot, 1.) * counts;
 }
 ";
 
@@ -161,7 +187,6 @@ void main() {
 pub const READ: &str = "
 uniform sampler2D holes;
 uniform vec4 holesWay[3]; // in its last number whether there are any
-/// 2.4 is how deep a hole goes, in units
 vec4 holeAt(vec2 place) {
   vec3 o = vec3(place, 1.);
   return texture(holes, .5 + .5 * vec2(dot(o, holesWay[0].xyz), dot(o, holesWay[1].xyz)) / dot(o, holesWay[2].xyz));
@@ -170,16 +195,34 @@ vec4 holeAt(vec2 place) {
 void burn(inout Soil soil, float loose) {
   vec4 here = holeAt(world.xy);
   if (here.a < .01) return;
-  const float STEP = .7;
+  const float STEP = .9;
   vec4 right2 = holeAt(world.xy + vec2(STEP, 0.)), up2 = holeAt(world.xy + vec2(0., STEP));
   float high = here.r - .5 * here.a;
-  soil.lean.xy -= 4.8 / STEP * vec2(right2.r - .5 * right2.a - high, up2.r - .5 * up2.a - high) * max(soil.snow, .8 * loose);
-  float was = soil.snow, grain = .55 + .9 * fract(soil.height * 3.) + 1.4 * ragged;
+  vec2 lean = -3.6 / STEP * vec2(right2.r - .5 * right2.a - high, up2.r - .5 * up2.a - high) * max(soil.snow, .5 * loose);
+  // The side that looks to the sun has no light of its own: from where one plays it would be a ring of gold around each.
+  soil.lean.xy += lean * (dot(lean, sun.xy) > 0. ? mix(.2, .6, soil.snow) : 1.);
+  float was = soil.snow, grain = .7 + .6 * fract(soil.height * 3.) + .9 * ragged;
   // Wet earth, and less soot on it than on the snow around
-  soil.colour = mix(soil.colour, vec3(.24, .20, .17) * grain, here.g * was);
-  // Damp sand from below, and dry one on the rim
-  soil.colour *= 1. - loose * (.16 * here.g - .1 * clamp(2. * high, 0., 1.));
-  soil.colour *= 1. - here.b * mix(mix(.4, .15, loose), mix(.8, .55, here.g), was);
-  soil.snow = was * (1. - .9 * here.g) * (1. - .5 * here.b);
+  soil.colour = mix(soil.colour, vec3(.37, .34, .315) * grain, .85 * here.g * was);
+  soil.colour *= 1. - here.b * mix(.12 * loose, mix(.5, .3, here.g), was);
+  soil.snow = was * (1. - .85 * here.g) * (1. - .4 * here.b);
 }
 ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hole_grows_old_and_sooner_where_there_are_many() {
+        let mut holes = Holes::default();
+        let hole = |x: f32, time: f32| Hole { place: [x, 0.0, 0.0], size: 10.0, time };
+        [hole(0.0, 0.0), hole(500.0, -1e9), hole(1000.0, 0.0), hole(1010.0, 0.0), hole(1020.0, 0.0)].into_iter().for_each(|hole| holes.add(hole));
+        let fresh = |now: f32| holes.list(now).iter().map(|row| row[3]).collect::<Vec<_>>();
+        let new = fresh(1000.0);
+        assert_eq!(new[..2], [1.0, 0.0]);
+        assert!(new[2] < new[3] && new[3] < new[4] && new[4] == 1.0);
+        assert_eq!(fresh(FILLS[1])[0], 0.5);
+        assert!(fresh(FILLS[2]).iter().all(|&fresh| fresh == 0.0));
+    }
+}
