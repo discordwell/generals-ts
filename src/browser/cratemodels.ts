@@ -122,12 +122,12 @@ export interface Sink {
 }
 
 /** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md. `isAlways`: out of a pack, and seen with the original's graphics too. `pictures`: the addresses of those that lie beside it, by
- * the names that it has for them. `isTree`: only those that are drawn all of a kind in one call have it (trees.ts). `traits`: what the table of traits says of it (models/traits.json5), and `thing` the name of the thing, if that asks for it. `until`: those of the thing when it is less hurt (`lessHurt`), which stand there until this one has come */
+ * the names that it has for them. `isTree`: where trees are drawn all of a kind in one call it stands there (trees.ts), and as any other thing where they are things. `traits`: what the table of traits says of it (models/traits.json5), and `thing` the name of the thing, if that asks for it. `until`: those of the thing when it is less hurt (`lessHurt`), which stand there until this one has come */
 export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean; isTree?: boolean; pictures?: Readonly<Record<string, string>>; traits?: readonly TraitLine[]; thing?: string; until?: readonly OwnAddress[] }
 /** The models of the pack that is played, by the names of the things that have them: src/packs/looks.ts */
 export const ofPack = new Map<string, OwnAddress>()
-/** A tree of ours stands where trees.ts has them; in the first game they are things like all others, and stay the game's. One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he has a file of his own (`RIDER`), or stays the game's. */
-export const fits = (own: OwnAddress | undefined, template: Pick<ThingTemplate, 'isKindOf'> | null): own is OwnAddress => own !== undefined && !own.isTree && (own.men === null || template?.isKindOf(KindOfType.KINDOF_INFANTRY) === true)
+/** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he has a file of his own (`RIDER`), or stays the game's. */
+export const fits = (own: OwnAddress | undefined, template: Pick<ThingTemplate, 'isKindOf'> | null): own is OwnAddress => own !== undefined && (own.men === null || template?.isKindOf(KindOfType.KINDOF_INFANTRY) === true)
 
 /** Behind the name of a model: the file that says so stands in its place where it is a part of another thing, and moves as the game's does. */
 export const RIDER = ' rider'

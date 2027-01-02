@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { OwnModels } from '../src/browser/ownmodels.ts'
 import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
-import { readOwnModel } from '../src/formats/ownmodel.ts'
-import { MOST_OF_TREE, wordsOfTree } from '../src/formats/owntree.ts'
+import { fitOwnModel, plainName, readOwnModel, type Theirs } from '../src/formats/ownmodel.ts'
+import { asThing, MOST_OF_TREE, wordsOfTree } from '../src/formats/owntree.ts'
 import type { Drawing } from '../src/rust/drawing.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
@@ -33,6 +33,25 @@ test('a tree has both its forms, its light and its colours in the words for the 
   // Z is up in the game.
   assert.deepEqual([...numbers.subarray(HEAD + 18, HEAD + 24)].map(value => Math.round(value) + 0), [-1, 0, 31, 0, 0, 1])
   assert.deepEqual([words[HEAD + 8], words[HEAD + 26]], [(255 | (128 << 8) | (3 << 24)) >>> 0, (10 | (20 << 8) | (30 << 16) | (255 << 24)) >>> 0])
+})
+
+test('in the first game, where a tree is a thing like all others, its form for near by stands on the bone of the game\'s crown, turned this way or that, with the colours of its leaves', () => {
+  const part = (name: string, bone: number, size: number) => ({ name, bone, isSkin: false, isSeen: size > 0, isSolid: true, size })
+  const thing = asThing(readOwnModel(file()), { scale: 1, bones: [], parts: [part('BOX', 0, 0), part('TRUNK', 1, 8), part('CROWN', 2, 40)] }), [one, two] = thing.meshes
+  assert.deepEqual([thing.without, new Set(thing.meshes.map(({ name }) => plainName(name))), thing.traits.length], [['trunk', 'crown'], new Set(['crown']), 5])
+  assert.equal(one!.corners.length, 6, 'the one for near by alone')
+  // The same tree, turned by a fifth of a circle: as high, and its foot where it was
+  const [x, y, z] = one!.places.subarray(3), [a, b, c] = two!.places.subarray(3)
+  assert.ok(Math.abs(Math.hypot(x!, y!) - Math.hypot(a!, b!)) < 1e-5 && z === c && Math.abs(Math.cos(2 * Math.PI / 5) - (x! * a! + y! * b!) / (x! * x! + y! * y!)) < 1e-5)
+  assert.deepEqual(two!.colours, one!.colours)
+})
+
+test('the crate takes such a thing, with a colour for each corner in the place of its side', () => {
+  const bone = (name: string) => ({ name, place: [0, 0, 0], turn: [0, 0, 0, 1] }), theirs: Theirs = { scale: 1, bones: ['ROOTTRANSFORM', 'CROWN'].map(bone), parts: [{ name: 'CROWN', bone: 1, isSkin: false, isSeen: true, isSolid: true, size: 40 }] }
+  const words = fitOwnModel(readOwnModel(file()), theirs, [7]), colours = [255 | (128 << 8), 255 | (128 << 8), 10 | (20 << 8) | (30 << 16)].map(colour => (colour << 8) >>> 0), sides = words.findIndex((_, i) => colours.every((colour, k) => words[i + k] === colour))
+  assert.equal(words[0], 5 * 3)
+  assert.ok(sides > 0, 'its colours are there')
+  assert.deepEqual([...words.subarray(sides, sides + 15)], Array.from({ length: 5 }, () => colours).flat())
 })
 
 test('what is no tree, has two pictures or is too heavy for a wood is refused in words', () => {

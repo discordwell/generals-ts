@@ -1,6 +1,7 @@
 // A tree of our own in the place of one of the game's (docs/own-models.md, "Trees"), in the words that `Trees::take_own` of rust/draw/src/trees.rs takes.
 
-import type { OwnMesh, OwnModel } from './ownmodel.ts'
+import type { OwnMesh, OwnModel, Theirs } from './ownmodel.ts'
+import { traitOf, traitsIn } from './traits.ts'
 
 /** What the file says beside `replaces`, as `tree` */
 export interface TreeFacts {
@@ -55,4 +56,21 @@ export function wordsOfTree(model: OwnModel, skin: number, [x, y, z]: readonly [
     }
   }
   return words
+}
+
+/** So many ways such a tree stands, turned a little further each. Each of them has one by chance, and keeps it. */
+const WAYS = 5
+const turned = (list: Float32Array, angle: number): Float32Array<ArrayBuffer> => {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  return Float32Array.from(list, (value, i) => (i % 3 === 0 ? value * cos - list[i + 1]! * sin : i % 3 === 1 ? list[i - 1]! * sin + value * cos : value))
+}
+/** In the first game, and here and there in Zero Hour, a tree is a thing like all others: it stands in the way, burns, and sways as a whole. So its form for near by takes the place of the game's largest part, and what else the game's has goes. */
+export function asThing(model: OwnModel, theirs: Theirs): OwnModel {
+  const parts = theirs.parts.filter(({ isSeen }) => isSeen), crown = parts.toSorted((a, b) => b.size - a.size)[0]
+  if (!crown) throw new Error("The game's own tree has no part that one sees.")
+  const meshes = Array.from({ length: WAYS }, (_, way) => model.meshes.filter(mesh => !isFar(mesh)).map(mesh => {
+    const name = `w:${way + 1} ${crown.name}`, angle = (2 * Math.PI * way) / WAYS
+    return { ...mesh, name, trait: traitOf(name), places: turned(mesh.places, angle), normals: turned(mesh.normals, angle) }
+  })).flat()
+  return { ...model, without: parts.map(({ name }) => name.trim().toLowerCase()), meshes, traits: traitsIn(meshes.map(({ name }) => name)) }
 }

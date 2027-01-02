@@ -4,7 +4,7 @@
 import { bitsOfAsks, type Condition, partsOf } from './conditions.ts'
 import { Glb, type Gltf, type GltfMaterial, type GltfTexture } from './glb.ts'
 import { type Men, wordsOfText } from './movements.ts'
-import { treeIn, type TreeFacts } from './owntree.ts'
+import { asThing, treeIn, type TreeFacts } from './owntree.ts'
 import { type Drawn, keyOf, settle, traitOf, traitsIn, withoutLetter } from './traits.ts'
 
 /** What has to be known of the game's model. */
@@ -424,6 +424,7 @@ export function putTogether(own: OwnModel, pieces: readonly Piece[]): OwnModel {
  * there before is not seen. */
 export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly number[], men: Men | null = null, isOfPack = false, madeFor: readonly string[] | null = null): Uint32Array {
   if (theirs.pieces) own = putTogether(own, theirs.pieces)
+  else if (own.tree) own = asThing(own, theirs)
   const model = own, { meshes, traits, keep, carries } = own, without = isOfPack && own.without.length === 0 && !carries ? ['solid'] : own.without, { scale, parts } = theirs, materials = meshes.some(isShadow) ? [...own.materials, SHADOW] : own.materials
   // The shadow comes behind all that is seen.
   const materialOf = (mesh: OwnMesh): number => (isShadow(mesh) ? own.materials.length : mesh.material)
@@ -494,7 +495,8 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
         bytes[4 * (links + first + v) + k] = weight === 0 ? 0 : own.links && !isStill ? laid.bone(own.links[4 * v + k]!, own.name) : stiff
       }
       words[mesh + first + v] = meshOf[at]!
-      words[sides + first + v] = sideOf(v)
+      // The colour of a corner, as leaves have it, stands where else its side does. 0 is none, so black is nearly so.
+      words[sides + first + v] = model.tree && own.colours ? ((own.colours[4 * v]! | (own.colours[4 * v + 1]! << 8) | (own.colours[4 * v + 2]! << 16)) || 1) << 8 : sideOf(v)
     }
     for (let i = 0; i < own.corners.length; i++) words[order + done + i] = own.corners[i]! + first
     first += count

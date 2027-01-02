@@ -111,7 +111,7 @@ struct Words<'a> {
     weights: &'a [[u8; 4]],
     /// With which part of the game's model it comes and goes, or its own number in `traits`
     parts: &'a [u32],
-    /// `Corner::side`
+    /// `Corner::side`. Of what is no side of a vehicle and no aerial it is the colour of the corner above its lowest eight bits, red first. 0: it has none of its own.
     sides: &'a [u32],
     corners: &'a [u32],
     /// Of one of our men: `Man::read`
@@ -489,7 +489,8 @@ impl Ours {
             }
         }
         own.traits.parts.iter().for_each(|part| marks[part.number as usize] = marks[part.of as usize]);
-        let side_of = |v: usize| own.sides[v];
+        let side_of = |v: usize| if own.sides[v] & KIND == 0 { 0 } else { own.sides[v] };
+        let colour_of = |v: usize| if own.sides[v] & KIND == 0 && own.sides[v] != 0 { (own.sides[v] >> 8 | 255 << 24).to_le_bytes() } else { [255; 4] };
         let sides = sides(own.places, own.normals, own.coordinates, own.corners, side_of);
         let along = |v: usize| sides.and_then(|sides| sides.along.get((side_of(v) & KIND).wrapping_sub(LEFT) as usize).copied()).unwrap_or(0.0);
         let simpler = self
@@ -506,6 +507,7 @@ impl Ours {
                 Some((on_bone(pose, own.places[v]), normal, seen[bone as usize], weight))
             });
             let (place, normal, bone, _) = one.filter(|one| one.2 != NO_BONE)?;
+            let colour @ [red, green, blue, _] = colour_of(v);
             let mut corner = Corner {
                 vertex: Vertex {
                     place,
@@ -513,13 +515,13 @@ impl Ours {
                     bone,
                     coordinates: own.coordinates[painted_as],
                     detail: [along(v), own.traits.shifted(own.parts[v]) as f32],
-                    diffuse: [255; 4],
-                    ambient: [255; 3],
+                    diffuse: colour,
+                    ambient: [red, green, blue],
                     mesh: own.parts[v] as u8,
                     marks: FADES | GLOWS | marks[own.parts[v] as u8 as usize],
                     ..Vertex::default()
                 },
-                side: own.sides[v],
+                side: side_of(v),
                 ..Corner::default()
             };
             for (k, other) in others.into_iter().enumerate() {
