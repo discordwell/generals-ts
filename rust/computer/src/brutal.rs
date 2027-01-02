@@ -11,7 +11,7 @@
 //! It knows no thing by name and asks each what it has, so it plays every side, also one of a pack.
 
 use crate::*;
-use economy::{BuildAssistant, ProductionUpdate};
+use economy::{BuildAssistant, ProductionEntry, ProductionUpdate};
 use members::members;
 
 /// So many dozers
@@ -123,7 +123,7 @@ impl AISkirmishPlayer {
         };
         // The first buildings come before all shares.
         let isSafe = shares[Purse::Income as usize] > 0.0;
-        let oil = if isSafe && isManyPlayers(w) { Self::wantOfOil(w, this, &standing) } else { None };
+        let oil = if isSafe { Self::wantOfOil(w, this, &standing) } else { None };
         if let Some(buy) = oil {
             Some((Purse::Income, buy))
         } else if isSafe && Self::missingGatherers(w, this) > 0 && AIPlayer::findMaker(w, this.up(), KindOfType::KINDOF_HARVESTER, false).is_some() {
@@ -203,19 +203,6 @@ impl AISkirmishPlayer {
             return Some(Buy::Dozer);
         }
         let missing = Self::missingGatherers(w, this);
-        let gatherers = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, K::KINDOF_HARVESTER)).count();
-        if gatherers >= ways::OIL_FROM() as usize {
-            // Oil costs less than another supply center, and brings as much.
-            let learns = w[this].m_brutal.m_learns.clone();
-            if !learns.is_empty() && Self::canLearn(w, this, &learns) {
-                return Some(Buy::Upgrade(learns));
-            }
-            if w[this].m_brutal.m_needsCapturer
-                && let Some((factory, thing)) = Self::capturer(w, this, standing)
-            {
-                return Some(Buy::Soldier(factory, thing));
-            }
-        }
         if missing > 0 && AIPlayer::findMaker(w, ai, K::KINDOF_HARVESTER, false).is_some() {
             return Some(Buy::Gatherer);
         }
@@ -398,13 +385,13 @@ impl AISkirmishPlayer {
     }
     /// The cheapest soldier who can capture a building
     pub(crate) fn capturer(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<(Obj, ThingTemplateRef)> {
-        let captures = |thing: ThingTemplateRef| {
-            let datas = rules(w).thing(thing).m_behaviorModuleInfo.iter().filter_map(|module| rules(w).moduleDatas.find::<SpecialPowerModuleData>(module.data));
-            datas
-                .filter(|data| data.m_specialPowerTemplate.is_some())
-                .any(|data| rules(w).specialPower(data.m_specialPowerTemplate).m_type == SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING)
-        };
-        Self::cheapest(w, this, standing, captures)
+        // He may stand in line behind somebody: where soldiers are trained all the time no factory is ever without work.
+        Self::cheapestBehind(w, this, standing, 1, |thing| canCapture(w, thing))
+    }
+    /// Somebody who can is in line in this factory.
+    pub(crate) fn trainsCapturer(w: &W, factory: Obj) -> bool {
+        let isOne = |it: &ProductionEntry| it.m_objectToProduce.is_some() && canCapture(w, it.m_objectToProduce);
+        ProductionUpdate::of(w, factory).is_some_and(|it| w[it].m_productionQueue.iter().any(isOne))
     }
     /// The cheapest one like this that a factory without work can train, and the factory
     pub(crate) fn cheapest(
@@ -413,8 +400,19 @@ impl AISkirmishPlayer {
         standing: &[Obj],
         isLike: impl Fn(ThingTemplateRef) -> bool,
     ) -> Option<(Obj, ThingTemplateRef)> {
+        Self::cheapestBehind(w, this, standing, 0, isLike)
+    }
+    /// The same where no more than so many are in line before him
+    fn cheapestBehind(
+        w: &Now,
+        this: Idx<AISkirmishPlayer>,
+        standing: &[Obj],
+        line: u32,
+        isLike: impl Fn(ThingTemplateRef) -> bool,
+    ) -> Option<(Obj, ThingTemplateRef)> {
         let isFree = |it: Obj| {
-            ProductionUpdate::of(w, it).is_some_and(|it| w[it].m_productionCount == 0) && !hasStatus(w, it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
+            ProductionUpdate::of(w, it).is_some_and(|it| w[it].m_productionCount <= line)
+                && !hasStatus(w, it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
         };
         let mut best = None::<(Obj, ThingTemplateRef)>;
         for &factory in standing.iter().filter(|it| isFree(**it)) {
@@ -690,6 +688,13 @@ impl AISkirmishPlayer {
             has.join(", ")
         )
     }
+}
+/// Soldiers of this kind can take a building, once their general has learned it.
+fn canCapture(w: &W, thing: ThingTemplateRef) -> bool {
+    let datas = rules(w).thing(thing).m_behaviorModuleInfo.iter().filter_map(|module| rules(w).moduleDatas.find::<SpecialPowerModuleData>(module.data));
+    datas
+        .filter(|data| data.m_specialPowerTemplate.is_some())
+        .any(|data| rules(w).specialPower(data.m_specialPowerTemplate).m_type == SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING)
 }
 /// He takes money out of the net.
 fn isHacker(w: &W, thing: ThingTemplateRef) -> bool {

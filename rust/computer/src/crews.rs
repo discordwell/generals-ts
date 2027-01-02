@@ -197,7 +197,7 @@ impl One {
     /// What counts of him. None: he has something else to do, or nobody is near.
     fn of(w: &W, this: Idx<AISkirmishPlayer>, it: Obj, foes: &[Foe], kinds: &mut Kinds) -> Option<One> {
         let (id, at, brutal) = (w.getID(it), *w[it].getPosition(), &w[this].m_brutal);
-        if brutal.m_patients.contains(&id) || brutal.m_scout == id || brutal.m_captures.iter().any(|(who, _)| *who == id) {
+        if brutal.m_patients.contains(&id) || brutal.m_scout == id || brutal.m_captures.iter().any(|it| it.m_id == id) {
             return None;
         }
         if !foes.iter().any(|foe| far(&foe.at, at.x, at.y) < IN_SIGHT) {

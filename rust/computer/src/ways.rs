@@ -35,6 +35,8 @@ ways! {
     BASE = 0.3;
     /// It meets whoever comes in the open when it has so many times what he has, and beside its guns otherwise.
     BOLD = 0.7;
+    /// So many may be on their way to capture something.
+    CAPTORS = 5.0;
     /// It attacks with so many times what it knows of an enemy. Hard's teams come one by one, so whoever presses on meets them one by one.
     CAUTION = 0.01;
     /// The most supply centers
@@ -133,6 +135,8 @@ ways! {
     MANY_GUARDS_FROM = 0.7;
     /// Among more than eight: the most guns
     MANY_MOST_GUARDS = 40.0;
+    /// Among more than eight: what OIL is otherwise. What lies farther off belongs to a neighbour there.
+    MANY_OIL = 2.0;
     /// Among more than eight: it learns to capture when so many gather, before more of them come.
     MANY_OIL_FROM = 3.0;
     /// Minutes until it wants more than the first supply centers
@@ -146,8 +150,8 @@ ways! {
     /// When it chooses what to attack: how little the way counts
     NEAR = 1000.0;
     /// It captures what is so many times farther from it than from an enemy, squared.
-    OIL = 2.0;
-    /// It captures when so many gather.
+    OIL = 8.0;
+    /// It learns to capture when so many gather.
     OIL_FROM = 1.0;
     /// What one who dies of his own shot achieves against what his numbers say
     ONCE = 0.06;

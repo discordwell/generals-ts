@@ -23,10 +23,10 @@ impl AISkirmishPlayer {
             (ways::GUARDS(), ways::GUARDS_FROM(), ways::MOST_GUARDS(), ways::MEN_FOR_A_GUN())
         }
     }
-    /// Among many oil lies near to each base and pays for itself in a minute: what soldiers have to learn for it, and one who can, come as soon as some gather.
+    /// Oil costs less than another supply center, brings as much, and pays for itself in a minute: what soldiers have to learn for it, and one who can, come before all shares and before the first factories, as soon as some gather.
     pub(crate) fn wantOfOil(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<Buy> {
         let gather = Player::objects(w, w[this].m_player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_HARVESTER)).count();
-        if (gather as Real) < ways::MANY_OIL_FROM() {
+        if (gather as Real) < if isManyPlayers(w) { ways::MANY_OIL_FROM() } else { ways::OIL_FROM() } {
             return None;
         }
         let learns = &w[this].m_brutal.m_learns;

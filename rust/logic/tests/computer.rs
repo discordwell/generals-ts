@@ -121,7 +121,7 @@ fn game(more: [&[&str]; 2]) -> String {
         building("House", "FS_INTERNET_CENTER", "Barracks", 2500, 0, "  Behavior = InternetHackContain Tag_2\n    Slots = 2\n    AllowInsideKindOf = MONEY_HACKER\n  End\n"),
         building("Silo", "FS_SUPERWEAPON", "Barracks", 5000, 0, ""),
         building("Flak", "FS_BASE_DEFENSE CAN_ATTACK", "Barracks", 600, 0, "  WeaponSet\n    Conditions = None\n    Weapon = PRIMARY FlakGun\n  End\n"),
-        building("Well", "CAPTURABLE", "", 0, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 12000\n    DepositAmount = 200\n    InitialCaptureBonus = 1000\n  End\n"),
+        building("Well", "CAPTURABLE TECH_BUILDING", "", 0, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 12000\n    DepositAmount = 200\n    InitialCaptureBonus = 1000\n  End\n"),
         building("Tower", "FS_BASE_DEFENSE", "Barracks", 600, 0, ""),
         unit("Dozer", "VEHICLE DOZER SELECTABLE", "Center", 1000, dozer),
         unit("Truck", "VEHICLE HARVESTER SELECTABLE", "Depot", 600, truck),
@@ -1181,4 +1181,29 @@ fn among_many_brutal_has_guns_early() {
         let guns = s.count("Flak") + s.count("Tower");
         assert_eq!(guns >= 2, count == 9, "{count} players, {guns} guns: {}", s.says())
     }
+}
+/// Where soldiers are trained all the time the barracks always has work, and whoever could take a well was trained only in one without: once its first ones had fallen Brutal took no well any more.
+#[test]
+fn brutal_trains_somebody_for_a_well_while_its_barracks_has_work() {
+    let mut s = amongWith((FAST, 30), 2, [&[], &["Plane", "Taker"]]);
+    let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+    s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_BRUTAL;
+    s.put("Well", 0, 1000.0, -700.0);
+    for (name, y) in [("Plant", 100.0), ("Plant", -100.0), ("Barracks", 200.0), ("Depot", -200.0)] {
+        s.put(name, 1, 1100.0, y);
+    }
+    s.put("Truck", 1, 1150.0, 0.0);
+    let play = |s: &mut Skirmish, seconds: i32| {
+        for _ in 0..seconds {
+            s.w[me].m_money.m_money = 20000;
+            (0..30).for_each(|_| logic::update(&mut s.w))
+        }
+    };
+    play(&mut s, 120);
+    assert!(s.count("Plane") > 1, "it trains soldiers all the time: {}", s.says());
+    for taker in s.all(1, "Taker") {
+        s.w.now_nobody(|w| TheGameLogic_destroyObject(w, taker))
+    }
+    play(&mut s, 30);
+    assert!(s.count("Taker") > 0, "{}", s.says())
 }

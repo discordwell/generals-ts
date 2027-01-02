@@ -152,8 +152,8 @@ fields! {
         m_aims: Vec<(ObjectID, ObjectID)>, state;
         /// Who builds or gathers and hides from somebody
         m_hidden: Vec<ObjectID>, state;
-        /// Who captures something, and what
-        m_captures: Vec<(ObjectID, ObjectID)>, state;
+        /// Who captures something, or is on his way to it, what, and until when he tries
+        m_captures: Vec<Captor>, state;
         /// Who is on his way into which vehicle
         m_boards: Vec<(ObjectID, ObjectID)>, state;
         /// Who keeps his distance in this second (crews.rs), and at whom he shoots

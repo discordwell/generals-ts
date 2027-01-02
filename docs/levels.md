@@ -29,15 +29,16 @@ It gives the orders that a player can give, at most once a second to one and the
 ## How it plays
 
 - It gathers first: whoever gathers has brought what he has cost after a minute or two.
+- **It goes for oil before its first factories.** As soon as its barracks stands a soldier who can take a building walks to each well that it may hope for, the nearest first and up to five at a time, while the general still learns how, and waits beside it. So it has its first one after two minutes and ten seconds, where it had it after three or four, and what it holds the other one has not.
 - It attacks from the third minute on and does not stop. The teams of the other levels come one after the other, and whoever presses on meets them one after the other.
 - It trains what is best against those whom it has seen, and against whoever has taken the most from it (`worth.rs`). It knows no thing by its name and asks each for its weapons, armour and price, so it plays all twelve armies and those of a pack.
 - It says who shoots at whom, and whoever can lock his rockets on to a vehicle does so: he reaches farther then and fires twice as fast. Left alone no soldier does that by himself.
-- It buys an upgrade when that is worth more to its soldiers than it costs, repairs what is hurt, captures oil, and uses what its general has learned where it knows the most of an enemy.
+- It buys an upgrade when that is worth more to its soldiers than it costs, repairs what is hurt, and uses what its general has learned where it knows the most of an enemy.
 - When it knows no building of an enemy any more, its soldiers part and look through the whole map.
 
 Its numbers stand in one table, each with what it means: `rust/computer/src/ways.rs`.
 
-**Among more than eight** (`rust/computer/src/many.rs`) every neighbour goes for the weakest of his, and that was Brutal: Hard has guns in its first minute and, from its scripts, twice the money in the fourth. So Brutal has guns from the first minute on, five for each minute until there are forty: to whoever looks for somebody weak they count as much as soldiers, and where they stand they take two for one. Who belongs to no army defends the base beside them. Oil comes before the fourth truck, since each derrick near a base pays for itself in a minute, and four soldiers at a time go for it. It goes by its own plans all through; from the second minute on `growth.rs` and `income.rs` build on beside them, and half of what it earns is put aside for what earns more. `war.rs` leads its armies, as those of all ([rust.md](rust.md)), and that knows how much somebody has, though not where, as long as nobody has seen it.
+**Among more than eight** (`rust/computer/src/many.rs`) every neighbour goes for the weakest of his, and that was Brutal: Hard has guns in its first minute and, from its scripts, twice the money in the fourth. So Brutal has guns from the first minute on, five for each minute until there are forty: to whoever looks for somebody weak they count as much as soldiers, and where they stand they take two for one. Who belongs to no army defends the base beside them. Oil comes before the fourth truck, and four soldiers at a time go for it. It goes by its own plans all through; from the second minute on `growth.rs` and `income.rs` build on beside them, and half of what it earns is put aside for what earns more. `war.rs` leads its armies, as those of all ([rust.md](rust.md)), and that knows how much somebody has, though not where, as long as nobody has seen it.
 
 **What was tried and stays off** (`ways.rs` has a switch for each, and `judge/levels.ts --ways` sets it):
 
@@ -104,6 +105,17 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 "Takes for 1 lost" is in money, units and buildings together.
 
 **These battles and those below are older than two repairs.** Its soldiers could not break off a fight: whoever was called home while he fought turned round after twenty seconds at most and attacked again. And America's rockets did not lock on to vehicles: with the lock plain America won 29 of 120 battles against Hard that nobody had turned a number on, and 12 of the same 120 without it.
+
+**With the wells** (since 2 January 2027; the tables above are older). On the nine maps for two by which nothing had been chosen, 288 battles, all twelve armies against all twelve of Hard, and the same 288 by Brutal as it was before:
+
+| Against Hard | Before | With the wells |
+|---|---:|---:|
+| The four of America | 13:78 | 35:57 |
+| The four of China | 19:71 | 36:56 |
+| The four of the GLA | 31:57 | 59:31 |
+| **All** | **63:206** | **130:144** |
+
+Each of the twelve wins more often than before. Against the one who waits 97:45 in place of 61:78, the one who presses 103:40 and 73:70, Medium 125:15 and 105:36 (144 battles each, on the other twelve maps). **How much it is hangs on the map:** on those twelve, where fewer wells lie, some 15 of 100 more against Hard and not 23. And the nine are hard ones: before, it won 22 of 100 there, and 30 on those twelve. By minute 5 it has earned 24,000 in place of 18,600, and Hard 1,200 less.
 
 **The weakest American general** in its hands is plain America or the Superweapon General, which these battles cannot tell apart, and the Laser General is hardly better. The Air Force General is the best of the four, and all four are far behind the other eight. That says something of how Brutal plays them and not of the armies: in the hands of Hard the Superweapon General is the strongest of all twelve, whom Brutal beats in 10 of 100 battles, and plain America and the Air Force General are the two weakest, with 58 and 60. Much hangs on the map too: on one of these fifteen it wins 12 of 100, on another 56.
 

@@ -96,7 +96,7 @@ impl AISkirmishPlayer {
                 || brutal.m_patients.contains(&id)
                 || brutal.m_scout == id
                 || Self::isRaider(w, this, id)
-                || brutal.m_captures.iter().any(|(who, _)| *who == id)
+                || brutal.m_captures.iter().any(|it| it.m_id == id)
                 || brutal.m_troops.iter().any(|troop| troop.m_isComingHome && troop.m_soldiers.contains(&id))
         };
         let mut shooters: Vec<Obj> = Self::soldiers(w, player).into_iter().chain(Player::objects(w, player).filter(isGun)).filter(|it| !isBusy(it)).collect();

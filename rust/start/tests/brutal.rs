@@ -410,3 +410,123 @@ fn for_brutal_a_tank_that_can_also_blow_himself_up_is_a_tank() {
     assert_eq!(worth[1], worth[0], "the one who can blow himself up shoots just as well");
     assert!(worth[2] < 0.5, "a bomb alone is another thing: {worth:?}");
 }
+
+/// A well that pays whoever takes it, and a man who can: it takes him twenty seconds.
+const WELL: &str = "
+SpecialPower Take
+  Enum = SPECIAL_INFANTRY_CAPTURE_BUILDING
+  ReloadTime = 1000
+End
+Upgrade Flags
+  BuildTime = 1
+  BuildCost = 100
+End
+Locomotor Walks
+  Surfaces = GROUND
+  Speed = 20
+  TurnRate = 360
+  Acceleration = 100
+  Braking = 100
+  Appearance = TWO_LEGS
+End
+Weapon Rifle
+  PrimaryDamage = 1
+  AttackRange = 100
+  DamageType = SMALL_ARMS
+  WeaponSpeed = 999999
+  DelayBetweenShots = 1000
+End
+Object Taker
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  BuildCost = 200
+  VisionRange = 200
+  ShroudClearingRange = 200
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
+  GeometryHeight = 10
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Rifle
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = AIUpdateInterface ModuleTag_02
+  End
+  Locomotor = SET_NORMAL Walks
+  Behavior = PhysicsBehavior ModuleTag_03
+    Mass = 5
+  End
+  Behavior = SpecialAbility ModuleTag_04
+    SpecialPowerTemplate = Take
+  End
+  Behavior = SpecialAbilityUpdate ModuleTag_05
+    SpecialPowerTemplate = Take
+    StartAbilityRange = 5
+    PreparationTime = 20000
+  End
+  Behavior = UnpauseSpecialPowerUpgrade ModuleTag_06
+    SpecialPowerTemplate = Take
+    TriggeredBy = Flags
+  End
+End
+Object Well
+  KindOf = STRUCTURE IMMOBILE TECH_BUILDING CAPTURABLE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 20
+  GeometryHeight = 20
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+  Behavior = AutoDepositUpdate ModuleTag_02
+    DepositTiming = 12000
+    DepositAmount = 200
+  End
+End
+";
+/// They set out when their general had learned how, a minute late, and the order to go there lasted twenty seconds: then they went back to what they had been at. And the same one was often sent to look around.
+#[test]
+fn brutal_has_somebody_beside_each_well_when_its_soldiers_learn_to_take_it() {
+    let (mut w, all) = beginWith(WELL, "CB,-1,-1,0,-1:CE,-1,-1,1,-1:X:X:X:X:X:X", 30);
+    let brutal = all[0];
+    seconds(&mut w, 1);
+    let home = w.now(brutal, |w| Player::objects(w, brutal).next().map(|it| *w[it].getPosition()).expect("its house"));
+    let nobody = w.the::<PlayerList>().m_players[0];
+    let put = |w: &mut World, whose: Idx<Player>, name: &[u8], x: f32, y: f32| {
+        w.now(whose, |w| {
+            let kind = w.rules::<Rules>().TheThingFactory.iter().find(|(_, it)| *it.m_nameString == *name).map(|it| it.0).expect("a kind");
+            let team = w[whose].m_defaultTeam;
+            let it = TheThingFactory_newObject(w, kind, team);
+            setPosition(&mut w.be(it), &Coord3D { x: home.x + x, y: home.y + y, ..home });
+            it
+        })
+    };
+    // Farther than somebody comes in twenty seconds
+    let wells = [0.0, 700.0].map(|x| put(&mut w, nobody, b"Well", x, 900.0));
+    let men = [0.0, 30.0, 60.0].map(|x| put(&mut w, brutal, b"Taker", x, 100.0));
+    seconds(&mut w, 70);
+    let near = w.now(brutal, |w| {
+        wells.map(|well| {
+            let at = *w[well].getPosition();
+            men.iter().any(|man| {
+                let it = w[*man].getPosition();
+                (it.x - at.x).abs() < 100.0 && (it.y - at.y).abs() < 100.0
+            })
+        })
+    });
+    assert_eq!(near, [true, true], "nobody waits there");
+    let ai = w[brutal].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).expect("a computer");
+    let flags = w.now(brutal, |w| findUpgrade(w, b"Flags").expect("what they have to have learned").0);
+    // The house falls in which it is being learned: it is asked for once more.
+    w.now(brutal, |w| Player::addUpgrade(w, brutal, flags, UpgradeStatusType::UPGRADE_STATUS_IN_PRODUCTION));
+    seconds(&mut w, 2);
+    w.now(brutal, |w| Player::removeUpgrade(w, brutal, flags));
+    seconds(&mut w, 2);
+    assert_eq!(w[ai].m_brutal.m_learns[..], *b"Flags", "it waits for what nobody learns any more");
+    w.now(brutal, |w| Player::addUpgrade(w, brutal, flags, UpgradeStatusType::UPGRADE_STATUS_COMPLETE));
+    seconds(&mut w, 30);
+    let whose = w.now(brutal, |w| wells.map(|well| Object::getControllingPlayer(w, well)));
+    assert_eq!(whose, [Some(brutal); 2], "it takes them twenty seconds")
+}

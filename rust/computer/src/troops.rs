@@ -11,6 +11,10 @@ use text::AsciiString;
 
 /// Who stands so near to each other fights together.
 const TOGETHER: Real = 350.0;
+const CAPTURE: SpecialPowerType = SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING;
+/// So many seconds somebody may take to capture something, and one more for each so far that he has to go
+const CAPTOR_NEEDS: Real = 90.0;
+const CAPTOR_COMES: Real = 10.0;
 /// Who has been seen so many seconds ago is still there.
 pub(crate) const STILL_THERE: i32 = 8;
 
@@ -103,7 +107,7 @@ impl AISkirmishPlayer {
         id == brutal.m_scout
             || Self::isLed(w, this, id)
             || brutal.m_boards.iter().any(|(who, _)| *who == id)
-            || brutal.m_captures.iter().any(|(who, _)| *who == id)
+            || brutal.m_captures.iter().any(|it| it.m_id == id)
             || brutal.m_patients.contains(&id)
             || brutal.m_troops.iter().any(|troop| troop.m_soldiers.contains(&id))
     }
@@ -161,7 +165,10 @@ impl AISkirmishPlayer {
         w[this].m_brutal.m_troops = troops.into_iter().filter(|troop| !isBack(w, troop)).collect();
         Self::leadFinders(w, this, &finders, &front);
         Self::scout(w, this, &reserve, now);
+        // Nobody gets two orders: who has just set out or looks around is not free any more.
+        let reserve = Self::free(w, this, &reserve);
         Self::capture(w, this, &reserve);
+        let reserve = Self::free(w, this, &reserve);
         Self::man(w, this, &reserve)
     }
     /// Soldiers who shoot far go into what was built for that.
@@ -193,18 +200,29 @@ impl AISkirmishPlayer {
         }
     }
 
-    /// A soldier who can takes the nearest building that belongs to nobody and makes money. First his general has to learn how.
+    /// Soldiers who can take the buildings of the map that belong to nobody and make money, the nearest first, each his own. First their general has to learn how: they go there meanwhile and wait beside it.
     fn capture(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
-        const CAPTURE: SpecialPowerType = SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING;
-        let (player, base) = (w[this].m_player, w[this].m_baseCenter);
-        let captures = std::mem::take(&mut w[this].m_brutal.m_captures);
-        let isAtWork = |(who, _): &(ObjectID, ObjectID)| w.findObjectByID(*who).is_some_and(|it| !w[it].isEffectivelyDead() && !isIdle(w, it));
-        let captures: Vec<(ObjectID, ObjectID)> = captures.into_iter().filter(isAtWork).collect();
-        w[this].m_brutal.m_captures = captures;
+        let (player, base, now) = (w[this].m_player, w[this].m_baseCenter, w.getFrame());
+        let isMany = isManyPlayers(w);
+        let (most, reach) = if isMany { (ways::MANY_CAPTORS(), ways::MANY_OIL()) } else { (ways::CAPTORS(), ways::OIL()) };
         w[this].m_brutal.m_learns = AsciiString::new();
         w[this].m_brutal.m_needsCapturer = false;
-        let isMany = isManyPlayers(w);
-        if w[this].m_brutal.m_captures.len() >= if isMany { ways::MANY_CAPTORS() as usize } else { 2 } {
+        let mut captures = std::mem::take(&mut w[this].m_brutal.m_captures);
+        let isMine = |w: &Now, it: Obj| Object::getControllingPlayer(w, it) == Some(player);
+        captures.retain(|it| {
+            let (who, what) = (w.findObjectByID(it.m_id), w.findObjectByID(it.m_target));
+            who.is_some_and(|who| !w[who].isEffectivelyDead())
+                && what.is_some_and(|what| !isMine(w, what) && Self::seemsNobodys(w, this, what))
+                && it.m_until > now
+        });
+        for it in &captures {
+            let (Some(who), Some(what)) = (w.findObjectByID(it.m_id), w.findObjectByID(it.m_target)) else { continue };
+            // While he raises his flag the ability works by itself and his AI has nothing to do.
+            let isBusy = !isIdle(w, who) || Object_isUsingAbility(w, who, CAPTURE);
+            Self::sendToCapture(w, this, who, what, isBusy)
+        }
+        if captures.len() as Real >= most {
+            w[this].m_brutal.m_captures = captures;
             return;
         }
         let makesMoney = |it: Obj| {
@@ -217,47 +235,67 @@ impl AISkirmishPlayer {
                 && Object::isKindOf(w, *it, KindOfType::KINDOF_CAPTURABLE)
                 && Self::seemsNobodys(w, this, *it)
                 && makesMoney(*it)
-                && !w[this].m_brutal.m_captures.iter().any(|(_, what)| *what == w.getID(*it))
+                && !captures.iter().any(|capture| capture.m_target == w.getID(*it))
                 && Self::mightAround(w, this, at, 400.0) == 0.0
-                && Self::nearestEnemy(w, this, at).is_none_or(|enemy| distSqr(&enemy, at) * ways::OIL() > distSqr(&base, at))
+                && Self::nearestEnemy(w, this, at).is_none_or(|enemy| distSqr(&enemy, at) * reach > distSqr(&base, at))
         };
-        let Some(target) = allObjects(w).filter(isOne).fold(None::<Obj>, |best, it| {
-            if best.is_none_or(|best| distSqr(w[it].getPosition(), &base) < distSqr(w[best].getPosition(), &base)) { Some(it) } else { best }
-        }) else {
-            return;
-        };
+        let mut targets: Vec<Obj> = allObjects(w).filter(isOne).collect();
+        targets.sort_by(|a, b| distSqr(w[*a].getPosition(), &base).total_cmp(&distSqr(w[*b].getPosition(), &base)).then(w.getID(*a).cmp(&w.getID(*b))));
         let can = |w: &Now, it: Obj| w[it].m_specialPowerBits.test(CAPTURE) && w[it].m_containedBy.is_none() && !w[it].isEffectivelyDead();
-        let Some(&soldier) = reserve.iter().find(|it| can(w, **it)) else {
-            let hasOne = Player::objects(w, player).any(|it| can(w, it));
-            w[this].m_brutal.m_needsCapturer = isMany || !hasOne;
-            return;
-        };
-        // What he has to have learned
+        let mut free: Vec<Obj> = reserve.iter().copied().filter(|it| can(w, *it)).collect();
+        for target in targets {
+            if captures.len() as Real >= most {
+                break;
+            }
+            let at = *w[target].getPosition();
+            let far = |it: Obj| distSqr(w[it].getPosition(), &at);
+            let Some(i) = (0..free.len()).min_by(|a, b| far(free[*a]).total_cmp(&far(free[*b])).then(a.cmp(b))) else {
+                // Who is out with others or looks around captures nothing. Who is still in line will.
+                w[this].m_brutal.m_needsCapturer = isMany || !Player::objects(w, player).any(|it| Self::trainsCapturer(w, it));
+                break;
+            };
+            let soldier = free.remove(i);
+            let m_until = now + ((CAPTOR_NEEDS + Sqrt(far(soldier)) / CAPTOR_COMES) * stepsPerSecond(w) as Real) as u32;
+            captures.push(Captor { m_id: w.getID(soldier), m_target: w.getID(target), m_until });
+            Self::sendToCapture(w, this, soldier, target, false)
+        }
+        w[this].m_brutal.m_captures = captures
+    }
+    /// The power by which one of this kind takes a building, or what his general has to learn for it first
+    fn toLearn(w: &W, this: Idx<AISkirmishPlayer>, thing: ThingTemplateRef) -> std::result::Result<Option<SpecialPowerTemplateRef>, AsciiString> {
+        let (player, datas) = (w[this].m_player, &rules(w).moduleDatas);
+        let modules = rules(w).thing(thing).m_behaviorModuleInfo.iter().filter_map(|module| datas.find::<UnpauseSpecialPowerUpgradeModuleData>(module.data));
         let mut power = None;
-        for module in &Object::getTemplate(w, soldier).m_behaviorModuleInfo {
-            let datas = &rules(w).moduleDatas;
-            if let Some(data) =
-                datas.find::<UnpauseSpecialPowerUpgradeModuleData>(module.data).filter(|data| rules(w).specialPower(data.m_specialPower).m_type == CAPTURE)
-            {
-                let missing = data
-                    .m_upgradeMuxData
-                    .m_activationUpgradeNames
-                    .iter()
-                    .find(|name| findUpgrade(w, name).is_some_and(|(_, upgrade)| !w[player].hasUpgradeComplete(upgrade.m_upgradeMask)));
-                if let Some(missing) = missing.cloned() {
-                    w[this].m_brutal.m_learns = missing;
-                    return;
+        for data in modules.filter(|data| rules(w).specialPower(data.m_specialPower).m_type == CAPTURE) {
+            let isMissing = |name: &&AsciiString| findUpgrade(w, name).is_some_and(|(_, upgrade)| !w[player].hasUpgradeComplete(upgrade.m_upgradeMask));
+            if let Some(missing) = data.m_upgradeMuxData.m_activationUpgradeNames.iter().find(isMissing) {
+                return Err(missing.clone());
+            }
+            power = Some(data.m_specialPower)
+        }
+        Ok(power)
+    }
+    /// He takes it, or as long as his general has not learned how he goes there and waits beside it.
+    fn sendToCapture(w: &mut Now, this: Idx<AISkirmishPlayer>, soldier: Obj, target: Obj, isBusy: bool) {
+        match Self::toLearn(w, this, w[soldier].m_template) {
+            Err(missing) => {
+                w[this].m_brutal.m_learns = missing;
+                let (at, from) = (*w[target].getPosition(), *w[soldier].getPosition());
+                let beside = w[target].m_geometryInfo.getBoundingCircleRadius() + 30.0;
+                if !isBusy && !within2D(&at, &from, beside + 40.0) {
+                    // Who is on his way to somewhere else would go on with that after twenty seconds.
+                    order(w, soldier, AICommandParms::new(AICommandType::AICMD_IDLE, CommandSourceType::CMD_FROM_AI));
+                    moveTo(w, soldier, &towards(&at, &from, beside))
                 }
-                power = Some(data.m_specialPower)
+            }
+            Ok(power) => {
+                // Its button stays grey for some seconds after that.
+                if let Some(power) = power.filter(|power| !isBusy && SpecialPowerModule_isReady(w, soldier, *power)) {
+                    let id = rules(w).specialPower(power).m_id;
+                    AIGroup_groupDoSpecialPowerAtObject(w, &[soldier], id, target, 0)
+                }
             }
         }
-        let Some(power) = power else { return };
-        let (id, ids) = (rules(w).specialPower(power).m_id, (w.getID(soldier), w.getID(target)));
-        if !SpecialPowerModule_isReady(w, soldier, power) {
-            return;
-        }
-        w[this].m_brutal.m_captures.push(ids);
-        AIGroup_groupDoSpecialPowerAtObject(w, &[soldier], id, target, 0)
     }
 
     /// Somebody has been seen near one of its buildings: all who are at home go there, if they are not too few. False: nobody is there.
