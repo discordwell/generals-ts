@@ -816,7 +816,8 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
 
     const isSeen = Crate.rows !== null && (this.m_doWaterGrid || isWaterSeen(rinfo.Camera))
     if (isSeen) Crate.rows!.water(true)
-    switch (this.m_waterType) {
+    // Not in the C++: what is out of sight is not worked out. It has waves in a pause too, and nobody would know that the picture stands still.
+    if (isSeen || Crate.rows === null || this.m_waterType === WATER_TYPE_2_PVSHADER) switch (this.m_waterType) {
       case WATER_TYPE_0_TRANSLUCENT:
       case WATER_TYPE_3_GRIDMESH:
         // Draw the water surface as a bunch of alpha blended tiles covering areas where water is visible

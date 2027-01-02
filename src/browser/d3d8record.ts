@@ -18,6 +18,7 @@ import { checksum } from './checksum.ts'
 import { defaultStates, Direct3D8, type Screen, usable } from './d3d8.ts'
 import { type Card, type Look, OP, type PictureTime, type Tape, type ToEngine } from './d3d8tape.ts'
 import { Places } from './places.ts'
+import { Rest } from './rest.ts'
 
 const PIECE = 1 << 20
 /** So many tapes are on their way at once, and pieces for these stay, as many as the largest of the last ones had. A battle has 2 to 6 in each. While a map loads there are many more, which go. */
@@ -48,6 +49,8 @@ export class Recorder {
   at = 0
   /** What the other worker says of its card. */
   cooperative: HRESULT = D3D_OK
+  /** Whether a tape would show anything new. */
+  readonly rest = new Rest()
   private used = PIECE
   private readonly freeWords: ArrayBuffer[] = []
   private readonly freePieces: ArrayBuffer[] = []
@@ -79,7 +82,9 @@ export class Recorder {
     this.piece = this.pieces.length - 1
     this.at = this.used
     this.used += bytes
-    return this.pieces[this.piece]!
+    const piece = this.pieces[this.piece]!
+    if (this.rest.isClean) piece.u8.fill(0, this.at, this.at + bytes)
+    return piece
   }
   private large(bytes: number): ArrayBuffer {
     const at = this.freeLarge.findIndex(({ memory: { byteLength } }) => byteLength >= bytes && byteLength <= 2 * bytes)
@@ -97,6 +102,13 @@ export class Recorder {
     this.tapes++
     while (this.freeLarge.length > 0 && this.freeLarge[0]!.since + WAITS < this.tapes) giveBack(this.freeLarge.shift()!.memory)
     return tape
+  }
+  /** Nobody needs to see what is on it, and it begins anew. */
+  again(): void {
+    for (const { u8 } of this.pieces) if (u8.byteLength === PIECE) this.freePieces.push(u8.buffer as ArrayBuffer)
+    this.count = this.bytes = 0
+    this.pieces = []
+    this.used = PIECE
   }
   /** More than MOST is on the tape, and no picture is being drawn: then what there is may go. */
   onFull = (): void => {}
@@ -626,7 +638,9 @@ export class RecordingDevice implements IDirect3DDevice8 {
   }
   Present(): HRESULT {
     this.flush()
-    this.hand(this.tape.take(this.time()))
+    const { tape } = this, time = this.time(), news = time.isAtOnce || time.isRehearsal ? 'much' : tape.rest.look(tape, performance.now())
+    if (news === 'none') tape.again()
+    else this.hand(tape.take({ ...time, isCalm: news === 'calm' }))
     this.begin()
     this.d3d.screen.present()
     return D3D_OK

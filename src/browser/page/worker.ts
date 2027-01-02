@@ -25,6 +25,7 @@ import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { letWait, letWaitForProgram, playsNow } from '../waits.ts'
 import { KeptFiles } from '../stored.ts'
+import type { Rest } from '../rest.ts'
 import { isUnseen, shownOf, Sparing, TELLS } from '../sparing.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
@@ -244,6 +245,18 @@ async function meetPainter(port: MessagePort): Promise<Card | null> {
 }
 /** Whether the worker that draws has pictures enough that nobody has seen yet. */
 let isPainterBehind = (): boolean => false
+/** Whether the picture shows anything new, where another worker draws it. */
+let rest: Rest | null = null
+/** So many milliseconds a round waits for the next one while nothing changes, in a pause or a menu, and nobody touches anything. In a room others may say something. */
+const RESTS = 100
+const mayRest = (): boolean => !(G.TheNetwork ?? G.TheLAN ?? guest ?? many) && !isUnlimited()
+const rests = (): boolean => rest?.isStill === true && mayRest()
+/** Somebody has touched mouse or keys, or the page is another one than before. He sees what comes of it in the next round, and that one comes now. */
+function touched(): void {
+  const wasResting = rests()
+  rest?.touch(performance.now())
+  if (wasResting && isDivided) ownRound()
+}
 /** So many milliseconds may still be read ahead until a picture of the game was shown. What is read goes to the worker that draws, and while that one takes it in nobody sees a picture. */
 let mayRead = Infinity
 let shown = 0
@@ -315,12 +328,15 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     const way = linkTo(painter!), ours = await pageModels()
     let drawn = 0
     const recorder = installRecorder({ canvas, desktop: { Width: width, Height: height }, present() {
-      drawn++
       if (!engine || !G.TheGameLogic!.isLoadingMap()) return
       tellPage()
       link.send('alive') // The page gets no picture from here, and would take the game for dead.
-    } }, card, timeOfPicture, tape => way.send('tape', tape, [tape.words, ...tape.pieces]), look => way.send('look', look))
+    } }, card, timeOfPicture, tape => {
+      if (tape.time) drawn++
+      way.send('tape', tape, [tape.words, ...tape.pieces])
+    }, look => way.send('look', look))
     if (card.hasCrate) installRows(recorder, ours)
+    rest = recorder.rest
     way.on<ToEngine['returned']>('returned', used => recorder.back(used))
     way.on<ToEngine['shown']>('shown', ({ pictures, every }) => {
       shown = pictures
@@ -1033,7 +1049,9 @@ function ownRound(): void {
     garbage.look(isReading, isInMenu())
     const stands = still.behind(G.TheGameLogic?.getFrame() ?? -1)
     const next = isUnlimited() ? (stands ? now + STEP / 2 : 0) : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? untilNext() : Math.max(UNSEEN, untilNext()))) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
-    const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()
+    const isResting = rests()
+    if (isResting) pacer.forgive()
+    const wait = !engine || isStill ? UNSEEN / 4 : isResting ? RESTS : next - performance.now()
     // Rounds that follow each other at once let no timer in: now and then they wait for those.
     if (wait > 1 || ++atOnce % 4 === 0) nextRound = setTimeout(ownRound, Math.max(0, wait))
     else again.port2.postMessage(null)
@@ -1048,10 +1066,20 @@ const STEP = 1000 / 60
 let lastUnseen = 0
 /** So many times this thread was free and no picture was wanted. Milliseconds would say the same of a machine that is only busy. */
 let quiet = 0
-setInterval(() => {
-  const now = performance.now()
-  if (++quiet * STEP < UNSEEN && !WinMainFile.IsIconic) return
-  if (!engine || !(G.TheNetwork ?? G.TheLAN ?? guest) || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
+/** As long as somebody sees the page nobody has to look sixty times a second whether he does. */
+const SELDOM = 3
+let looks = 0, looking: ReturnType<typeof setInterval> | undefined
+/** From now on once in so many steps. */
+function lookEach(steps: number): void {
+  if (steps === looks) return
+  looks = steps
+  clearInterval(looking)
+  looking = setInterval(lookWhoSees, steps * STEP)
+}
+function lookWhoSees(): void {
+  const now = performance.now(), isSeen = (quiet += looks) * STEP < UNSEEN && !WinMainFile.IsIconic
+  lookEach(isSeen ? SELDOM : 1)
+  if (isSeen || !engine || !(G.TheNetwork ?? G.TheLAN ?? guest) || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
   lastUnseen = now
   run(running => {
     guest?.update(now)
@@ -1059,7 +1087,8 @@ setInterval(() => {
     running.updateUnseen()
     faults.round()
   })
-}, STEP)
+}
+lookEach(SELDOM)
 
 if (canStayAwake) letWait(new URL(WAITS, self.location.href))
 neverIdle(() => engine !== null && G.TheGameLogic?.isInGame() === true && quiet * STEP < 20 * UNSEEN, playsNow) // A slow machine shows few pictures, and that is seen too.
@@ -1097,7 +1126,7 @@ function failed(error: unknown): void {
 if (!readsBack()) link.send('unable', 'texts')
 else if (asked.get('eyes') !== 'blind') void drawsHere().then(is => is || link.send('unable', 'pictures'))
 
-startInput(link, () => run(running => running.hearPlayer()))
+startInput(link, () => run(running => running.hearPlayer()), touched)
 if (hasEyes) {
   // For tools/play.ts and tools/evening: a question arrives between two frames of the engine.
   link.on<{ id: number; code: string }>('ask', ({ id, code }) => {
@@ -1155,6 +1184,7 @@ link.on<{ width: number; height: number; lines: number }>('size', size => {
   if (chosenResolution(XferDisk.files, RTS.GENERALS) !== null) return
   Engine.Comfort.m_screenLines = size.lines
   wanted = size
+  touched()
 })
 link.on<boolean>('hidden', isHidden => {
   putAway.hide(isHidden)
@@ -1170,6 +1200,9 @@ link.on<boolean>('hidden', isHidden => {
     }
   }
   WinMainFile.IsIconic = isHidden
-  if (!isHidden) G.TheFramePacer?.forgive() // What a game alone has not played meanwhile it need not catch up.
+  if (!isHidden) {
+    G.TheFramePacer?.forgive() // What a game alone has not played meanwhile it need not catch up.
+    touched()
+  }
   focus(hasFocus)
 })

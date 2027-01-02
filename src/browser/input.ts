@@ -64,8 +64,8 @@ const Buttons = [
 /** A pixel that was divided by the size comes back as itself, though the part is not exact. */
 const pixelOf = (part: number, size: number): number => Math.min(Math.floor(part * size + 1e-6), size - 1)
 
-/** `onPress` is called behind each button and each key. */
-export function startInput(link: Link, onPress: () => void): void {
+/** `onPress` is called behind each button and each key, and `onTouch` behind whatever the player does. */
+export function startInput(link: Link, onPress: () => void, onTouch: () => void = () => {}): void {
   const send = (message: PointerMessage, transfer: Transferable[] = []): void => link.send('pointer', message, transfer)
   const keyboard = new KeyboardDevice()
   const cursors = new Map<string, LoadedCursor>()
@@ -106,6 +106,10 @@ export function startInput(link: Link, onPress: () => void): void {
   DInput.DirectInput8Create = () => ({ CreateDevice: () => keyboard, Release: () => 0 })
 
   link.on<InputMessage>('input', message => {
+    hear(message)
+    onTouch()
+  })
+  const hear = (message: InputMessage): void => {
     if (message.kind === 'key') {
       const { key, isDown, letter } = message
       if (isDown) meant.set(key, letter ? keyOfLetter(letter, key) : key)
@@ -145,7 +149,7 @@ export function startInput(link: Link, onPress: () => void): void {
       PostMessage(Buttons[message.button]![message.action], 0, place, time)
       onPress()
     }
-  })
+  }
 }
 
 /**

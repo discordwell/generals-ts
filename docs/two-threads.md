@@ -75,6 +75,25 @@ A tape has 0.6 MB with a base in the picture and 2 to 6 MB in a battle. Most of 
 
 Nothing else crosses the cut: the page sends mouse and keys to the engine's worker as before, and picking asks the camera and the models that the engine has.
 
+## A quiet machine
+
+Where little happens little is done, and nobody waits for anything longer. `src/browser/rest.ts` holds each tape against the one before, word by word, as soon as nobody has touched mouse or keys for a second. Of what it finds there are three:
+
+| | When | What is done |
+|---|---|---|
+| The same | Behind Escape, and in a menu without a battle behind it | The tape is not handed over and nothing is drawn. After a second the engine looks ten times a second whether something has changed, and the page asks fifteen times a second for a picture |
+| Calm | For a second only clouds, flags, smoke, trees, water and the radar have moved, and nobody has touched anything for ten | 30 pictures a second, as many as in 2003, and the page asks for no more |
+| All else | Somebody goes, turns, shoots, is hit or bursts, the camera moves, or somebody touches something | As ever. No tape is looked at while somebody plays, and in a battle one in thirty |
+
+- **The first tape on which something happens is drawn with the next turn of the screen,** and whoever touches something has the next round of the engine at once. From a click to the picture it takes as long as before: 33 ms in the middle on a rented machine, by turns with a page that never rests.
+- **The rules go on as ever,** 60 steps a second in a game by Optimized. Only what is seen rests.
+- **A card that has little to do takes its time,** so what a picture costs says nothing while it is calm, and the better graphics stay as they are.
+- **Nobody fills all of what he locks for his vertices,** and a piece of memory that comes back has its old contents. So while the engine looks, what is locked is empty.
+- **Water and waves that are out of sight are not worked out.** They go on in a pause, as in the original, and no picture would be the same on a map with a shore.
+- **The browser works for each picture that a page asks for,** also when nothing is drawn. So the worker that draws says in how many turns of the screen it wants the next tick (`wants` in `picture.ts`), and sends a letter when it wants one sooner.
+
+`node tools/quiet.ts FOLDER` says what each thread takes, from the start page to a fight, and what the card is given. `--restless` is the same without all this.
+
 ## What nobody sees
 
 In a battle of 1,000 against 1,000 some 400 units are in the picture. For the others the engine's worker only notes where they are.

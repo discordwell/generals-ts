@@ -153,6 +153,8 @@ export interface PictureTime {
   isAtOnce: boolean
   /** Nobody shall see it: the card gets what the first picture of a game needs, while the loading screen stands. */
   isRehearsal?: boolean
+  /** Nobody has touched mouse or keys for a while, and only clouds, flags, smoke and water go on: 30 pictures a second are enough (rest.ts). */
+  isCalm?: boolean
   /** Is each move of the camera told by a letter of its own? Else it goes with the tapes, as in a scene that a script directs, or behind somebody whom it follows. */
   isCameraTold: boolean
 }

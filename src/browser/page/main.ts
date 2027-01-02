@@ -514,7 +514,20 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   const brush = painter && linkTo(painter)
   let isPainted = true
   brush?.on<string>('failed', message => hasEnded || end({ message: 'The game stopped with an error.', details: message }))
-  brush?.on('ticked', () => void (isPainted = true))
+  brush?.on<number>('ticked', turns => {
+    isPainted = true
+    wanted = turns
+  })
+  // While little happens the worker that draws wants a tick in so many turns of the screen alone: to ask for each of them keeps a browser busy, also when nothing is drawn.
+  let wanted = 1, sleeps: ReturnType<typeof setTimeout> | undefined
+  const wake = (): void => {
+    wanted = 1
+    if (sleeps === undefined) return
+    clearTimeout(sleeps)
+    sleeps = undefined
+    requestAnimationFrame(tick)
+  }
+  brush?.on('wake', wake)
   brush?.on('borne', rememberBorne)
   // A tool wants the size that it has asked for. ?spare: for whoever looks at this.
   if (!DEVELOPMENT || new URLSearchParams(location.search).has('spare')) brush?.on('too many points', () => void (!hasEnded && takePoints() && link.send('size', sizeOfPicture())))
@@ -665,6 +678,8 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     }, 400)
   }
   const stepOf = watchScreen()
+  /** From one picture of the screen to the next, and whether some were slept through before this one */
+  let step = 1000 / 60, hasSlept = false
   let ratio = devicePixelRatio
   const tick = (time: number): void => {
     if (hasEnded) return
@@ -674,7 +689,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
       brush?.send('graphics', graphicsOf(settings))
     }
     ratio = devicePixelRatio
-    const step = stepOf(time)
+    if (!hasSlept) step = stepOf(time)
     if (isAnswered) {
       isAnswered = false
       link.send('tick', { time, step } satisfies Tick)
@@ -683,13 +698,20 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
       isPainted = false
       brush.send('tick', { time, step } satisfies Tick)
     }
-    requestAnimationFrame(tick)
+    hasSlept = wanted > 1
+    if (!hasSlept) return void requestAnimationFrame(tick)
+    // A little behind the picture before the one that is meant
+    sleeps = setTimeout(() => {
+      sleeps = undefined
+      requestAnimationFrame(tick)
+    }, (wanted - 1) * step + 2)
   }
   requestAnimationFrame(tick)
   const resized = new ResizeObserver(resize)
   resized.observe(element('stage'))
   const { signal } = ended
   signal.addEventListener('abort', () => resized.disconnect())
+  for (const touch of ['mousemove', 'mousedown', 'wheel', 'keydown'] as const) addEventListener(touch, wake, { signal, capture: true, passive: true })
   addEventListener('focus', () => link.send('focus', true), { signal })
   addEventListener('blur', () => link.send('focus', false), { signal })
   let awake: Promise<WakeLockSentinel | null> | null = null

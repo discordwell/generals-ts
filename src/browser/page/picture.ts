@@ -33,6 +33,13 @@ self.addEventListener('unhandledrejection', event => failed(event.reason))
 // The worker that draws starts more of this script, which only paint.
 link.on<Order>('paint', order => void crate?.then(module => module && paintHere(link, module, order)))
 
+/** Pictures a second while only what goes on by itself moves, and nobody has touched anything for a while (rest.ts) */
+const CALM = 30
+/** So many times a second the page asks for a picture at least. Where nothing changes there is none, and the browser has all the less to do. The engine has to hear that somebody sees the page: UNSEEN in worker.ts. */
+const ASKED = 15
+/** Nothing has come for so many milliseconds. */
+const STILL = 250
+
 const KEPT = 600
 /** Of the last pictures and tapes: milliseconds of a picture, until the card had drawn it, of taking a tape in, megabytes of a tape, draws. */
 const times = { pictures: [] as number[], card: [] as number[], takes: [] as number[], megabytes: [] as number[], draws: [] as number[] }
@@ -93,6 +100,18 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   let isOther = false
   const even = new Even()
   let isSettled = true, isNew = false, taken = 0, lastDrawn = -Infinity, tickedAt = 0, between = 1000 / 60
+  /** Larger pictures or models of ours were on their way when the last picture was drawn. */
+  let isComing = false
+  /** As the newest tape says, until the camera moves. */
+  let isCalm = false
+  /** So many turns of the screen the page waits from one tick to the next, and when something has come last. */
+  let wants = 1, heard = 0
+  /** Something has come that shall be seen in the next turn. */
+  const wake = (): void => {
+    heard = performance.now()
+    isSettled = false
+    if (wants > 1 && !isCalm) link.send('wake')
+  }
   /** Tools on a machine without a graphics card draw only the pictures that somebody asks for (tools/play.ts). All else goes on as if they were drawn. */
   let isAsked = true, drawn = 0
   const shown = (every: number): void => {
@@ -102,7 +121,8 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   engine.on<Tape>('tape', tape => {
     engineBehind = Math.min(engineBehind, performance.now() - tape.sent)
     turns.add(tape)
-    isSettled = false
+    isCalm &&= tape.time?.isCalm === true
+    wake()
     // The engine waits for it, also while the page is hidden and nobody wants a picture.
     if (tape.time?.isRehearsal) takeTapes()
   })
@@ -125,7 +145,8 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   engine.on<Look>('look', look => {
     engineBehind = Math.min(engineBehind, performance.now() - look.sent)
     camera.hear(look)
-    isSettled = false
+    isCalm = false
+    wake()
   })
   engine.on<ToPainter['spared']>('spared', now => {
     spared = now
@@ -154,6 +175,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
       keep(times.takes, performance.now() - begun)
       keep(times.megabytes, (tape.bytes + 4 * tape.count) / 1e6)
       if (tape.time === null) continue
+      isCalm = tape.time.isCalm === true
       taken++
       isNew = true
     }
@@ -162,7 +184,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     const now = performance.now()
     pageBehind = Math.min(pageBehind, now - time)
     // A tick comes when the one before is answered, so this is how soon pictures can follow each other.
-    between += (Math.min(now - tickedAt, 250) - between) / 30
+    if (wants === 1) between += (Math.min(now - tickedAt, 250) - between) / 30
     tickedAt = now
     if (engineBehind < Infinity) {
       turns.tick(time + pageBehind - engineBehind)
@@ -172,7 +194,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     const what = player.tape?.time
     // Every picture of the screen, or every second, third, so that all stand equally long.
     const every = Math.max(even.turns, everyOf(step, pictures, spared.pictures)), sixty = sixtyOf(step), { enhance, strength } = graphics.next(tried ?? chosen, now)
-    const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork)
+    const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork || isComing)
     if (!isAsked) {
       // The crate has to know who is in sight and how much of the better graphics is on, or no sand lies on what stands, and no powder hangs behind who drives.
       if (isDue && !player.isRehearsing) {
@@ -182,27 +204,29 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
       graphics.rest()
       shown(every)
     } else if (!isDue || player.isRehearsing && now < nextLoading) graphics.rest()
-    else if (isPictureDue(now, lastDrawn, every, step)) {
+    else if (isPictureDue(now, lastDrawn, isCalm ? Math.max(every, everyOf(step, CALM, Infinity)) : every, step)) {
       lastDrawn = now
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
       if (!what.isAtOnce && isOther) (even.begin(), graphics.begin())
       isOther = what.isAtOnce
-      graphics.draw(() => player.draw(turns.phase, sight), Math.max(every, sixty) * step, every < sixty, player.larger?.isMaking)
+      graphics.draw(() => player.draw(turns.phase, sight), Math.max(every, sixty) * step, every < sixty, player.larger?.isMaking, isCalm)
       isSettled = turns.isSettled && camera.isSettled
+      isComing = (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0) > 0
       const took = performance.now() - now
       nextLoading = now + took + Math.min(LOADING_SHARE * took, LONGEST_LOADING)
       keep(times.pictures, took)
       keep(times.draws, player.counts.draws)
       drawn++
       shown(every)
-      isDrawn = !player.isRehearsing && !what.isAtOnce
+      isDrawn = !player.isRehearsing && !what.isAtOnce && !isCalm
     }
     work += performance.now() - now
     if (isDrawn) even.took({ worker: work, card: graphics.took, isLate: (graphics.waited ?? 0) > (every + 0.5) * step }, step, now, player.larger?.isMaking)
     if (isDrawn || !isDue) work = 0
     isDrawn = false
-    link.send('ticked')
+    wants = !isDue && now - heard > STILL ? everyOf(step, ASKED, Infinity) : isCalm ? everyOf(step, CALM, Infinity) : 1
+    link.send('ticked', wants)
   })
   if (DEVELOPMENT) Object.assign(self, { turns, choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, count, isSettled: () => isAsked ? isSettled : turns.isSettled && camera.isSettled, asks: (is: boolean) => (isAsked = is, drawn), clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }), even })
 

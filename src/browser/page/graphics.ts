@@ -45,6 +45,8 @@ const LONGEST = 15_000
 /** So many times as long as it should be from one picture to the next is late. */
 const LATE = 1.2
 const BUSY = 0.6
+/** So many milliseconds a card may need until it is as quick as before. */
+const WAKES = 500
 
 export class Graphics {
   private readonly gl: WebGL2RenderingContext
@@ -71,6 +73,7 @@ export class Graphics {
   private drawn = 0
   private last = 0
   private since = 0
+  private wakes = 0
   /** What the last picture had, and what those have that come until all is there that the player has chosen since */
   private shown: Next | null = null
   private held: { as: Next; until: number } | null = null
@@ -148,9 +151,14 @@ export class Graphics {
   }
   /** Nothing has changed since the last picture, so none is drawn, and the next one is not late. */
   rest(): void { this.drawn = 0 }
-  /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds that it may take to the next one before something of the graphics goes: those of some 60 a second, also when more come (`isQuick`). `isMaking`: larger pictures are being made beside it. */
-  draw(draw: () => void, between: number, isQuick: boolean, isMaking = false): void {
+  /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds that it may take to the next one before something of the graphics goes: those of some 60 a second, also when more come (`isQuick`). `isMaking`: larger pictures are being made beside it. `isCalm`: there are fewer of them on purpose, and a card that has little to do takes its time: what it needs says nothing then, nor for a moment behind it. */
+  draw(draw: () => void, between: number, isQuick: boolean, isMaking = false, isCalm = false): void {
     const now = performance.now()
+    if (isCalm) this.wakes = now + WAKES
+    if (now < this.wakes) {
+      this.drawn = 0
+      return draw()
+    }
     this.isQuick = isQuick
     this.isMaking = isMaking
     this.between = between

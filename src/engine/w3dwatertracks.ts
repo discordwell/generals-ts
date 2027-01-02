@@ -27,7 +27,7 @@ import {
   D3DTSS_ALPHAOP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTS_WORLD, D3DCMP_EQUAL, D3DCMP_LESSEQUAL, D3D_OK, DX8IndexBufferClass, DX8VertexBufferClass,
   DX8VertexBufferClass_UsageType, DX8Wrapper, DX8_FVF_XYZDUV1, File_access, File_seekMode, G, IndexBufferClass_WriteLockClass, Matrix3D, PI, REAL_TO_INT, ShaderClass, ShaderClass_CullModeType,
   SphereClass, Vector2, Vector3, VertexMaterialClass, VertexFormatXYZDUV1, VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager, type RenderInfoClass, type TextureClass,
-  type WaterTransparencySetting, ref,
+  type WaterTransparencySetting, ref, type CameraClass, Crate,
 } from './all.ts'
 
 const fround = Math.fround
@@ -208,6 +208,9 @@ export class WaterTracksObj {
     return true // assume we had an update
   }
 
+  /** As `render` has it: behind its end a wave begins anew. */
+  passUnseen(): void { if (this.m_elapsedMs >= this.m_totalMs && (this.m_type === waveType.WaveTypeStationary || this.m_elapsedMs >= this.m_timeToReachBeach)) this.m_elapsedMs = 0 }
+
   /** Writes the corners of the object in it's current state, from vertex batchStart on. */
   render(vb: D3DPOINTER, batchStart: number): void {
     const { m_perpDir, m_startPos, m_timeToReachBeach, m_timeToStop, m_waveFinalWidth } = this
@@ -293,6 +296,7 @@ export class WaterTracksObj {
 }
 
 const vertices = new D3DPOINTER()
+const reach = new SphereClass()
 const identity = new Matrix3D(true)
 
 /** Keeps track of all the waves, reuses them when they expire, and draws them. */
@@ -477,6 +481,7 @@ export class WaterTracksRenderSystem {
     rinfo.Camera.Apply()
 
     if (!this.m_usedModules || ShaderClass.Is_Backface_Culling_Inverted()) return // don't render track marks in reflections.
+    if (Crate.rows !== null && !this.areSeen(rinfo.Camera)) return
 
     DX8Wrapper.Set_Transform_D3DTRANSFORMSTATETYPE_Matrix3D(D3DTS_WORLD, identity) // position the water surface
 
@@ -533,6 +538,22 @@ export class WaterTracksRenderSystem {
       DX8Wrapper.Set_DX8_Texture_Stage_State(1, D3DTSS_COLOROP, D3DTOP_DISABLE) // this line and the next are a repair of the reference
       DX8Wrapper.Set_DX8_Texture_Stage_State(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE)
     }
+  }
+
+  /** Not in the C++: whether one of the waves may be in the picture. They have no pause, and without this no picture would be as the one before on a map with a shore. Of those out of sight only the time goes on. */
+  private areSeen(camera: CameraClass): boolean {
+    let areSeen = false
+    for (let mod = this.m_usedModules; mod; mod = mod.m_nextSystem) {
+      if (!areSeen) {
+        const { m_startPos: { X, Y }, m_waveDistance, m_waveFinalHeight, m_waveFinalWidth } = mod
+        G.TheTerrainLogic!.isUnderwater(X, Y, waterHeight)
+        reach.Center.Set(X, Y, waterHeight.value)
+        reach.Radius = m_waveDistance + 2 * m_waveFinalHeight + m_waveFinalWidth
+        areSeen = !camera.Cull_Sphere(reach)
+      }
+      mod.passUnseen()
+    }
+    return areSeen
   }
 
   findTrack(start: Vector2, end: Vector2, type: waveType): WaterTracksObj | null {

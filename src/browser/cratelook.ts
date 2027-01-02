@@ -14,7 +14,8 @@ export const SET = { MAP: 0, INFANTRY: 1, REMEMBERED: 2 } as const
 const TURN = 0, MOVE = 3, HIDE_MESH = 7
 /** `Unit::hidden` */
 const MESHES_WITH_A_BIT = 32
-const HEAD_WORDS = 8, UNIT_WORDS = 20, CONTROL_WORDS = 2, LIGHT_WORDS = 12
+export const HEAD_WORDS = 8, UNIT_WORDS = 20
+const CONTROL_WORDS = 2, LIGHT_WORDS = 12
 const MAGIC = 0x64726102
 
 /** What Direct3D's lights and the player's view say of it. Its shadow ends so far below it, and the sun stands so high for that at least, as a tangent. */
