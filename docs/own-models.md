@@ -81,7 +81,7 @@ Pictures are packed already and stay as they are.
 - **One program writes it,** `tools/models/store.ts`. Several may do so in the same minute: who pushes says from which state of the branch he began, and if that is no longer the one he begins anew. What `main`, `built`, `stable`, the download or a page for relays names stays, and for a day
   what none of them names any more. The rest goes.
 - **Nothing is pushed unseen.** Before it `put` looks at each model as `check.ts` does, and holds each picture against all pictures of both games. In `models/towns/` a house in one of its states has at most 500 KB before it is packed (most need far less: a castle or a stadium is what the number is for), a picture that houses share 1.5 MB and 1,024 points on a side, and the houses that
-  stand on one map 20 MB with all their states and pictures. It says in words what is wrong.
+  stand on one map 24 MB with all their states and pictures. It says in words what is wrong.
 
       node tools/models/store.ts put GAME models/towns/*        looks, pushes, and writes the list, which is then committed
       node tools/models/store.ts get                            brings all of it into models/, to work on and for --models models/towns

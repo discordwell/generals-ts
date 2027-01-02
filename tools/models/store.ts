@@ -97,7 +97,7 @@ const MB = 1_000_000
 /** A house in one of its states, a picture that many share, and how many points that has on a side. */
 const MOST = { house: 500_000, picture: 1.5 * MB, points: 1024 }
 /** The houses that stand on one map, with their pictures and in all their states */
-const MOST_ON_A_MAP = 20 * MB
+const MOST_ON_A_MAP = 24 * MB
 
 function known(bytes: Uint8Array): PictureSize & { bytes: Uint8Array } {
   const size = pictureSize(bytes)
