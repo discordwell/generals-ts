@@ -4,6 +4,7 @@ import { COUNTRIES, type CountryName, countryOf, isCountry } from '../../../edit
 import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from '../../../editor/deeds.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import { outcome, type Played } from '../../../editor/trace.ts'
+import { LIMITED, readLimit, writeLimit } from '../../../engine/prorules.ts'
 import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Thing, type Value } from '../../../editor/map.ts'
 import { besideOf, readMap, writeMap } from '../../../editor/mapfile.ts'
 import { namesOf, rename, textOf } from '../../../editor/names.ts'
@@ -653,10 +654,21 @@ export class Editor implements Desk {
     for (const at of seen) for (const { from, to } of map.links.values()) if (from === at || to === at) [from, to].forEach(one => seen.add(one))
     this.setProp([...seen].flatMap(at => points.get(at) ?? []), key, name === '' ? null : name)
   }
+  /** What each player may build there at most, where the pro rule for it is on (docs/maps.md). It stands in the name. */
+  private limitOf(name: string, call: (name: string) => unknown): Node[] {
+    const limit = readLimit(name), what = choice([['', 'None'], ...LIMITED.map((it): [string, string] => [it, `${it[0]!.toUpperCase()}${it.slice(1)}`])], limit?.what ?? '', chosen => {
+      const kind = LIMITED.find(it => it === chosen)
+      call(kind ? writeLimit({ most: limit?.most ?? 2, what: kind, place: limit?.place ?? name }) : limit?.place || 'Area 1')
+    })
+    what.title = 'What each player may build here, in a match with the pro rule "Limits of this map"'
+    return [field('Limit', what), ...(limit ? [field('At most', text(String(limit.most), to => /^\d{1,2}$/.test(to.trim()) && call(writeLimit({ ...limit, most: Number(to) })), { type: 'number' }))] : [])]
+  }
   private ofArea(area: Area): Node[] {
     const { map } = this.doc, set = (name: string, is: Area): void => this.doc.do(name, [{ in: 'areas', was: area, is }])
+    const call = (name: string): unknown => name.trim() !== '' && this.doc.do('Name', rename(map, 'area', area.name, freeName(placeNames(map), name.trim())))
     return [make('h2', { textContent: area.isWater ? 'Water' : 'Area' }), make('small', { textContent: `${area.points.length} corners` }),
-      field('Name', text(area.name, name => name.trim() !== '' && this.doc.do('Name', rename(map, 'area', area.name, freeName(placeNames(map), name.trim()))))),
+      field('Name', text(area.name, call)),
+      ...(area.isWater ? [] : this.limitOf(area.name, call)),
       ...(area.isWater ? [field('Height', text(String(area.points[0]?.z ?? 0), to => set('Height of the water', { ...area, points: area.points.map(({ x, y }) => ({ x, y, z: Math.round(Number(to)) || 0 })) }), { type: 'number' }))] : [])]
   }
 

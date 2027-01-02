@@ -303,6 +303,15 @@ test('a room plays the engine that all its players have, and says before the gam
   ;(room as unknown as { m_room: Room }).m_room.values.set(ANTI_MAPHACK, '1')
   assert.deepEqual(look().said, [], 'where another machine plays for all nobody needs an engine')
 
+  const limited = enter(both, old)
+  limited.look()
+  assert.ok(limited.room.isSame())
+  ;(limited.room as unknown as { m_room: Room }).m_room.values.set('pro', 'placedDefences')
+  assert.deepEqual(limited.look().said, [])
+  assert.ok(!limited.room.isSame(), 'with the limits of a map there is no other engine')
+  limited.room.sayDifferences()
+  assert.deepEqual(limited.look().said, ['B has only the older engine, which does not know the limits of this map. Start without them, or switch the limits off.'])
+
   const other = enter(both, newer)
   other.look()
   assert.ok(!other.room.isSame(), 'a page from before has to be loaded again')

@@ -127,6 +127,8 @@ enumeration!(CanMakeType {
 enumeration!(LegalBuildCode {
     LBC_OK = 0, LBC_RESTRICTED_TERRAIN = 1, LBC_NOT_FLAT_ENOUGH = 2, LBC_OBJECTS_IN_THE_WAY = 3, LBC_NO_CLEAR_PATH = 4, LBC_SHROUD = 5,
     LBC_TOO_CLOSE_TO_SUPPLIES = 6, LBC_GENERIC_FAILURE = 7,
+    // Ours: the map lets nobody have more of it in this place (docs/pro-rules.md).
+    LBC_PLACE_IS_FULL = 8,
 });
 enumeration!(BuildAssistant_LocalLegalToBuildOptions {
     TERRAIN_RESTRICTIONS = 1, CLEAR_PATH = 2, NO_OBJECT_OVERLAP = 4, USE_QUICK_PATHFIND = 8, SHROUD_REVEALED = 16, NO_ENEMY_OBJECT_OVERLAP = 32,

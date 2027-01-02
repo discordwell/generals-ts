@@ -42,6 +42,8 @@ export const PRO_RULES = {
   startingMoney: 999,
   /** So many soldiers, vehicles and aircraft each player may have in all, without those who build and gather. For a host whose machine, or whose guests', bears no more. */
   units: 2000,
+  /** The places of the map that say so (`readLimit`) let each player build only so many defences there. Only the engine in Rust keeps it, so nobody plays by it who has not that one. */
+  placedDefences: 1,
 } as const
 
 /** What the first game has of it. The others would change nothing there. */
@@ -82,3 +84,16 @@ export function enforceProRules(text: string, repairs: number): void {
   Pro.on = writeProRules(Pro) !== ''
   Pro.repairs = repairs
 }
+
+/** What a place of a map can limit, as `LIMITED` in rust/economy/src/countforbidden.rs: defences are all that the game calls so, guns, bunkers, tunnels and towers */
+export const LIMITED = ['defences', 'superweapons', 'buildings'] as const
+export interface Limit { most: number; what: (typeof LIMITED)[number]; place: string }
+/** An area of a map says it by its name, "Limit 2 defences: Middle", so every editor can set one. Null for every other name. */
+export function readLimit(area: string): Limit | null {
+  const [, most, what, place = ''] = /^Limit (\d{1,2}) ([a-z]+)(?::(.*))?$/.exec(area) ?? []
+  const kind = LIMITED.find(it => it === what)
+  return kind ? { most: Number(most), what: kind, place: place.trim() } : null
+}
+export const writeLimit = ({ most, what, place }: Limit): string => `Limit ${most} ${what}: ${place}`
+/** As a player reads it */
+export const sayLimit = ({ most, what, place }: Limit): string => `${most === 0 ? `No ${what}` : `No more than ${most} ${most === 1 ? what.slice(0, -1) : what} each`} here${place && ` (${place})`}`

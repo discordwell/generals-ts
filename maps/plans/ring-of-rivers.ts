@@ -48,6 +48,11 @@ export const plan: MapPlan = {
     map.tech('TechHospital', [180, 182])
     map.tech('TechArtilleryPlatform', [60, 128])
     map.tech('TechArtilleryPlatform', [128, 60])
+    // What a match with the pro rule for it lets each player build on the hill: two guns beside the refinery, and none on the ways up.
+    map.area('Limit 2 defences: Hilltop', Array.from({ length: 8 }, (_, n): Point => [29 * Math.cos((n * Math.PI) / 4), 29 * Math.sin((n * Math.PI) / 4)]))
+    for (const [name, x, y] of [['north-east', 1, 1], ['north-west', -1, 1], ['south-west', -1, -1], ['south-east', 1, -1]] as const) {
+      map.area(`Limit 0 defences: Way up from the ${name}`, [[28 * x, 14 * y], [67 * x, 53 * y], [53 * x, 67 * y], [14 * x, 28 * y]])
+    }
     map.supply([205, 24])
     map.supply([24, 205])
     map.piles([172, 160], 6)

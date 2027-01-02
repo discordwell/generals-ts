@@ -114,6 +114,12 @@ Three things make computer players rich or poor that nobody sees from above:
   one can capture is at least 400 further. Of two that are about as near they take both at once, and that start earns a quarter more. What stands on a rock with a long way up is a trap: put supplies there, and nothing to capture.
 - Who shall take tech buildings goes to the nearest one in the area `CombatZone`. Where that holds none the original sends him to the corner of the map, and he never takes any: after seven minutes such a computer has earned two thirds of what the others have. So the one of each base holds the well that lies nearest to it.
 
+## Places with limits
+
+Players of tournaments agree on things like "no more than two defences at the derrick in the middle". A map can carry that: an area with the name `Limit 2 defences: Hilltop`, and 0 for none. In a match with the pro rule `placedDefences` ("Limits of this map" in the page, and part of "Tournament" in a room) each player can build only so many there, and the game refuses one more on every machine ([pro-rules.md](pro-rules.md) says exactly what counts). Without the rule such an area does nothing.
+
+In a plan it is one line, `map.area('Limit 2 defences: Hilltop', outline)`, and in the [editor](editor.md) a choice beside the name of an area. Ring of Rivers has five: two defences for each player around the refinery on its hill, and none on the four ways up.
+
 ## When a map gets another file
 
 `node tools/maps.ts NAME --keep` puts the file that was there before into `old-maps`, under the name of the map, the hour and its sum. Recordings say by that sum on which file they were made, and are played on it (`fileOfGame` in `src/engine/maputil.ts`): the page fetches it only then, and no menu shows it. Recordings of matches that a machine had played before 2 January 2027 have no sum and no time, and are taken for such of the first file. A saved game has its map in itself, and goes on the same beside another file. What a native program keeps with `keep=FILE` or `state=FILE` has not: beside another file of the map it goes on without a word and becomes another game. For such a state put the earlier file into a folder of its own as `Meridian/Meridian.map`, with its `MapCache.ini`, and give that folder as `maps=`.

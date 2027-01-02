@@ -14,6 +14,7 @@ What works so far: things, roads' ends, way points and areas can be put down, mo
 | Pull something | move it. By the small square before it: turn it. A tree only when it is chosen, so that a box can begin between trees |
 | Right button, or W A S D | move the map. Q and E turn it, the wheel comes nearer |
 | 1, 2, 3, 4 | choose, a way, an area, water. Enter closes an area, Esc ends a way |
+| On the card of an area: "Limit" | how many defences, superweapons or buildings each player may have there, in a match with the pro rule for it: [maps.md](maps.md), "Places with limits" |
 | Under "Ground": 1 to 6 | raise, lower, flatten, smooth, ramp, paint. [ and ] make the brush smaller and larger. Red is too steep for everybody on the ground |
 | 7, 8, 9, 0 | a river, a road, a wood, a village. A river and a road go through the places that you click on, and Enter ends them; a road has a bridge wherever it meets water |
 | Ctrl C, V, X, D, Z, Y, S | copy, paste where the mouse is, cut, double, undo, redo, save to disk |

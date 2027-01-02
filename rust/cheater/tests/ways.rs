@@ -38,7 +38,7 @@ const WALKS: &str = "Locomotor = SET_NORMAL Legs\n";
 const MAKES: &str = "Behavior = ProductionUpdate Tag_Makes\n End\n Behavior = QueueProductionExitUpdate Tag_Exit\n UnitCreatePoint = X:0 Y:0 Z:0\n NaturalRallyPoint = X:60 Y:0 Z:0\n End\n";
 const HOLDS: &str = "Behavior = TransportContain Tag_Holds\n Slots = 5\n AllowInsideKindOf = INFANTRY\n PassengersAllowedToFire = Yes\n End\n";
 const UNITS: [&str; 9] = ["Aurora", "Jet", "Chopper", "AmericaVehicleHumvee", "Bus", "Nuker", "Hacker", "Bomber", "Man"];
-const HOUSES: [&str; 6] = ["Cannon", "Silo", "Rockets", "Market", "Zone", "House"];
+const HOUSES: [&str; 7] = ["Cannon", "Silo", "Rockets", "Market", "Zone", "House", "Tower"];
 
 fn things() -> String {
     let mut all = String::from(
@@ -70,8 +70,10 @@ fn things() -> String {
     all += &house("Silo", "", &fires("Missile"));
     let guns = "WeaponSet\n Conditions = None\n Weapon = PRIMARY Gun\n End\n Behavior = AIUpdateInterface Tag_AI\n End\n";
     all += &house("Rockets", "CAN_ATTACK", &format!("{guns}{}", fires("Storm").replace("OCL = Crater", "OCL = Shoot")));
-    let market = "Behavior = AutoDepositUpdate Tag_Money\n DepositTiming = 60000\n DepositAmount = 1\n End\n Behavior = RebuildHoleExposeDie Tag_Hole\n HoleName = Hole\n HoleMaxHealth = 50\n TransferAttackers = No\n End\n Behavior = DestroyDie Tag_Die\n End\n";
-    all += &house("Market", "FS_TECHNOLOGY", market);
+    let hole = "Behavior = RebuildHoleExposeDie Tag_Hole\n HoleName = Hole\n HoleMaxHealth = 50\n TransferAttackers = No\n End\n Behavior = DestroyDie Tag_Die\n End\n";
+    let money = "Behavior = AutoDepositUpdate Tag_Money\n DepositTiming = 60000\n DepositAmount = 1\n End\n ";
+    all += &house("Market", "FS_TECHNOLOGY", &format!("{money}{hole}"));
+    all += &house("Tower", "FS_BASE_DEFENSE", hole);
     all += &house("Zone", "FS_TECHNOLOGY", "Behavior = OCLUpdate Tag_Drop\n OCL = Crater\n MinDelay = 60000\n MaxDelay = 60000\n End\n");
     let better = "Behavior = MaxHealthUpgrade Tag_Better\n TriggeredBy = Demo_Upgrade_SuicideBomb\n AddMaxHealth = 1\n End\n";
     all += &house("House", "FS_FACTORY", MAKES);
@@ -303,6 +305,57 @@ fn a_hole_counts() {
         let id = f.w.rules::<Rules>().thing(template(&f, "Market")).m_templateID as u32;
         order(&mut f, 1, &[dozer], Type::MSG_DOZER_CONSTRUCT, &[word(id), place(400.0, 600.0), word(0)]);
         assert_eq!(count(&f, "Market"), most, "{pro}")
+    }
+}
+/// A place of the map that says by its name how many defences each player may have there
+#[test]
+fn a_place_is_full() {
+    use math::basetype::{ICoord2D, ICoord3D, IRegion2D};
+    let (lo, hi) = (ICoord2D { x: 200, y: 200 }, ICoord2D { x: 800, y: 500 });
+    let m_points = [(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)].map(|(x, y)| ICoord3D { x, y, z: 0 }).to_vec();
+    let area =
+        |name: &str| ground::PolygonTrigger { m_triggerName: name.into(), m_points: m_points.clone(), m_bounds: IRegion2D { lo, hi }, ..Default::default() };
+    let build = |f: &mut Field, player: u8, thing: &str, x: Real, y: Real| {
+        let (dozer, before) = (f.put(b"Dozer", player.into(), x, y + 60.0), count(f, thing));
+        let id = f.w.rules::<Rules>().thing(template(f, thing)).m_templateID as u32;
+        order(f, player, &[dozer], Type::MSG_DOZER_CONSTRUCT, &[word(id), place(x, y), word(0)]);
+        count(f, thing) > before
+    };
+    for how in GAMES {
+        for (pro, name, most) in [
+            ("", "Limit 2 defences: Middle", 4),
+            ("placedDefences", "Middle", 4),
+            ("placedDefences", "Limit 2 defences: Middle", 2),
+            ("placedDefences", "Limit 0 defences", 0),
+            ("placedDefences", "Limit 1 buildings: Middle", 1),
+        ] {
+            let mut f = game(how, pro);
+            f.w.the_mut::<ground::TerrainLogic>().setTriggers(vec![area(name)]);
+            // All in the same moment
+            let built = [300.0, 400.0, 500.0, 600.0].map(|x| build(&mut f, 1, "Tower", x, 300.0)).iter().filter(|it| **it).count();
+            assert_eq!(built, most, "{pro}, {name}, {how:?}");
+            let isFull = most < 4;
+            assert_eq!(build(&mut f, 1, "House", 700.0, 300.0), !(isFull && name.contains("buildings")), "{name}: something else");
+            assert!(build(&mut f, 1, "Tower", 300.0, 600.0), "{name}: beside it");
+            assert_eq!(build(&mut f, 2, "Tower", 300.0, 400.0), most > 0, "{name}: somebody else");
+            let Some(first) = f.w.all::<Object>().find(|it| f.w[*it].m_template == template(&f, "Tower")).filter(|_| isFull && most > 0) else { continue };
+            let dozer = f.put(b"Dozer", 1, 700.0, 460.0);
+            let code = |f: &mut Field| {
+                let (tower, at) = (template(f, "Tower"), Coord3D { x: 700.0, y: 400.0, z: 0.0 });
+                f.w.ask(|w| economy::BuildAssistant::isLocationLegalToBuild(w, &at, tower, 0.0, 0, Some(dozer), None))
+            };
+            assert_eq!(code(&mut f), LegalBuildCode::LBC_PLACE_IS_FULL);
+            // It falls, and rises again out of its hole.
+            f.w.now(first, |w| {
+                w[first].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION, false);
+                Object_kill(w, first)
+            });
+            logic::update(&mut f.w);
+            assert_eq!((count(&f, "Hole"), code(&mut f)), (1, LegalBuildCode::LBC_PLACE_IS_FULL), "{name}: its hole");
+            let hole = f.w.all::<Object>().find(|it| f.w[*it].m_template == template(&f, "Hole")).unwrap();
+            f.w.now(hole, |w| Object_kill(w, hole));
+            assert_eq!(code(&mut f), LegalBuildCode::LBC_OK, "{name}: and nothing is left of it")
+        }
     }
 }
 /// What comes without being built: out of a crate, or out of a plane that somebody's building calls

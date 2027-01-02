@@ -28,7 +28,7 @@ import {
   GadgetListBoxSetTopVisibleEntry, GameMakeColor, type GameWindow, ICoord2D, INI, INILoadType, Image, ImageStatus, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4,
   K_OBJECTS_VERSION_2, KindOfType, MAP_PREVIEW_DIR_PATH, MAP_XY_FACTOR, MAX_SLOTS, MapObject, ROWS, Region2D, Region3D, SkirmishBattleHonors, SlotState, TheKey_InitialCameraPosition,
   TheKey_mapName, TheKey_waypointID, AsciiStringToQuotedPrintable, compare, endsWithNoCase, format, insertFilename, ref, startsWithNoCase, toInt, toLower, translate_AsciiString,
-  RTS, UnicodeStringToQuotedPrintable, partWidth, sizeOfPart,
+  RTS, UnicodeStringToQuotedPrintable, partWidth, sizeOfPart, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4, type Limit, readLimit,
 } from './all.ts'
 
 const fround = Math.fround
@@ -282,6 +282,35 @@ export function teamsOfMap(map: string, teams: number): number[] {
   MapUtilFile.worldDict = before
   const of = new Map(sides.flatMap((side, team) => side.trim().split(' ').map(number => [Number(number) - 1, team] as const)))
   return Array.from({ length: starts }, (_, i) => (sides.length === teams ? of.get(i) : undefined) ?? Math.floor(i * teams / starts))
+}
+
+let limited = { map: '', CRC: 0, limits: [] as readonly Limit[] }
+/** Not in the C++: what the places of a map limit, by the names of its areas (docs/maps.md). Of the map that was asked for last it is known already. */
+export function limitsOfMap(map: string): readonly Limit[] {
+  const CRC = G.TheMapCache!.findMap(map)?.m_CRC ?? 0, stream = new CachedFileInputStream(), limits: Limit[] = []
+  if (limited.map === map && limited.CRC === CRC) return limited.limits
+  try {
+    if (stream.open(map)) {
+      const file = new DataChunkInput(stream)
+      file.registerParser('PolygonTriggers', '', (_, { version }) => {
+        for (let count = file.readInt(); count > 0 && !file.atEndOfFile(); count--) {
+          const limit = readLimit(file.readAsciiString())
+          if (limit) limits.push(limit)
+          if (version >= K_TRIGGERS_VERSION_4) file.readAsciiString()
+          file.readInt()
+          if (version >= K_TRIGGERS_VERSION_2) file.readByte()
+          if (version >= K_TRIGGERS_VERSION_3) (file.readByte(), file.readInt())
+          for (let n = Math.min(file.readInt(), Math.ceil(file.bytesLeft() / 12)) * 3; n > 0; n--) file.readInt()
+        }
+        return true
+      })
+      file.parse({ stream, size: stream.m_size, hasHeightMapData: false } satisfies MapLoadStreamInfo)
+    }
+  } catch (error) {
+    console.warn(`${map} says nothing of its places:`, error)
+  }
+  limited = { map, CRC, limits }
+  return limits
 }
 
 function resetMap(): void {

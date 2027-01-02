@@ -23,14 +23,14 @@ import {
   GeometryType, GUICommandType, KindOfType, KINDOFMASK_NONE, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, Matrix3D,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusMaskType, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PATHFIND_CELL_SIZE,
   PATHFIND_CELL_SIZE_F, PathfindCell_CellType, PathfindLayerEnum, PI, Player, PLAYERMASK_ALL, PlayerType, REAL_TO_INT, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, ref, refTo, Region3D, Relationship,
-  SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode, RTS, Pro, wayOutOfSite, isCutOff, isForbidden, isPrize,
+  SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode, RTS, Pro, wayOutOfSite, isCutOff, isForbidden, isPrize, fullPlace,
 } from './all.ts'
 
 const fround = Math.fround
 const { INVALID_ID } = ObjectID
 const { ALLIES, ENEMIES, NEUTRAL } = Relationship
 const { GEOMETRY_BOX, GEOMETRY_SPHERE, GEOMETRY_CYLINDER } = GeometryType
-const { LBC_OK, LBC_RESTRICTED_TERRAIN, LBC_NOT_FLAT_ENOUGH, LBC_OBJECTS_IN_THE_WAY, LBC_NO_CLEAR_PATH, LBC_SHROUD, LBC_TOO_CLOSE_TO_SUPPLIES, LBC_GENERIC_FAILURE } = LegalBuildCode
+const { LBC_OK, LBC_RESTRICTED_TERRAIN, LBC_NOT_FLAT_ENOUGH, LBC_OBJECTS_IN_THE_WAY, LBC_NO_CLEAR_PATH, LBC_SHROUD, LBC_TOO_CLOSE_TO_SUPPLIES, LBC_GENERIC_FAILURE, LBC_PLACE_IS_FULL } = LegalBuildCode
 const {
   TERRAIN_RESTRICTIONS, CLEAR_PATH, NO_OBJECT_OVERLAP, USE_QUICK_PATHFIND, SHROUD_REVEALED, NO_ENEMY_OBJECT_OVERLAP, IGNORE_STEALTHED, FAIL_STEALTHED_WITHOUT_FEEDBACK,
 } = BuildAssistant_LocalLegalToBuildOptions
@@ -593,6 +593,9 @@ export class BuildAssistant extends SubsystemInterface {
         return LBC_SHROUD
       }
     }
+
+    // Not in the C++. A tunnel that a power sends is not built by anybody.
+    if (Pro.placedDefences && builderObject?.isKindOf(KindOfType.KINDOF_DOZER) && fullPlace(builderObject.getControllingPlayer(), build!, worldPos)) return LBC_PLACE_IS_FULL
 
     // if NO_OBJECT_OVERLAP is set, we are not allowed to construct 'build' if it would overlap
     // any immobile objects, or an enemy object.  Friendly objects should politely

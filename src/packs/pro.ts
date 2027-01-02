@@ -42,5 +42,10 @@ export function proSetsOf(isGenerals: boolean): Map<string, string> {
   }
   return sets
 }
+/** The same rules with the limits of the map's places or without them: they go beside each set. */
+export const withPlaces = (rules: string, is: boolean): string => writeProRules({ ...readProRules(rules), placedDefences: Number(is) })
 /** Of the set of these rules, or '' without any. */
-export const nameOfProRules = (rules: string, isGenerals: boolean): string => (rules === '' ? '' : proSetsOf(isGenerals).get(rules) ?? 'Own')
+export function nameOfProRules(all: string, isGenerals: boolean): string {
+  const rules = withPlaces(all, false)
+  return rules === '' ? '' : proSetsOf(isGenerals).get(rules) ?? 'Own'
+}

@@ -203,7 +203,7 @@ pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and 
 
 ## A tournament
 
-- **"Tournament"** under "More" in the room sets what most want: the usual pro rules, or the set that is chosen already; a minute for whoever is gone and five in the whole game, and then he has lost; and who watches sees it 3 minutes later. The next room of this host is the same.
+- **"Tournament"** under "More" in the room sets what most want: the usual pro rules, or the set that is chosen already, and what the map limits at some of its places ([maps.md](maps.md)), where it has any; a minute for whoever is gone and five in the whole game, and then he has lost; and who watches sees it 3 minutes later. The next room of this host is the same.
 - **Who is where** stands in the window, and N makes a room for each match. A number goes into it, and there the host can watch as well as play.
 - **How much later watchers see the game** is chosen by the host in the room, under "More", before the game: live, 1 or 3 minutes late, or off.
 - **Recordings:** the players' pages send the recording of a game against others when it is decided and when it ends, and the longest one stays, in `recordings`, under the time and the names, whoever has won first. What the host's own page sends stays in any case, and a much longer one of somebody else lies beside it. Games in rooms that players make for themselves take half of the 2 GB at most. An order takes some 40 bytes, so an hour of eight busy players is about a megabyte, and a third of that goes over the line. Somebody opens

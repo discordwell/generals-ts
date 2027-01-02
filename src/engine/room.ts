@@ -1174,13 +1174,15 @@ export class LANRoom {
     const other = seats.find(({ place }) => place === host)?.values
     if (kind !== 'player' || !other?.has('files') || !values.has('files')) return ''
     const his = programOf({ values }, rules), hosts = programOf({ values: other }, rules)
-    if (this.isMany() && !this.isHosted() && place < SLOTS && values.has('program') && his.rust === '') return 'browser'
+    if ((this.isMany() || this.hasLimits()) && !this.isHosted() && place < SLOTS && values.has('program') && his.rust === '') return 'browser'
     return his.number !== hosts.number || (his.rust !== '' && hosts.rust !== '' && his.rust !== hosts.rust) ? 'version' : values.get('files') !== other.get('files') ? 'files' : ''
   }
 
+  /** The rule that only the engine in Rust keeps. */
+  private hasLimits(): boolean { return this.m_currentGame.getProRules().split(',').includes('placedDefences') }
   /** Before the game: who has not the engine in Rust, as in an old browser, and what comes of it for the others. Nothing where nobody has it, or where another machine plays for all. */
   private sayEngines(): void {
-    if (this.isMany()) return // There it is no choice: differenceOf.
+    if (this.isMany() || this.hasLimits()) return // There it is no choice: differenceOf.
     const room = this.m_room!, isRust = rustOf(room) !== ''
     const programs = room.seats.filter(({ kind, values }) => kind === 'player' && values.has('program')).map(seat => ({ seat, ...programOf(seat, rulesOf(room)) }))
     const host = programs.find(({ seat }) => seat.place === room.host), hasAny = !this.isHosted() && programs.some(({ rust }) => rust !== '')
@@ -1197,7 +1199,10 @@ export class LANRoom {
   /** Until it is put right the host cannot start, so the line says what it is and not only that there is something. */
   private sayDifference(seat: Seat): void {
     const difference = this.differenceOf(seat)
-    if (difference === 'browser') this.sayOf('difference', `${seat.name} needs a newer browser for more than ${ROWS} players.${this.AmIHost() ? ` Start without them, or choose ${ROWS} players.` : ''}`)
+    if (difference === 'browser') {
+      const [what, other] = this.isMany() ? [`needs a newer browser for more than ${ROWS} players`, `choose ${ROWS} players`] : ['has only the older engine, which does not know the limits of this map', 'switch the limits off']
+      this.sayOf('difference', `${seat.name} ${what}.${this.AmIHost() ? ` Start without them, or ${other}.` : ''}`)
+    }
     // Which of the two is the older one nobody knows: the host may have left his open since yesterday.
     else if (difference === 'version' && seat.place === this.m_room!.me) this.sayOf('difference', 'Your page is another version than the one of the host, so the game cannot start. Load it again, and if that does not help the host has to.')
     else if (difference !== '') this.sayOf('difference', difference === 'files' ? `${seat.name} has a mod or an old version. Everybody needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. It has to be loaded again there.`)
@@ -1228,7 +1233,10 @@ export class LANRoom {
 
     // The places on another map are others.
     if (old?.values.has('map') && old.values.get('map') !== values.get('map') && me < SLOTS && this.mySeat()!.values.get('start')) this.RequestSole(me, 'start', -1)
-    if (old && old.values.get('pro') !== values.get('pro')) this.tellProgram()
+    if (old && old.values.get('pro') !== values.get('pro')) {
+      this.tellProgram()
+      if (this.hasLimits()) this.sayDifferences()
+    }
     if (me < SLOTS && values.has('mapCRC')) this.tellFact(me, 'has', this.m_hasMap ? neededOf(values) : '')
     if (me < SLOTS && !this.mySeat()!.values.has('side')) {
       const pref = new LANPreferences()

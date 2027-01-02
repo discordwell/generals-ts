@@ -181,7 +181,7 @@ impl BuildAssistant {
         angle: Real,
         owningPlayer: Idx<Player>,
     ) -> Option<Obj> {
-        if isForbidden(w, owningPlayer, what) {
+        if isForbidden(w, owningPlayer, what) || isPlaceFull(w, owningPlayer, what, pos) {
             return None;
         }
         // Need to validate that we can make this in case someone fakes their CommandSet
@@ -378,6 +378,11 @@ impl BuildAssistant {
             && whose.is_none_or(|player| PartitionManager_getShroudStatusForPlayer(w, player, worldPos) != CellShroudStatus::CELLSHROUD_CLEAR)
         {
             return LegalBuildCode::LBC_SHROUD;
+        }
+        // Ours. Who asks for enemies alone hears of nothing else.
+        let owner = builderObject.and_then(|builder| Object::getControllingPlayer(w, builder)).or(player);
+        if options != Options::NO_ENEMY_OBJECT_OVERLAP.0 && owner.is_some_and(|owner| isPlaceFull(w, owner, build, worldPos)) {
+            return LegalBuildCode::LBC_PLACE_IS_FULL;
         }
         // Friendly objects should politely "move out of the way" when you build something where they're standing
         if has(Options::NO_OBJECT_OVERLAP) || has(Options::NO_ENEMY_OBJECT_OVERLAP) {

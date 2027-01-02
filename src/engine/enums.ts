@@ -101,6 +101,7 @@ export type CanMakeType = (typeof CanMakeType)[keyof typeof CanMakeType]
 export const LegalBuildCode = {
   LBC_OK: 0, LBC_RESTRICTED_TERRAIN: 1, LBC_NOT_FLAT_ENOUGH: 2, LBC_OBJECTS_IN_THE_WAY: 3, LBC_NO_CLEAR_PATH: 4, LBC_SHROUD: 5, LBC_TOO_CLOSE_TO_SUPPLIES: 6,
   LBC_GENERIC_FAILURE: 7,
+  LBC_PLACE_IS_FULL: 8, // Ours: the map lets nobody have more of it there (fullPlace).
 } as const
 export type LegalBuildCode = (typeof LegalBuildCode)[keyof typeof LegalBuildCode]
 export const BuildAssistant_LocalLegalToBuildOptions = {

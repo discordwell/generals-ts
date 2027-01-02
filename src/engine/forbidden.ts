@@ -3,7 +3,7 @@
 
 import {
   Bans, type CommandButton, type DamageInfo, G, GUICommandType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, type Object, ObjectID, OpenContainModuleData, type Player, Pro, type ProRule, JetAIUpdateModuleData, ProductionType, RebuildHoleBehavior, Relationship,
-  ReplaceObjectUpgrade, type ScienceType, SpecialPowerModuleData, thingOf, SpecialPowerType, type SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate,
+  ReplaceObjectUpgrade, type ScienceType, SpecialPowerModuleData, thingOf, SpecialPowerType, type Coord3D, ICoord3D, type Limit, PolygonTrigger, readLimit, REAL_TO_INT, sayLimit, type SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate,
 } from './all.ts'
 
 const T = SpecialPowerType
@@ -133,6 +133,35 @@ export function hasEnough(player: Player | null, thing: ThingTemplate | null): b
   if (Pro.noSuperweapons && (kinds & (CANNON | SILO)) !== 0 && countOf(player, isOf(kinds & (CANNON | SILO))) >= 1) return true
   return COUNTED.some(([kind, rule]) => (kinds & kind) !== 0 && Pro[rule] !== 0 && countOf(player, isOf(kind)) >= Pro[rule]) ||
     Bans.limits.some(({ most, things }) => things.has(thing.getFinalOverride()) && countOf(player, it => things.has(it.getFinalOverride())) >= most)
+}
+
+const KIND_OF_LIMITED: Record<Limit['what'], KindOfType> = { defences: KindOfType.KINDOF_FS_BASE_DEFENSE, superweapons: KindOfType.KINDOF_FS_SUPERWEAPON, buildings: KindOfType.KINDOF_STRUCTURE }
+function isIn(area: PolygonTrigger, { x, y }: Coord3D): boolean {
+  const at = new ICoord3D()
+  at.x = REAL_TO_INT(x)
+  at.y = REAL_TO_INT(y)
+  return area.pointInTrigger(at)
+}
+/** The limit of a place of the map that he has reached there, or null. This is for the picture at his pointer: whether he builds is the business of the engine in Rust (isPlaceFull in rust/economy/src/countforbidden.rs), which alone plays with this rule. */
+export function fullPlace(player: Player | null, thing: ThingTemplate, at: Coord3D): Limit | null {
+  if (!Pro.placedDefences || !player) return null
+  for (let area = PolygonTrigger.getFirstPolygonTrigger(); area; area = area.getNext()) {
+    const limit = readLimit(area.getTriggerName())
+    if (!limit || !thing.isKindOf(KIND_OF_LIMITED[limit.what]) || !isIn(area, at)) continue
+    let count = 0
+    player.iterateObjects(object => {
+      if (object.isEffectivelyDead() || (object.isKindOf(KindOfType.KINDOF_REBUILD_HOLE) && isBeingRebuilt(object))) return
+      if (thingOf(object)?.isKindOf(KIND_OF_LIMITED[limit.what]) && isIn(area, object.getPosition()!)) ++count
+    }, undefined)
+    if (count >= limit.most) return limit
+  }
+  return null
+}
+
+/** What he reads at his pointer who wants to build where he has enough, or '' */
+export function whyFull(builder: Object | null, thing: ThingTemplate | null, at: Coord3D | null): string {
+  const limit = builder && thing && at ? fullPlace(builder.getControllingPlayer(), thing, at) : null
+  return limit ? sayLimit(limit) : ''
 }
 
 /** For computer players, who leave out what they cannot get, and for whatever comes without being built */
