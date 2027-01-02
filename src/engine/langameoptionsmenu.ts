@@ -22,7 +22,7 @@
 // Changed: the host may stand in any slot and can become somebody else, a player types his name where it stands, and after a game the menu shows the same room again.
 
 import {
-  BRUTAL, Clock, whyNoBrutal, GadgetComboBoxSetItemData, MessageBoxOk,
+  BRUTAL, BRUTAL_CHOICE, Clock, whyNoBrutal, GadgetComboBoxSetItemData, MessageBoxOk,
   type _EntryData, AreSlotListUpdatesEnabled, EnableAcceptControls, EnableSlotListUpdates, G, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetEditBox,
   GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetListBox, GadgetComboBoxGetSelectedPos, GadgetComboBoxGetText, GadgetComboBoxReset, GadgetComboBoxSetSelectedPos,
   GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntryMark, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT,
@@ -494,7 +494,7 @@ function layOutControls(): void {
     } else {
       const lines: [string, SlotState][] = [
         [TheGameText.fetch('GUI:Open'), SlotState.SLOT_OPEN], [TheGameText.fetch('GUI:Closed'), SlotState.SLOT_CLOSED], [TheGameText.fetch('GUI:EasyAI'), SlotState.SLOT_EASY_AI],
-        [TheGameText.fetch('GUI:MediumAI'), SlotState.SLOT_MED_AI], [TheGameText.fetch('GUI:HardAI'), SlotState.SLOT_BRUTAL_AI], [BRUTAL, SlotState.SLOT_HARDEST_AI],
+        [TheGameText.fetch('GUI:MediumAI'), SlotState.SLOT_MED_AI], [TheGameText.fetch('GUI:HardAI'), SlotState.SLOT_BRUTAL_AI], [BRUTAL_CHOICE, SlotState.SLOT_HARDEST_AI],
       ]
       // Who is not the host, or watches, can go into an open slot. His name is at the top: the list shows five lines, and below Brutal nobody found it.
       if (!amIHost || localSlot < 0) lines.unshift([file.myName, SlotState.SLOT_PLAYER])
