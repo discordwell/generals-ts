@@ -18,16 +18,20 @@ test('a parked plane wakes with its order for its own side and who watches, and 
     const it = thing(), said: boolean[] = [], look = (frames: number, now: Partial<typeof plane> = {}): void => { frame += frames; Object.assign(plane, now); said.push(sleeps(it, viewer)) }
     look(1) // It may have stood there for long.
     look(1, { health: 90 })
-    look(149)
+    look(140)
+    look(9)
     look(1)
     look(1, { isIdle: false })
     look(1, { x: 1 })
     look(1, { isIdle: true })
-    look(150)
+    look(75)
+    look(75)
+    look(1, { health: 100 })
+    look(151) // Nobody has looked meanwhile.
     plane.flags.set(ModelConditionFlagType.MODELCONDITION_JETAFTERBURNER, true)
     look(1)
     plane.flags.clear()
     return said.map(Number).join('')
   })
-  assert.deepEqual(seen, ['100100010', '100110010', '100100010'])
+  assert.deepEqual(seen, ['1000100001010', '1000110001010', '1000100001010'])
 })

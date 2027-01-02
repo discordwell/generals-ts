@@ -3,8 +3,8 @@
 import type { ByMatch } from '../formats/conditions.ts'
 import { G, JetAIUpdate, LOGICFRAMES_PER_SECOND, ModelConditionFlagType, type Object, Relationship } from './all.ts'
 
-/** How somebody stood when he came to rest, and in which frame that was */
-const rests = new WeakMap<Object, { x: number; y: number; angle: number; health: number; since: number }>()
+/** How somebody stood when he came to rest, in which frame that was, and when he was looked at last */
+const rests = new WeakMap<Object, { x: number; y: number; angle: number; health: number; since: number; seen: number }>()
 const AFTER = 5 * LOGICFRAMES_PER_SECOND, STEP = 0.05
 const { MODELCONDITION_JETAFTERBURNER, MODELCONDITION_JETEXHAUST } = ModelConditionFlagType
 
@@ -16,10 +16,12 @@ const ANSWERS: Readonly<Record<ByMatch, (thing: Object, knows: boolean) => boole
     if (!(ai instanceof JetAIUpdate) || !ai.friend_needsRunway()) return false
     const { x, y } = thing.getPosition()!, angle = thing.getOrientation(), health = thing.getBodyModule()?.getHealth() ?? 0, now = G.TheGameLogic!.getFrame(), flags = thing.getDrawable()!.getModelConditionFlags()
     const isBusy = thing.isEffectivelyDead() || thing.isDisabled() || flags.test(MODELCONDITION_JETAFTERBURNER) || flags.test(MODELCONDITION_JETEXHAUST) || (knows && !ai.isIdle()), rest = rests.get(thing)
-    if (rest && !isBusy && health === rest.health && Math.hypot(x - rest.x, y - rest.y) < STEP && Math.abs(angle - rest.angle) < STEP) return now - rest.since >= AFTER
-    // Whom nobody has looked at yet may have stood there for long.
-    rests.set(thing, { x, y, angle, health, since: rest || isBusy ? now : -Infinity })
-    return !rest && !isBusy
+    // Whom nobody has looked at for so long may have stood there all the while.
+    const isNews = !rest || now - rest.seen > AFTER
+    if (rest) rest.seen = now
+    if (!isNews && !isBusy && health === rest.health && Math.hypot(x - rest.x, y - rest.y) < STEP && Math.abs(angle - rest.angle) < STEP) return now - rest.since >= AFTER
+    rests.set(thing, { x, y, angle, health, since: isNews && !isBusy ? -Infinity : now, seen: now })
+    return isNews && !isBusy
   },
 }
 
