@@ -171,7 +171,7 @@ impl Field {
     /// Brutal in one corner, and in another one an easy computer that has nothing but its house
     fn new() -> Field {
         static WAYS: Once = Once::new();
-        WAYS.call_once(|| computer::tryWays("UNSEEN:1,RAIDS:1,RAIDS_FROM:0").unwrap());
+        WAYS.call_once(|| computer::tryWays("UNSEEN:1,RAIDS:2,RAIDS_FROM:0").unwrap());
         let mut files = FileSystem::default();
         files.mount(b"Maps\\field", Arc::new(OneFile("field.map", map(true))));
         let mut rules = Rules::default();
@@ -198,6 +198,10 @@ impl Field {
             setPosition(&mut w.be(it), &Coord3D { x: home.x + x, y: home.y + y, ..home });
             it
         })
+    }
+    /// A gun of its own, which stays at home whoever goes out
+    fn putGun(&mut self) {
+        self.put(self.brutal, b"Lookout", -80.0, 0.0);
     }
     /// It has seen this some time ago.
     fn tell(&mut self, it: Obj) {
@@ -249,12 +253,57 @@ fn one_who_works_unseen_takes_the_open_houses_and_goes_round_who_would_find_him(
     assert!(open.iter().all(|it| !f.isThere(*it)), "an open house still stands");
     assert!(f.isThere(guarded), "he has been at the house that is guarded")
 }
+/// Of this one it did not know when he set out: he goes round him all the same.
+#[test]
+fn one_who_works_unseen_goes_round_a_lookout_of_whom_it_learns_while_he_is_on_his_way() {
+    let mut f = Field::new();
+    let (brutal, other) = (f.brutal, f.other);
+    let sneak = f.put(brutal, b"Sneak", 60.0, 60.0);
+    let house = f.put(other, b"PowerHouse", 0.0, 1100.0);
+    f.tell(house);
+    let lookout = f.put(other, b"Lookout", 0.0, 700.0);
+    for second in 0..120 {
+        if second == 5 {
+            f.tell(lookout)
+        }
+        (0..30).for_each(|_| logic::update(&mut f.w));
+        assert!(f.isThere(sneak) && f.far(sneak, 0.0, 700.0) > 200.0, "in second {second} he can be found")
+    }
+    assert!(!f.isThere(house), "the open house still stands")
+}
+/// Two parties at a time are there to be in two places.
+#[test]
+fn a_second_raid_goes_somewhere_else_than_the_first() {
+    let mut f = Field::new();
+    let (brutal, other) = (f.brutal, f.other);
+    f.putGun();
+    for i in 0..5 {
+        f.put(brutal, b"Car", 90.0, 40.0 * i as f32);
+    }
+    for (x, y) in [(0.0, 1200.0), (60.0, 1260.0), (1200.0, 0.0)] {
+        let house = f.put(other, b"PowerHouse", x, y);
+        f.tell(house)
+    }
+    let mut wereTwo = false;
+    for second in 0..60 {
+        (0..30).for_each(|_| logic::update(&mut f.w));
+        let out = f.w[f.ai].m_brutal.m_troops.iter().filter(|troop| troop.m_duty == Duty::Raid && !troop.m_isComingHome);
+        let goals: Vec<Coord3D> = out.map(|troop| troop.m_goal).collect();
+        if let [one, two] = goals[..] {
+            wereTwo = true;
+            let (x, y) = (one.x - two.x, one.y - two.y);
+            assert!((x * x + y * y).sqrt() > 300.0, "in second {second} both go to the same place")
+        }
+    }
+    assert!(wereTwo, "there never were two of them")
+}
 /// The same party: where nobody stands it breaks the house and comes home, and where many stand of whom nobody knew it comes home and the house stands.
 #[test]
 fn a_raid_takes_what_stands_open_and_turns_round_when_it_finds_more_than_was_known() {
     for guards in [0, 12] {
         let mut f = Field::new();
         let (brutal, other) = (f.brutal, f.other);
+        f.putGun();
         // The third goes to look around.
         let cars = [0.0, 40.0, 80.0].map(|y| f.put(brutal, b"Car", 90.0, y));
         let house = f.put(other, b"PowerHouse", 0.0, 1200.0);
@@ -271,5 +320,21 @@ fn a_raid_takes_what_stands_open_and_turns_round_when_it_finds_more_than_was_kno
         assert_eq!(f.isThere(house), guards > 0, "{guards} guards");
         let atHome = cars.iter().filter(|it| f.isThere(**it) && f.far(**it, 0.0, 0.0) < 600.0).count();
         assert!(atHome >= 2, "{guards} guards: {atHome} of those who went are at home again")
+    }
+}
+/// These three are all that it has.
+#[test]
+fn the_last_ones_from_home_go_on_no_raid() {
+    let mut f = Field::new();
+    let (brutal, other) = (f.brutal, f.other);
+    for y in [0.0, 40.0, 80.0] {
+        f.put(brutal, b"Car", 90.0, y);
+    }
+    let house = f.put(other, b"PowerHouse", 0.0, 1200.0);
+    f.tell(house);
+    for second in 0..60 {
+        (0..30).for_each(|_| logic::update(&mut f.w));
+        let isOut = f.w[f.ai].m_brutal.m_troops.iter().any(|troop| troop.m_duty == Duty::Raid);
+        assert!(!isOut, "in second {second} a raid is out, and nobody is at home")
     }
 }

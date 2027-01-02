@@ -85,6 +85,10 @@ fn isHiddenOn(lookouts: &[Lookout], from: &Coord3D, to: &Coord3D) -> bool {
 
 #[members(WorksUnseen)]
 impl AISkirmishPlayer {
+    /// He works unseen: nobody else gives him an order.
+    pub(crate) fn isUnseen(w: &W, this: Idx<AISkirmishPlayer>, id: ObjectID) -> bool {
+        w[this].m_brutal.m_troops.iter().any(|troop| troop.m_duty == Duty::Unseen && troop.m_soldiers.contains(&id))
+    }
     fn unseen(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
         let isOne = |it: &Obj| !w[*it].isEffectivelyDead() && w[*it].m_containedBy.is_none() && workOf(w, w[*it].m_template).is_some();
         Player::objects(w, w[this].m_player).filter(isOne).collect()
@@ -200,6 +204,16 @@ impl AISkirmishPlayer {
             leaveFor(w, &[it], &away)
         } else if his.m_hasGathered && now < his.m_since + work.takes + second {
             // He is at work.
+        } else if !his.m_way.is_empty() && !Self::isWayHidden(w, this, &at, &his.m_way) {
+            // Somebody stands there of whom it did not know when he set out.
+            match Self::jobsFor(w, this, &at, 1).pop() {
+                Some(job) => Self::beginWay(w, it, job, his),
+                None => {
+                    (his.m_target, his.m_hasGathered) = (ObjectID::INVALID_ID, false);
+                    his.m_way.clear();
+                    leaveFor(w, &[it], &at)
+                }
+            }
         } else if let Some(next) = his.m_way.first().copied() {
             if within2D(&at, &next, 40.0) || isIdle(w, it) {
                 his.m_way.remove(0);
@@ -209,8 +223,7 @@ impl AISkirmishPlayer {
                 }
             }
         } else if let Some(job) = Self::jobsFor(w, this, &at, 1).pop() {
-            leaveFor(w, &[it], &job.way[0]);
-            (his.m_target, his.m_goal, his.m_way, his.m_hasGathered, his.m_since) = (job.target, job.at, job.way, false, now)
+            Self::beginWay(w, it, job, his)
         } else {
             (his.m_target, his.m_hasGathered) = (ObjectID::INVALID_ID, false);
             let burns = w[this].m_brutal.m_visited.iter().map(|been| been.m_pos).find(|been| within2D(been, &at, BURSTS));
@@ -226,6 +239,14 @@ impl AISkirmishPlayer {
                 }
             }
         }
+    }
+    fn beginWay(w: &mut Now, it: Obj, job: Job, his: &mut Troop) {
+        leaveFor(w, &[it], &job.way[0]);
+        (his.m_target, his.m_goal, his.m_way, his.m_hasGathered, his.m_since) = (job.target, job.at, job.way, false, w.getFrame())
+    }
+    fn isWayHidden(w: &W, this: Idx<AISkirmishPlayer>, at: &Coord3D, way: &[Coord3D]) -> bool {
+        let lookouts = Self::lookouts(w, this);
+        std::iter::once(at).chain(way).zip(way).all(|(from, to)| isHiddenOn(&lookouts, from, to))
     }
     fn beginWork(w: &mut Now, this: Idx<AISkirmishPlayer>, it: Obj, work: &Work, his: &mut Troop) {
         let (now, burns) = (w.getFrame(), seconds(w, BURNS) as u32);

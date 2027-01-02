@@ -163,8 +163,10 @@ ways! {
     RAID = 1200.0;
     /// So much of quick ones stays at home between raids, and does not go out with an army.
     RAID_KEEP = 1400.0;
-    /// The most raids at a time. In 430 battles one brought nothing and cost nothing, and two were no better.
-    RAIDS = 0.0;
+    /// No raid sets out unless so much stays at home, soldiers and guns, in money.
+    RAID_STAYS = 1000.0;
+    /// The most raids at a time. One is good against who plays as people do and costs a little against Hard; two were no better: docs/levels.md
+    RAIDS = 1.0;
     /// Minutes until the first
     RAIDS_FROM = 2.0;
     /// Where its soldiers wait: this share of the way to the edge of its base
@@ -233,7 +235,7 @@ impl Manner {
     }
 }
 /// By these numbers Brutal played when the two were made. They stay: whoever measures by them asks the same as before.
-const AS_THEN: [(Way, f32); 9] = [
+const AS_THEN: [(Way, f32); 10] = [
     (Way::LEAVES, 0.0),
     (Way::HOUSES, 0.0),
     (Way::WISE_FROM, 1.3),
@@ -243,6 +245,7 @@ const AS_THEN: [(Way, f32); 9] = [
     (Way::FIRST_FACTORY, 1.5),
     (Way::BARRACKS, 0.3),
     (Way::RALLY, 0.5),
+    (Way::RAIDS, 0.0),
 ];
 const WAITS: Numbers = over(
     but(&AS_THEN),

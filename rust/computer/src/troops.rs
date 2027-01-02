@@ -324,6 +324,8 @@ impl AISkirmishPlayer {
                 // One who works unseen is no help there.
                 if troop.m_duty != Duty::Unseen && !troop.m_isComingHome && distSqr(&at, &there) < distSqr(&at, &troop.m_goal) {
                     (troop.m_isComingHome, troop.m_isGathering) = (true, false);
+                    // By where a raid wanted to go out it does not come home.
+                    troop.m_way.clear();
                     attackMove(w, &soldiers, &there)
                 }
             }

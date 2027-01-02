@@ -3,7 +3,7 @@
 //!
 //! It names no thing: what something is worth is out of its price and of what it does, and who goes out of speed, reach and weapons.
 
-use crate::aiming::shootAt;
+use crate::aiming::{isLocking, shootAt};
 use crate::brutal::{Buy, costOf, within};
 use crate::known::isKnownAs;
 use crate::troops::{healthOf, leaveFor, mightOf, within2D};
@@ -51,6 +51,8 @@ const COMES_AGAIN: i32 = 60;
 const CHASE: Real = 500.0;
 /// At this distance from the place the first wait for the last.
 const GATHER_AT: Real = 800.0;
+/// Who is so near to the middle of its base is at home.
+const AT_HOME: Real = 900.0;
 /// So far aside they go round somebody, on one side or on the other.
 const ASIDE: [Real; 6] = [500.0, -500.0, 900.0, -900.0, 1400.0, -1400.0];
 
@@ -64,6 +66,8 @@ pub struct Prey {
     /// A share of the whole
     health: Real,
     isHouse: bool,
+    /// How far its edge is from its middle
+    size: Real,
 }
 /// Somebody's soldiers by kinds, each with what they are worth by their health, in money
 type Force = Vec<(ThingTemplateRef, Real)>;
@@ -157,6 +161,7 @@ impl AISkirmishPlayer {
             worth: Self::costsHim(w, it),
             health: within(it.m_health, 0.05, 1.0),
             isHouse: isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE),
+            size: rules(w).thing(it.m_thing).m_geometryInfo.getBoundingCircleRadius(),
         };
         w[this].m_brutal.m_known.iter().filter(isOne).map(prey).collect()
     }
@@ -166,7 +171,7 @@ impl AISkirmishPlayer {
         let share = |it: &Sighting| {
             let (thing, away) = (rules(w).thing(it.m_thing), Sqrt(distSqr(&it.m_pos, at)));
             if thing.isKindOf(KindOfType::KINDOF_FS_BASE_DEFENSE) {
-                return if away < within(fighter(w, it.m_thing).reach() + 100.0, 0.0, 400.0) { 1.5 } else { 0.0 };
+                return if away < 400.0 && away < fighter(w, it.m_thing).reach() + 100.0 { 1.5 } else { 0.0 };
             }
             if !isSoldierKind(thing) {
                 return 0.0;
@@ -205,10 +210,17 @@ impl AISkirmishPlayer {
     /// The best that these can do now, as they stand in a row: no more of the first ones go than it takes. Those who are out already all go.
     fn planRaid(w: &W, this: Idx<AISkirmishPlayer>, ready: &[Obj], areOut: bool) -> Option<(Coord3D, Vec<Obj>)> {
         let prey = Self::preyOf(w, this, COMES_AGAIN, false);
-        let (from, visited) = (middleOf(w, ready), &w[this].m_brutal.m_visited);
+        let (from, now, brutal) = (middleOf(w, ready), w.getFrame(), &w[this].m_brutal);
+        let isShunned = |at: &Coord3D| brutal.m_visited.iter().any(|been| been.m_until > now && within2D(&been.m_pos, at, PLACE));
+        // Two places at a time, and not one twice
+        let isAnothers = |at: &Coord3D| {
+            let others = brutal.m_troops.iter().filter(|troop| troop.m_duty == Duty::Raid && !troop.m_isComingHome);
+            let mut others = others.filter(|troop| !ready.iter().any(|it| troop.m_soldiers.contains(&w.getID(*it))));
+            others.any(|troop| within2D(&troop.m_goal, at, PLACE))
+        };
         let (mut goals, mut best): (Vec<Coord3D>, Option<(Real, Coord3D, Vec<Obj>)>) = (Vec::new(), None);
         for it in &prey {
-            if goals.iter().any(|goal| within2D(goal, &it.at, 100.0)) || visited.iter().any(|been| within2D(&been.m_pos, &it.at, PLACE)) {
+            if goals.iter().any(|goal| within2D(goal, &it.at, 100.0)) || isShunned(&it.at) || isAnothers(&it.at) {
                 continue;
             }
             goals.push(it.at);
@@ -311,6 +323,9 @@ impl AISkirmishPlayer {
             return;
         }
         let Some((m_goal, soldiers)) = Self::planRaid(w, this, &ready, false) else { return };
+        if Self::staysAtHome(w, this, &soldiers) < ways::RAID_STAYS() {
+            return;
+        }
         let Some(m_way) = Self::wayRound(w, this, &soldiers, &m_goal) else {
             // Whoever is on the way there will be somewhere else soon.
             let m_until = now + seconds(w, 10) as u32;
@@ -320,6 +335,14 @@ impl AISkirmishPlayer {
         let m_soldiers = soldiers.iter().map(|it| w.getID(*it)).collect();
         w[this].m_brutal.m_troops.push(Troop { m_soldiers, m_goal, m_way, m_duty: Duty::Raid, m_since: now, ..Default::default() })
     }
+    /// What is at home without these: soldiers, and guns that stand, in money
+    fn staysAtHome(w: &W, this: Idx<AISkirmishPlayer>, without: &[Obj]) -> Real {
+        let (player, base) = (w[this].m_player, w[this].m_baseCenter);
+        let isGun =
+            |it: &Obj| Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BASE_DEFENSE) && !hasStatus(w, *it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
+        let all = Self::soldiers(w, player).into_iter().filter(|it| !without.contains(it)).chain(Player::objects(w, player).filter(isGun));
+        all.filter(|it| within2D(w[*it].getPosition(), &base, AT_HOME)).map(|it| mightOf(w, it)).sum()
+    }
 
     // ---- what they do
 
@@ -328,7 +351,9 @@ impl AISkirmishPlayer {
         for i in 0..w[this].m_brutal.m_troops.len() {
             if w[this].m_brutal.m_troops[i].m_duty == Duty::Raid {
                 let mut raid = w[this].m_brutal.m_troops[i].clone();
-                let soldiers: Vec<Obj> = raid.m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).filter(|it| !w[*it].isEffectivelyDead()).collect();
+                // Who keeps his distance from somebody just now has his orders (crews.rs).
+                let soldiers = raid.m_soldiers.iter().filter(|id| !Self::isLed(w, this, **id)).filter_map(|id| w.findObjectByID(*id));
+                let soldiers: Vec<Obj> = soldiers.filter(|it| !w[*it].isEffectivelyDead()).collect();
                 if !soldiers.is_empty() {
                     aims.append(&mut Self::leadRaid(w, this, &mut raid, &soldiers, front))
                 }
@@ -390,8 +415,10 @@ impl AISkirmishPlayer {
         }
         let aims = Self::aimRaid(w, this, raid, soldiers, isThere);
         for &(who, whom) in &aims {
-            if w[this].m_brutal.m_raidAims.binary_search(&(who, whom)).is_err()
-                && let (Some(who), Some(whom)) = (w.findObjectByID(who), w.findObjectByID(whom))
+            let isNew = w[this].m_brutal.m_raidAims.binary_search(&(who, whom)).is_err();
+            if let (Some(who), Some(whom)) = (w.findObjectByID(who), w.findObjectByID(whom))
+                // Or he has given up, since he found no way there or was pushed aside.
+                && (isNew || isIdle(w, who) && !isLocking(w, who))
             {
                 shootAt(w, who, whom)
             }
@@ -440,8 +467,7 @@ impl AISkirmishPlayer {
             let mut best = None::<(Real, usize, Real)>;
             for (i, (it, left)) in prey.iter().enumerate() {
                 let (bite, reach) = mine.biteAndReach(w, &it.what);
-                let size = w.findObjectByID(it.id).map_or(10.0, |obj| w[obj].m_geometryInfo.getBoundingCircleRadius());
-                let far = Sqrt(distSqr(&it.at, &at)) - size;
+                let far = Sqrt(distSqr(&it.at, &at)) - it.size;
                 if bite <= 0.0 || far > CHASE {
                     continue;
                 }

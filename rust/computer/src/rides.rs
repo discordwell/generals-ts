@@ -152,8 +152,9 @@ impl AISkirmishPlayer {
         for it in out {
             let at = *w[it].getPosition();
             let troop = (0..w[this].m_brutal.m_troops.len()).find(|i| {
-                let soldiers: Vec<Obj> = w[this].m_brutal.m_troops[*i].m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
-                !soldiers.is_empty() && within2D(&middleOf(w, &soldiers), &at, 500.0)
+                let troop = &w[this].m_brutal.m_troops[*i];
+                let soldiers: Vec<Obj> = troop.m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
+                troop.m_duty != Duty::Unseen && !soldiers.is_empty() && within2D(&middleOf(w, &soldiers), &at, 500.0)
             });
             if let Some(i) = troop {
                 let id = w.getID(it);

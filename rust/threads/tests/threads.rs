@@ -114,3 +114,24 @@ fn what_more_threads_would_spare() {
     // Never more than three quarters, and less where a busy machine makes one of the pieces longer
     assert!((0.3..0.751).contains(&part), "{part}")
 }
+
+/// Two tests of one program measure at the same time, and one of them counts instructions: the clock of the other one has to go on as before.
+#[cfg(target_os = "linux")]
+#[test]
+fn who_counts_instructions_changes_the_clock_of_no_other_thread() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+    let ((tell, told), (answer, answered)) = (channel(), channel());
+    let other = std::thread::spawn(move || {
+        while threads::clock(true) < Duration::from_millis(50) {}
+        let before = threads::clock(true);
+        tell.send(()).unwrap();
+        answered.recv().unwrap();
+        (before, threads::clock(true))
+    });
+    told.recv().unwrap();
+    threads::count_instructions();
+    answer.send(()).unwrap();
+    let (before, after) = other.join().unwrap();
+    assert!(after >= before, "the clock went from {before:?} back to {after:?}")
+}

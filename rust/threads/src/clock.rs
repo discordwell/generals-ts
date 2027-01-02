@@ -1,13 +1,17 @@
 //! The time, for whoever measures.
 
-use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+#[cfg(target_os = "linux")]
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 /// So many instructions are a nanosecond, for whoever counts them: as many as a server of 2026 that has little else to do gets done.
 #[cfg(target_os = "linux")]
 const PER_NANOSECOND: u64 = 5;
-/// Where the system counts them. -1: nobody has asked for it.
-static COUNTER: AtomicI32 = AtomicI32::new(-1);
+#[cfg(target_os = "linux")]
+thread_local! {
+    /// Where the system counts those of this thread. -1: it has not asked for it.
+    static COUNTER: Cell<i32> = const { Cell::new(-1) };
+}
 
 /// What the clock says, from some beginning on. `isAlone`: the time that the processor has worked for this thread, where the system tells it, so what else the machine does is not in it. That is for one thread; what several do together only the wall's clock can say.
 pub fn clock(isAlone: bool) -> Duration {
@@ -31,7 +35,7 @@ pub fn clock(isAlone: bool) -> Duration {
     BEGIN.elapsed()
 }
 
-/// From now on `clock(true)` goes by the instructions that this thread has done and not by time, for a machine that has other work: there each measurement is another one, and instructions are always the same. False: the system does not allow it, or has no such
+/// From now on `clock(true)` goes on this thread by the instructions that it has done and not by time, for a machine that has other work: there each measurement is another one, and instructions are always the same. False: the system does not allow it, or has no such
 /// counter. Linux does where kernel.perf_event_paranoid is 2 or less, or for root.
 pub fn count_instructions() -> bool {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -45,16 +49,18 @@ pub fn count_instructions() -> bool {
         (attr[0], attr[1], attr[5]) = (128 << 32, 1, 1 << 5 | 1 << 6);
         // SAFETY: it reads the 128 bytes, and opens a file for this thread on whatever processor it runs.
         let file = unsafe { syscall(PERF_EVENT_OPEN, attr.as_ptr(), 0i32, -1i32, -1i32, 0u64) };
-        COUNTER.store(file as i32, Relaxed)
+        COUNTER.set(file as i32);
+        file >= 0
     }
-    COUNTER.load(Relaxed) >= 0
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    false
 }
 #[cfg(target_os = "linux")]
 fn counted() -> Option<Duration> {
     unsafe extern "C" {
         fn read(file: i32, to: *mut u64, size: usize) -> isize;
     }
-    let file = COUNTER.load(Relaxed);
+    let file = COUNTER.get();
     if file < 0 {
         return None;
     }

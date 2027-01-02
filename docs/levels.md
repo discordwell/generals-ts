@@ -34,9 +34,23 @@ It gives the orders that a player can give, at most once a second to one and the
 - It trains what is best against those whom it has seen, and against whoever has taken the most from it (`worth.rs`). It knows no thing by its name and asks each for its weapons, armour and price, so it plays all twelve armies and those of a pack.
 - It says who shoots at whom, and whoever can lock his rockets on to a vehicle does so: he reaches farther then and fires twice as fast. Left alone no soldier does that by himself.
 - It buys an upgrade when that is worth more to its soldiers than it costs, repairs what is hurt, and uses what its general has learned where it knows the most of an enemy.
+- It raids (`raids.rs`): a few quick ones go for what an enemy lives on where he leaves it open.
 - When it knows no building of an enemy any more, its soldiers part and look through the whole map.
 
 Its numbers stand in one table, each with what it means: `rust/computer/src/ways.rs`.
+
+**Raids** (`raids.rs`). A party of two or three quick ones stays at home between raids and guards it. It goes for supply centers, power plants, oil and who gathers where it is the stronger one by all that has been seen, round whoever is on the way, and turns round when it finds more. Two parties never go to the same place, and nobody goes when less than 1,000 in soldiers and guns would stay at home. Two to four times in a battle one sets out, half of them before minute 8, and seven of ten turn round. All twelve armies, 144 battles in each run, held against the same without raids, in points of 100:
+
+| | Who waits | Who presses | Hard |
+|---|---:|---:|---:|
+| As Brutal played on 2 January before sunrise | -1 ± 3 | +2 ± 4 | -4 ± 3 |
+| With oil sooner and the numbers of `ways.rs` | +10 ± 3 | +1 ± 3 | -1 ± 3 |
+| The same, other beginnings, and never the last ones from home | +4 ± 3 | +4 ± 2 | -4 ± 3 |
+| The same on the closed maps | +1 ± 3 | 0 ± 3 | -4 ± 3 |
+
+All four runs together: +4 ± 2 against who waits, +3 ± 1 against who presses, and -3 ± 2 against Hard, most of that with China (-6 ± 2), whose quick ones are missing in its attacks. So raids are good against who plays as people do and cost a little against Hard. They are on since they are for people: whoever is raided sees the trucks burn at his second supply place. No person has played against them yet. The one who waits and the one who presses do not raid, so they stay what Brutal is measured by. `--ways RAIDS:0` plays without.
+
+What a raid would be worth if it cost nothing: when Hard loses one thing of a kind every so often without a fight, each supply center brings Brutal some 5 points of 100, each power plant 4 with China and 2 with America, each dozer as much, and who gathers 1 or less. From the GLA nothing of this is worth anything: its houses stand up again by themselves, and it lives by its army. But to send whole attacks, a general's strikes and superweapons at just these things brought nothing either (-1 ± 3 and -2 ± 1 in 144 battles each).
 
 **Among more than eight** (`rust/computer/src/many.rs`) every neighbour goes for the weakest of his, and that was Brutal: Hard has guns in its first minute and, from its scripts, twice the money in the fourth. So Brutal has guns from the first minute on, five for each minute until there are forty: to whoever looks for somebody weak they count as much as soldiers, and where they stand they take two for one. Who belongs to no army defends the base beside them. Oil comes before the fourth truck, and four soldiers at a time go for it. It goes by its own plans all through; from the second minute on `growth.rs` and `income.rs` build on beside them, and half of what it earns is put aside for what earns more. `war.rs` leads its armies, as those of all ([rust.md](rust.md)), and that knows how much somebody has, though not where, as long as nobody has seen it.
 
@@ -47,16 +61,15 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 
   In whole battles both lose. With the distance kept, 120 battles of all twelve armies against each of five: America's four -7 ± 3 of 100, China's -2 ± 3, the GLA's 0 ± 3, in all -3 ± 2, against the one who waits -5 ± 4, against the one who presses -4 ± 4 and against Hard -1 ± 4, and at minute 10 2.7 ± 0.9 of 100 less of all that stands. Led so only when he reaches farther by 60 (`LONGER:60`): 0 ± 3 against Hard, 224 battles of America and the GLA. Plain America, 112 battles each, wins 41 of 100 against Hard as it is, 33 with the distance kept and 7 with riding too, and against the one who presses 58, 50 and 45, each ± 5. A soldier who rides cannot lock his rockets on to anybody, and that is half of his fire and much of his reach; and in a whole battle most of the others shoot at buildings and do not come for the vehicles. Whether it is worth more against people, who do come for them, nobody has measured.
 
-- **One who works unseen** (`UNSEEN`, `unseen.rs`). Who hides by nature and can lay a charge beside a building in a few seconds goes alone for what an enemy lives on: round whoever finds the hidden, as far as it has seen them, from one house to the next, and off for a while when he has been found. What he needs to be trained is built from the fourth minute on, but only while three houses or more are open to him. This changes the four of America, and hardly the Demolition General (-2 ± 1). In points of 100 that America wins more with him, 96 battles of its four armies against all twelve, on the closed maps, once:
+- **One who works unseen** (`UNSEEN`, `unseen.rs`). Who hides by nature and can lay a charge beside a building in a few seconds goes alone for what an enemy lives on: round whoever finds the hidden, as far as it has seen them, also those of whom it learns while he is on his way; from one house to the next, and off for a while when he has been found. What he needs to be trained is built from the fourth minute on, but only while three houses or more are open to him. This changes the four of America, and hardly the Demolition General (-2 ± 1). In points of 100 that America wins more with him, 96 battles of its four armies against all twelve in each run. The closed maps had been played on once before with an earlier form of him:
 
-  | Who waits | Who presses | Hard | Hard without gifts | Medium |
-  |---:|---:|---:|---:|---:|
-  | +9 ± 3 | +5 ± 4 | -4 ± 2 | -3 ± 2 | -2 ± 3 |
+  | | Who waits | Who presses | Hard | Hard without gifts | Medium |
+  |---|---:|---:|---:|---:|---:|
+  | Closed maps | +9 ± 3 | +5 ± 4 | -4 ± 2 | -3 ± 2 | -2 ± 3 |
+  | Open maps | +7 ± 3 | +5 ± 3 | -1 ± 3 | | |
+  | Open maps, other beginnings | +7 ± 3 | -2 ± 3 | -4 ± 3 | | |
 
-  He takes four to six houses in a battle from the two who play as people do, and two from Hard, whose base is full of guns that find him, and whose armies come just when he is paid for. So it is for Brutal as soon as it can tell the one sort from the other. Who needs thirteen seconds for a building, and captures it, is seen in that time and does not come away.
-- **Raids** (`RAIDS`, `raids.rs`). A party of two or three quick ones stays at home between raids and guards it, goes for supply centers, power plants, oil and who gathers where it is the stronger one by all that has been seen, round whoever is on the way, and turns round when it finds more. It sets out twice or three times in a battle from the third minute on, and two of three times it turns round. Against the one who waits +3 ± 4, against Hard -1 ± 4; two parties +2 ± 5 and -3 ± 4. So it costs nothing and wins nothing against computers. Whether a person minds it more is not measured.
-
-  What a raid would be worth if it cost nothing: when Hard loses one thing of a kind every so often without a fight, each supply center brings Brutal some 5 points of 100, each power plant 4 with China and 2 with America, each dozer as much, and who gathers 1 or less. From the GLA nothing of this is worth anything: its houses stand up again by themselves, and it lives by its army. But to send whole attacks, a general's strikes and superweapons at just these things brought nothing either (-1 ± 3 and -2 ± 1 in 144 battles each).
+  He takes four to six houses in a battle from the two who play as people do, and two from Hard, whose base is full of guns that find him, and whose armies come just when he is paid for. So it is for Brutal as soon as it can tell who waits; against who presses it is not sure that he brings anything. Who needs thirteen seconds for a building, and captures it, is seen in that time and does not come away.
 
 **What was tried and thrown away,** each in 112 whole battles against Hard, of China's four armies if nothing else is said, held against the same without it:
 

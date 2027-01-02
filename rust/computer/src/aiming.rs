@@ -53,6 +53,10 @@ fn lockOf(w: &W, it: Obj) -> Option<SpecialPowerTemplateRef> {
     powers.find(|power| power.is_some() && rules(w).specialPower(*power).m_type == LOCKS)
 }
 
+/// He locks on to somebody just now: to his AI he is idle then.
+pub(crate) fn isLocking(w: &W, it: Obj) -> bool {
+    Object_isUsingAbility(w, it, SpecialPowerType::SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES)
+}
 /// Who can lock on to a vehicle does so: he reaches farther then, and fires twice as fast.
 pub(crate) fn shootAt(w: &mut Now, shooter: Obj, whom: Obj) {
     let lock = lockOf(w, shooter).filter(|_| ways::LOCK() > 0.0 && Object::isKindOf(w, whom, KindOfType::KINDOF_VEHICLE));

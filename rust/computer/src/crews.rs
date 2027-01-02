@@ -74,7 +74,8 @@ impl AISkirmishPlayer {
         }
         let mut kinds = Kinds::default();
         let foes = foesInSight(w, this, &mut kinds);
-        let units: Vec<One> = Self::soldiers(w, w[this].m_player).into_iter().filter_map(|it| One::of(w, this, it, &foes, &mut kinds)).collect();
+        let soldiers = Self::soldiers(w, w[this].m_player).into_iter().filter(|it| !Self::isUnseen(w, this, w.getID(*it)));
+        let units: Vec<One> = soldiers.filter_map(|it| One::of(w, this, it, &foes, &mut kinds)).collect();
         let wasLed = |id: ObjectID| before.iter().find(|(it, _)| *it == id);
         let all: Vec<One> = units.into_iter().filter(|it| it.keepsAway(&foes, &kinds, wasLed(it.id).is_some())).collect();
         // Who is led does nothing by himself: else a unit of a computer goes for whoever comes near.
