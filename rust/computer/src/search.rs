@@ -38,7 +38,7 @@ pub fn knownBuildings<'w>(w: &'w W, me: Idx<Player>, him: Idx<Player>) -> impl I
     Player::objects(w, him).filter(move |obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && !w[*obj].isEffectivelyDead() && knows(w, me, *obj))
 }
 /// Where he has begun: that stands on the map for everybody.
-fn startOf(w: &W, him: Idx<Player>) -> Option<Coord3D> {
+pub(crate) fn startOf(w: &W, him: Idx<Player>) -> Option<Coord3D> {
     let name = format!("Player_{}_Start", w[him].m_mpStartIndex + 1);
     let ways = &w.the::<TerrainLogic>().m_waypoints;
     ways.getWaypointByName(name.as_bytes()).map(|way| ways.0[way].m_location)

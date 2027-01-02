@@ -236,7 +236,9 @@ impl AISkirmishPlayer {
                     }
                 }
             }
-            if w[player].m_pBuildList[i].m_priorityBuild && w[player].m_pBuildList[i].m_objectID == ObjectID::INVALID_ID {
+            // What growth.rs wants finds a dozer by itself.
+            let isLeft = w[player].m_pBuildList[i].m_priorityBuild && w[player].m_pBuildList[i].m_objectID == ObjectID::INVALID_ID;
+            if isLeft && !Self::buildsOn(w) {
                 w[player].m_pBuildList.remove(i);
             }
         }

@@ -1446,16 +1446,9 @@ pub(crate) fn doSetMoney(w: &mut Now, p: &[Parameter]) {
         Money::deposit(w, player, p[1].getInt() as u32)
     }
 }
-/// Not in the C++: a computer of the fourth level has no money from nowhere and no sight through the fog. What the scripts of its own side would give it of these it does not take. What those of the map give counts for everybody.
-fn refusesGifts(w: &W, player: Idx<Player>) -> bool {
-    engine(w).m_currentPlayer == Some(player) && Player::getPlayerDifficulty(w, player) == GameDifficulty::DIFFICULTY_BRUTAL
-}
 pub(crate) fn doGiveMoney(w: &mut Now, p: &[Parameter]) {
     if let Some(player) = playerOf(w, &p[0]) {
         let money = p[1].getInt();
-        if money > 0 && refusesGifts(w, player) {
-            return;
-        }
         if money < 0 {
             Money::withdraw(w, player, money.unsigned_abs());
         } else {
@@ -1982,14 +1975,9 @@ fn eachOf(w: &mut Now, p: &Parameter) -> Vec<u8> {
 fn maskOf(w: &mut Now, p: &Parameter) -> u128 {
     playerOf(w, p).filter(|_| !p.getString().is_empty()).map_or(0, |player| Players::of(w[player].m_playerIndex).0)
 }
-/// For whom a script lifts the fog
-fn whoMaySee(w: &W, players: u128) -> u128 {
-    engine(w).m_currentPlayer.filter(|player| refusesGifts(w, *player)).map_or(players, |player| players & !Players::of(w[player].m_playerIndex).0)
-}
 pub(crate) fn doRevealMapAtWaypoint(w: &mut Now, p: &[Parameter]) {
     if let Some(pos) = placeOf(w, &p[0]) {
         let players = maskOf(w, &p[2]);
-        let players = whoMaySee(w, players);
         // A reveal script is a quick look.  That way a Radar Jammer will still function correctly.
         PartitionManager_doShroudReveal(w, &pos, p[1].getReal(), players);
         PartitionManager_undoShroudReveal(w, &pos, p[1].getReal(), players)
@@ -2004,16 +1992,13 @@ pub(crate) fn doShroudMapAtWaypoint(w: &mut Now, p: &[Parameter]) {
     }
 }
 pub(crate) fn doRevealMapEntire(w: &mut Now, p: &[Parameter]) {
-    let all = eachOf(w, &p[0]).into_iter().filter(|player| whoMaySee(w, Players::of(*player).0) != 0).collect::<Vec<_>>();
-    all.into_iter().for_each(|player| PartitionManager_revealMapForPlayer(w, player))
+    eachOf(w, &p[0]).into_iter().for_each(|player| PartitionManager_revealMapForPlayer(w, player))
 }
 pub(crate) fn doRevealMapEntirePermanently(w: &mut Now, p: &[Parameter]) {
-    let all = eachOf(w, &p[0]).into_iter().filter(|player| whoMaySee(w, Players::of(*player).0) != 0).collect::<Vec<_>>();
-    all.into_iter().for_each(|player| PartitionManager_revealMapForPlayerPermanently(w, player))
+    eachOf(w, &p[0]).into_iter().for_each(|player| PartitionManager_revealMapForPlayerPermanently(w, player))
 }
 pub(crate) fn undoRevealMapEntirePermanently(w: &mut Now, p: &[Parameter]) {
-    let all = eachOf(w, &p[0]).into_iter().filter(|player| whoMaySee(w, Players::of(*player).0) != 0).collect::<Vec<_>>();
-    all.into_iter().for_each(|player| PartitionManager_undoRevealMapForPlayerPermanently(w, player))
+    eachOf(w, &p[0]).into_iter().for_each(|player| PartitionManager_undoRevealMapForPlayerPermanently(w, player))
 }
 pub(crate) fn doShroudMapEntire(w: &mut Now, p: &[Parameter]) {
     eachOf(w, &p[0]).into_iter().for_each(|player| PartitionManager_shroudMapForPlayer(w, player))
@@ -2040,14 +2025,12 @@ pub(crate) fn doRevealMapAtWaypointPermanent(w: &mut Now, p: &[Parameter]) {
         w.the_mut::<ScriptEngine>().m_namedReveals.push(reveal)
     }
     if let Some((pos, radius, players)) = placeOfReveal(w, look) {
-        let players = whoMaySee(w, players);
         PartitionManager_doShroudReveal(w, &pos, radius, players)
     }
 }
 pub(crate) fn doUndoRevealMapAtWaypointPermanent(w: &mut Now, p: &[Parameter]) {
     let look = p[0].getString();
     if let Some((pos, radius, players)) = placeOfReveal(w, look) {
-        let players = whoMaySee(w, players);
         PartitionManager_undoShroudReveal(w, &pos, radius, players)
     }
     let all = &mut w.the_mut::<ScriptEngine>().m_namedReveals;

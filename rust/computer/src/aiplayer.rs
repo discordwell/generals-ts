@@ -58,12 +58,15 @@ impl AIPlayer {
     }
     /// Perform computer-controlled player AI
     pub fn update(w: &mut Now, this: Idx<AIPlayer>) {
-        // Not in the C++: the fourth level thinks for itself, and uses of all this what it needs. Among many it takes up all of it after some minutes, and goes on with what it does better.
-        let brutal = w.down::<AIPlayer, AISkirmishPlayer>(this).filter(|_| AISkirmishPlayer::isBrutal(w, this));
-        if let Some(brutal) = brutal.filter(|_| !hasLargePlans(w)) {
+        // Not in the C++: the fourth level thinks for itself, and uses of all this what it needs.
+        if let Some(brutal) = w.down::<AIPlayer, AISkirmishPlayer>(this).filter(|_| AISkirmishPlayer::isBrutal(w, this)) {
             Self::checkReadyTeams(w, this);
             Self::checkQueuedTeams(w, this);
             Self::queueUnitsOfBrutal(w, this);
+            if AISkirmishPlayer::buildsOn(w) {
+                w.timed("doBaseBuilding", |w| Self::doBaseBuilding(w, this));
+                w.timed("grow", |w| Self::grow(w, this))
+            }
             return AISkirmishPlayer::playBrutal(w, brutal);
         }
         let standIn = w.down::<_, StandInPlayer>(this);
@@ -80,7 +83,6 @@ impl AIPlayer {
         w.timed("doUpgradesAndSkills", |w| Self::doUpgradesAndSkills(w, this)); // See if it's time to build an upgrade or buy a skill.
         w.timed("grow", |w| Self::grow(w, this)); // Not in the C++: among more than eight it builds on.
         Self::updateBridgeRepair(w, this); // Handle any bridge repairs.
-        brutal.into_iter().for_each(|brutal| AISkirmishPlayer::playBrutal(w, brutal));
         standIn.into_iter().for_each(|this| StandInPlayer::leadRest(w, this))
     }
     /// Whom it is after. In a mission the scripts say it.
@@ -398,7 +400,7 @@ impl AIPlayer {
     /// Check the team build list, & queue up units at any idle factories.
     pub fn queueUnits(w: &mut Now, this: Idx<AIPlayer>) {
         // Brutal says itself when it is the turn of a truck.
-        if w[this].m_difficulty == GameDifficulty::DIFFICULTY_BRUTAL && !hasLargePlans(w) {
+        if w[this].m_difficulty == GameDifficulty::DIFFICULTY_BRUTAL {
             Self::forgetWhoHasCome(w, this);
             Self::lookAfterGatherers(w, this)
         } else {

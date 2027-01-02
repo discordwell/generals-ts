@@ -61,17 +61,14 @@ impl AISkirmishPlayer {
             Self::mourn(w, this)
         });
         w.timed("learn", |w| Self::learn(w, this));
-        // With the large plans growth.rs builds and the teams of its side are trained.
-        if !hasLargePlans(w) {
-            w.timed("build", |w| {
-                Self::saveWorkers(w, this);
-                Self::lookAfterSites(w, this)
-            });
-            w.timed("spend", |w| {
-                Self::spend(w, this);
-                Self::hack(w, this)
-            })
-        }
+        w.timed("build", |w| {
+            Self::saveWorkers(w, this);
+            Self::lookAfterSites(w, this)
+        });
+        w.timed("spend", |w| {
+            Self::spend(w, this);
+            Self::hack(w, this)
+        });
         w.timed("lead", |w| Self::leadTroops(w, this));
         if ways::AIM() > 0.0 {
             w.timed("aim", |w| Self::aim(w, this))
@@ -80,6 +77,11 @@ impl AISkirmishPlayer {
     }
 
     // ---- what its money is for
+
+    /// What it has in hand, without what is put aside for something that earns
+    fn purse(w: &W, this: Idx<AISkirmishPlayer>) -> u32 {
+        w[w[this].m_player].m_money.countMoney().saturating_sub(AIPlayer::putAside(w, this.up()))
+    }
 
     fn spend(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let player = w[this].m_player;
@@ -102,7 +104,10 @@ impl AISkirmishPlayer {
             };
             // The first buildings come before all shares.
             let isSafe = shares[Purse::Income as usize] > 0.0;
-            let next = if isSafe && Self::missingGatherers(w, this) > 0 && AIPlayer::findMaker(w, this.up(), KindOfType::KINDOF_HARVESTER, false).is_some() {
+            let oil = if isSafe && isManyPlayers(w) { Self::wantOfOil(w, this, &standing) } else { None };
+            let next = if let Some(buy) = oil {
+                Some((Purse::Income, buy))
+            } else if isSafe && Self::missingGatherers(w, this) > 0 && AIPlayer::findMaker(w, this.up(), KindOfType::KINDOF_HARVESTER, false).is_some() {
                 // Each who gathers has brought what he has cost after a minute or two.
                 Some((Purse::Income, Buy::Gatherer))
             } else if let Some(buy) = first {
@@ -121,7 +126,7 @@ impl AISkirmishPlayer {
             };
             let Some((purse, buy)) = next else { return };
             let cost = Self::priceOf(w, this, &buy);
-            if cost > w[player].m_money.countMoney() {
+            if cost > Self::purse(w, this) {
                 return; // It saves for it.
             }
             let kind = if let Buy::Building(_, kind) = buy { Some(kind) } else { None };
@@ -142,9 +147,14 @@ impl AISkirmishPlayer {
         let guns = standing.iter().filter(|it| Object::isKindOf(w, **it, KindOfType::KINDOF_FS_BASE_DEFENSE));
         let isAtHome = |it: &&Obj| distSqr(w[**it].getPosition(), &base) < 1200.0 * 1200.0;
         let has: Real = Self::soldiers(w, w[this].m_player).iter().chain(guns).filter(isAtHome).map(|it| costOf(w, *it)).sum();
-        let danger = Self::mightAround(w, this, &base, 1200.0);
+        // Among many the next base is so near that those who stand in it would be an alarm that never ends.
+        let (danger, alarm) = if isManyPlayers(w) {
+            (Self::mightOfInvaders(w, this, 1200.0), ways::MANY_ALARM())
+        } else {
+            (Self::mightAround(w, this, &base, 1200.0), ways::ALARM())
+        };
         let wise = within(ways::WISE() * (minutes - ways::WISE_FROM()), 0.0, 12000.0);
-        if has < danger * ways::ALARM() {
+        if has < danger * alarm {
             return [0.0, 1.0, 0.0];
         }
         // At first nobody comes: nothing but what earns and what one needs for the rest.
@@ -247,9 +257,9 @@ impl AISkirmishPlayer {
         let minutes = w.getFrame() as Real / seconds(w, 60) as Real;
         let (guns, soldiers) =
             (standing.iter().filter(|it| Object::isKindOf(w, **it, KindOfType::KINDOF_FS_BASE_DEFENSE)).count(), Self::soldiers(w, player).len());
-        let most = within(ways::GUARDS() * (minutes - ways::GUARDS_FROM()), 0.0, ways::MOST_GUARDS());
-        if (guns as Real) < most
-            && soldiers as Real >= ways::MEN_FOR_A_GUN() * guns as Real
+        let (each, from, most, men) = Self::waysOfGuns(w);
+        if (guns as Real) < within(each * (minutes - from), 0.0, most)
+            && soldiers as Real >= men * guns as Real
             && let Some(buy) = Self::buildingOf(w, this, KindOfType::KINDOF_FS_BASE_DEFENSE, standing)
         {
             return Some(buy);
@@ -291,7 +301,7 @@ impl AISkirmishPlayer {
         if let Some(name) = Self::anyUpgrade(w, this, standing, false) {
             return Some(Buy::Upgrade(name));
         }
-        let money = w[w[this].m_player].m_money.countMoney();
+        let money = Self::purse(w, this);
         for kind in [K::KINDOF_FS_WARFACTORY, K::KINDOF_FS_BARRACKS, K::KINDOF_FS_SUPERWEAPON] {
             if money > RICH
                 && areAtWork(w, kind)
@@ -368,7 +378,7 @@ impl AISkirmishPlayer {
         missing - orders.filter(|order| order.m_isResourceGatherer && order.m_numCompleted < order.m_numRequired).count() as i32
     }
     /// The cheapest soldier who can capture a building
-    fn capturer(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<(Obj, ThingTemplateRef)> {
+    pub(crate) fn capturer(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<(Obj, ThingTemplateRef)> {
         let captures = |thing: ThingTemplateRef| {
             let datas = rules(w).thing(thing).m_behaviorModuleInfo.iter().filter_map(|module| rules(w).moduleDatas.find::<SpecialPowerModuleData>(module.data));
             datas
@@ -399,7 +409,7 @@ impl AISkirmishPlayer {
         best
     }
     /// It is no general's yet, and a building that teaches it has time.
-    fn canLearn(w: &Now, this: Idx<AISkirmishPlayer>, name: &text::AsciiString) -> bool {
+    pub(crate) fn canLearn(w: &Now, this: Idx<AISkirmishPlayer>, name: &text::AsciiString) -> bool {
         let player = w[this].m_player;
         let Some((at, upgrade)) = findUpgrade(w, name) else { return false };
         !w[player].hasUpgradeComplete(upgrade.m_upgradeMask)

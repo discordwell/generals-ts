@@ -12,7 +12,7 @@ use text::AsciiString;
 /// Who stands so near to each other fights together.
 const TOGETHER: Real = 350.0;
 /// Who has been seen so many seconds ago is still there.
-const STILL_THERE: i32 = 8;
+pub(crate) const STILL_THERE: i32 = 8;
 
 pub(crate) fn within2D(a: &Coord3D, b: &Coord3D, far: Real) -> bool {
     distSqr(a, b) < far * far
@@ -114,9 +114,11 @@ impl AISkirmishPlayer {
         w[this].m_brutal.m_troops = troops;
         Self::mend(w, this, &all);
         let reserve = Self::free(w, this, &all);
-        // Among more than eight war.rs leads the soldiers of every computer. Two who lead them would send them to and fro.
-        let isLedByWar = isManyPlayers(w);
-        if !isLedByWar && !Self::defend(w, this, &reserve) {
+        // Among more than eight war.rs leads the armies of every computer. Two who lead them would send them to and fro. Who belongs to none stands at home, and defends it.
+        if isManyPlayers(w) {
+            let home: Vec<Obj> = reserve.iter().copied().filter(|it| !Self::isOut(w, this, *it)).collect();
+            Self::defend(w, this, &home);
+        } else if !Self::defend(w, this, &reserve) {
             // Who comes out of a factory goes to the front and waits there.
             let late: Vec<Obj> = reserve.iter().copied().filter(|it| isIdle(w, *it) && !within2D(w[*it].getPosition(), &front, 200.0)).collect();
             attackMove(w, &late, &front);
@@ -176,7 +178,8 @@ impl AISkirmishPlayer {
         w[this].m_brutal.m_captures = captures;
         w[this].m_brutal.m_learns = AsciiString::new();
         w[this].m_brutal.m_needsCapturer = false;
-        if w[this].m_brutal.m_captures.len() >= 2 {
+        let isMany = isManyPlayers(w);
+        if w[this].m_brutal.m_captures.len() >= if isMany { ways::MANY_CAPTORS() as usize } else { 2 } {
             return;
         }
         let makesMoney = |it: Obj| {
@@ -201,7 +204,7 @@ impl AISkirmishPlayer {
         let can = |w: &Now, it: Obj| w[it].m_specialPowerBits.test(CAPTURE) && w[it].m_containedBy.is_none() && !w[it].isEffectivelyDead();
         let Some(&soldier) = reserve.iter().find(|it| can(w, **it)) else {
             let hasOne = Player::objects(w, player).any(|it| can(w, it));
-            w[this].m_brutal.m_needsCapturer = !hasOne;
+            w[this].m_brutal.m_needsCapturer = isMany || !hasOne;
             return;
         };
         // What he has to have learned

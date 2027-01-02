@@ -1162,3 +1162,16 @@ fn brutal_builds_its_base_at_every_number_of_steps() {
     });
     assert!(built[0][0] > 0 && built.iter().all(|it| *it == built[0]), "with 60, 30, 15 and 5 steps: {built:?}")
 }
+/// Among many each neighbour goes for the weakest of his, and Hard has guns in its first minute. Brutal had none before the sixth: nearly all of them fell between minute 6 and 12.
+#[test]
+fn among_many_brutal_has_guns_early() {
+    for count in [8, 9] {
+        let mut s = among((FAST, 30), count);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_BRUTAL;
+        s.w[me].m_money.m_money = 20000;
+        (0..150 * 30).for_each(|_| logic::update(&mut s.w));
+        let guns = s.count("Flak") + s.count("Tower");
+        assert_eq!(guns >= 2, count == 9, "{count} players, {guns} guns: {}", s.says())
+    }
+}

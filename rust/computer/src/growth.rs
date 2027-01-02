@@ -67,6 +67,8 @@ const HARD: Growth = Growth {
     superweapons: 4,
     buysUpgrades: true,
 };
+/// It has no money but what it earns, so more of it goes into what earns, and sooner.
+const BRUTAL: Growth = Growth { earning: Earning { from: 2, share: 0.5, ..HARD.earning }, ..HARD };
 /// For so much more money in hand its armies may be as large once more.
 const ANOTHER_ARMY: u32 = 10000;
 /// With more units than that on the whole map it trains only what its scripts want. Where nobody is beaten for hours the money of the strongest would make armies of thousands, and at some time no machine could play them any more.
@@ -88,6 +90,7 @@ impl AIPlayer {
         (isManyPlayers(w) && Self::isSkirmishAI(w, this)).then(|| match w[this].m_difficulty {
             GameDifficulty::DIFFICULTY_EASY => &EASY,
             GameDifficulty::DIFFICULTY_NORMAL => &MEDIUM,
+            GameDifficulty::DIFFICULTY_BRUTAL => &BRUTAL,
             _ => &HARD,
         })
     }
@@ -128,8 +131,8 @@ impl AIPlayer {
         if growth.buysUpgrades {
             Self::buyAnyUpgrade(w, this, growth)
         }
-        // As many teams as its money is good for, while a factory does nothing
-        let teams = if units > MOST_UNITS { 0 } else { Self::more(w, this, ANOTHER_ARMY) };
+        // As many teams as its money is good for, while a factory does nothing. Brutal trains no teams, and lets no factory wait.
+        let teams = if units > MOST_UNITS || AISkirmishPlayer::isBrutal(w, this) { 0 } else { Self::more(w, this, ANOTHER_ARMY) };
         for i in 0..teams {
             let queued = w[this].m_teamBuildQueue.len();
             if !Self::trainMore(w, this) {

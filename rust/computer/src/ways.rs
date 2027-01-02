@@ -106,6 +106,20 @@ ways! {
     MARKETS = 3.0;
     /// Soldiers that it has for each gun before it builds the next
     MEN_FOR_A_GUN = 1.0;
+    /// Among more than eight: ALARM, for those who are nearer to its base than to their own
+    MANY_ALARM = 1.3;
+    /// Among more than eight: minutes until growth.rs and income.rs build on beside its own plans
+    MANY_BUILDS_ON = 2.0;
+    /// Among more than eight: so many may be on their way to capture something
+    MANY_CAPTORS = 4.0;
+    /// Among more than eight: guns for each minute after MANY_GUARDS_FROM
+    MANY_GUARDS = 5.0;
+    /// Among more than eight: minutes until the first gun
+    MANY_GUARDS_FROM = 0.7;
+    /// Among more than eight: the most guns
+    MANY_MOST_GUARDS = 40.0;
+    /// Among more than eight: it learns to capture when so many gather, before more of them come.
+    MANY_OIL_FROM = 3.0;
     /// Minutes until it wants more than the first supply centers
     MORE_CENTERS = 4.0;
     /// The most guns

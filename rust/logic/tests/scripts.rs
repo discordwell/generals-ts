@@ -723,43 +723,34 @@ fn many_computers_think_one_after_the_other() {
     }
 }
 
-/// Among many Brutal takes up the plans of its side after three minutes, as Hard has them from the start. But it has no money from nowhere and no sight through the fog: what these scripts give of that it does not take, and what those of the map give it does.
+/// Brutal knows by itself what to do, also among many. The scripts of its side would give it money from nowhere and sight through the fog, and it has neither by them; what those of the map give counts for everybody.
 #[test]
-fn brutal_goes_by_the_plans_of_its_side_and_refuses_their_gifts() {
+fn brutal_does_not_go_by_the_scripts_of_its_side() {
     use Parameter_ParameterType as P;
     let gives = |much: i32| action(ScriptAction_ScriptActionType::PLAYER_GIVE_MONEY, vec![parameter(P::SIDE, 0, 0.0, "one"), parameter(P::INT, much, 0.0, "")]);
-    let shows = || action(ScriptAction_ScriptActionType::MAP_REVEAL_ALL, vec![parameter(P::SIDE, 0, 0.0, "one")]);
-    // How many players, which level, whether the plans run after one minute and after four, and whether their gifts are taken
-    let games = [
-        (12, GameDifficulty::DIFFICULTY_HARD, [true, true], true),
-        (12, GameDifficulty::DIFFICULTY_BRUTAL, [false, true], false),
-        (2, GameDifficulty::DIFFICULTY_BRUTAL, [false, false], false),
-    ];
-    for steps in [30, 60] {
-        for (players, level, plans, takes) in games {
-            let mut rules = Rules::default();
-            rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Thing"), Default::default(), false);
-            let mut w = logic::begin(Order::Fast(1), 1, Arc::new(rules.finish(steps)), players, Arc::new(Threads::new(1)));
-            for player in w.the::<PlayerList>().m_players.clone() {
-                w[player].m_isPlayableSide = true
-            }
-            let side = Script { m_isOneShot: false, ..script("plans", always(), vec![gives(1000), shows(), setFlag("plans")]) };
-            let map = script("gift of the map", always(), vec![gives(7)]);
-            let list = |it| Some(ScriptList { m_firstScript: vec![it], ..Default::default() });
-            w.put(ScriptEngine::new(Begin { lists: vec![list(map), list(side)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
-            let me = w.the::<PlayerList>().getNthPlayer(1);
-            w[me].m_playerType = PlayerType::PLAYER_COMPUTER;
-            let ai = w.now(me, |w| computer::newAIPlayer(w, me, true));
-            w[ai].m_difficulty = level;
-            for (i, minute) in [1, 4].into_iter().enumerate() {
-                while w.frame < minute * 60 * steps {
-                    logic::update(&mut w)
-                }
-                assert_eq!(flag(&w, "plans"), plans[i], "{players} players, {level:?} at {steps} steps, minute {minute}")
-            }
-            let has = w[me].m_money.countMoney();
-            assert_eq!(has > 1000, takes, "{players} players, {level:?}: {has}");
-            assert!(takes || has == 7, "{players} players, {level:?}: the map gives to everybody, and it has {has}")
+    for (players, level, runs) in
+        [(12, GameDifficulty::DIFFICULTY_HARD, true), (12, GameDifficulty::DIFFICULTY_BRUTAL, false), (2, GameDifficulty::DIFFICULTY_BRUTAL, false)]
+    {
+        let steps = 30;
+        let mut rules = Rules::default();
+        rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Thing"), Default::default(), false);
+        let mut w = logic::begin(Order::Fast(1), 1, Arc::new(rules.finish(steps)), players, Arc::new(Threads::new(1)));
+        for player in w.the::<PlayerList>().m_players.clone() {
+            w[player].m_isPlayableSide = true
         }
+        let side = Script { m_isOneShot: false, ..script("plans", always(), vec![gives(1000), setFlag("plans")]) };
+        let map = script("gift of the map", always(), vec![gives(7)]);
+        let list = |it| Some(ScriptList { m_firstScript: vec![it], ..Default::default() });
+        w.put(ScriptEngine::new(Begin { lists: vec![list(map), list(side)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+        let me = w.the::<PlayerList>().getNthPlayer(1);
+        w[me].m_playerType = PlayerType::PLAYER_COMPUTER;
+        let ai = w.now(me, |w| computer::newAIPlayer(w, me, true));
+        w[ai].m_difficulty = level;
+        while w.frame < 4 * 60 * steps {
+            logic::update(&mut w)
+        }
+        assert_eq!(flag(&w, "plans"), runs, "{players} players, {level:?}");
+        let has = w[me].m_money.countMoney();
+        assert!(if runs { has > 1000 } else { has == 7 }, "{players} players, {level:?}: it has {has}")
     }
 }

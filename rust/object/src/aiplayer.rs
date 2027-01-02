@@ -396,13 +396,6 @@ pub fn isManyPlayers(w: &W) -> bool {
     w.isOptimized() && w.the::<PlayerList>().m_players.iter().filter(|player| w[**player].m_isPlayableSide && !w[**player].m_observer).count() > FEW_PLAYERS
 }
 
-/// So many minutes a computer of the fourth level, Brutal, plays as in a small war, also among many. Hard, which begins at once by the plans of its side and has money for it that Brutal does not take, would be dead without that money by then.
-const BRUTAL_BEGINS: u32 = 3;
-/// Among many Brutal grows from now on by the plans of its side, as Hard does: its scripts, and the rows of numbers for bases and armies.
-pub fn hasLargePlans(w: &W) -> bool {
-    w.getFrame() >= 60 * BRUTAL_BEGINS * w.steps() && isManyPlayers(w)
-}
-
 /// When whose scripts have their turn. That is 30 times a second, and in the original for all in the same step. Where more than eight play each computer has a step of its own in this time, and when more than
 /// COMPUTERS_AT_ONCE of them are alive it has a turn only half as often: all that sixty-four of them think in a single step was what made the longest ones.
 #[derive(Clone, Copy, PartialEq, Debug)]
