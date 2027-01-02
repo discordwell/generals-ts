@@ -113,6 +113,12 @@ fn pressed(kind: Option<Kind>, is_laid: bool) -> [f32; 4] {
     }
 }
 
+/// On fresh green a single track is a dark band that says at once that somebody has driven there. How quiet a crowd of them is there says `Square::wear`.
+fn trodden_green(track: [f32; 4], fresh: f32) -> [f32; 4] {
+    const DARK: Vector = [0.56, 0.54, 0.51];
+    std::array::from_fn(|k| DARK.get(k).map_or(track[k], |dark| track[k] + fresh * (dark - track[k])))
+}
+
 /// For enhance_green.rs: how much of what falls from trees stays on it; how far it drinks and turns to mud; how well water stands on it; how much it is a meadow, with dew on it in the morning
 fn likes(kind: Option<Kind>, laid: u32) -> [f32; 4] {
     match kind {
@@ -156,6 +162,11 @@ struct Class {
 }
 impl Plain for Class {}
 impl Class {
+    /// How green the grass on it is, from 0, where it is olive or dry, to 1
+    fn fresh(&self) -> f32 {
+        let [r, g, _] = self.middle;
+        if self.kind() == Some(Kind::Grass) { ((g / r.max(0.01) - 1.04) / 0.12).clamp(0.0, 1.0) } else { 0.0 }
+    }
     fn is(&self, other: u32) -> bool {
         self.kind & 255 == other
     }
@@ -412,6 +423,11 @@ impl Own {
         self.class(number)?.kind()
     }
 
+    /// `Class::fresh` of this one
+    pub fn fresh(&self, number: u32) -> f32 {
+        self.class(number).map_or(0.0, Class::fresh)
+    }
+
     /// What is called sand and is bluer than red is the bed of a river or a sea, and a green map may have more of it than of anything else.
     pub fn is_sand(&self, number: u32) -> bool {
         self.class(number).is_some_and(|class| matches!(class.kind(), Some(Kind::Sand | Kind::Dunes)) && class.middle[0] > class.middle[2])
@@ -505,7 +521,7 @@ impl Own {
                     [r, g, b, class.broad],
                     [u, v, w, back],
                     [mood(kind) as f32, uneven(class.fine), (class.kind >> 8 & 255) as f32 / 255.0, (kind == Kind::Gravel) as u32 as f32],
-                    pressed(Some(kind), false),
+                    trodden_green(pressed(Some(kind), false), class.fresh()),
                     place,
                     likes(Some(kind), class.kind),
                     nightly,

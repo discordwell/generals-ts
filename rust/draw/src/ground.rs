@@ -698,6 +698,11 @@ impl Ground {
         }
     }
 
+    /// How fresh the grass is that grows at this place of the map, 0 where none does
+    pub fn fresh(&self, place: [f32; 2]) -> f32 {
+        self.own.fresh(self.class_here(place))
+    }
+
     /// The class of what one sees at this place of the map, 0 if there is none
     fn class_here(&self, [x, y]: [f32; 2]) -> u32 {
         let Head { columns, rows, border, cell, .. } = self.head;

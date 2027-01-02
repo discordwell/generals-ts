@@ -47,6 +47,8 @@ const EDGES: u32 = 24;
 /// so much of all that are fresh, or it would be a rail among soft ones.
 const CROWD: [f32; 3] = [16.0, 60.0, 0.3];
 const FRESHLY: f32 = 0.6;
+/// On fresh grass a single one is darker than elsewhere (`trodden_green` in enhance_ground.rs), and in a crowd each has so much less that it is none.
+const GREEN: f32 = 0.5;
 /// That is so for a camera as low as the first, and from the height of the second on, from where one plays, all stay as they are: there they are a soft shade already.
 const LOW: [f32; 2] = [180.0, 320.0];
 /// How far beside the place where it begins somebody's stretch may still reach
@@ -197,7 +199,7 @@ fn square_of(row: &Row) -> [i16; 2] {
 
 impl Square {
     /// How much is left of each. `near`: how low the camera is, from 0 to 1
-    fn wear(&mut self, rows: &[Row], numbers: &[u32], newest: u32, now: f32, (is_loud, near): (bool, f32), loose: &impl Fn([f32; 2]) -> Loose) {
+    fn wear(&mut self, rows: &[Row], numbers: &[u32], newest: u32, now: f32, (is_loud, near): (bool, f32), lies: &impl Fn([f32; 2]) -> (Loose, f32)) {
         self.seen.clear();
         self.laid.clear();
         self.trodden.clear();
@@ -217,15 +219,16 @@ impl Square {
             let crossed = &mut newer[line * LANES + column];
             let over = *crossed as f32;
             *crossed += 1;
-            let (lasts, slides) = match loose([row.from[0], row.from[1]]) {
+            let (loose, green) = lies([row.from[0], row.from[1]]);
+            let (lasts, slides) = match loose {
                 _ if is_loud => ([FRESH, (FRESH + GONE) / 2.0, GONE], None),
                 Loose::No => (LASTS, None),
                 _ => (FILLS, Some(SLIDES)),
             };
             let line = if is_loud { 1.0 } else { 1.0 - ((over - LINES[0]) / LINES[1]).clamp(0.0, 1.0) };
-            let crowd = if is_loud { 1.0 } else { 1.0 - (1.0 - CROWD[2]) * near * ((fresh.max(rank as f32) - CROWD[0]) / CROWD[1]).clamp(0.0, 1.0) };
-            let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line * crowd;
-            let left = self::left(age, lasts).min(room) * line;
+            let crowd = if is_loud { 0.0 } else { ((fresh.max(rank as f32) - CROWD[0]) / CROWD[1]).clamp(0.0, 1.0) };
+            let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line * (1.0 - (1.0 - CROWD[2]) * near * crowd);
+            let left = self::left(age, lasts).min(room) * line * (1.0 - GREEN * green * crowd);
             if left <= 0.0 {
                 continue;
             }
@@ -298,7 +301,7 @@ impl Tracks {
     }
 
     /// Which are in sight, and how much of each is there by now
-    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32, (is_loud, near): (bool, f32), loose: impl Fn([f32; 2]) -> Loose) {
+    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32, (is_loud, near): (bool, f32), lies: impl Fn([f32; 2]) -> (Loose, f32)) {
         self.seen.clear();
         self.laid.clear();
         self.trodden.clear();
@@ -312,7 +315,7 @@ impl Tracks {
             }
             if square.worn.is_none_or(|(time, was_loud, last)| (now - time).abs() > WEARS || was_loud != is_loud || *newest - last > ROOM) {
                 square.worn = Some((now, is_loud, *newest));
-                square.wear(rows, numbers, *newest, now, (is_loud, near), &loose);
+                square.wear(rows, numbers, *newest, now, (is_loud, near), &lies);
             }
             self.seen.extend_from_slice(&square.seen);
             self.laid.extend_from_slice(&square.laid);
@@ -332,7 +335,7 @@ impl Tracks {
         if (has_feet && self.feet.has_new) || self.drawn.is_none_or(|(was, time, was_loud)| was != way || (now - time).abs() > WEARS || was_loud != is_loud) {
             self.drawn = Some((way, now, is_loud));
             let high = view.eye[2] - ground.height_at(view.eye[0], view.eye[1]);
-            self.look(&view.camera, now, (is_loud, ((LOW[1] - high) / (LOW[1] - LOW[0])).clamp(0.0, 1.0)), |place| ground.loose(place));
+            self.look(&view.camera, now, (is_loud, ((LOW[1] - high) / (LOW[1] - LOW[0])).clamp(0.0, 1.0)), |place| (ground.loose(place), ground.fresh(place)));
             self.send();
             self.times += 1;
             if !self.seen.is_empty() || has_feet {
@@ -706,13 +709,13 @@ mod tests {
         // One that goes on is the same one.
         tracks.take(0, at(10.0, 0));
         tracks.take(0, at(10.0, 1000));
-        tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| Loose::No);
+        tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| (Loose::No, 0.0));
         assert_eq!(tracks.seen, [[0, 65535 | 255 << EDGES]]);
-        tracks.look(&CAMERA, 1000.0 + LASTS[1], (false, 1.0), |_| Loose::No);
+        tracks.look(&CAMERA, 1000.0 + LASTS[1], (false, 1.0), |_| (Loose::No, 0.0));
         assert!((32000..33000).contains(&much(&tracks.seen)[0]));
-        tracks.look(&CAMERA, 2000.0 + LASTS[2], (false, 1.0), |_| Loose::No);
+        tracks.look(&CAMERA, 2000.0 + LASTS[2], (false, 1.0), |_| (Loose::No, 0.0));
         assert!(tracks.seen.is_empty() && tracks.trodden.len() == 1);
-        tracks.look(&CAMERA, 2000.0 + GONE, (false, 1.0), |_| Loose::No);
+        tracks.look(&CAMERA, 2000.0 + GONE, (false, 1.0), |_| (Loose::No, 0.0));
         assert!(tracks.trodden.is_empty());
     }
 
@@ -722,7 +725,7 @@ mod tests {
             let mut tracks = Tracks::default();
             (0..20).for_each(|number| tracks.take(number, at(10.0, 1000)));
             tracks.take(20, at(50.0, 1000));
-            tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| loose);
+            tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| (loose, 0.0));
             let [here, beside]: [Vec<_>; 2] = [0..20, 20..21].map(|range| tracks.seen.iter().copied().filter(|seen| range.contains(&seen[0])).collect());
             assert!(here.len() < 10 && much(&here).is_sorted() && much(&here)[here.len() - 1] == 65535);
             assert_eq!((much(&beside), tracks.trodden.len()), (vec![65535], 21));
@@ -734,15 +737,15 @@ mod tests {
         let mut tracks = Tracks::default();
         (0..2000).for_each(|number| tracks.take(number, at(10.0, 1000)));
         tracks.take(2000, at(-900.0, 1000));
-        tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| Loose::No);
+        tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| (Loose::No, 0.0));
         let left = much(&tracks.trodden.iter().copied().filter(|one| one[0] != 2000).collect::<Vec<_>>());
         assert!(left.len() == MOST && left[MOST - 1] < 1000 && left[MOST / 2] == 65535);
         // And when all places are taken: the one that stands alone is the last of its time.
         (2001..ROWS as u32 + 1990).for_each(|number| tracks.take(number, at(10.0, 1000)));
-        tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| Loose::No);
+        tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| (Loose::No, 0.0));
         assert!(tracks.seen.iter().any(|seen| seen[0] == 2000 && seen[1] & 65535 < 1000));
         (0..20).for_each(|number| tracks.take(ROWS as u32 + 1990 + number, at(10.0, 1000)));
-        tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| Loose::No);
+        tracks.look(&CAMERA, 1000.0, (false, 1.0), |_| (Loose::No, 0.0));
         assert!(tracks.trodden.len() == MOST && tracks.squares.values().map(|square| square.rows.len()).sum::<usize>() == MOST);
     }
 }
