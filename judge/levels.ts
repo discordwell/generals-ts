@@ -15,7 +15,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { rulesOf } from './battles-rules.ts'
-import { ARMIES, LEVELS, middle, NATIONS, places, play, playAll, programOf, ratio, score, share, type Stand, table } from './duel.ts'
+import { ARMIES, fightsOf, LEVELS, middle, NATIONS, places, play, playAll, programOf, ratio, score, share, type Stand, table } from './duel.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
@@ -40,7 +40,7 @@ try {
     // Everybody against everybody: the sides go round too, each level having the same ones.
     const who = count === 2 ? [side, his] : Array.from({ length: count }, (_, i) => against[(i >> 1) % against.length]!)
     const name = `${map.replaceAll(' ', '-')}-${side}-${number}`
-    const match = { map, levels: `${one}${other}`, sides: who, seed: Number(values.seed) + (number >> 1), isSwapped: number % 2 === 1, count, steps, minutes: Number(values.minutes), cash: values.cash, words: [...values.ways ? [`ways=${values.ways}`] : [], ...values.write ? [`write=${join(resolve(values.write), `${name}.jsonl`)}`] : []] }
+    const match = { map, levels: `${one}${other}`, sides: who, seed: Number(values.seed) + (number >> 1), isSwapped: number % 2 === 1, count, steps, minutes: Number(values.minutes), cash: values.cash, words: [...values.ways ? [`ways=${values.ways}`] : [], ...values.write ? [`write=${join(resolve(values.write), `${name}.jsonl`)}`] : [], ...values.to ? ['deaths=yes'] : []] }
     const battle = await play(program, env, match, values.to && join(values.to, `${name}.txt`))
     if (values.long) console.log(`${map}, ${side}, ${number}: ${battle.winner === null ? 'nobody' : [one, other][battle.winner]} after ${battle.minutes} min (sides ${who.join(' ')}, seed ${match.seed}${match.isSwapped ? ', places changed' : ''})`)
     return battle
@@ -57,6 +57,8 @@ try {
   }
   const has = (name: string, all: typeof done): string[] => [name, ...[10, 20].flatMap(minute => [means(all, minute, true), means(all, minute, false)])]
   if (count === 2) console.log(`In hand + what the units have cost, ${LEVELS[one]} and then ${LEVELS[other]}\n\n${table([[`With ${LEVELS[one]}`, ...[10, 20].flatMap(minute => [`Minute ${minute}`, 'the other'])], ...ARMIES.filter(([side]) => sides.includes(side)).map(([side, name]) => has(name, done.filter(it => it.side === side))), has('All', done)])}\n`)
+  const fights = ['In a battle', 'seconds', 'of 100 came late', 'takes for 1 lost']
+  console.log(`Fights of ${LEVELS[one]} in which 1,000 and more fell: away from home, and then in its own base\n\n${table([[`With ${LEVELS[one]}`, ...fights, ...fights], ...(count === 2 ? ARMIES : []).filter(([side]) => sides.includes(side)).map(([side, name]) => [name, ...fightsOf(done.filter(it => it.side === side), false), ...fightsOf(done.filter(it => it.side === side), true)]), ['All', ...fightsOf(done, false), ...fightsOf(done, true)]])}\n`)
   console.log(table([['Map', ...head], ...maps.map((map, i) => row(`${i + 1}`, done.filter(it => it.map === map))), row('All', done)]))
   const won = done.filter(it => it.winner === 0), lost = done.filter(it => it.winner === 1)
   console.log(`\n${one} has won ${(100 * won.length / done.length).toFixed(0)} of 100, after ${middle(won.map(it => it.minutes)).toFixed(1)} min in the middle; ${other} ${lost.length}, after ${middle(lost.map(it => it.minutes)).toFixed(1)}; undecided ${done.length - won.length - lost.length}. ${middle(done.map(it => it.ms)).toFixed(2)} ms a step`)

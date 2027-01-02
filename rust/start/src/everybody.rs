@@ -105,26 +105,24 @@ fn countBy(how: &str) -> Count {
     let numbers: Vec<f32> = how.split(',').filter_map(|it| it.parse().ok()).collect();
     if let [reach, just, lately] = numbers[..] { Count::with(reach, just, lately) } else { Count::default() }
 }
-/// Whose, what, where, who has shot at him last, what is left of his price, and whether it is a building
-type There = (u8, String, f32, f32, String, f32, bool);
+/// Whose, what, where, and who has shot at him last
+type There = (u8, String, f32, f32, String, f32);
 /// Of all of one kind that a player has had: what they have taken from others, what was taken from them, and what all of them have cost, in money
 type Account = BTreeMap<(u8, String), [f32; 3]>;
 /// What one kind has taken from another one
 type Pairs = BTreeMap<(String, String), f32>;
-/// What a player has taken from others and lost to them, in money: units, and buildings
-type Trades = BTreeMap<u8, [[f32; 2]; 2]>;
 /// `by`: "NAME of PLAYER", as `There` has it
-fn take(account: &mut Account, pairs: &mut Pairs, trades: &mut Trades, by: &str, from: (u8, String), isBuilding: bool, worth: f32) {
+fn take(account: &mut Account, pairs: &mut Pairs, by: &str, from: (u8, String), worth: f32) {
     if let Some((name, player)) = by.rsplit_once(" of ").and_then(|(name, player)| Some((name, player.parse().ok()?)))
         && player != from.0
     {
         *pairs.entry((name.into(), from.1.clone())).or_default() += worth;
-        trades.entry(player).or_default()[0][usize::from(isBuilding)] += worth;
-        trades.entry(from.0).or_default()[1][usize::from(isBuilding)] += worth;
         account.entry((player, name.into())).or_default()[0] += worth;
         account.entry(from).or_default()[1] += worth
     }
 }
+/// In fewer fights than these, in what has fallen in them together, one learns nothing of an army.
+const A_FIGHT: f32 = 1000.0;
 /// So many frames lie between two sums of the whole state.
 const SUMS: u32 = 1000;
 
@@ -155,7 +153,6 @@ pub struct Watch {
     there: Option<BTreeMap<ObjectID, There>>,
     account: Account,
     pairs: Pairs,
-    trades: Trades,
     played: Option<Played>,
 }
 impl Watch {
@@ -182,7 +179,6 @@ impl Watch {
             there: wordIn(words, "deaths").map(|_| BTreeMap::new()),
             account: BTreeMap::new(),
             pairs: BTreeMap::new(),
-            trades: BTreeMap::new(),
             played: wordIn(words, "write").map(|out| Played::new(out, w)),
         })
     }
@@ -252,21 +248,18 @@ impl Watch {
                     let (at, cost) = (w[it].getPosition(), f32::from(Object::getTemplate(w, it).m_buildCost));
                     // What is left of what it has cost, by its health
                     let left = cost * w[body].m_currentHealth / w[body].m_maxHealth;
-                    let isBuilding = Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE);
                     match there.get(&w.getID(it)) {
-                        Some(before) if before.5 > left => {
-                            take(&mut self.account, &mut self.pairs, &mut self.trades, &by, (index, nameOf(it)), isBuilding, before.5 - left)
-                        }
+                        Some(before) if before.5 > left => take(&mut self.account, &mut self.pairs, &by, (index, nameOf(it)), before.5 - left),
                         None => self.account.entry((index, nameOf(it))).or_default()[2] += cost,
                         _ => {}
                     }
-                    now.insert(w.getID(it), (index, nameOf(it), at.x, at.y, by, left, isBuilding));
+                    now.insert(w.getID(it), (index, nameOf(it), at.x, at.y, by, left));
                 }
             })
         }
         let minutes = Self::minutes(w);
-        for (_, (index, name, x, y, by, left, isBuilding)) in there.iter().filter(|(id, _)| !now.contains_key(id)) {
-            take(&mut self.account, &mut self.pairs, &mut self.trades, by, (*index, name.clone()), *isBuilding, *left);
+        for (_, (index, name, x, y, by, left)) in there.iter().filter(|(id, _)| !now.contains_key(id)) {
+            take(&mut self.account, &mut self.pairs, by, (*index, name.clone()), *left);
             println!("{minutes:.2} min: {name} of {index} dies at {x:.0} {y:.0} by {by}")
         }
         *there = now
@@ -347,14 +340,24 @@ impl Watch {
         for line in self.losses.iter().flat_map(Losses::lines) {
             println!("LOSSES {line}")
         }
+        for (count, player) in self.losses.iter().flat_map(|losses| self.computers.iter().map(|player| (&losses.count, player))) {
+            let all = count.total(player);
+            println!("TRADE {} took {:.0} lost {:.0}", self.number(player), all.taken.iter().sum::<f32>(), all.lost.iter().sum::<f32>() + all.spent)
+        }
+        for fight in self.losses.iter().flat_map(|losses| losses.count.fights.all()).filter(|fight| fight.size() >= A_FIGHT) {
+            for (player, side) in &fight.sides {
+                let (number, place, long) = (self.number(*player), if side.isHome { "home" } else { "away" }, fight.last - fight.began);
+                println!(
+                    "FIGHT {number} {place} at {:.0} s for {long:.0} s: {:.0} there, {:.0} came, took {:.0} lost {:.0}",
+                    fight.began, side.there, side.came, side.took, side.lost
+                )
+            }
+        }
         for line in self.plans.iter().flat_map(|plans| plans.lines(w)) {
             println!("PLANS {line}")
         }
         for ((player, name), [taken, lost, cost]) in self.account.iter().filter(|(_, it)| it[2] > 0.0) {
             println!("ACCOUNT {player} {name} took {taken:.0} lost {lost:.0} of {cost:.0}")
-        }
-        for (player, [took, lost]) in &self.trades {
-            println!("TRADE {} took {:.0} and {:.0} lost {:.0} and {:.0}", self.number(*player), took[0], took[1], lost[0], lost[1])
         }
         for ((one, other), taken) in self.pairs.iter().filter(|(_, taken)| **taken >= 50.0) {
             println!("PAIR {one} {other} {taken:.0}")

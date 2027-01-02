@@ -16,8 +16,10 @@
 //!
 //! Each number stands for the minutes before the tenth and for those from then on: at first everybody is few.
 
+mod fights;
 mod look;
 
+pub use fights::{Fight, Fights, Side};
 pub use look::Losses;
 use std::collections::BTreeMap;
 
@@ -134,6 +136,7 @@ pub struct Count {
     met: BTreeMap<u32, Met>,
     /// Of each player before `LATE` and from then on
     pub tallies: BTreeMap<(u8, bool), Tally>,
+    pub fights: Fights,
 }
 impl Default for Count {
     fn default() -> Self {
@@ -145,7 +148,7 @@ fn isNear(ax: f32, ay: f32, bx: f32, by: f32, far: f32) -> bool {
 }
 impl Count {
     pub fn with(reach: f32, just: f32, lately: f32) -> Self {
-        Count { reach, just, lately, stands: BTreeMap::new(), fallen: Vec::new(), met: BTreeMap::new(), tallies: BTreeMap::new() }
+        Count { reach, just, lately, stands: BTreeMap::new(), fallen: Vec::new(), met: BTreeMap::new(), tallies: BTreeMap::new(), fights: Fights::default() }
     }
     /// So far the two of them count as in the same fight.
     fn reach(&self, one: f32, other: f32) -> f32 {
@@ -229,7 +232,9 @@ impl Count {
             fallen.push(Fallen { owner: it.owner, time, x: it.x, y: it.y, cost: it.cost, range: it.range })
         }
         self.fallen.append(&mut fallen);
-        self.stands = now.into_iter().map(|it| (it.id, it)).collect();
+        let now = now.into_iter().map(|it| (it.id, it)).collect();
+        self.fights.second(time, &self.stands, falls, &now);
+        self.stands = now;
         let armies = self.armies();
         for it in self.stands.values().filter(|it| it.kind == Kind::Soldier) {
             let company = self.within(time, it, |owner, kind| owner == it.owner && kind == Kind::Soldier);

@@ -120,3 +120,26 @@ fn the_first_ten_minutes_stand_apart() {
     let [early, late] = [false, true].map(|late| it.tallies.get(&(0, late)).map_or(0.0, |it| it.lost[0]));
     assert!(early == 0.0 && late == 2000.0, "{early} {late}")
 }
+
+/// Ten meet ten, and one a minute follows them on each side: the fight is as long as the last one falls after the first, and who came after it had begun stands apart.
+#[test]
+fn a_fight_says_who_was_there_and_who_came() {
+    let mut count = Count::default();
+    for second in 0..200 {
+        let time = second as f32;
+        // From second 50 on one of player 0 falls every four seconds, ten of them. Of player 1 nobody does.
+        let isDead = |id: u32| id < 10 && time >= 50.0 + 4.0 * id as f32;
+        let falls: Vec<(u32, By)> = (0..10).filter(|id| 50.0 + 4.0 * *id as f32 == time).map(|id| (id, By::Player(1))).collect();
+        let at = |id: u32| if id < 20 || time > 60.0 { 1000.0 } else { 0.0 };
+        let stand =
+            |id: u32| Stand { id, owner: (id % 20 / 10) as u8, kind: Kind::Soldier, cost: 100.0, range: 100.0, x: at(id), y: 0.0, isHome: id % 20 >= 10 };
+        // 0 to 9 and 10 to 19 are there, 20 to 24 and 30 come at second 61.
+        count.second(time, &falls, (0..25).chain([30]).filter(|id| !isDead(*id)).map(stand))
+    }
+    let fights: Vec<_> = count.fights.all().collect();
+    assert_eq!(fights.len(), 1);
+    let (fight, away, home) = (fights[0], &fights[0].sides[&0], &fights[0].sides[&1]);
+    assert_eq!((fight.began, fight.last, fight.size()), (50.0, 86.0, 1000.0));
+    assert_eq!((away.there, away.came, away.lost, away.took, away.isHome), (1000.0, 500.0, 1000.0, 0.0, false));
+    assert_eq!((home.there, home.came, home.lost, home.took, home.isHome), (1000.0, 100.0, 0.0, 1000.0, true));
+}

@@ -17,7 +17,9 @@ export const NATIONS: Record<string, string[]> = { 'The four of America': ['2', 
 export interface Stand { minute: number; isFirst: boolean; units: number; buildings: number; money: number; trained: number; built: number; lost: number; fallen: number; field: number }
 /** In money, units and buildings together: what the first level has taken from the other one, and lost to it */
 export interface Trade { took: number; lost: number }
-export interface Battle { winner: 0 | 1 | null; minutes: number; stands: Stand[]; trade: Trade; ms: number }
+/** One in which soldiers for 1,000 or more fell, as the first level had it: in his own base or not, how long from the first one who fell to the last, what of his stood there then and what came afterwards (rust/losses/src/fights.rs) */
+export interface Fight { isHome: boolean; seconds: number; there: number; came: number; took: number; lost: number }
+export interface Battle { winner: 0 | 1 | null; minutes: number; stands: Stand[]; trade: Trade; fights: Fight[]; ms: number }
 /** Everything that makes a battle the one that it is. `levels`: two letters. `sides`: for each place in turn. Whoever has changed places stands second, and is still the first one in what comes of it. */
 export interface Match { map: string; levels: string; sides: string[]; seed: number; isSwapped: boolean; count?: number; steps: number; minutes: number; cash?: string; words?: string[] }
 
@@ -33,7 +35,7 @@ export const programOf = (root: string, env: NodeJS.ProcessEnv): string => execF
 export async function play(program: string, env: NodeJS.ProcessEnv, match: Match, to?: string): Promise<Battle> {
   const { map, levels, sides, seed, isSwapped, count = 2, steps, minutes, cash = '10000' } = match
   const pair = <T>(all: T[]): T[] => isSwapped ? [all[1]!, all[0]!] : all
-  const words = ['everybody', `count=${count}`, `map=${map}`, `levels=${pair([...levels]).join('')}`, `sides=${(count === 2 ? pair(sides) : sides).join(',')}`, ...count === 2 ? ['places=0,1'] : [], `seed=${seed}`, `cash=${cash}`, `steps=${steps}`, `last=${minutes * 60 * steps}`, `every=${60 * steps}`, 'long=yes', 'sums=no', 'deaths=yes', ...match.words ?? []]
+  const words = ['everybody', `count=${count}`, `map=${map}`, `levels=${pair([...levels]).join('')}`, `sides=${(count === 2 ? pair(sides) : sides).join(',')}`, ...count === 2 ? ['places=0,1'] : [], `seed=${seed}`, `cash=${cash}`, `steps=${steps}`, `last=${minutes * 60 * steps}`, `every=${60 * steps}`, 'long=yes', 'sums=no', 'losses=yes', ...match.words ?? []]
   const text = await promisify(execFile)(program, words, { env, maxBuffer: 1 << 28 }).then(({ stdout }) => stdout, (error: { stdout?: string; stderr?: string }) => `${error.stdout ?? ''}\n${error.stderr ?? String(error)}`)
   if (to) { mkdirSync(resolve(to, '..'), { recursive: true }); writeFileSync(to, `${words.join(' ')}\n${text}`) }
   const end = /^END (?:(\d+) \(\S+\) has won|nobody has won, \d+ are alive) after ([\d.]+) min; ([\d.]+) ms/m.exec(text)
@@ -48,12 +50,12 @@ export async function play(program: string, env: NodeJS.ProcessEnv, match: Match
     return [{ minute, isFirst: isFirst(player), units, buildings, money, trained, built, lost, fallen, field }]
   })
   const trade = { took: 0, lost: 0 }
-  for (const [, player, ...sums] of text.matchAll(/^TRADE (\d+) took (\d+) and (\d+) lost (\d+) and (\d+)/mg)) {
-    if (!isFirst(Number(player))) continue
-    const [units, buildings, lostUnits, lostBuildings] = sums.map(Number) as [number, number, number, number]
-    trade.took += units + buildings; trade.lost += lostUnits + lostBuildings
-  }
-  return { winner: end?.[1] ? isFirst(Number(end[1])) ? 0 : 1 : null, minutes: Number(end?.[2] ?? 0), stands, trade, ms: Number(end?.[3] ?? 0) }
+  for (const [, player, took, lost] of text.matchAll(/^TRADE (\d+) took (\d+) lost (\d+)/mg)) if (isFirst(Number(player))) { trade.took += Number(took); trade.lost += Number(lost) }
+  const fights = [...text.matchAll(/^FIGHT (\d+) (home|away) at \d+ s for (\d+) s: (\d+) there, (\d+) came, took (\d+) lost (\d+)/mg)].filter(it => isFirst(Number(it[1]))).map((it): Fight => {
+    const [seconds, there, came, took, lost] = it.slice(3).map(Number) as [number, number, number, number, number]
+    return { isHome: it[2] === 'home', seconds, there, came, took, lost }
+  })
+  return { winner: end?.[1] ? isFirst(Number(end[1])) ? 0 : 1 : null, minutes: Number(end?.[2] ?? 0), stands, trade, fights, ms: Number(end?.[3] ?? 0) }
 }
 /** So many at a time, and what comes of each in the order in which they stand */
 export async function playAll<T>(all: T[], jobs: number, one: (it: T) => Promise<Battle>): Promise<(T & Battle)[]> {
@@ -75,6 +77,12 @@ export function share(all: Battle[]): { is: number; off: number } {
 export function ratio(all: Battle[]): { is: number; off: number } {
   const sum = (of: (trade: Trade) => number): number => all.reduce((sum, it) => sum + of(it.trade), 0), lost = Math.max(1, sum(it => it.lost)), is = sum(it => it.took) / lost
   return { is, off: Math.sqrt(sum(it => (it.took - is * it.lost) ** 2)) / lost }
+}
+/** Of fights at home, or away: how many in a battle, how long one lasts in the middle, which share of his soldiers came after the first one had fallen, and what they took for 1 lost */
+export function fightsOf(all: Battle[], isHome: boolean): string[] {
+  const fights = all.flatMap(it => it.fights).filter(it => it.isHome === isHome), sum = (key: 'there' | 'came' | 'took' | 'lost'): number => fights.reduce((sum, it) => sum + it[key], 0)
+  if (!fights.length) return ['0', '', '', '']
+  return [(fights.length / all.length).toFixed(1), middle(fights.map(it => it.seconds)).toFixed(0), (100 * sum('came') / Math.max(1, sum('there') + sum('came'))).toFixed(0), (sum('took') / Math.max(1, sum('lost'))).toFixed(2)]
 }
 export function table(rows: string[][]): string {
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map(row => row[i]!.length)))
