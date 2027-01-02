@@ -231,6 +231,10 @@ pub fn workOf<'a>(w: &'a W, object: Obj) -> Option<&'a DozerWork> {
     }
     WorkerAIUpdate::of(w, object).map(|worker| &w[worker].m_work)
 }
+/// Whether he is one of those whom the button of the idle workers goes through. The original takes him off its list as he dies (Object::onDie), while his work may still say that he waits.
+pub fn waitsForWork(w: &W, object: Obj) -> bool {
+    !w[object].isEffectivelyDead() && workOf(w, object).is_some_and(|work| work.m_dozerMachine.m_idle.m_isMarkedAsIdle)
+}
 /// construct: whoever can build begins to build.
 pub fn construct(w: &mut Now, dozer: Obj, what: ThingTemplateRef, pos: &Coord3D, angle: Real, owningPlayer: Idx<Player>, isRebuild: bool) -> Option<Obj> {
     if let Some(this) = DozerAIUpdate::of(w, dozer) {

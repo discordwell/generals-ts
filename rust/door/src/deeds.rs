@@ -2,7 +2,7 @@
 
 use ai::{AIStateMachine, AIUpdateInterfaceMembers};
 use air::{ChinookAIUpdate, JetAIUpdate};
-use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
+use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, waitsForWork, workOf};
 use enums::*;
 use object::*;
 use powers::{BattlePlanUpdate, HackInternetAIUpdate, OCLUpdate, ObjectObjectPowers, OverchargeBehavior, SpecialAbilityUpdate, StickyBombUpdate};
@@ -183,7 +183,7 @@ pub fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
     let isPending = |task| work.is_some_and(|work| work.isTaskPending(task));
     let all = [
         it.m_ai.is_some_and(|ai| AIInterface::isIdle(w, ai)),
-        work.is_some_and(|work| work.m_dozerMachine.m_idle.m_isMarkedAsIdle),
+        kind.isDozer && waitsForWork(w, object),
         it.m_ai.is_some_and(|ai| AIUpdateInterface::isMoving(w, ai)),
         isPending(DozerTask::DOZER_TASK_BUILD),
         isPending(DozerTask::DOZER_TASK_REPAIR),

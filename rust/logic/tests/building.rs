@@ -885,6 +885,19 @@ fn what_an_ally_gives_goes_on() {
     }
 }
 
+/// Who is dead waits for no work. In the page the button of the idle workers went to him for as long as he lay there, and nobody was chosen by it.
+#[test]
+fn a_dead_dozer_does_not_wait_for_work() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        b.steps(5);
+        assert!(b.w.ask(|w| economy::waitsForWork(w, dozer)), "{order:?}");
+        b.w.now(dozer, |w| Object_kill(w, dozer));
+        assert!(!b.w.ask(|w| economy::waitsForWork(w, dozer)), "{order:?}")
+    }
+}
+
 /// Who captures the factory of a sister general can build there what he has at home: in Optimized he knows the science that hers asks for.
 #[test]
 fn a_sisters_soldiers_need_no_promotion() {
