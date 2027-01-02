@@ -43,7 +43,7 @@ def tower(v, t, burnt=0., floors=(2.6, 11.4, 19.4, 27., 34.4, 41.4), crown=True)
 def deck(v, burnt=0., whole=True):
     """A deck of grating on legs, with a railing, stairs, and barrels on it."""
     dark = metal(STEEL_, burnt, 7); x0, x1, y0, y1, top, rail = -9., 15.9, -2.8, 20.1, 7.4, 12.6
-    def grating(c): c.lay(c.all, rgb(84, 86, 88) * (1 + .3 * (cloud(c.P, .14, 4, 3)[:, None] - .5))); c.col = c.col * (1 - .3 * np.maximum(band(-.2, .2, (c.x / 1.55) % 1 - .5, .12), band(-.2, .2, (c.y / 1.55) % 1 - .5, .12)))[:, None]; c.lay((.35 + .5 * burnt) * step(.45, .65, cloud(c.P, .12, 8, 3)), rgb(40, 37, 35)); c.rough[:] = .7
+    def grating(c): c.lay(c.all, rgb(126, 120, 110) * (1 + .3 * (cloud(c.P, .14, 4, 3)[:, None] - .5))); c.lay(.5 * step(.5, .68, cloud(c.P, .2, 14, 3)), rgb(128, 84, 56)); c.lay(.92 * np.minimum(step(.2, .3, np.abs((c.x / 2.1) % 1 - .5)), step(.2, .3, np.abs((c.y / 2.1) % 1 - .5))) * (c.N[:, 2] > .5), rgb(30, 29, 30)); c.lay((.25 + .5 * burnt) * step(.45, .65, cloud(c.P, .12, 8, 3)), rgb(40, 37, 35)); c.rough[:] = .7; c.lies -= 1
     v.add(block(x1 - x0, y1 - y0, .8, .15), grating, put(((x0 + x1) / 2, (y0 + y1) / 2, top - .8))); v.add(block(x1 - x0 - 1.8, y1 - y0 - 1.8, 6.4, .1), rgb(40, 40, 42), put(((x0 + x1) / 2, (y0 + y1) / 2, .5)), fine=.3)
     xs, ys = np.linspace(x0, x1, 5), np.linspace(y0, y1, 4); g = np.random.default_rng(3); off = lambda: 0 if whole else g.uniform(-.9, .9); posts = [(x, y) for y in (y0, y1) for x in xs] + [(x1, y) for y in (4.6, 11.5)]; gone = set() if whole else {2, 3, 11}
     v.rods([((x, y, .6), (x + off(), y + off(), rail)) for i, (x, y) in enumerate(posts) if i not in gone], .36, dark); bays = [((a, y), (b, y)) for y in (y0, y1) for a, b in zip(xs, xs[1:])] + [((x1, y0), (x1, 4.6)), ((x1, 11.5), (x1, y1))]; gone = set() if whole else {1, 2, 8}
@@ -58,7 +58,8 @@ def ground(v, burnt=0., pole=True):
         c.lay(c.all, GROUND * (1 + .5 * (cloud(c.P, .11, 2, 3)[:, None] - .5))); pump = (c.y < -4.2); d = np.minimum(np.abs((c.x + 3.6) % 7.2 - 3.6), np.abs((c.y + 4.2 + 2.7) % 5.4 - 2.7)); c.lay(.6 * step(.26, .08, d) * pump, rgb(96, 88, 74)); c.col = c.col * (1 + .1 * (chance(np.floor((c.x + 3.6) / 7.2), np.floor((c.y + 1.5) / 5.4)) - .5) * pump)[:, None]; rim = np.minimum(22.9 - np.abs(c.x), 22. - np.abs(c.y)); c.lay(step(1.75, 1.6, rim), SLAB * (1 + .2 * (cloud(c.P, .5, 6, 2)[:, None] - .5))); c.lay(.5 * np.exp(-((rim - 1.9) / .25) ** 2), rgb(84, 76, 64))
         for x, y, r, k in ((15.5, -13., 5.2, .75), (-12.5, -13.5, 6., .6), (2., -9., 3.4, .5), (18., 3., 3., .45)): c.lay(k * step(1.15, .55, np.hypot((c.x - x) / r, (c.y - y) / r) + .9 * (cloud(c.P, .3, 12, 3) - .5)), rgb(50, 45, 39)); c.rough = c.rough
         if burnt: c.lay(burnt * step(.3, .6, cloud(c.P, .07, 15, 3) + .1), rgb(38, 35, 33))
-        c.rough[:] = .85
+        rim = np.minimum(22.9 - np.abs(c.x), 22. - np.abs(c.y)); work = np.minimum.reduce([np.hypot((c.x - x) / r, (c.y - y) / r) for x, y, r in ((15.5, -13., 7.5), (-10., -13.5, 9.), (2., -13., 8.), (20., 8., 7.))])          # snow lies along the rim and where nobody goes, and nowhere near the pump and the stairs
+        c.lies = np.maximum(.12, .85 * step(.3, .9, 1.1 * step(.7, 1.5, work) * (.6 + .4 * step(11, 2, rim)) + 1.1 * (cloud(c.P, .09, 21, 3) - .5)) * (1 - .8 * burnt)) - 1; c.rough[:] = .85
     v.add(block(45.8, 44., .9, .3), plates)
     if pole: v.round([(0, .8), (1.2, .8), (1.3, .45), (30., .36), (30., 0)], put((18.5, 16.8, .8), UP), metal(rgb(196, 190, 176), burnt * .7, 11), 7, 0., fine=.7)
 
@@ -88,11 +89,19 @@ def pump(v, burnt=0., names=True):
     on('CABLE'); v.rods([((16.55, y, 18.), (16.6, y, 8.3)) for y in (-14.35, -13.45)], .17, rgb(70, 70, 72), 4); v.add(block(1.1, 1.9, .7, .1), grey, put((16.6, -13.9, 7.7))); v.rods([((16.6, -13.9, 7.8), (16.6, -13.9, -6.))], .32, grey, 6)
 
 GONE = ['solid', 'BOX13', 'BOX75', 'INNERTOWER', 'TOWER', 'NIGHTFLOOR']          # of the game's: all that is solid, and its walls of painted lattice, which are not
+# Where the game's four red lights blink on the crown of the tower: the corner to which each belongs, and its place
+LIGHTS = {'whole': [((1, -1), (-6.5, 4.3, 45.5)), ((-1, -1), (-15.7, 4.3, 45.5)), ((1, 1), (-6.5, 13.4, 45.5)), ((-1, 1), (-15.7, 13.4, 45.5))], 'damaged': [((1, -1), (-5., 1., 43.2)), ((-1, -1), (-14.1, .8, 44.7)), ((1, 1), (-4.6, 9.4, 45.2)), ((-1, 1), (-13.8, 9.3, 46.9))], 'ruin': [((1, -1), (-.4, -6.9, 38.8)), ((-1, -1), (-9.1, -7.4, 42.2)), ((1, 1), (.5, .7, 43.9)), ((-1, 1), (-6.9, 0, 46.9))]}
+def lights(v, state, t):
+    M = t.frame(41.4)
+    for (a, b), at in LIGHTS[state]:
+        corner = (M @ V(a * 4.55, b * 4.55, 3.9, 1))[:3]; red_lamp(v, at, M[:3, :3], .5, .4)
+        if np.linalg.norm(corner - at) > .6: v.rods([(corner, V(*at) - M[:3, 2] * .3)], .24, rgb(62, 64, 68))
+
 def derrick(state):
     def make():
         burnt = {'whole': 0., 'damaged': .5, 'ruin': .78}[state]; v = Thing(size=1024, army=True, moving=MOVING, side=.66, deep=.34, rim=.12, bright=1.02); foot = 'body'; v.on(foot); v.keep = ['LAMP POST']
         v.replaces = ['zboderrick' + {'whole': '', 'damaged': '_d', 'ruin': '_e'}[state] + k for k in (('', '_n', '_s', '_ns') if state == 'whole' else ('', 'n', 's', 'ns'))]; v.without = GONE; whole = state == 'whole'
-        ground(v, burnt); v.add(block(14.6, 14.6, 1.9, .3), metal(rgb(132, 126, 112), burnt, 12), put((-11.1, 8.6, .8))); tower(v, Tower(**STATE[state]), burnt); deck(v, burnt, whole); stand(v, burnt); pump(v, burnt * .55); return v
+        ground(v, burnt); v.add(block(14.6, 14.6, 1.9, .3), metal(rgb(132, 126, 112), burnt, 12), put((-11.1, 8.6, .8))); t = Tower(**STATE[state]); tower(v, t, burnt); lights(v, state, t); deck(v, burnt, whole); stand(v, burnt); pump(v, burnt * .55); return v
     return make
 
 def heap():

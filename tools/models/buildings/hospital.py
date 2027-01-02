@@ -2,7 +2,7 @@
 from buildings.tech_parts import *
 
 REPLACES = models('zbhospital') | {'rubble': ['zbhospital_r', 'zbhospital_rs']}
-WHITE, BAND, ROOF, TOP = rgb(222, 222, 214), rgb(238, 237, 228), rgb(74, 68, 64), 57.4
+WHITE, BAND, ROOF, TOP = rgb(222, 222, 214), rgb(238, 237, 228), rgb(54, 50, 47), 57.4
 NORTH, SOUTH = (-51.6, 21.6, 32.5, 57.2), (-51.6, 21.6, -57.2, -32.5); CORE, WINGS = (-17.8, 23., -12.9, 12.9), [(14.5, 24.4, -18, -8), (14.5, 24.4, 8, 18), (-18.5, -8.5, -18, -8), (-18.5, -8.5, 8, 18)]
 # What each house has lost: (x, y, radius, height to which its wall is down)
 HIT = {'whole': {}, 'damaged': dict(south=[(21.6, -57.2, 13, 36), (-20, -32.5, 5, 46)], north=[(21.6, 32.5, 8, 45)], core=[(24.4, -18, 9, 42)]),
@@ -13,6 +13,11 @@ SAG = {('damaged', -1): (0., 2., 12., 2.), ('ruin', -1): (1., -8., 21., 5.), ('r
 def soot(state): return [(x, y, z + 4, r * .95) for hits in HIT[state].values() for x, y, r, z in hits] + [(x, y, z * .55, r * .7) for hits in HIT[state].values() for x, y, r, z in hits] + {'whole': [], 'damaged': [(4, -45, 58, 13), (38, 4, 21, 9), (-30, 45, 58, 13), (-10, 6, 64, 9), (-36, -45, 58, 10), (-30, -58, 40, 9), (2, -58, 24, 9)], 'ruin': [(-10, -45, 58, 15), (36, 0, 21, 11), (-28, 46, 58, 15), (0, 0, 67, 11), (-40, -45, 58, 12), (-10, -58, 36, 11), (-40, -58, 20, 10), (21, 50, 20, 9), (-52, -45, 30, 9)], 'rubble': [(-30, -45, 26, 13), (-36, 46, 26, 13), (0, 0, 26, 13), (34, 0, 0, 14)]}[state]
 
 def weathered(base, gap=None, seed=3): return lambda c: (concrete(base, gap, None, seed)(c), c.lay(.3 * step(.52, .7, cloud(c.P, .12, seed + 4, 3)), base * V(.84, .8, .74)))
+# Where the game's red lights blink, by day too, and what carries those that would hang in the air
+LAMPS = {'whole': [((-42.6, 44.9, 57.5), None), ((2.1, 45.1, 57.5), None), ((2.1, -44.6, 57.5), None), ((-4.1, -5.9, 71.), (-4.1, -5.9, 69.)), ((11.6, 6.9, 71.), (11.6, 6.9, 69.))],
+         'damaged': [((-42.6, 44.9, 57.5), None), ((2.1, 45.1, 57.5), None), ((2.1, -44.6, 57.5), (4.4, -46.4, 50.5)), ((-4.1, -5.9, 71.), (-4.1, -5.9, 69.)), ((11.6, 6.9, 71.), (11.6, 6.9, 69.))],
+         'ruin': [((2.1, 45.1, 54.3), None), ((20.7, 6.2, 65.), (14.6, 6.5, 56.8)), ((11., -2.9, 56.4), None)], 'rubble': []}
+
 def stone(c): weathered(WHITE, None, 6)(c); up = np.abs(c.N[:, 2]) < .5; joints(c, (7.2, np.where(up, c.z, 99.), 0), dark=.16, wide=.2); streaks(c, TOP, .2, seed=6); blotch(c, 1.05, .93, .05)
 def long_wall(c):
     """Eight storeys: at both ends four windows in a row, along its sides pairs of wide ones"""
@@ -20,10 +25,10 @@ def long_wall(c):
     c.col, c.glow, c.rough = np.where(end[:, None], a[0], c.col), np.where(end[:, None], a[1], c.glow), np.where(end, a[2], c.rough)
 def tower_wall(c): stone(c); u = np.where(np.abs(c.N[:, 0]) > .7, c.y, c.x); storeys(c, u, c.z - 1.4, (1, 8), (5., 3.8), (2.2, 5.2), lit=.45, seed=8, pair=True, off=.4)
 def link_wall(c): stone(c); storeys(c, c.y, c.z - .6, (0, 5), (4.6, 2.6), lit=.2, seed=9)
-def roofing(c): weathered(ROOF, (9.4, 9.4), 9)(c); c.lay(.35 * step(.5, .68, cloud(c.P, .1, 31, 3)), ROOF * .66); frosted(c, .5, 2)
+def roofing(c): weathered(ROOF, (9.4, 9.4), 9)(c); c.lay(.35 * step(.5, .68, cloud(c.P, .1, 31, 3)), ROOF * .66); frosted(c, .54, 2)
 def lid(c):
     """What stands on a long roof: pale walls with small windows, a dark roof in a pale frame"""
-    weathered(BAND * .95, (8.2, 8.2), 9)(c); top = (c.N[:, 2] > .8) * step(1.3, 1.6, c.edge); c.lay(top, ROOF * (.86 + .3 * cloud(c.P, .1, 41, 3))[:, None]); frosted(c, .5, 3); storeys(c, np.where(np.abs(c.N[:, 0]) > .7, c.y, c.x), c.z - TOP - .6, (0, 1), (4.4, 2.6), (.5, 2.), 9., lit=.0, ribbon=False)
+    weathered(BAND * .95, (8.2, 8.2), 9)(c); top = (c.N[:, 2] > .8) * step(1.3, 1.6, c.edge); c.lay(top, ROOF * (.86 + .3 * cloud(c.P, .1, 41, 3))[:, None]); frosted(c, .54, 3); storeys(c, np.where(np.abs(c.N[:, 0]) > .7, c.y, c.x), c.z - TOP - .6, (0, 1), (4.4, 2.6), (.5, 2.), 9., lit=.0, ribbon=False)
 
 def helipad(c):
     """On the tower: a white disc with a red heart in a red ring, for those who come by air"""
@@ -64,11 +69,11 @@ def rubble():
         b.rods([((g.uniform(-48, 16), y + g.uniform(-11, 11), g.uniform(3, 9)), (g.uniform(-48, 16), y + g.uniform(-11, 11), g.uniform(10, 17))) for _ in range(7)], .42, rgb(150, 142, 130), 4)
     piece(-9, 3, 9, 13, 8, 10, 14, 74, tumbled(26, 8)); piece(-1, -17, 7, 15, 7, -24, 6, 12, tumbled(30, 9)); piece(-3, 19, 7, 14, 7, 22, -8, -10, tumbled(30, 10)); piece(20, 12, 5.5, 11, 6.4, 8, 20, 48, tumbled(22, 11)); piece(21, -13, 5, 11, 6.4, -9, 17, -38, tumbled(22, 12)); piece(39, 1, 3, 13, 10, 5, 7, -14, lambda c: (weathered(rgb(150, 146, 138))(c), charred(c, .25, 15)), lip=.9); piece(30, 16, 1.5, 7, 5, 6, 4, 35, tumbled(14, 13))
     b.on('body', lean=put((8, -2, 16), turned(('x', 13), ('y', 15), ('z', -24))) @ put((-3.3, -.4, -69.2))); b.box((-7, 13.7), (-7.8, 8.7), (67, 69.2), helipad, w=.3, fine=1.6); b.on('body'); b.bent([(x, y, 8) for x, y in ((-40, -38), (-12, -50), (14, -40), (-38, 40), (4, 50), (10, 9), (-12, -8))], 4, 5.)
-    leaning(b, 0); finer(b, .9); [b.casts(q, (-1, h)) for q, h in ((box(-48, 16, -54, -36), 9), (box(-48, 16, 36, 54), 9), (box(-12, 24, -18, 18), 10))]; return b
+    finer(b, .9); [b.casts(q, (-1, h)) for q, h in ((box(-48, 16, -54, -36), 9), (box(-48, 16, 36, 54), 9), (box(-12, 24, -18, 18), 10))]; return b
 
 def make(state='whole'):
     if state == 'rubble': return rubble()
-    hurt, ruin, flat = state != 'whole', state in ('ruin', 'rubble'), state == 'rubble'; b = Building(weathered(WHITE), state, pages=2); b.soot = soot(state); b.look |= {'whole': dict(bright=1., side=.95), 'damaged': dict(bright=.94, side=.95, dusty=.3), 'ruin': dict(bright=.9, side=.9, dusty=.5), 'rubble': dict(bright=.92, side=.9, dusty=.5)}[state]; hit = HIT[state]; s, n, k = (hit.get(w, []) for w in ('south', 'north', 'core'))
+    hurt, ruin, flat = state != 'whole', state in ('ruin', 'rubble'), state == 'rubble'; b = Building(weathered(WHITE), state, pages=2); b.soot = soot(state); b.look |= {'whole': dict(bright=1., side=.95), 'damaged': dict(bright=1.02, side=.95, dusty=.3), 'ruin': dict(bright=.97, side=.9, dusty=.5), 'rubble': dict(bright=.92, side=.9, dusty=.5)}[state]; hit = HIT[state]; s, n, k = (hit.get(w, []) for w in ('south', 'north', 'core'))
     for plan, outer, hits in ((SOUTH, -1, s), (NORTH, 1, n)):            # a long house that is hit sags in its middle, with its balconies, its strip of colour and what stands on it
         since = b.now(); block(b, plan, outer, hits, state); fold = SAG.get((state, outer))
         if fold: x0, x1, y0, y1 = plan; (a, x, deep, e) = fold; b.pieces[since[0]:] = [p for p in b.pieces[since[0]:] if p.sheets]; b.sink(since, folded([(x0 - 3, y0 - 3, a), (x0 - 3, y1 + 3, a), (x, y0 - 3, deep), (x + 4, y1 + 3, deep * .7), (x1 + 3, y0 - 3, e), (x1 + 3, y1 + 3, e)], [(0, 2, 1), (1, 2, 3), (2, 4, 3), (3, 4, 5)]), 9 if state == 'damaged' else 5, TOP - .8)
@@ -93,7 +98,8 @@ def make(state='whole'):
     for i, (x, y) in enumerate(pillars):
         if state == 'whole' or state == 'damaged' and i != 1: b.box((x - 1.3, x + 1.3), (y - 1.3, y + 1.3), (-2, 20.2 if not hurt else [19.2, 0, 20, 18.6][i]), weathered(BAND, None, 4))
         else: b.box((x - 1.3, x + 1.3), (y - 1.3, y + 1.3), (-2, [5, 2.4, 9, 7][i]), weathered(BAND, None, 4), top=.3)
-    flat or b.tube([(18, 54.9, 57), (18, 54.9, 80.4)], .34, rgb(134, 134, 128), 6)
+    flat or b.tube([(18, 54.9, 57), (18, 54.9, 83.4)], .34, rgb(134, 134, 128), 6)
+    for at, foot in LAMPS[state]: red_lamp(b, at, foot)
     # What has fallen, before each place that is broken
     if hurt:
         for i, (x, y, r, z) in enumerate(h for w in (s, n, k) for h in w):
@@ -102,8 +108,7 @@ def make(state='whole'):
     if flat:
         for x, y, t, g in ((-20, -44, 24, 14), (-26, 45, -20, 16), (0, 2, 12, -18)): b.on('body', lean=put((x, y, 15), turned(('x', g), ('y', t * .7), ('z', t)))); b.box((-15, 15), (-9, 9), (-.7, .7), roofing, w=.3); b.on('body')
         mound(b, (-16, -44, 0), (24, 12), 13, rgb(140, 133, 118), seed=21); mound(b, (-22, 45, 0), (26, 12), 13, rgb(140, 133, 118), seed=22); mound(b, (4, 0, 0), (19, 15), 12, rgb(140, 133, 118), seed=23); [b.chunks((x, y, 2), (20, 13), 13, (1.6, 5.), weathered(WHITE * .85, None), high=11, seed=40 + i) for i, (x, y) in enumerate(((-10, -44), (-14, 45), (6, 0)))]
-    hurt and sooted(b, .2 if not ruin else .33, 5)
+    hurt and sooted(b, .2 if not ruin else .33, 5, dark=ruin)
     if state == 'ruin': write = men.webp; men.webp = lambda a, q=90: write(a, min(q, 78))          # soot is hard to press together: this file has to stay below 700 KB
-    leaning(b, 0)
     finer(b, .8 if not hurt else .62)
     t = {'rubble': 20}.get(state, 57); [b.casts(box(p[0] + .7, (p[1] - .7) if not hurt else p[1] - max([h[2] for h in hs if h[0] > 0] + [1]) * .7, p[2] + .7, p[3] - .7), (-1, t)) for p, hs in ((NORTH, n), (SOUTH, s))]; b.casts(box(-17, 22, -12, 12), (-1, 60 if not flat else 16)); flat or b.casts(box(-12, 17.6, -9.2, 9.6), (58, 66)); b.casts(box(-6.4, 12.7, -33, 33), (-1, 35.6 if not flat else 12)); hurt or b.casts(box(24, 51, -11.7, 11.7), (20, 21.4)); [b.casts(box(x0 + .5, x1 - .5, y0 + .5, y1 - .5), (-1, 61 if not flat else 11)) for i, (x0, x1, y0, y1) in enumerate(WINGS) if not (ruin and i < 2)]; return b

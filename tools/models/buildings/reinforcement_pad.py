@@ -3,7 +3,7 @@ from buildings.tech_parts import *
 
 REPLACES = models('zblndbay') | {'damaged': ['zblndbay_d', 'zblndbay_ds', 'zblndbay_dsn'], 'ruin': ['zblndbay_e', 'zblndbay_es']}
 FIELD = [(-36.7, 22), (-36.7, -30), (-15.2, -51.5), (15.2, -51.5), (36.9, -30), (36.9, 22)]
-PAVED, SHAFT, LEG, MID = rgb(150, 144, 130), rgb(142, 132, 116), rgb(74, 92, 92), (-22., 32.5)
+PAVED, SHAFT, LEG, MID = rgb(131, 126, 114), rgb(142, 132, 116), rgb(74, 92, 92), (-22., 32.5)
 CRACKED = {'whole': [], 'damaged': [(-19, -14, 9, 8), (22, -24, 7, 6), (9, 6, 5, 5)], 'ruin': [(-17, -12, 12, 10), (20, -26, 10, 9), (6, 8, 8, 7), (-27, 10, 7, 9), (26, 10, 7, 6)]}
 BITES = {'whole': [], 'damaged': [(-14, 24, 6.5, 41)], 'ruin': [(-14, 24, 7.5, 39)]}
 RAIL = {'whole': [], 'damaged': [(-8.8, 18.6, 7, 31)], 'ruin': [(-8.8, 20, 9, 30.5), (-35, 40, 11, 31)]}
@@ -19,8 +19,8 @@ def field(holes):
         for x, h, w, l in ((17, 9, 5, 3.4), (-9, -42, 7, 2.6), (12, -41, 4, 3), (-31.5, 12, 2.6, 4)): d = np.maximum(np.abs(c.x - x) - w, np.abs(c.y - h) - l); c.lay(.4 * flat * step(.1, -.1, d), PAVED * .72); c.lay(.6 * flat * step(.3, .1, np.abs(d)), PAVED * .5)
         for i, (x, h, p, q) in enumerate(holes):                         # a crater with cracks that run out from it
             u, v = (c.x - x) / p, (c.y - h) / q; r = np.hypot(u, v); w = np.arctan2(v, u); ray = np.abs(((w * 7 / 2 / np.pi + .35 * (cloud(c.P, .35, i, 2) - .5) * 4) % 1) - .5); c.lay(.8 * flat * step(.05 + .02 / np.maximum(r, .1), .0, ray) * step(1.9, .5, r), PAVED * .3); c.lay(flat * step(.62, .3, r + .5 * (cloud(c.P, .4, 20 + i, 3) - .5)), rgb(58, 52, 46)); c.lay(.7 * flat * band(.45, .72, r + .5 * (cloud(c.P, .4, 20 + i, 3) - .5), .1), PAVED * 1.25)
-        scorched(c, [(x, h, p * 1.7, q * 1.4) for x, h, p, q in holes], .75); frosted(c, .45 if not holes else .4)
-        if holes: c.lay(.3 * flat * step(.3, .75, cloud(c.P, .05, 61, 3)), PAVED * .26); way = np.abs(cloud(c.P, .045, 62, 3) - .5); c.lay(.8 * flat * step(.011, .004, way), PAVED * .18); c.col = c.col * (1 - .32 * flat)[:, None]; c.bare = np.maximum(c.bare, flat)
+        ruin = len(holes) > 3; scorched(c, [(x, h, p * 1.7, q * 1.4) for x, h, p, q in holes], .75 if not ruin else .42); blown(c, np.where(flat, c.edge, 0), .75 if not holes else .4)
+        if holes: c.lay(.3 * flat * step(.3, .75, cloud(c.P, .05, 61, 3)), PAVED * .26); way = np.abs(cloud(c.P, .045, 62, 3) - .5); c.lay(.8 * flat * step(.011, .004, way), PAVED * .18); c.col = c.col * (1 + flat * (-.32 if not ruin else .14))[:, None]; c.bare = np.maximum(c.bare, flat)
     return paint
 def wall_skin(c): stained(SHAFT, (40, 5.6), 5)(c); streaks(c, 47, .35, seed=4); streaks(c, 30, .35, seed=9)
 
@@ -58,5 +58,4 @@ def make(state='whole'):
     b.rods([((x, y, -.5), (x, y, 1.3 + (-2.3 - x) * .33)) for x in (-20.5, -27.) for y in (42.4, 50.2)], .7, LEG, 6); k = dict(paint=rail, r=.24); b.railing([(10.8, 23, 1.9), (10.8, 49.5, 1.9), (9., 51.1, 1.9), (-2.3, 51.1, 1.9)] + ([(-28.2, 51.1, 10.5)] if not ruin else []), 4.6, 5, **k)
     ruin or b.railing([(-28.2, 51.1, 10.5), (-28.2, 41.4, 10.5)], 4.6, 5, **k)
     hurt and sooted(b, .1 if not ruin else .15, 7)
-    leaning(b, 0)
     b.casts(FIELD, (-1, .8)); b.casts(box(X - 7.4, X + 7.4, Y - 7.4, Y + 7.4), (8, 30)); b.casts(box(X - 12.8, X + 12.8, Y - 13, Y + 13), (29.9, 34)); b.casts(box(X - 7.8, X + 7.8, Y - 7.8, Y + 7.8), (33, 47)); b.casts(box(-2, 10.8, 22, 51), (-1, 1.5)); return b

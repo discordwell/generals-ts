@@ -198,6 +198,17 @@ def sheet_metal(half, base, frame=None, wide=.8, ribs=0., seed=0, stripe=None):
         c.lay(step(wide + .05, wide - .05, near), frame); c.col = c.col * (1 - .4 * np.exp(-((near - wide - .1) / .16) ** 2))[:, None]; c.rough[:] = .6
     return skin
 
+def swept(paint, drift=None, much=.8):
+    """What men use and carry away: no snow stays on it, and of sand only a film. drift: f(c) -> how far a place lies within a drift, from 0 at its rim to 1, where the wind has left some: it runs out softly, or it would be a patch of paint."""
+    def skin(c):
+        paint(c); lies = .12 * c.all if drift is None else np.maximum(.12, much * step(0, 1, drift(c) + .5 * (cloud(c.P, .35, 83, 3) - .5))); c.lies = np.minimum(c.lies, 0) + lies - 1
+    return skin
+
+def red_lamp(v, at, M=None, r=.62, foot=.5):
+    """A dome of dark red glass in an iron ring, its middle where the game lets one of its red lights blink. It does not shine itself, or nobody would see the light go out."""
+    def glass(c): c.lay(c.all, rgb(74, 74, 72)); c.lay(step(r * .3, r * .5, c.a + foot) * step(r * 1.25, r * 1.1, np.hypot(c.b, c.c)), rgb(142, 26, 20)); c.lay(step(r * 1.1, r * 1.5, c.a + foot) * .4, rgb(214, 96, 80)); c.rough[:] = .3; c.lies -= 1
+    v.round([(-foot, r * 1.5), (-foot + .3, r * 1.5), (-foot + .34, r), (-foot + .34 + r * .9, r * .8), (-foot + .34 + r * 1.3, r * .4), (-foot + .34 + r * 1.4, 0)], put(at, UP) if M is None else put(at, M @ UP), glass, 7, 0., fine=1.2)
+
 def worn(c, where, colour=RUST, seed=0, size=.45, much=.6, edge=.5):
     """Rust or dirt in soft spots, and along edges. where: a mask."""
     k = cloud(c.L, size, seed + 40, 3) + .12 * np.exp(-(c.edge / edge) ** 2); c.lay(much * step(.5, .68, k) * where, colour)

@@ -22,16 +22,19 @@ def scorched(c, places, k=.9):
     """Burnt ground: (x, y, size along x, size along y): a ragged black heart with thin smoke round it, on what is level."""
     for i, (x, y, a, b) in enumerate(places): d = np.hypot((c.x - x) / a, (c.y - y) / b) + 1.1 * (cloud(c.P, .16, 60 + i, 3) - .5); c.lay(k * step(1., .35, d) * (c.N[:, 2] > .4), SOOT * 1.1); c.lies -= step(1., .5, d)
 def frosted(c, much=.34, drift=0):
-    """Snow and sand of the map lie as a thin even veil over an open field or a dark roof, a little more here and less there, so that its lines stay clear: no hard patches, which are the hide of a cow. Goes with `leaning` at the end (docs/buildings.md, "Snow as a veil")."""
+    """Snow and sand of the map lie as a thin even veil over an open field or a dark roof, a little more here and less there, so that its lines stay clear: no hard patches, which are the hide of a cow."""
     c.lies += .36 * (cloud(c.P, .09, 71 + drift, 2) - .5) - (1 - much)
+def blown(c, rim, much=.7, wide=9., least=.12, drift=0):
+    """An open field from which the wind, wheels or rotors have taken the snow: it lies in soft heaps along its rim, and what is painted on the field stays to be read. rim: how far each place is from there. Of sand there is a film in the same places."""
+    c.lies += least + (much - least) * step(wide, wide * .2, rim + .9 * wide * (cloud(c.P, .11, 73 + drift, 3) - .5) * 2) - .75
 def charred(c, share=.35, seed=3, size=.2, k=.8):
-    """Soot in ragged patches, black, drawn out upwards. What is `bare` has been left alone by the fire."""
-    n = cloud(c.P * V(1, 1, .62), size, seed, 5) + .05 * (cloud(c.P, .9, seed + 5, 2) - .5); t = .5 + .11 * (2.2 * (.5 - share)); m = (.45 * step(t - .12, t + .01, n) + .55 * step(t - .01, t + .07, n)) * (1 - np.clip(c.bare, 0, 1)); c.lay(k * m, SOOT * 1.15); c.lies -= m; c.glow = c.glow * (1 - m)[:, None]
-def sooted(b, share, seed=3, size=.2, parts=('body',)):
-    """A whole house that has burnt: all that is built already gets the soot of `charred` on its own paint, but not the army's colour."""
+    """Soot in ragged patches, black, drawn out upwards. What is `bare` has been left alone by the fire. Between the black lies a frost at most: closed snow beside soot is the hide of a cow."""
+    n = cloud(c.P * V(1, 1, .62), size, seed, 5) + .05 * (cloud(c.P, .9, seed + 5, 2) - .5); t = .5 + .11 * (2.2 * (.5 - share)); m = (.45 * step(t - .12, t + .01, n) + .55 * step(t - .01, t + .07, n)) * (1 - np.clip(c.bare, 0, 1)); c.lay(k * m, SOOT * 1.15); c.lies = np.minimum(c.lies, -.38) - m; c.glow = c.glow * (1 - m)[:, None]
+def sooted(b, share, seed=3, size=.2, parts=('body',), dark=False):
+    """A whole house that has burnt: all that is built already gets the soot of `charred` on its own paint, but not the army's colour. dark: no window of it is lit by night any more."""
     done = {}
     for p in b.pieces:
-        if p.part in parts: coat = b.painter(p.paint); p.paint = done.setdefault(id(p.paint) if p.paint is not None else 0, (lambda c, coat=coat: (coat(c), charred(c, share, seed, size)), p.paint))[0]
+        if p.part in parts: coat = b.painter(p.paint); p.paint = done.setdefault(id(p.paint) if p.paint is not None else 0, (lambda c, coat=coat: (coat(c), charred(c, share, seed, size), np.multiply(c.glow, not dark, out=c.glow)), p.paint))[0]
 def given_way(b, since, f):
     """What has been built since `since` (`b.now()`) is pushed about by f(places) -> places: dents and bulges in a tank, as its lamps sit there in the game's."""
     for p in b.pieces[since[0]:]:
@@ -54,6 +57,12 @@ def panes(wide, high, cross=True, bars=2, bar=rgb(196, 194, 184), lit=0.):
 def flood(b, at, turn, high=0., paint=POST_):
     """A lamp on a wall or mast that looks down: its glass shines at night."""
     M = put(at, turned(('y', 38), ('z', turn))); b.add(solid([[(x, y, z) for y, z in ((-.9, -.7), (.9, -.7), (.9, .7), (-.9, .7))] for x in (-.7, .6)], .15), lambda c: (c.lay(c.all, paint * .6), c.lay((c.LN[:, 0] > .8) * 1., rgb(250, 240, 206)), c.__dict__.update(glow=c.glow + rgb(255, 226, 170) * (c.LN[:, 0] > .8)[:, None])), M)
+
+def red_lamp(b, at, foot=None):
+    """A dome of dark red glass in an iron ring, its middle where the game lets one of its red lights blink. It does not shine itself, or nobody would see the light go out. foot: from where a thin post carries it, if it stands on nothing."""
+    def glass(c): c.lay(c.all, IRON); c.lay(step(-.05, .1, c.a) * step(.95, .85, np.hypot(c.b, c.c)), rgb(142, 26, 20)); c.rough[:] = .3; c.lies -= 1; c.bare = c.all
+    b.round([(-.5, .95), (-.15, .95), (-.1, .66), (.45, .52), (.75, .25), (.8, 0)], put(at, UP), glass, 8, w=0, fine=1.3)
+    if foot is not None: b.tube([foot, V(*at) - V(0, 0, .4)], .2, IRON, 4, fine=.5)
 
 # ---------------------------------------------------------------- round walls and roofs that can be torn
 def torn(places, seed=1, rough=.16):
