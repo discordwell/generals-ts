@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
   ActiveBody, AIFreeToExitType, AIPlayer, AIStateType, AIUpdateInterface, BunkerBusterBehavior, ChinookAIUpdate, Coord3D, CrateCollide, DamageInfo, DamageType, ExperienceTracker, FlammableUpdate, G, HelixContain, InstantDeathBehavior, isLeftLying, isShutUp, KindOfType, type Object as GameObject,
-  ModuleInfo_Nugget, ObjectID, ObjectStatusTypes, Player, PoisonedBehavior, Pro, REPAIRS, repairFiles, StealthUpdate, SupplyCenterDockUpdate, TransportContain, UndeadBody, WanderAIUpdate, WeaponSet, WeaponTemplate, WeaponAntiMaskType, KindOfMaskType, type ThingTemplate, PI, STEALTH_NOT_WHILE_TAKING_DAMAGE,
+  ModuleInfo_Nugget, ObjectID, ObjectStatusTypes, Player, PoisonedBehavior, Pro, REPAIRS, repairFiles, StealthUpdate, SupplyCenterDockUpdate, TransportContain, UndeadBody, WanderAIUpdate, Weapon, WeaponSet, WeaponTemplate, WeaponAntiMaskType, KindOfMaskType, type ThingTemplate, PI, STEALTH_NOT_WHILE_TAKING_DAMAGE,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.repairs = 0))
@@ -259,6 +259,15 @@ test('each weapon is loaded when it has rested itself, whatever another one does
   // One that rests long was shot first, and then one that rests shortly, which put the other one off for ever.
   assert.deepEqual([next(10, gun(0, 300), gun(10, 30)), next(40, gun(0, 300), gun(10, 30)), next(300, gun(0, 300), gun(10, 30))], [40, 300, 0])
   assert.equal(next(5, gun(0, 0), gun(5, 0)), 0)
+})
+
+test('a gun that waits longer for its next shot than it loads does not rest while it waits', () => {
+  const template = Object.assign(new WeaponTemplate(), { m_clipSize: 2, m_clipReloadTime: 3 })
+  const rest = (repairs: number, next: number): number => {
+    Pro.repairs = repairs
+    return make(Weapon, { m_template: template, m_ammoInClip: 1, m_lastFireFrame: 100, m_whenWeCanFireAgain: next, getClipReloadTime: () => 3 }).getRestFrames(quiet())
+  }
+  assert.deepEqual([rest(10, 123), rest(11, 123), rest(11, 101)], [6, 26, 6])
 })
 
 test('whoever blows himself up with one weapon does not turn his gun for it, and turns it for the others', () => {

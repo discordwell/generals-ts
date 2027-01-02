@@ -2075,6 +2075,8 @@ export class Weapon extends Snapshot {
       }
 
       if (this.m_scatterTargetsUnused.length) {
+        // What this strews beyond the range was not fired before number 11, though it counted. Who reaches the target itself fires all of it.
+        if (Pro.repairs >= 11 && (victimObj ? this.isWithinAttackRange(sourceObj, victimObj) : this.isWithinAttackRange_Object_Coord3D(sourceObj, victimPos))) ignoreRanges = true
         if (victimObj) {
           victimPos = victimObj.getPosition()
           victimObj = null
@@ -2161,7 +2163,9 @@ export class Weapon extends Snapshot {
   getRestFrames(source: Object): number {
     const size = this.m_template.getClipSize()
     if (size < 2 || this.m_ammoInClip === size || this.m_template.getReloadType() !== WeaponReloadType.AUTO_RELOAD) return 0
-    return this.getClipReloadTime(source) + LOGICFRAMES_PER_SECOND / 10
+    // Who still waits for his next shot does not rest: before number 11 a gun that waits for it longer than it loads was full again behind each shot.
+    const between = Pro.repairs >= 11 ? (this.m_whenWeCanFireAgain - this.getLastShotFrame()) | 0 : 0
+    return Math.max(this.getClipReloadTime(source), between) + LOGICFRAMES_PER_SECOND / 10
   }
 
   estimateWeaponDamage_Object_Object_Coord3D(sourceObj: Object | null, victimObj: Object | null, victimPos: Coord3D | null): number {

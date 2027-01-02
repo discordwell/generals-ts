@@ -341,6 +341,15 @@ They hold for whoever plays by what he sees: all people, and a computer of the l
 - **Whoever goes after somebody into the dark** followed him to where he truly was. **Now** he goes on to where the other one was seen last, and gives up there. So it was since number 8 already where one machine plays for all. *Place:* `isOutOfSight` in `rust/ai/src/aistates.rs`.
 - **Building where somebody hides** was refused without a word, so whoever asked for one place after the other found him. **Now** the site stands there, and the builder finds him when he begins: the site goes, and the money comes back. This too was so already where one machine plays for all. *Place:* `isSomebodyHidden` in `rust/economy/src/buildassistant.rs`, and for the page `placeeventtranslator.ts`.
 
+# What came with number 11
+
+These (2027-01-02) are no faults of the original: two repairs of ours had changed what they were not meant to, in both engines. Found by asking which weapons differ most from the original ([seconds.md](seconds.md)). A game that says 10 goes on without them. To take them back: as above, with 11.
+
+- **A tank with two barrels fired 1.8 times as fast.** With "Half a clip" a clip is full again when its weapon has not been fired for as long as it takes to load. One gun, that of the Marauder with two scraps, waits longer between two shots than it takes to load, so it was full again behind each shot and fired at once.
+  **Now** nobody rests who still waits for his next shot. *Place:* `getRestFrames` in `weapon.ts` and `rust/weapons/src/weapon.rs`.
+- **Rockets that were never fired.** With "Planes that shoot at the ground" a helicopter shoots as soon as the place is within its range. A salvo is strewn around that place, and what would fall beyond the range is not fired, though it counts, in the original too. There hardly any does, since the helicopter flies on; here nine of a Comanche's twenty rockets were missing.
+  **Now** whoever reaches the place itself fires all of them. *Place:* `privateFireWeapon` in `weapon.ts` and `rust/weapons/src/weapon.rs`.
+
 # What is only seen
 
 This (2027-01-02) is a fault of the original by both sets of rules, and repaired by both: it changes no battle, and a game says nothing of it.

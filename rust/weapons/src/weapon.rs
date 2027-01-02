@@ -63,6 +63,10 @@ pub struct Firing {
     pub isHarmless: bool,
 }
 
+fn isOutOfReach(t: &WeaponTemplate, bonus: &WeaponBonus, distSqr: Real, how: &Firing) -> bool {
+    // Only perform this check if the weapon isn't a leech range weapon (which can have unlimited range!)
+    (!t.m_leechRangeWeapon && distSqr > sqr(t.getAttackRange(bonus))) || (distSqr < sqr(t.getMinimumAttackRange()) && !how.isProjectileDetonation)
+}
 /// BRIDGE: they have 2 target points at either end, the nearer one counts.
 fn distanceSqrToTarget(w: &W, source: Obj, target: Obj) -> (Real, Coord3D) {
     if Object::isKindOf(w, target, KindOfType::KINDOF_BRIDGE)
@@ -318,7 +322,9 @@ impl Weapon {
         if t.m_clipSize < 2 || w[this].m_ammoInClip as i32 == t.m_clipSize || !t.getAutoReloadsClip() {
             return 0;
         }
-        t.getClipReloadTime(&Self::bonus(w, this, source)) as u32 + frames(w, 3)
+        // Who still waits for his next shot does not rest: before number 11 a gun that waits for it longer than it loads was full again behind each shot.
+        let between = if w.repairs() >= 11 { w[this].m_whenWeCanFireAgain.saturating_sub(w[this].m_lastFireFrame) } else { 0 };
+        between.max(t.getClipReloadTime(&Self::bonus(w, this, source)) as u32) + frames(w, 3)
     }
     fn getPreAttackDelay(w: &W, this: Idx<Weapon>, source: Obj, victim: Option<Obj>) -> i32 {
         // Look for a reason to return zero and have no delay.
@@ -678,8 +684,15 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
         let weapon = gun.get_mut(w);
         (weapon.m_curBarrel, weapon.m_numShotsForCurBarrel) = (0, t.m_shotsPerBarrel)
     }
-    let mut target = target;
+    let (mut target, mut how) = (target, how);
     if !gun.get(w).m_scatterTargetsUnused.is_empty() {
+        // What this strews beyond the range was not fired before number 11, though it counted. Who reaches the target itself fires all of it.
+        if w.repairs() >= 11 {
+            let distSqr = target
+                .object()
+                .map_or_else(|| getDistanceSquaredToPos(w, me, &target.pos(w), ATTACK_RANGE_CALC_TYPE), |victim| distanceSqrToTarget(w, me, victim).0);
+            how.ignoreRanges |= !isOutOfReach(t, &bonus, distSqr, &how)
+        }
         // If I have a set scatter pattern, I need to offset the target by a random pick from that pattern
         let mut pos = target.pos(w);
         let last = gun.get(w).m_scatterTargetsUnused.len() as i32 - 1;
@@ -775,11 +788,8 @@ fn fireWeaponTemplate(w: &mut W, template: WeaponTemplateRef, gun: &Gun, target:
     if victimObj.is_none() {
         distSqr = getDistanceSquaredToPos(w, me, &victimPos, ATTACK_RANGE_CALC_TYPE)
     }
-    if !how.ignoreRanges {
-        // Only perform this check if the weapon isn't a leech range weapon (which can have unlimited range!)
-        if (!t.m_leechRangeWeapon && distSqr > sqr(t.getAttackRange(bonus))) || (distSqr < sqr(t.getMinimumAttackRange()) && !how.isProjectileDetonation) {
-            return;
-        }
+    if !how.ignoreRanges && isOutOfReach(t, bonus, distSqr, &how) {
+        return;
     }
 
     // What is seen of it, also stuff like Gun Barrel Recoil

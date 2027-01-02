@@ -93,6 +93,26 @@ Weapon Broom
   DamageType = DISARM
   AntiMine = Yes
 End
+Weapon Salvo
+  PrimaryDamage = 10
+  PrimaryDamageRadius = 12
+  AttackRange = 200
+  AcceptableAimDelta = 180
+  DelayBetweenShots = 200
+  ClipSize = 8
+  ClipReloadTime = 30000
+  ScatterTargetScalar = 40
+  ScatterTarget = X:1 Y:0
+  ScatterTarget = X:-1 Y:0
+  ScatterTarget = X:0 Y:1
+  ScatterTarget = X:0 Y:-1
+  ScatterTarget = X:0.7 Y:0.7
+  ScatterTarget = X:0.7 Y:-0.7
+  ScatterTarget = X:-0.7 Y:0.7
+  ScatterTarget = X:-0.7 Y:-0.7
+  WeaponSpeed = 200
+  ProjectileObject = Fire
+End
 Weapon Burner
   PrimaryDamage = 10
   PrimaryDamageRadius = 12
@@ -270,6 +290,25 @@ fn a_plane_shoots_from_where_it_is() {
         }
         let way = *f.w[ship].getPosition() - at(300.0, 300.0);
         assert!(way.x.abs() < 10.0 && way.y.abs() < 10.0, "{game:?}: {way:?}")
+    }
+}
+
+/// What a salvo strews beyond the range of its weapon is fired too, when the place itself is within it.
+#[test]
+fn a_salvo_is_fired_as_a_whole() {
+    let things = [THINGS, &thing("Ship", "VEHICLE AIRCRAFT SELECTABLE CAN_ATTACK", ROTOR, &(weapons(&[("PRIMARY", "Salvo")]) + AI))].concat();
+    for (game, repairs) in GAMES.into_iter().flat_map(|game| [(game, 10), (game, 11)]) {
+        let mut f = fieldWith(2000.0, game, &things, if game.0 == Order::Exact { 0 } else { repairs });
+        let ship = f.put(b"Ship", 1, 300.0, 300.0);
+        f.run(5);
+        f.w.now(ship, |w| AIGroup_groupAttackPosition(w, &[ship], Some(at(900.0, 300.0)), 8, PLAYER));
+        f.w.the_mut::<Shown>().0.clear();
+        let (me, mut shots) = (f.w.ask(|w| w.getID(ship)), 0);
+        for _ in 0..25 * f.steps {
+            logic::update(&mut f.w);
+            shots += std::mem::take(&mut f.w.the_mut::<Shown>().0).iter().filter(|(_, seen)| matches!(seen, Seen::Shot { who, .. } if *who == me)).count()
+        }
+        assert_eq!(shots == 8, game.0 != Order::Exact && repairs == 11, "{game:?}, number {repairs}: {shots} of 8")
     }
 }
 

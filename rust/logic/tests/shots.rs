@@ -8,7 +8,7 @@ mod toshoot;
 
 use bitflags::KindOfMaskType;
 use enums::*;
-use field::{Field, GAMES, field};
+use field::{Field, GAMES, field, fieldWith};
 use ground::{TerrainLogic, Waypoint};
 use math::basetype::Coord3D;
 use object::*;
@@ -35,6 +35,13 @@ Weapon Gun
   DelayBetweenShots = 100
   ClipSize = 4
   ClipReloadTime = 2000
+End
+Weapon TwoBarrels
+  PrimaryDamage = 20
+  AttackRange = 300
+  DelayBetweenShots = 800
+  ClipSize = 2
+  ClipReloadTime = 100
 End
 Weapon GunAgainstAircraft
   PrimaryDamage = 20
@@ -97,6 +104,27 @@ Object Soldier
   Behavior = AIUpdateInterface Tag_3
   End
   Behavior = SlavedUpdate Tag_4
+  End
+  Locomotor = SET_NORMAL Legs
+  Geometry = CYLINDER
+  GeometryIsSmall = Yes
+  GeometryMajorRadius = 3
+  GeometryHeight = 5
+End
+Object Gunner
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY TwoBarrels
+  End
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
   End
   Locomotor = SET_NORMAL Legs
   Geometry = CYLINDER
@@ -639,6 +667,26 @@ fn a_weapon_takes_its_time() {
             Weapon::preFireWeapon(&mut w, knife, Some(target))
         });
         assert_eq!(status(&mut game, Slot::TERTIARY_WEAPON) == WeaponStatus::PRE_ATTACK, isRepaired, "{way:?}")
+    }
+}
+
+/// A gun that waits longer between two shots than it takes to load shoots as often as in the original: it does not rest while it waits.
+#[test]
+fn who_waits_for_his_next_shot_does_not_rest() {
+    for (way, repairs) in GAMES.into_iter().flat_map(|way| [(way, 10), (way, 11)]) {
+        let mut game = fieldWith(2000.0, way, GAME, if way.0 == Order::Exact { 0 } else { repairs });
+        game.w.the_mut::<PlayerList>().setPlayerRelationship(0, 1, Relationship::ENEMIES);
+        let (gunner, target) = (game.put(b"Gunner", 0, 100.0, 100.0), game.put(b"Nest", 1, 200.0, 100.0));
+        run(&mut game, 0.5);
+        game.w.now(gunner, |w| AIGroup_groupAttackObject(w, &[gunner], target, i32::MAX, CommandSourceType::CMD_FROM_PLAYER));
+        let (mut shots, mut before) = (0, 0);
+        for _ in 0..9 * way.1 {
+            logic::update(&mut game.w);
+            let last = game.w[game.w[gunner].getCurrentWeapon().unwrap()].m_lastFireFrame;
+            shots += (last != before) as u32;
+            before = last
+        }
+        assert_eq!((18..=21).contains(&shots), way.0 == Order::Exact || repairs == 11, "{way:?}, number {repairs}: {shots}")
     }
 }
 
