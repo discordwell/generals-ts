@@ -94,7 +94,7 @@ def barbed(wide=512, high=128, long=15., tall=3.55, seed=8, k=4):
     def dots(u, v, r, full): [d.ellipse([(x - r) * X, (tall - y - r) * Y, (x + r) * X, (tall - y + r) * Y], fill=full) for x, y in zip(u, np.clip(v, .2, tall - .2))]
     dots(u, v, .24, 50); dots(u, v, .135, 255)
     for i in range(20, len(u), 110): s_ = g.uniform(0, np.pi); q = np.linspace(-.5, .5, 9); dots(u[i] + q * math.cos(s_), v[i] + q * math.sin(s_), .08, 255)
-    a = np.asarray(im.resize((wide, high), Image.BOX)) / 255.; return np.dstack([np.broadcast_to(rgb(25, 23, 23), (high, wide, 3)), a])
+    a = np.maximum(np.asarray(im.resize((wide, high), Image.BOX)) / 255., toolbox.HOLE); return np.dstack([np.broadcast_to(rgb(25, 23, 23), (high, wide, 3)), a])
 _wire = toolbox.wire
 toolbox.wire = lambda loops=False, **k: barbed() if loops else _wire(**k)
 def coils(b, places):

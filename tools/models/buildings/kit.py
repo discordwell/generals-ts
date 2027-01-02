@@ -562,9 +562,10 @@ def page(b, sky, grey):
     C[~full, :3] = C[full, :3].mean(0); C = np.clip(C, 0, 1); less = lambda a, k: a.reshape(N // k, k, N // k, k, -1).mean((1, 3)); return C[..., :4], less(np.dstack([C[..., 4:6], np.zeros((N, N)), np.ones((N, N))]), 2), less(C[..., 6:], N // GLOW)
 
 WIRE = 8.                                                                # so many units the picture of the wire is wide
+HOLE = 28 / 255                                                          # the alpha of a hole, and nowhere less: where it is nearly 0 Safari's engine forgets the colour, and the edges of holes get dark
 def wire(n=128, mesh=4, thick=.085, colour=rgb(206, 208, 204)):
     """Chain link: wires that cross, and holes between them."""
-    y, x = (np.mgrid[:n, :n] + .5) / n * mesh; d = np.minimum(*(np.abs((q + .5) % 1 - .5) for q in (x + y, x - y))) / math.sqrt(2); return np.dstack([np.broadcast_to(colour, (n, n, 3)) * (1 - .3 * step(0, thick, d))[..., None], step(thick * 1.6, thick * .4, d)])
+    y, x = (np.mgrid[:n, :n] + .5) / n * mesh; d = np.minimum(*(np.abs((q + .5) % 1 - .5) for q in (x + y, x - y))) / math.sqrt(2); return np.dstack([np.broadcast_to(colour, (n, n, 3)) * (1 - .3 * step(0, thick, d))[..., None], np.maximum(step(thick * 1.6, thick * .4, d), HOLE)])
 
 
 # ---------------------------------------------------------------- the file
