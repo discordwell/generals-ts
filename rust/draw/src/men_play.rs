@@ -158,8 +158,8 @@ const STILL_BACK: f32 = 0.24;
 const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 /// So many seconds he takes to hold his weapon in the other way.
 const CHANGES_HANDS: f32 = 0.35;
-/// Seconds between two pictures of a man, when he was out of sight or the machine is slow: one sees that something is missing.
-const FAR_APART: f32 = 0.1;
+/// Time that he makes up for is made up for in pieces of at most so many seconds, so that what comes one behind the other (the blast lifts him up, and then he turns over in the air) follows each other in it too.
+const PIECE: f32 = 1.0 / 30.0;
 /// How he dies when he is shot, and the same for who carries his weapon low just then
 const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
 /// The same for who is shot at what he has set up before him: he falls over it, and it stays as it is.
@@ -241,6 +241,16 @@ impl Playing {
 
     /// `step`: seconds since the last frame of the logic
     pub fn go_on(&mut self, doing: &Doing, all: &impl Repertoire, step: f32) {
+        let was = self.goal;
+        self.go_on_by(doing, all, step);
+        // The blow comes at once. What begins has neither moved yet nor passed over from what he did before: its first picture shows him standing, where the original already falls. He was hit between the picture before and this one, so he has that time.
+        if doing.states & (DYING | STUNNED | STUNNED_FLAILING) != 0 && self.goal != was {
+            let pieces = (step / PIECE).ceil();
+            (0..pieces as u32).for_each(|_| self.go_on_by(doing, all, step / pieces));
+        }
+    }
+
+    fn go_on_by(&mut self, doing: &Doing, all: &impl Repertoire, step: f32) {
         self.clock = doing.clock;
         let rounds = advance(&mut self.now, all, step);
         advance(&mut self.before, all, step);
@@ -275,11 +285,6 @@ impl Playing {
             // Who is stepping forward again does so to the end before he waits.
             if self.name != "recover" || !matches!(goal, "aim" | "stand" | "wounded") {
                 self.go_over(was, all);
-            }
-            // The blow comes at once: who was shot between two pictures that lie far apart has begun to fall meanwhile.
-            let Movement { seconds, is_round, .. } = all.of(self.now.movement);
-            if doing.states & DYING != 0 && step > FAR_APART && !is_round {
-                self.now.second = step.min(seconds);
             }
         } else if is_other_way && all.of(self.now.movement).is_round {
             self.start(if all.find(self.name).is_some() { self.name } else { self.goal }, all);
@@ -337,6 +342,11 @@ impl Playing {
             }
         }
         self.set_pace(doing, all);
+    }
+
+    /// He is dying, and that happens once: the game says so, or he has nothing but a way to stand that comes to an end (the poisoned, for whom the game has no such word).
+    pub fn dies(&self, all: &impl Repertoire) -> bool {
+        self.states & DYING != 0 || self.name == "stand" && !all.of(self.now.movement).is_round
     }
 
     pub fn has_just_shot(&self) -> bool {
@@ -862,16 +872,31 @@ mod tests {
             let mut playing = Playing::begin(&Doing { states: 0, ..dead }, &SOLDIER);
             playing.go_on(&dead, &SOLDIER, STEP);
             assert!(playing.name.starts_with("die_") && playing.now.second < 0.1, "{} at {}", playing.name, playing.now.second);
-
-            let mut playing = Playing::begin(&Doing { states: 0, ..dead }, &SOLDIER);
-            playing.go_on(&dead, &SOLDIER, 0.6);
-            assert!(
-                playing.name.starts_with("die_") && playing.now.second == 0.6,
-                "shot while nobody looked, and after 0.6 s {} at {}",
-                playing.name,
-                playing.now.second
-            );
         }
+    }
+
+    /// In the first picture of a blow ours still stood there, and who was thrown hung upright in the air: what he did before hid what had begun.
+    #[test]
+    fn the_first_picture_of_a_blow_shows_him_as_far_as_the_time_since_the_one_before_it() {
+        const THROWN: Man = Man(&[("stand", 5.0, true, 0.0), ("die_front", 2.3, false, 0.0), ("blown_up", 0.2, false, 0.0), ("flail", 0.9333, true, 0.0)]);
+        let first = |states: u32, step: f32| {
+            let mut playing = Playing::begin(&Doing::default(), &THROWN);
+            playing.go_on(&Doing::default(), &THROWN, STEP);
+            playing.go_on(&Doing { states, ..Doing::default() }, &THROWN, step);
+            playing
+        };
+        for step in [1.0 / 60.0, STEP, 0.1, 0.33, 0.6] {
+            let shot = first(DYING | SPLATTED, step);
+            assert!(shot.name == "die_front" && (shot.now.second - step).abs() < 1e-3, "{} at {} after {step} s", shot.name, shot.now.second);
+            assert!(shot.over >= (step / 0.1).min(1.0) - 1e-3, "after {step} s he is {} on his way out of standing", shot.over);
+            for states in [DYING | EXPLODED_FLAILING, STUNNED_FLAILING] {
+                let thrown = first(states, step);
+                assert_eq!(thrown.name, if step < 0.19 { "blown_up" } else { "flail" }, "after {step} s");
+                assert!(thrown.over >= (step / 0.06).min(1.0) - 1e-3 || thrown.name == "flail", "after {step} s he is {} on his way up", thrown.over);
+            }
+        }
+        let stands = first(0, 0.33);
+        assert_eq!(stands.name, "stand", "and nobody else is hurried");
     }
 
     #[test]

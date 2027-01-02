@@ -23,6 +23,8 @@ const RATE: f32 = 30.0;
 const STEP: u32 = 33;
 /// Who was not in sight for so long begins anew.
 const GONE: f32 = 2.0;
+/// But who dies does not die twice: as long as he can lie there he is remembered, and has gone on with it when one sees him again. The longest burns for some ten seconds before he sinks.
+const LIES: f32 = 20.0;
 /// Units in a row of the table, as in that of the units, and how many numbers each has
 const UNITS_A_ROW: usize = 256;
 const WORDS: usize = 12;
@@ -373,6 +375,14 @@ struct Mine {
     used_up: Option<usize>,
     /// What he threw away lies where he stood, and goes with him no more.
     left: Option<usize>,
+    dies: bool,
+}
+
+impl Mine {
+    /// Seconds since he was seen. None if he begins anew.
+    fn away(&self, clock: u32) -> Option<f32> {
+        Some(clock.wrapping_sub(self.seen) as f32 / 1000.0).filter(|&away| away <= if self.dies { LIES } else { GONE })
+    }
 }
 
 /// What somebody threw away before an order took him away from there: it goes on by itself.
@@ -404,7 +414,7 @@ impl Plays {
         self.rows.clear();
         if self.playing.len() > 64 {
             let now = self.clock;
-            self.playing.retain(|_, mine| now.wrapping_sub(mine.seen) as f32 <= GONE * 1000.0);
+            self.playing.retain(|_, mine| mine.away(now).is_some());
         }
     }
 
@@ -429,13 +439,13 @@ impl Plays {
         let size = man.size;
         let carries = man.way(states, worn);
         let all = Own { men, can: man.can(men, carries) };
-        let before = self.playing.remove(&number).map(|mine| (self.clock.wrapping_sub(mine.seen) as f32 / 1000.0, mine)).filter(|&(step, _)| step <= GONE);
+        let before = self.playing.remove(&number).and_then(|mine| Some((mine.away(self.clock)?, mine)));
         let step = before.as_ref().map_or(0.0, |&(step, _)| step);
         let speed = way / if step > 0.0 { step } else { STEP as f32 / 1000.0 } / size;
         let doing = Doing { states: states & !ARMED, shots, hit, speed, lasts, number, carries, clock: self.clock };
         let mut mine = match before {
             Some((_, mine)) => mine,
-            None => Mine { playing: Playing::begin(&doing, &all), seen: self.clock, used_up: None, left: None },
+            None => Mine { playing: Playing::begin(&doing, &all), seen: self.clock, used_up: None, left: None, dies: false },
         };
         let gone = [mine.used_up, mine.left];
         if step > 0.0 {
@@ -456,6 +466,7 @@ impl Plays {
                 mine.left = Some(bone);
             }
         }
+        mine.dies = mine.playing.dies(&all);
         let playing = &mine.playing;
         let mut said = [0; WORDS];
         for (part, to) in [&playing.now, &playing.before].into_iter().zip(said.chunks_exact_mut(4)) {
@@ -689,6 +700,48 @@ mod tests {
 
     fn name_of(men: &Men, movement: usize) -> &str {
         &men.names.iter().find(|(_, number)| *number == movement).unwrap().0
+    }
+
+    /// The poisoned stood up and choked once more when they had not been drawn for two seconds, where the original's lay. For the game each of them is a new thing with a model of its own, which only ever stands: he dies in the one movement that he has.
+    #[test]
+    fn who_dies_goes_on_with_it_while_nobody_looks_and_who_is_poisoned_in_sight_dies_from_the_beginning() {
+        let movements: [Made; 4] = [
+            (&["gas/stand"], 6.0, false, 0.0, &[]),
+            (&["burning/stand"], 1.5, true, 30.0, &[]),
+            (&["burning/die_back"], 9.8, false, 0.0, &[]),
+            (&["stones/stand"], 5.0, true, 0.0, &[]),
+        ];
+        let men = Men::read(&words_of(&[(u32::MAX, REST)], &[], &movements, u32::MAX)).unwrap();
+        // Seen for a second, and once more after `away` seconds; in the second before he came others were there, and more than are remembered come meanwhile. What he does in his first picture and in his last
+        let seen = |way: &str, states: u32, away: u32| {
+            let (mut man, mut other) = (Man::read(&man_of(way, &[], 1), &men).unwrap(), Man::read(&man_of("stones", &[], 1), &men).unwrap());
+            let mut plays = Plays::default();
+            let mut did = Vec::new();
+            for picture in 0..=60 {
+                let clock = 10_000 + 1000 * picture / 30 + if picture == 60 { 1000 * away } else { 0 };
+                plays.begin(clock, 0);
+                let is_busy = picture > 40;
+                for number in 100..if is_busy { 180 } else { 110 } {
+                    plays.go_on(&men, &mut other, &Unit { sun: f32::from_bits(number), ..Unit::default() }, 0, 0.0, 0, 0, &mut Poses::default());
+                }
+                if picture >= 30 {
+                    let unit = Unit { reach: f32::from_bits(states), sun: f32::from_bits(4), ..Unit::default() };
+                    plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, 0, &mut Poses::default());
+                    let now = plays.playing[&4].playing.now;
+                    did.push((name_of(&men, now.movement).to_string(), now.second));
+                }
+            }
+            [did[0].clone(), did[did.len() - 1].clone()]
+        };
+        for away in [1, 3, 9] {
+            let [first, last] = seen("gas", 0, away);
+            assert_eq!(first, ("gas/stand".to_string(), 0.0), "in sight he dies from the beginning");
+            // He chokes as slowly as he stands: each has a pace of his own there.
+            let goes_on = (1.0 + away as f32) * 0.9..=(1.0 + away as f32) * 1.1 + 0.1;
+            assert!(last.0 == "gas/stand" && (goes_on.contains(&last.1) || last.1 == 6.0 && away > 4), "after {away} s out of sight: {last:?}");
+        }
+        let [_, last] = seen("burning", 0, 3);
+        assert_eq!(last.0, "burning/stand", "who runs about in flames runs on");
     }
 
     #[test]
