@@ -1,6 +1,7 @@
 //! Shadows, cut out in the stencil buffer as in the original: each mesh throws a volume, and wherever the picture lies inside of one it gets darker. The original makes the walls of a volume anew whenever a unit
 //! turns. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark.
 
+use crate::format::{CASTS, Unit};
 use crate::gl;
 use crate::pose::{Vector, add, cross, dot};
 use crate::shader::{self, Program, Traits};
@@ -20,6 +21,11 @@ fn times(a: Vector, k: f32) -> Vector {
 }
 fn unit(a: Vector) -> Vector {
     times(a, 1.0 / dot(a, a).sqrt())
+}
+
+/// In winter our sun stands lower than the map's (`enhance_snow::LOW`), but not for who flies: in a film the shadow of a bomber lay on the sky, which is a model too. `high`: the tangent of the height where the map has it.
+pub fn as_on_the_map(units: &mut [Unit], high: f32, flies: impl Fn(&Unit) -> bool) {
+    units.iter_mut().filter(|unit| unit.marks & CASTS != 0 && flies(unit)).for_each(|unit| unit.sun = unit.sun.max(high));
 }
 
 /// getClampedLightPos: where the sun stands for a unit whose shadow must not get too long. `slope` is the tangent of its least height.
@@ -314,6 +320,15 @@ mod tests {
 
     fn is_open(edge: &Edge) -> bool {
         edge.normals.contains(&[0; 3])
+    }
+
+    #[test]
+    fn who_flies_throws_his_shadow_where_the_map_has_it() {
+        let unit = |x: f32, marks: u8| Unit { place: [x, 0.0, 0.0], marks, sun: 0.1, ..Unit::default() };
+        // A house, a bomber, and a man below a parachute, whose row has another number there
+        let mut units = [unit(0.0, CASTS), unit(1.0, CASTS), unit(1.0, 0)];
+        as_on_the_map(&mut units, 0.9, |unit| unit.place[0] > 0.0);
+        assert_eq!(units.map(|unit| unit.sun), [0.1, 0.9, 0.1]);
     }
 
     #[test]

@@ -6,6 +6,7 @@ use crate::gl;
 use crate::model::Model;
 use crate::pose::{Pose, Vector, add, dot, rotate};
 use crate::shader::{LIGHTS, SET_SIZE, SETS};
+use crate::shadow;
 use crate::store::{Table, round_up};
 use crate::traits::Traits;
 use crate::waits::{Now, Stands, is_near};
@@ -271,7 +272,7 @@ impl Frames {
         self.places[self.now].names[self.order[at] as usize]
     }
 
-    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `at`: what the ground says of a place, and whether a house stands there (`Ground::here`), none where nothing lies on a whole map. `is_seen`: this place is in the picture, as it was last. `around`: whether the map has snow, and where the camera stood in that picture.
+    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `at`: what the ground says of a place, and whether a house stands there (`Ground::here`), none where nothing lies on a whole map. `is_seen`: this place is in the picture, as it was last. `around`: whether the map has snow, where the camera stood in that picture, and the tangent of the height of the map's own sun where ours stands lower, else 0.
     pub fn take(
         &mut self,
         frame: &Frame,
@@ -280,7 +281,7 @@ impl Frames {
         suns: &[[f32; 4]; SETS * SET_SIZE],
         at: Option<impl Fn(Vector, bool) -> Here>,
         is_seen: impl Fn(Vector) -> bool,
-        around: (bool, Vector),
+        around: (bool, Vector, f32),
     ) {
         let clock = frame.head.logic.wrapping_mul(33);
         let old = self.now;
@@ -319,6 +320,9 @@ impl Frames {
                 Here { flies: here.flies || is_carried, sand: if model.is_some_and(Model::is_flat) { 0.0 } else { here.sand }, ..here }
             }
         });
+        if let Some(at) = at.as_ref().filter(|_| around.2 > 0.0) {
+            shadow::as_on_the_map(&mut units, around.2, |unit| at(unit).flies);
+        }
         self.lain.go_on(clock, (&mut units, &is.names), (&was.units, &was.names), &self.before, at);
         self.places[new].units = units;
         self.shine(new, models, suns);

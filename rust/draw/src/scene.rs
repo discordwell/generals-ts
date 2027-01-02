@@ -627,7 +627,9 @@ impl Scene {
         let planes = &self.planes;
         let is_seen = |place: Vector| planes.iter().all(|plane| dot([plane[0], plane[1], plane[2]], place) + plane[3] > -NEAR_RIM);
         let is_winter = self.ground.as_ref().is_some_and(|ground| ground.winter.is_cold());
-        self.frames.take(&frame, &left, &self.models, &self.weather.suns, at, is_seen, (is_winter, self.view.eye));
+        let ([x, y, z, _], is_lower) = (self.weather.sun, self.is_clear());
+        let high = if is_lower { z / x.hypot(y).max(1e-3) } else { 0.0 };
+        self.frames.take(&frame, &left, &self.models, &self.weather.suns, at, is_seen, (is_winter, self.view.eye, high));
         self.play(clock, frame.units);
         self.look_at_houses();
         self.throw_powder(&frame);
