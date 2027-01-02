@@ -1,0 +1,32 @@
+[
+ {
+  "number": "e78d7f7cd01b",
+  "commit": "a7fc8c6e1ea2bf971b140d4b27c62af3ac7e738a",
+  "rust": "b2bd8e4ef5a8efced98510d70437fe6c5064e1e6"
+ },
+ {
+  "number": "bbf9ca18e317",
+  "commit": "1aea06170f2ebf468669343e399c7781832bd4d8",
+  "rust": "1fc75710676c8d6fafe987fd1f0ea6b882eaab34"
+ },
+ {
+  "number": "8a498ce0bdf2",
+  "commit": "904a8725c6229aea831d796da6c60b29421d9c58",
+  "rust": "0aa1d63734cacd26d763a60ee7517399be031739"
+ },
+ {
+  "number": "046e9b980807",
+  "commit": "4423637d179c7af7a4320d8335ddcbcdec4e01e4",
+  "rust": "c3fe02e2a0caeca7aa409101cf774109e2b03d1e"
+ },
+ {
+  "number": "7d17b1ceec86",
+  "commit": "d63ee20ace3cd1cc9241673668c6d73569a5331b",
+  "rust": "79ab08a28d813713e207f7cc7281c7ac0a51707b"
+ },
+ {
+  "number": "fc549a51df00",
+  "commit": "9d3d3808a1058b9664b84f27c1d5fbc07c01249f",
+  "rust": "6388fd7ddc1a2f0b32a24bd6b751c3e7ab567082"
+ }
+]
