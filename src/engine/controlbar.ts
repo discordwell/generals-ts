@@ -32,7 +32,7 @@ import {
   type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames, TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList,
   type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED,
   WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_ON_MOUSE_DOWN, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager,
-  type WinInstanceData, RTS, isTruce, barScale, heightAboveBar, opensTunnel,
+  type WinInstanceData, RTS, isTruce, barScale, heightAboveBar, keepBeaconText, opensTunnel,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1448,6 +1448,7 @@ export class ControlBar extends SubsystemInterface {
     // if our purchase science window is up, we will want to update it by repopulating it.
     if (!this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!.winIsHidden()) this.showPurchaseScience()
 
+    keepBeaconText()
     // erase any current state of the GUI by switching out to the empty context
     this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, null)
 

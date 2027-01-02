@@ -18,11 +18,22 @@
 
 // Translated to TypeScript and changed: ControlBarBeacon.cpp. Methods specific to the control bar beacon display.
 
-import { ControlBar, G, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, KeyDefType, mixin, type Object, StaticNameKey, WindowMsgHandledType } from './all.ts'
+import { ControlBar, G, GadgetTextEntryGetText, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, KeyDefType, mixin, type Object, StaticNameKey, WindowMsgHandledType } from './all.ts'
 
 const textID = new StaticNameKey('ControlBar.wnd:EditBeaconText')
 const staticTextID = new StaticNameKey('ControlBar.wnd:StaticTextBeaconLabel')
 const clearButtonID = new StaticNameKey('ControlBar.wnd:ButtonClearBeaconText')
+
+/** The beacon in the bar, and what was written on it when it came there */
+let shown: { beacon: Object | null; caption: string } = { beacon: null, caption: '' }
+/** What somebody has typed for it and not sent yet */
+let typed: string | null = null
+
+/** Before the bar is emptied and filled anew, as it is whenever something has been destroyed anywhere. A fault of the original: there half a message is gone then. */
+export function keepBeaconText(): void {
+  const manager = G.TheWindowManager!, box = manager.winGetWindowFromId(null, textID.key())
+  typed = box && manager.winGetFocus() === box ? GadgetTextEntryGetText(box) : null
+}
 
 /** The functions of ControlBar that stand in ControlBarBeacon.cpp. */
 export class ControlBar_Beacon {
@@ -39,7 +50,10 @@ export class ControlBar_Beacon {
     if (textEntryWin) {
       textEntryWin.winHide(!isOurs)
       if (isOurs) {
-        GadgetTextEntrySetText(textEntryWin, beacon!.getDrawable()!.getCaptionText())
+        const caption = beacon!.getDrawable()!.getCaptionText(), isSame = shown.beacon === beacon && shown.caption === caption
+        GadgetTextEntrySetText(textEntryWin, isSame ? typed ?? caption : caption)
+        shown = { beacon, caption }
+        typed = null
         manager.winSetFocus(textEntryWin)
       }
     }
