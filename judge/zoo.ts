@@ -18,11 +18,14 @@ const all = (): Thing[] => {
   return things
 }
 
-function kinds(): ThingTemplate[] {
+/** How the names of those begin that the three armies and nobody have. What the generals have of their own begins otherwise: SupW_, Tank_, Slth_. */
+const USUAL = '(America|China|GLA|Tech)'
+function kinds(names: string): ThingTemplate[] {
+  const isWanted = new RegExp(`^(${names})`)
   const found: ThingTemplate[] = []
   for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
     const name = it.getName(), isTech = name.startsWith('Tech')
-    if (!/^(America|China|GLA|Tech)/.test(name) || LEFT_OUT.test(name) || !it.isKindOf(K.KINDOF_SELECTABLE) || it.isKindOf(K.KINDOF_PROJECTILE) || it.isKindOf(K.KINDOF_DRONE)) continue
+    if (!isWanted.test(name) || LEFT_OUT.test(name) || !it.isKindOf(K.KINDOF_SELECTABLE) || it.isKindOf(K.KINDOF_PROJECTILE) || it.isKindOf(K.KINDOF_DRONE)) continue
     if ([K.KINDOF_STRUCTURE, K.KINDOF_INFANTRY, K.KINDOF_VEHICLE].some(kind => it.isKindOf(kind)) && (isTech || it.getBuildable() === BuildableStatus.BSTATUS_YES)) found.push(it)
   }
   return found
@@ -79,12 +82,12 @@ function pressOf(who: Thing, button: CommandButton, theirs: readonly Thing[], no
 let chance: Uint32Array | null = null
 
 /** Puts them there and answers what they shall do, one after the other, by the orders of the first player. `rust`: when the rules are over there. */
-function openZoo(rust: { again(): void } | null): (() => void)[] {
+function openZoo(rust: { again(): void } | null, names: string): (() => void)[] {
   const { theGameLogicSeed } = Engine.RandomValue
   if (chance) theGameLogicSeed.set(chance)
   else chance = theGameLogicSeed.slice()
   const [me, foe] = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!).filter(player => player.isPlayableSide()) as [Player, Player]
-  const wanted = kinds(), nobody = G.ThePlayerList!.getNeutralPlayer()!
+  const wanted = kinds(names), nobody = G.ThePlayerList!.getNeutralPlayer()!
   for (const player of [me, foe]) {
     player.setRankLevel(G.TheRankInfoStore!.getRankLevelCount())
     player.getMoney()!.deposit(500_000, false)
@@ -130,9 +133,14 @@ function openZoo(rust: { again(): void } | null): (() => void)[] {
 export class Zoo {
   private orders: (() => void)[] | null = null
   private readonly rust: { again(): void } | null
-  constructor(rust: { again(): void } | null) { this.rust = rust }
+  private readonly names: string
+  /** `names`: how those begin that are in it, with | between them */
+  constructor(rust: { again(): void } | null, names = USUAL) {
+    this.rust = rust
+    this.names = names
+  }
   visit(frame: number): void {
-    if (frame === 2) this.orders ??= openZoo(this.rust)
+    if (frame === 2) this.orders ??= openZoo(this.rust, this.names)
     if (frame >= 40 && frame % 6 === 0) this.orders?.shift()?.()
   }
 }

@@ -5,7 +5,7 @@
  *
  *   node tools/touches.ts read /tmp/facts.json && FAST=1 rust/x wasm web && node judge/twinfields.ts <folder of Zero Hour, with Generals in ZH_Generals> --facts /tmp/facts.json --start "skirmish US=1;M=07maps/...;S=..." [--at 1800,5400,9000] [--all]
  *
- * --zoo: with one of everything that can be built for each player, and orders for all of them (judge/zoo.ts), and then it goes on also when the two battles are no longer the same: whoever is there in both with the same number is compared. Of a field
+ * --zoo: with one of everything that can be built for each player (--kinds "SupW_|AirF_": of those whose names begin so), and orders for all of them (judge/zoo.ts), and then it goes on also when the two battles are no longer the same: whoever is there in both with the same number is compared. Of a field
  * that moves with a battle some are others then. One that is another in all rows, or stands in the twin as it was made, is one that nobody tells.
  *
  * It names the fields that the client reads, by what tools/touches.ts has found in the text of the program, as long as the two battles are the same: in which frame they part it says too. --all: also the others, which only the logic reads.
@@ -21,7 +21,7 @@ import { start } from './start.ts'
 import { Zoo } from './zoo.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  start: { type: 'string', default: '' }, at: { type: 'string', default: '1800,5400,9000' }, facts: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, zoo: { type: 'boolean', default: false },
+  start: { type: 'string', default: '' }, at: { type: 'string', default: '1800,5400,9000' }, facts: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, zoo: { type: 'boolean', default: false }, kinds: { type: 'string' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/twinfields.ts <folder of Zero Hour> --facts FILE --start "skirmish ..."') })())
 
@@ -127,7 +127,7 @@ function play(isRust: boolean): Snapshot[] {
   engine.m_logicElsewhere = isRust ? rust : null
   start(values.start)
   const taken: Snapshot[] = []
-  const zoo = values.zoo ? new Zoo(isRust ? rust : null) : null
+  const zoo = values.zoo ? new Zoo(isRust ? rust : null, values.kinds) : null
   do {
     zoo?.visit(logic.getFrame())
     G.TheGameClient!.updateHeadless()

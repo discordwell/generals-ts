@@ -16,7 +16,7 @@ import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
 import { Zoo } from './zoo.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, all: { type: 'boolean', default: false }, zoo: { type: 'boolean', default: false } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, all: { type: 'boolean', default: false }, zoo: { type: 'boolean', default: false }, kinds: { type: 'string' } } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/heard.ts <folder of Zero Hour> --start "skirmish ..."') })())
 
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
@@ -68,7 +68,7 @@ for (now of [0, 1]) {
   engine.m_logicElsewhere = now === 1 ? rust : null
   start(values.start)
   isOn = true
-  const zoo = values.zoo ? new Zoo(now === 1 ? rust : null) : null
+  const zoo = values.zoo ? new Zoo(now === 1 ? rust : null, values.kinds) : null
   do {
     zoo?.visit(logic.getFrame())
     G.TheGameClient!.updateHeadless()
