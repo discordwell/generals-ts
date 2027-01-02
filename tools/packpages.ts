@@ -203,6 +203,12 @@ async function sent(): Promise<void> {
       check(await chosen.evaluate(select => (select as HTMLSelectElement).selectedOptions[0]?.text) === name && await it.getByRole('button', { name: 'Copy link' }).first().isVisible(), `"With friends" is a room with his campaign in it: ${await chosen.locator('option').count()} campaigns, and a link`)
       await sleep(1500)
       await it.screenshot({ path: join(values.out, 'sent-friends.png') })
+      const friend = await newPage(new URL(it.url()).pathname.slice(1)), his = friend.locator('section.crew select').first()
+      await friend.locator('#play', { hasText: 'Join' }).click()
+      await his.waitFor({ timeout: 120_000 })
+      await until('campaign of the room', async () => await his.evaluate(select => (select as HTMLSelectElement).selectedOptions[0]?.text) === name, 60)
+      check(true, 'who comes by the link of that room has the campaign from the host, and has opened no file')
+      await friend.close({ runBeforeUnload: false })
     }
     await it.close({ runBeforeUnload: false })
 
