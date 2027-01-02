@@ -13,7 +13,10 @@ export const collect = (): void => {
   } catch {} // Who has no room for so much as a number looks by himself.
 }
 
-/** The same at once and to the end, where nobody waits for it: in a worker with few objects. A browser that cannot give so much looks first whether there is garbage. */
+/**
+ * The same at once and to the end, and what is free goes back to the system: of 190 MB that the engine's worker had for its objects 80 were free, and stayed its own behind the other way. A browser that cannot give so much looks first
+ * whether there is garbage, four times. That holds the engine's worker up for a quarter of a second, one with few objects for some milliseconds.
+ */
 export const collectNow = (): void => {
   try {
     new ArrayBuffer(2 ** 34)
@@ -22,7 +25,7 @@ export const collectNow = (): void => {
 
 /**
  * When the engine's worker asks: as soon as a map begins to load, since what stood there before is gone then, and would lie beside the new one while that takes the most; and once more when all that can be read ahead is there, and little is
- * made from then on. To ask with each 32 MB of files too made it no less, by turns on one machine.
+ * made from then on. In the menu that is done to the end: nobody plays, and the next map finds room. To ask with each 32 MB of files too made it no less, by turns on one machine.
  */
 export class Garbage {
   private isDue = false
@@ -30,10 +33,10 @@ export class Garbage {
   /** Much was made, and will not be needed any more. */
   made(): void { this.isDue = true }
   /** Between two rounds of the engine. `isReading`: it reads ahead, and there is more to come. */
-  look(isReading: boolean, now = performance.now()): void {
+  look(isReading: boolean, isMenu: boolean, now = performance.now()): void {
     if (isReading || this.since === 0) this.since = now
     if (!this.isDue || now - this.since < QUIET) return
     this.isDue = false
-    collect()
+    ;(isMenu ? collectNow : collect)()
   }
 }

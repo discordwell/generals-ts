@@ -191,6 +191,7 @@ let guest: GuestMatch | null = null
 let many: Match | null = null
 let canvas: OffscreenCanvas
 const garbage = new Garbage()
+const isInMenu = (): boolean => !G.TheGameLogic?.isInGame() || G.TheGameLogic.isInShellGame()
 const kept = new KeptFiles()
 /** The card of the worker that draws, if this one does not. */
 let cardThere: Card | null = null
@@ -271,7 +272,10 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     return {
       ...own,
       begin(what) {
-        if ((game === 'generals') === isGenerals) collect()
+        if ((game === 'generals') === isGenerals) {
+          collect()
+          garbage.made()
+        }
         own.begin!(what)
       },
       end() {
@@ -958,7 +962,7 @@ function ownRound(): void {
     for (let from = performance.now(); engine && mayRead > 0 && from < now + STEP / 2 && (isReading = readAhead());) {
       mayRead += from - (from = performance.now())
     }
-    garbage.look(isReading)
+    garbage.look(isReading, isInMenu())
     const stands = still.behind(G.TheGameLogic?.getFrame() ?? -1)
     const next = isUnlimited() ? (stands ? now + STEP / 2 : 0) : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? sparing.now.rounds : UNSEEN)) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()
@@ -1069,7 +1073,7 @@ link.on<Tick>('tick', ({ time, step }) => {
     const until = Math.max(begun + step / 2, performance.now() + 1) // A slow machine has nothing left over, and shall read all the same.
     let isReading = false
     while (engine && !isDivided && (isReading = readAhead()) && performance.now() < until);
-    if (!isDivided) garbage.look(isReading)
+    if (!isDivided) garbage.look(isReading, isInMenu())
   } catch (error) {
     failed(error)
   }

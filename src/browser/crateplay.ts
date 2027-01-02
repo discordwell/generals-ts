@@ -4,6 +4,7 @@ import { Stage } from '../engine/crate.ts'
 import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
+import { collectNow } from './garbage.ts'
 import { COMPARES, type Larger, picturesOf } from './larger.ts'
 import { OwnModels, type OwnWish } from './ownmodels.ts'
 import { OwnGrounds, OwnPuffs } from './ownpaint.ts'
@@ -78,6 +79,7 @@ export class CratePlayer implements CrateHere {
     }
     this.models.restart()
     this.with(drawing => drawing.destroy())
+    collectNow() // The loading screen can wait for some milliseconds, and the next game has the room that the last one's models took.
     this.drawing = this.isBroken || this.gl.isContextLost() ? null : this.last = new Drawing(this.gl, this.module, this.hear, this.last)
   }
   private readonly hear = (texture: WebGLTexture | null): void => this.onBound?.(texture)
