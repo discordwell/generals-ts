@@ -95,6 +95,8 @@ export class StepDown {
   private late = -1
   /** One step after the other goes, to see whether pictures come sooner then: what was on before, and how long it was from one picture to the next. */
   private trial: { from: State; gap: number } | null = null
+  /** The part without a step of which pictures came sooner then. That may have been by chance: so it comes back as all else does, and only when they are late again with it is it known. */
+  private suspect: Part | null = null
   /** Until when it is known that pictures come late whatever is on. */
   private trusted = -Infinity
   private trust = TRUSTED
@@ -219,9 +221,9 @@ export class StepDown {
     if (this.trial) {
       const { from, gap } = this.trial, which = parts.findLastIndex(({ at }, i) => at > from[i]!)
       if (which >= 0 && usual < SOONER * gap) {
-        // That was it. All else was no help, and is there again.
+        // That may be it. All else was no help, and is there again.
         this.trial = null
-        Object.assign(parts[which]!.steps[parts[which]!.at - 1]!, { worth: Infinity, until: now + FORGOTTEN })
+        this.suspect = parts[which]!
         return this.turnTo(from.map((at, i) => i === which ? parts[i]!.at : Math.max(at, parts[i]!.floor)), now)
       }
       if (next) return this.leaveFor(next, middle, now)
@@ -231,6 +233,13 @@ export class StepDown {
       return this.turnTo(from.map((at, i) => Math.max(at, parts[i]!.floor)), now)
     }
     if (isLate && now - this.late > LATE_FOR && now > this.trusted && next) {
+      const { suspect } = this
+      this.suspect = null
+      if (suspect?.comeback.isNew(now) && suspect.at < suspect.last) {
+        Object.assign(suspect.steps[suspect.at]!, { worth: Infinity, until: now + FORGOTTEN })
+        this.leaving = { to: parts.map(part => part === suspect ? part.at + 1 : part.at), since: now }
+        return
+      }
       this.trial = { from: state, gap: usual }
       return this.leaveFor(next, middle, now)
     }

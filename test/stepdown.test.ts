@@ -22,7 +22,9 @@ test('a step with which pictures come late goes, also when the clock of the card
   assert.equal(seen[0], 0x321)
   const without = seen.indexOf(0x320)
   assert.ok(without > 0 && without < 5 * 36, `it goes within five seconds, not at picture ${without}`)
-  assert.ok(seen.slice(without).every(enhance => enhance === 0x320), 'and stays away')
+  // It may have been by chance: so it is tried once more.
+  const again = seen.indexOf(0x321, without), last = seen.lastIndexOf(0x321)
+  assert.ok(again > without + 9 * 60 && last < again + 5 * 36, `and stays away from picture ${last} on, after ${without} and ${again}`)
 })
 
 test('when pictures come late whatever is on, all comes back, and is left alone for long', () => {

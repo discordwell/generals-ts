@@ -32,8 +32,10 @@ export class Comeback {
     this.cameBack = -Infinity
     this.rest()
   }
+  /** It is there again, and not for long. */
+  isNew(now: number): boolean { return now - this.cameBack < STAYED }
   went(now: number): void {
-    this.tries = now - this.cameBack < STAYED ? Math.min(this.tries + 1, WAITS.length - 1) : 0
+    this.tries = this.isNew(now) ? Math.min(this.tries + 1, WAITS.length - 1) : 0
     this.cameBack = -Infinity
     this.rest()
   }

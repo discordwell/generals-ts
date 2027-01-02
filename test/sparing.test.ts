@@ -222,6 +222,11 @@ test('while larger pictures are being made on the card nothing goes for them', (
   assert.notEqual(slow.enhance.at(-1), 0x324)
 })
 
+test('where pictures came late for a while for another reason, as at the beginning of a game, all is there again soon', () => {
+  const { enhance, at } = onScreen(60, 60, { card: costs(2, 1, 1, 0.5), holds: second => second > 2 && second < 6 ? 12 : 0 })
+  assert.ok(at[enhance.findLastIndex(enhance => enhance !== 0x324)]! < 25, `${at[enhance.findLastIndex(enhance => enhance !== 0x324)]}`)
+})
+
 test('when our models are what the card has no time for, all else comes back without them', () => {
   const { enhance } = onScreen(120, 150, { card: costs(2.5, 2.5, 2, 13) })
   assert.ok(enhance.includes(0x100))

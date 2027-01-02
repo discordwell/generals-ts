@@ -36,8 +36,8 @@ export interface ToLarger {
   simplify: { id: number; words: ArrayBuffer }
 }
 export interface FromLarger {
-  /** The larger picture. */
-  there: { id: number; picture: Packed }
+  /** The larger picture. `isByCard`: whether the net has made it there just now. Not there: no net has. */
+  there: { id: number; picture: Packed; isByCard?: boolean }
   /** There is none yet: send the game's own. */
   missing: number
   /** None can be made. */
@@ -426,8 +426,9 @@ export class Larger {
     if (target.name) this.delete(target.name)
     target.name = null
   }
-  there({ id, picture }: FromLarger['there']): void {
+  there({ id, picture, isByCard = this.isByCard }: FromLarger['there']): void {
     const wanted = this.wanted.get(id)
+    this.isByCard = isByCard
     this.making.delete(id)
     if (!wanted) return
     const { square, target } = wanted
@@ -437,8 +438,10 @@ export class Larger {
     else this.toSend.push({ wanted, picture, parts: partsOf(picture, square), row: 0 })
   }
 
-  /** The net is at work, mostly on the card, and takes time from the pictures until all are made. */
-  get isMaking(): boolean { return this.making.size > 0 }
+  /** The net works on the card, as long as nobody has heard otherwise. */
+  private isByCard = 'gpu' in navigator
+  /** It is at work there, and takes time from the pictures until all are made. On a processor, where it has minutes to do, it takes none from them. */
+  get isMaking(): boolean { return this.isByCard && this.making.size > 0 }
 
   // ---- Between two pictures
 

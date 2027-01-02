@@ -147,7 +147,7 @@ async function make(letter: ToLarger['make']): Promise<void> {
   if (bytes.length === 0) throw new Error(`${width} by ${height}`)
   const picture = { width: scale * width, height: scale * height, format: order.format, bytes }
   if (isKept) await write(order, picture)
-  hand(order.id, picture)
+  hand(order.id, picture, scale > 1 && order.kind !== Kind.BODY ? card !== null && !card.isLost : undefined)
 }
 
 /** Points along a side of what the net makes at once: it has up to seven tables with 48 numbers for each of them. On the processor these are twice as long, and stay in the crate's memory. */
@@ -174,13 +174,13 @@ async function enlarge(crate: Exports, card: GpuNet | null, { width, height, poi
 /** All levels behind each other */
 interface Kept { width: number; height: number; format: number; bytes: Uint8Array<ArrayBuffer> }
 
-function hand(id: number, { width, height, format, bytes }: Kept): void {
+function hand(id: number, { width, height, format, bytes }: Kept, isByCard?: boolean): void {
   const levels: Uint8Array[] = []
   for (let level = 0, at = 0; at < bytes.length; level++) {
     const size = (format === RGBA8 ? 64 : 16) * Math.ceil(Math.max(1, width >> level) / 4) * Math.ceil(Math.max(1, height >> level) / 4)
     levels.push(bytes.subarray(at, at += size))
   }
-  send('there', { id, picture: { width, height, format, levels } satisfies Packed }, [bytes.buffer])
+  send('there', { id, picture: { width, height, format, levels } satisfies Packed, ...(isByCard !== undefined && { isByCard }) }, [bytes.buffer])
 }
 
 function put({ memory, room }: Exports, ...parts: Uint8Array[]): void {
