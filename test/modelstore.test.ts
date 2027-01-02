@@ -8,10 +8,11 @@ import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { addedUp } from '../src/formats/differences.ts'
 import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
 import { asDifferences } from '../tools/models/differences.ts'
 import { gzipped } from '../tools/models/gzip.ts'
-import { fileOf, type Stored, storeText, listWith } from '../tools/models/list.ts'
+import { fileOf, packedAddress, type Stored, storeText, listWith } from '../tools/models/list.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url)), place = realpathSync(mkdtempSync(join(tmpdir(), 'store-')))
 after(() => rmSync(place, { recursive: true }))
@@ -137,6 +138,36 @@ test('models lie there packed, with their numbers as differences: a version from
   assert.match(run('pack'), /^0 models/)
   assert.equal(await keeping(one, '', -2), '')
   assert.deepEqual(onBranch(), [...before, ...after].map(fileOf).sort())
+})
+
+test('the models that main has itself lie there packed too, by the number that git has for each, as long as somebody may have a page with them', async () => {
+  git(github, 'update-ref', '-d', 'refs/heads/models-built')
+  const run = (): string => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, ['tools/models/store.ts', 'armies'], { cwd: one, encoding: 'utf8', env })
+    assert.equal(status, 0, stderr)
+    return stdout
+  }
+  const models = [wall(80), wall(60), wall(40)] as const, names = models.map(model => packedAddress(model).split('/').at(-1)!), lands = (tank: Uint8Array, ...branches: string[]): void => {
+    writeFileSync(join(one, 'models/tank.glb'), tank)
+    writeFileSync(join(one, 'models/soldier.glb'), models[2])
+    name([], ...branches)
+  }
+  lands(models[0], 'stable', 'main')
+  assert.match(run(), /^2 models/)
+  assert.deepEqual(onBranch(), [names[0]!, names[2]!].sort())
+  const lies = spawnSync('git', ['show', `models-built:files/${names[0]!}`], { cwd: github }).stdout
+  assert.deepEqual(addedUp(new Uint8Array(gunzipSync(lies))), new Uint8Array(models[0]))
+  assert.match(run(), /^0 models/)
+  // The tank is another one from now on, and whoever plays stable still has the first.
+  lands(models[1], 'main')
+  assert.match(run(), /^1 models/)
+  assert.equal(await keeping(one, '', -2), '')
+  assert.deepEqual(onBranch(), names.toSorted())
+  git(one, 'push', '--quiet', '--force', 'origin', 'HEAD:refs/heads/stable')
+  assert.equal(await keeping(one, '', -4), '')
+  assert.deepEqual(onBranch(), names.slice(1).sort())
+  for (const file of ['tank', 'soldier']) rmSync(join(one, `models/${file}.glb`))
+  name([], 'main', 'stable')
 })
 
 test('the same bytes are the same file when they are packed, whatever the machine, and what comes out is what went in', () => {

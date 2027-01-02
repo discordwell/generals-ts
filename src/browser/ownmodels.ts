@@ -25,11 +25,13 @@ interface Waiting { number: number; wish: OwnWish; words?: Uint32Array; less?: U
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
 
-/** A file of the store (tools/models/store.ts) has its sum for a name, and what comes has to have that sum. One that ends in .gz lies there packed. */
+/** A file of the store (tools/models/store.ts) has its sum for a name, and what comes has to have that sum. */
 const sumIn = (address: string): string | null => /\/([0-9a-f]{64})\.[\w.]+$/.exec(address)?.[1] ?? null
 /** The browser's own is quick, and is there only with https. */
 const sumOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
   globalThis.crypto?.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('') : sha256(bytes)
+/** Models lie in the store packed, and with their numbers as differences. What is packed says so in its first two bytes, wherever it comes from. */
+const unpacked = async (bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> => (bytes[0] === 0x1f && bytes[1] === 0x8b ? addedUp(await through(bytes, new DecompressionStream('gzip'), MOST.bytes)) : bytes)
 /** The houses of a map are many files, and nobody waits for them: they come behind the first picture of the game that somebody sees, so many milliseconds, and so many at a time. */
 const BEHIND = 2000, AT_ONCE = 2
 /** So many models have their pictures unpacked and wait for their turn. A picture has 4 to 16 MB of points then, a model has three, and with a battle thirty models come. */
@@ -403,7 +405,7 @@ export class OwnModels {
     if (!isAhead) this.due++
     if (isOfStore) this.coming++
     try {
-      await read(await this.get(address.split(' ')))
+      await read(await unpacked(await this.get(address.split(' '))))
     } catch (error) {
       this.failed.add(address)
       console.warn(`${address} is not shown: ${(error as Error).message}`)
@@ -420,7 +422,7 @@ export class OwnModels {
   private fetch({ address, pictures: lying = {} }: OwnFile, isAhead = false): Promise<void> {
     this.files.set(address, null)
     return this.bytes(address, async bytes => {
-      const model = readOwnModel(address.endsWith('.gz') ? addedUp(await through(bytes, new DecompressionStream('gzip'), MOST.bytes)) : bytes, address)
+      const model = readOwnModel(bytes, address)
       const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type))))
       const points = model.pictures.reduce((sum, one) => { const size = 'bytes' in one ? pictureSize(one.bytes) : null; return sum + (size ? size.width * size.height : 0) }, 0)
       model.pictures.length = 0 // Each has its own by now, and nobody reads them in the file once more.

@@ -89,9 +89,12 @@ file as it always was. A head that makes no sense is an error, and the game's ow
 
       node tools/models/store.ts put GAME models/towns/*        looks, pushes, and writes the list, which is then committed
       node tools/models/store.ts get                            brings all of it into models/, to work on and for --models models/towns
+      node tools/models/store.ts armies                         packs the models of main itself that are not there yet
       node tools/models/onmap.ts GAME [MAP]                     what a player fetches for the houses of each map
 
   GAME holds both games. To take a house away delete its line in the list. What `get` has brought is not committed.
+- **The models of the armies lie there packed as well,** though the files themselves are in `models/` here: half as many bytes for everybody who plays with us. GitHub hands out a `.glb` of a commit as it is. What is packed is called by git's own number of the file, its first 16 letters, which every commit has, so there is no list of them. A page asks the line of
+  its host first, where only who is in the house gets one, then for the packed form, and where that is missing for the file in its commit. `node tools/models/store.ts armies` packs what `main` has and the branch has not.
 - **Other models than ours** on a page of one's own: `models` in `package.json` is the address of the branch, with a `/` at its end.
 
 ## No two quite alike

@@ -4,6 +4,7 @@
 //   node tools/models/store.ts put GAME FILE...   looks at these files of models/ (sizes, words.ts, whose pictures they are), puts them onto the branch, and writes the list. GAME holds both games. Nothing is pushed when one of them is not right
 //   node tools/models/store.ts get [FOLDER]       puts all that is in the list into a folder, models/ if none is named, for --models and for whoever makes more of them
 //   node tools/models/store.ts pack               packs anew what does not lie there as `put` packs it today, and writes the list
+//   node tools/models/store.ts armies             packs the models that main has in models/ itself, those that do not lie there yet: pages fetch them from there, and as they are in the commit where one is missing
 //   node tools/models/store.ts tidy               takes from the branch what no version names any more that somebody may have. `put` does that too
 //
 // Several may put something there in the same minute, on any machine: whoever pushes says from which state of the branch he began, GitHub takes it only if that is still the one, and otherwise he begins anew with what the others have put there.
@@ -21,7 +22,7 @@ import { fetchBranch, folderOf, git, keep, must, put, tipOf } from '../rust/buil
 import { picturesBeside } from './beside.ts'
 import { asDifferences } from './differences.ts'
 import { gzipped } from './gzip.ts'
-import { fileOf, FILES, LIST, listWith, readStore, type Stored, storeText } from './list.ts'
+import { fileOf, FILES, LIST, listWith, packedName, readStore, type Stored, storeText } from './list.ts'
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), models = join(root, 'models')
 const BRANCH = 'models-built'
@@ -44,8 +45,13 @@ function namedNow(): Set<string> | null {
   const pages = JSON.parse(textAt('origin/page-built', 'list.json') ?? '[]') as { commit: string }[], download = textAt('origin/download', 'README.md')
   const commits = [...['main', 'built', 'stable'].map(tipOf), ...pages.map(({ commit }) => commit), ...(download === null ? [] : [/\/tree\/([0-9a-f]{40})/.exec(download)?.[1] ?? 'unknown'])].filter(Boolean)
   if (commits.some(commit => git(['cat-file', '-e', `${commit}^{commit}`]) === null)) return null
-  return new Set(commits.flatMap(commit => JSON.parse(textAt(commit, LIST) ?? '[]') as Stored[]).map(fileOf))
+  return new Set(commits.flatMap(commit => [...(JSON.parse(textAt(commit, LIST) ?? '[]') as Stored[]).map(fileOf), ...armiesIn(commit).keys()]))
 }
+/** The models that a commit has itself: what their packed forms are called, and git's numbers of them */
+const armiesIn = (commit: string): Map<string, string> => new Map(must(['ls-tree', '-r', commit, 'models/']).split('\n').flatMap(line => {
+  const [, blob] = /^\d+ blob (\w+)\t.*\.glb$/.exec(line) ?? []
+  return blob ? [[packedName(blob), blob]] : []
+}))
 
 /** Puts these files there, by their names on the branch, and takes away what nobody needs. */
 export function keepOnBranch(files: ReadonlyMap<string, Uint8Array>, now = Date.now()): void {
@@ -69,7 +75,7 @@ function write(files: ReadonlyMap<string, Uint8Array>, now: number): void {
   ].sort((a, b) => (a.file < b.file ? -1 : 1))
   const lineOf = new Map(before.length > 0 ? must(['ls-tree', `${tip}:${FILES}`]).split('\n').map(line => [line.split('\t')[1]!, line]) : [])
   for (const [file, content] of files) lineOf.set(file, `100644 blob ${keep(content)}\t${file}`)
-  const about = 'Our own models that are not in the repository itself (docs/own-models.md). Each file of files/ has the SHA-256 of its content for a name, and those with .gz are packed; models/store.json on main says what it is (tools/models/store.ts).'
+  const about = 'Our own models that are not in the repository itself (docs/own-models.md). Each file of files/ has the SHA-256 of its content for a name, and those with .gz are packed; models/store.json on main says what it is (tools/models/store.ts). Those with 16 letters are the packed forms of models that lie in models/ on main, by the number that git has for them.'
   put(BRANCH, tip, tipOf('main'), about, list.length > 0 ? [[FILES, folderOf(list.map(({ file }) => lineOf.get(file)!))]] : [], list)
 }
 /** The file itself, as whoever made it has sent it */
@@ -85,11 +91,15 @@ function unpacked(lies: Uint8Array, sum: string): Uint8Array {
   if (sumOf(content) !== sum) throw new Error('what comes out of it is not what was packed')
   return content
 }
+function packedForm(model: Uint8Array): Uint8Array {
+  const lies = gzipped(asDifferences(model))
+  unpacked(lies, sumOf(model))
+  return lies
+}
 /** What lies there of a file, and what the list says of it then. Of a picture nothing would come off. */
 function packed({ name, sum, size, ...more }: Stored, content: Uint8Array): { one: Stored; lies: Uint8Array } {
   if (!name.endsWith('.glb')) return { one: { name, sum, size, ...more }, lies: content }
-  const lies = gzipped(asDifferences(content))
-  unpacked(lies, sum)
+  const lies = packedForm(content)
   return { one: { name, sum: sumOf(lies), size: lies.length, packed: sum, ...more }, lies }
 }
 
@@ -172,6 +182,16 @@ function packAll(): void {
   console.log(`${lying.size} models are packed now. What the list names had ${sizeOf(before)} MB, and has ${sizeOf(list)}.`)
 }
 
+/** So many go there at once, so that little is lost if it ends before its end. */
+const AT_ONCE = 100
+function packArmies(): void {
+  fetchBranch('origin', BRANCH)
+  fetchBranch('origin', 'main')
+  const there = new Set((JSON.parse(textAt(`origin/${BRANCH}`, 'list.json') ?? '[]') as Kept[]).map(({ file }) => file)), missing = [...armiesIn(tipOf('main'))].filter(([file]) => !there.has(file))
+  for (let i = 0; i < missing.length; i += AT_ONCE) keepOnBranch(new Map(missing.slice(i, i + AT_ONCE).map(([file, blob]) => [file, packedForm(git(['cat-file', 'blob', blob])!)])))
+  console.log(`${missing.length} models of main are packed now that were not.`)
+}
+
 /** What lies there with the right sum already stays. */
 function getAll(folder: string): void {
   fetchBranch('origin', BRANCH)
@@ -196,8 +216,9 @@ if (process.argv[1] === import.meta.filename) {
       process.exit(wrong.length > 0 ? 1 : 0) // The engine would stay.
     } else if (command === 'get') getAll(resolve(first ?? models))
     else if (command === 'pack') packAll()
+    else if (command === 'armies') packArmies()
     else if (command === 'tidy') keepOnBranch(new Map())
-    else throw new Error('usage: node tools/models/store.ts put GAME FILE... | get [FOLDER] | pack | tidy')
+    else throw new Error('usage: node tools/models/store.ts put GAME FILE... | get [FOLDER] | pack | armies | tidy')
   } catch (error) {
     console.error(`Error: ${(error as Error).message}`)
     process.exitCode = 1

@@ -1,11 +1,13 @@
 // Our own models lay beside the scripts of the page, so each guest got all of them over the line of the host's home: some 4 MB then, and more with each new one.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, get } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { GlbWriter } from '../src/formats/glb.ts'
 import { modelFiles } from '../tools/page.ts'
 import type { Stored } from '../tools/models/list.ts'
 import { Page } from '../tools/relay/server.ts'
@@ -26,6 +28,19 @@ async function answers(context: TestContext, addresses: string): Promise<(number
   }).on('error', reject))
   return [await ask({}), await ask({ 'x-forwarded-for': 'a guest' })]
 }
+
+test('a guest is told where a model lies packed, and behind that where it lies as it is', context => {
+  const folder = mkdtempSync(join(tmpdir(), 'models-')), glb = new GlbWriter({ asset: { version: '2.0' }, nodes: [{ name: 'body', mesh: 0 }], meshes: [] })
+  context.after(() => rmSync(folder, { recursive: true }))
+  glb.json.meshes!.push({ primitives: [{ attributes: { POSITION: glb.numbers(new Float32Array(9), 'VEC3'), NORMAL: glb.numbers(new Float32Array(9).fill(1), 'VEC3') } }] })
+  writeFileSync(join(folder, 'tank.glb'), glb.end())
+  const [blob] = spawnSync('git', ['hash-object', join(folder, 'tank.glb')], { encoding: 'utf8' }).stdout.split('\n') as [string], list = (elsewhere?: string): string => (JSON.parse(new TextDecoder().decode(modelFiles(folder, elsewhere).get('models.json'))) as { models: { address: string }[] }).models[0]!.address
+  const [own, packed, plain] = list('https://example.com/models/').split(' ')
+  assert.match(own!, /^model-tank-[0-9A-F]{8}\.glb$/)
+  assert.ok(packed!.endsWith(`/files/${blob.slice(0, 16)}.glb.gz`), packed)
+  assert.equal(plain, 'https://example.com/models/tank.glb')
+  assert.equal(list(), own, 'a page that lies nowhere else has it beside itself alone')
+})
 
 test('a guest from outside gets our models from elsewhere, and who is in the house from the host', async context => {
   assert.deepEqual(await answers(context, 'model-a-01234567.glb https://example.com/models/a.glb'), [200, 404])

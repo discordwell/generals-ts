@@ -26,7 +26,7 @@ import { openPack, packFile } from '../src/packs/pack.ts'
 import { brandIn } from '../src/packs/brand.ts'
 import { shareFiles } from './host/files.ts'
 import { picturesBeside } from './models/beside.ts'
-import { addressOf, besideOf, readStore } from './models/list.ts'
+import { addressOf, besideOf, packedAddress, readStore } from './models/list.ts'
 import { tableIn, traitsFor } from './models/table.ts'
 import { filesOf } from './pack.ts'
 import { namedMachines } from './relay/machines.ts'
@@ -140,7 +140,7 @@ function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
 const published = ({ source }: Origin): string => (/^https:\/\/github\.com\/.+\/tree\//.test(source) ? `${source.replace('https://github.com/', 'https://raw.githubusercontent.com/').replace('/tree/', '/')}/` : '')
 
 /**
- * The same for our own models (docs/own-models.md), with models.json. `elsewhere` is a second address of that folder: no guest from outside gets them over the host's line.
+ * The same for our own models (docs/own-models.md), with models.json. `elsewhere` is a second address of that folder: no guest from outside gets them over the host's line. Before it stands the one where a model lies packed, in half as many bytes.
  * Those of the store are in the list alone, since every page fetches them from there. Whoever has a folder of his own sees what lies in it and nothing else.
  */
 export function modelFiles(own?: string, elsewhere = '', store = own === undefined ? readStore() : []): Map<string, Uint8Array> {
@@ -155,7 +155,7 @@ export function modelFiles(own?: string, elsewhere = '', store = own === undefin
   const put = (path: string): string => {
     const content = readFileSync(join(folder, path)), end = extname(path), address = `model-${basename(path, end).replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}${end.toLowerCase()}`
     files.set(address, content)
-    return elsewhere ? `${address} ${elsewhere}${encodeURI(path)}` : address
+    return elsewhere ? [address, ...(end === '.glb' ? [packedAddress(content)] : []), `${elsewhere}${encodeURI(path)}`].join(' ') : address
   }
   // They come behind those of the store, and so go before them.
   for (const name of existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []) {

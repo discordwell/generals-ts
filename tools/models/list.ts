@@ -1,5 +1,6 @@
 // models/store.json: what of our own models lies on the branch `models-built`, and what each file is (store.ts, docs/own-models.md).
 
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { extname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,10 +32,12 @@ export const storeText = (list: readonly Stored[]): string => `[\n${[...list].so
 /** What it is called on the branch */
 export const fileOf = ({ name, sum, packed }: Pick<Stored, 'name' | 'sum' | 'packed'>): string => `${sum}${extname(name).toLowerCase()}${packed ? '.gz' : ''}`
 /** Where everybody can have it. Whoever hands out models of his own puts his address into package.json, with a / at its end. */
-export function addressOf(one: Pick<Stored, 'name' | 'sum' | 'packed'>): string {
-  const { models } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { models: string }
-  return `${models}${FILES}/${fileOf(one)}`
-}
+export const addressOf = (one: Pick<Stored, 'name' | 'sum' | 'packed'>): string => `${onBranch()}${fileOf(one)}`
+const onBranch = (): string => `${(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { models: string }).models}${FILES}/`
+/** What the packed form of a model of models/ itself is called there, by git's own number of the model: every commit has that of each of its files, so no list is needed. */
+export const packedName = (blob: string): string => `${blob.slice(0, 16)}.glb.gz`
+/** Where everybody can have that, if it is there already: `store.ts armies` */
+export const packedAddress = (model: Uint8Array): string => `${onBranch()}${packedName(createHash('sha1').update(`blob ${model.length}\0`).update(model).digest('hex'))}`
 /** The picture of this name that lies beside the model `of`. */
 export function besideOf(list: readonly Stored[], of: string, picture: string): Stored {
   const name = posix.join(posix.dirname(of), picture), found = list.find(one => one.name === name)

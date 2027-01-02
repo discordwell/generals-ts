@@ -329,10 +329,10 @@ test('the store is asked behind the first picture that somebody sees, for two at
   })
 })
 
-test('the store has packed models beside plain ones: one that is damaged on its way, is no packed one, gets far too large or has a head that makes no sense is not shown', async () => {
+test('the store has packed models beside plain ones: one that is damaged on its way, gets far too large or has a head that makes no sense is not shown', async () => {
   const gzip = (bytes: Uint8Array): Uint8Array => gzipSync(bytes), house = file({ corners: Array.from({ length: 90 }, (_, k) => k % 3) }), changed = asDifferences(house)
-  const [plain, packed, rows, damaged, none, large, headless, cut] = [file(), gzip(file()), gzip(changed), gzip(file({ at: 2 })), file({ at: 1 }), gzip(new Uint8Array(MOST.bytes + 1)), gzip(changed.map((byte, i) => (i === 7 ? 1 : byte))), gzip(changed.subarray(0, 200))] as const
-  const files = { [`${sumOf(plain)}.glb`]: plain, ...Object.fromEntries([packed, rows, damaged, none, large, headless, cut].map(bytes => [`${sumOf(bytes)}.glb.gz`, bytes])) }, names = Object.keys(files)
+  const [plain, packed, rows, damaged, large, headless, cut] = [file(), gzip(file()), gzip(changed), gzip(file({ at: 2 })), gzip(new Uint8Array(MOST.bytes + 1)), gzip(changed.map((byte, i) => (i === 7 ? 1 : byte))), gzip(changed.subarray(0, 200))] as const
+  const files = { [`${sumOf(plain)}.glb`]: plain, ...Object.fromEntries([packed, rows, damaged, large, headless, cut].map(bytes => [`${sumOf(bytes)}.glb.gz`, bytes])) }, names = Object.keys(files)
   await withLine({ ...files, [`${sumOf(damaged)}.glb.gz`]: damaged.map((byte, i) => (i === 30 ? byte ^ 1 : byte)) }, async asked => {
     const models = new OwnModels({} as WebGL2RenderingContext, [0], 0), taken: [number, number][] = [], drawing = { setOwn: (number: number, words: Uint32Array) => taken.push([number, words[1]!]) > 0 } as unknown as Drawing, said: string[] = []
     console.warn = (text: string) => void said.push(text.replace(/^.*gz is/, 'is'))
@@ -342,8 +342,21 @@ test('the store has packed models beside plain ones: one that is damaged on its 
       await new Promise(resolve => setTimeout(resolve, 1))
     } while (models.waiting > 0 || asked.length < names.length || models.look(drawing))
     assert.deepEqual([asked.toSorted(), taken.toSorted()], [names.toSorted(), [[0, 2], [1, 2], [2, 60]]], 'triangles')
-    assert.equal(said.length, 5)
+    assert.equal(said.length, 4)
     assert.deepEqual([said.filter(text => /another file/.test(text)).length, said.filter(text => /too large/.test(text)).length, said.filter(text => /as its head says/.test(text)).length], [1, 1, 2], said.join())
+  })
+})
+
+test('a model of an army is fetched packed where that is there, and otherwise as it lies in the repository', async () => {
+  const tank = file(), lies = new Uint8Array(gzipSync(asDifferences(tank))), other = file({ corners: [0, 1, 2, 0, 1, 2] })
+  await withLine({ 'tank.gz': lies, 'tank.glb': tank, 'other.glb': other }, async asked => {
+    const models = new OwnModels({} as WebGL2RenderingContext, [0]), taken: [number, number][] = [], drawing = { setOwn: (number: number, words: Uint32Array) => taken.push([number, words[1]!]) > 0 } as unknown as Drawing
+    ;['tank', 'other'].forEach((name, number) => models.want(number, { address: `own-${name}.glb https://example.com/files/${name}.gz https://example.com/models/${name}.glb`, men: null, ...theirs }))
+    do {
+      models.look(drawing)
+      await new Promise(resolve => setTimeout(resolve, 1))
+    } while (models.waiting > 0 || models.look(drawing))
+    assert.deepEqual([asked.toSorted(), taken.toSorted()], [['other.glb', 'other.gz', 'own-other.glb', 'own-tank.glb', 'tank.gz'], [[0, 2], [1, 4]]])
   })
 })
 
