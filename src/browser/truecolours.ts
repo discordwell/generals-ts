@@ -72,7 +72,7 @@ async function solidPoints(bytes: Uint8Array<ArrayBuffer>, pieces: readonly Piec
 
 /** One point of this colour, at 1 of 255 */
 const POINT = [201, 100, 50, 1] as const, POINT_FILE = 'UklGRloAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAIAAAAAAVZQOCAyAAAA0AEAnQEqAQABAADAEiWgAnS6AfgAA7AA/tom/+7zftPXtPX9TP/4yp8gP+Mqf8XMAAA='
-/** Asked of the browser itself, on the way that all pictures go, and once for whole ones and once for smaller ones. */
+/** Asked of the browser itself, on the way that all pictures go, once for whole ones and once for smaller ones. Only one that has shown that it keeps the colours goes the short way. */
 const loses: [whole?: Promise<boolean>, smaller?: Promise<boolean>] = []
 async function tryPoint(gl: WebGL2RenderingContext, how: ImageBitmapOptions): Promise<boolean> {
   const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(POINT_FILE), letter => letter.charCodeAt(0))], { type: 'image/webp' }), how), point = Uint8Array.from(POINT)
@@ -87,7 +87,7 @@ async function tryPoint(gl: WebGL2RenderingContext, how: ImageBitmapOptions): Pr
   gl.deleteFramebuffer(frame)
   gl.deleteTexture(texture)
   picture.close()
-  if (point[3] === 0 || gl.isContextLost()) throw new Error('the card says nothing')
+  if (point[3] === 0 || gl.isContextLost() || gl.getError() !== 0) throw new Error('the card says nothing')
   return POINT.some((part, i) => Math.abs(part - point[i]!) > 16)
 }
 
