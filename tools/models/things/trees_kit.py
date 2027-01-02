@@ -97,12 +97,12 @@ class Page:
         L = self.levels(); share = (L[0][..., 3] >= looks.CUT).mean(); out = [looks.CUT]
         for l in L[1:]: a = np.sort(l[..., 3].ravel())[::-1]; out.append(float(a[min(int(share * len(a)), len(a) - 1)]) if len(a) >= 64 else out[-1])
         return [round(float(np.clip(c, .2, .8)), 3) for c in out]
-    def fit(self, mesh, middle, rounds=7):
-        """From now on `cuts` are those with which this tree covers as much for its size from every distance, as it is drawn."""
+    def fit(self, mesh, middle, rounds=7, step=.30):
+        """From now on `cuts` are those with which this tree covers as much for its size from every distance, as it is drawn. Bare wood wants more rounds of smaller steps: a little more alpha, and half of it is gone."""
         self.fitted = None; cuts = np.array(self.cuts()); fine, ks = fineness(mesh), range(1, 7); covers = lambda s, cuts: np.mean([looks.look([(dict(mesh, cuts=list(cuts)), (0, 0, 0), 0, 1)], turn=90 * k + 20, middle=middle, scale=s, far=looks.FAR * 3.4 / s, size=(int(60 * s) + 8, int(75 * s) + 8), fine=max(2, min(6, round(8 / s))), is_bare=True)[1][0] for k in range(4)]) / s ** 2
         want = covers(fine * .75, cuts)
         for _ in range(rounds):
-            for k in ks: cuts[k] = np.clip(cuts[k] + .30 * (covers(fine / 2 ** k, cuts) / want - 1), .2, .8)
+            for k in ks: cuts[k] = np.clip(cuts[k] + step * (covers(fine / 2 ** k, cuts) / want - 1), .2, .8)
             cuts[7:] = cuts[6]
         self.fitted = [round(float(c), 3) for c in cuts]; return self
 
@@ -240,57 +240,6 @@ def afar(make, near, middle, light='green', start=1.1, scale=2.0, tries=32, turn
         for _ in range(5): t = make(sheet, k); sheet *= float(np.clip(want / looks.covers(t.mesh(), turns=4, **say)[:, 0].mean(), .8, 1.25)) ** .6
         t = make(sheet, k); found.append((float(np.abs(seen(t) - goal).mean()), k, sheet))
     return make(min(found)[2], min(found)[1])
-
-# ---------------------------------------------------------------- a conifer
-KITE = .40      # how far out a bough is widest
-def bough(seed, width=192, height=256, needles=1500, long=.10, pairs=10, colour=(1.0, 1.06, .74), old=(.60, .68, .46), snow=0., wood=(.36, .29, .22)):
-    """A bough of a fir from above, its root below and its tip on top, in the shape of a kite. `snow`: how much lies on it"""
-    r = np.random.default_rng(seed); c = Canvas(width, height); tall = height / width; colour, old = np.asarray(colour), np.asarray(old); wide = lambda t: (t / KITE if t < KITE else (1 - t) / (1 - KITE)) * .97
-    y = lambda t: (2 * t - 1) * tall * .985; twig(c, (0, y(0), 0), (0, y(.96), .05), .035, wood, .3); twigs = [((0, y(.02)), (0, y(1)), .0)]
-    for i in range(pairs):
-        t = .05 + .84 * i / (pairs - 1) + r.uniform(-.02, .02)
-        for side in (-1, 1):
-            lean = r.uniform(.50, .72); far = 0
-            while far < 2 and abs(far * math.cos(lean)) < wide(min(t + far * math.sin(lean) / (2 * tall), 1)) * r.uniform(.82, 1.0): far += .02
-            a, b = np.array([0, y(t)]), np.array([side * far * math.cos(lean), y(t) + far * math.sin(lean)]); twigs.append((a, b, r.uniform(-.25, .1))); twig(c, (*a, -.02), (*b, twigs[-1][2]), .016, wood, .3)
-    size = np.array([math.hypot(b[0] - a[0], b[1] - a[1]) for a, b, _ in twigs]); share = size / size.sum(); lumps = r.normal(0, 1, (9, 9))
-    for i in range(needles):
-        a, b, z = twigs[r.choice(len(twigs), p=share)]; u = r.uniform(.04, 1); p = mix(a, b, u); way = unit(np.subtract(b, a)); side = r.choice((-1, 1)) * r.uniform(.45, 1.05); d = way * math.cos(side) + np.array([-way[1], way[0]]) * math.sin(side); high = z * u + r.uniform(-.12, .1); l = long * r.uniform(.7, 1.2) * (1.15 - .35 * u)
-        tip = p + d * l; inside = abs(tip[0]) < wide(min(max((tip[1] / tall / .985 + 1) / 2, 0), 1)) + .03
-        if not inside: l *= .55
-        tone = mix(old, colour, smooth(.25, 1, u) * .8 + .2 * r.random()) * mix(.50, 1.05, smooth(-.3, .12, high)) * r.uniform(.85, 1.12)
-        leaf(c, (*p, high), (*d, r.uniform(-.2, .25)), (0, 0, 1), l, l * .12, tone * (np.array([.22, .36, .15]) if snow else 1), fold=.2, steps=2, blunt=1, rib=.03)
-    if snow:                                                                    # on top of the twigs, in heaps that come and go, white above and blue at their feet; green stays between them and at the edge
-        for (a, b, z), l in zip(twigs, size):
-            for u in np.arange(.06, .9, .030 / max(l, .05)):
-                p = mix(a, b, u) + r.normal(0, .016, 2); g = ((p / (1, tall) + 1) / 2 * 7.99).clip(0, 7.99); j = g.astype(int)
-                if (p[1] / tall + 1) / 2 < .30 + .10 * lumps[j[0], j[1]]: continue      # none near the trunk, under the boughs above
-                if lumps[j[1], j[0]] * .55 + r.normal(0, .45) > 2.4 * (snow - .5) + .5 - 1.3 * u * (l < 1.2): continue
-                big = r.uniform(.038, .088) * (1.15 - .6 * u); n = 9; w = 2 * math.pi * np.arange(n) / n; k = big * r.uniform(.7, 1.25, n); high = z * u + .16 + r.uniform(0, .05); P = [(*p, high + big * .7)] + [(p[0] + k[i] * .75 * math.cos(w[i]), p[1] + k[i] * .75 * math.sin(w[i]), high + big * .45) for i in range(n)] + [(p[0] + k[i] * 1.25 * math.cos(w[i]), p[1] + k[i] * 1.25 * math.sin(w[i]), high) for i in range(n)]
-                lit = [.98] + [.93 + .09 * math.sin(q + .5) for q in w] + [.66 + .16 * math.sin(q + .5) for q in w]; C = [mix((.84, .91, 1.0), (1.0, 1.0, .97), smooth(.55, .95, v)) * v for v in lit]
-                c.faces(P, [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)] + [(1 + i, 1 + n + i, 1 + (i + 1) % n) for i in range(n)] + [(1 + (i + 1) % n, 1 + n + i, 1 + n + (i + 1) % n) for i in range(n)], C)
-    return exposed(c.done(), .62 if snow else .88)
-
-def spire(tree, foot, high, wide, part, light, shade, turns=2):
-    """The top of a conifer: narrow sheets that cross"""
-    for i in range(turns): a = math.pi * i / turns + .4; tree.sheet(np.asarray(foot) + (0, 0, high / 2), (math.cos(a), math.sin(a), .15), (0, 0, 1), wide, high, part, 0, light, shade)
-
-def conifer(tree, seed, high, wide, colour, parts, top, low=7.5, tiers=8, most=9, least=4, droop=(.50, .30), plump=.56, deep=.34, warm=(1.05, 1.02, .86), hue=.05, slim=1.0, spread=.10, lift=.5, dim=.72, turn=0, peak=(10.5, 5.2)):
-    """Whorls of boughs, each two triangles with the rib between them, long and hanging below, short and lifted above. `wide` is half of its breadth."""
-    r = np.random.default_rng(seed + 1000 * turn); colour = np.asarray(colour, float); axis = lambda p: np.array([0, 0, p[2] - .25 * wide])
-    def light(p): return unit(unit((p - axis(p)) * (1, 1, .6)) + (0, 0, lift))
-    def shade_by(own):
-        def shade(p): q = math.hypot(p[0], p[1]); edge = wide * (1 - (p[2] - low) / (high - low + 4)) + 1; k = mix(deep, 1, smooth(.15, .95, q / edge)) * mix(dim, 1, smooth(0, 1, p[2] / high)); return own * k * mix((1, 1, 1), warm, smooth(.5, 1, q / edge))
-        return shade
-    for i in range(tiers):
-        t = i / (tiers - 1); z = mix(low + 4.4, high - 7, t ** .92); n = round(mix(most, least, t)); reach = wide * mix(1, .24, t ** .9) * slim; a0 = r.uniform(0, 7); tree.bough = (3 * i) % 10
-        for j in range(n):
-            a = a0 + 2 * math.pi * (j + r.uniform(-.16, .16)) / n; long = reach * r.uniform(.78, 1.05); hang = mix(droop[0], droop[1], t) + r.normal(0, .09); out = np.array([math.cos(a), math.sin(a), 0]); side = np.array([-math.sin(a), math.cos(a), 0]) ; root = np.array([0, 0, z + r.uniform(-1.3, 1.3)]) + out * .3
-            tip = root + out * long * math.cos(hang * .9) - (0, 0, long * math.sin(hang)); broad = long * plump if plump > .7 else min(long * plump, 2 * math.pi * long * KITE / n * 1.35) * r.uniform(.92, 1.1) * 2 * .78; rib = mix(root, tip, KITE) + (0, 0, long * .10); roll = r.normal(0, spread); s = side * math.cos(roll) + np.array([0, 0, math.sin(roll)]); low_edge = (0, 0, -broad * .13)
-            own = colour * (1 + r.normal(0, hue, 3)) * r.uniform(.90, 1.06); shade = shade_by(own); P = np.array([root, rib + s * broad / 2 + low_edge, tip, rib - s * broad / 2 + low_edge]); flip = r.random() < .5
-            uv = tree.page.uv(parts[r.integers(len(parts))], (.5, 1 if flip else 0, .5, 0 if flip else 1), (0, KITE, 1, KITE)); N = [light(p) for p in P]; N[1] = unit(N[1] + side * .35); N[3] = unit(N[3] - side * .35); tree.add(P, N, uv, [shade(p) for p in P], [(0, 1, 2), (0, 2, 3)])
-    tree.bough = 7; spire(tree, (0, 0, high - peak[0]), *peak, top, light, shade_by(colour)); tree.bough = 255
-
 
 # ---------------------------------------------------------------- a palm
 def frond(seed, width=64, height=512, pairs=46, colour=(.62, .74, .36), tip=(.86, .88, .48), rib=(.72, .70, .42), lean=.95, torn=.06, thick=.075, dim=1., loose=.10):

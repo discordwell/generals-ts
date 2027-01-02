@@ -245,6 +245,16 @@ makes `FOLDER/NAME.glb` for each, files of 2 to 15 KB, and beside them `garden.w
 - **Creepers, tumbleweeds and cacti** (`shrubs.py`) are seen in the first game alone: Zero Hour has them among its trees, finds no picture for them and draws nothing. So they are ordinary models and no trees of ours.
 - **What stays the game's:** water that moves (`without` names only its stone), and flat heaps whose border fades into the ground, which holes cannot do as well.
 
+### Trees
+
+What a file of a tree is, and what it may cost, stands in [own-models.md](own-models.md), "Trees". `trees.py` makes them all:
+
+    python3 tools/models/things/trees.py FOLDER [ptpine02 ...]
+
+All files of a family land with its picture (`trees-fir.webp`, `trees-pine.webp` ..), since a field of it may have moved.
+
+- **Conifers** (`trees_needle.py`, the table `CONIFERS`): fir, spruce, pine and cypress are whorls of boughs, a dome of them or a column, each also under snow. A further kind is a line in the table.
+
 ### Trains
 
 `tools/models/things/trains.py` makes the steam engine, the guard's van, the box cars, the cars for coal, oil and heavy things, and the transporter of the rocket, by itself and as the whole train that the last mission of the GLA has. None of them has a damaged form in the game, so there is none here. `train_parts.py` has what they share and other long things could use:
