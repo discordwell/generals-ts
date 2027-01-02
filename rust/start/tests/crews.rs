@@ -1,11 +1,11 @@
-//! How a computer player of the level Brutal leads a group that reaches farther than those before it and is faster (crates/computer, crews.rs). It is switched off in every match, so these tests switch it on.
+//! How a computer player of the level Brutal leads a group that reaches farther than those before it and is faster, and who rides in what (crates/computer, crews.rs and rides.rs). Both are switched off in every match, so these tests switch them on.
 
 use enums::*;
 use files::FileSystem;
 use math::basetype::Coord3D;
 use object::*;
 use start::{GameInfo, startNewGame};
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 use threads::Threads;
 use world::{Idx, Order, World};
 
@@ -29,6 +29,14 @@ Locomotor Crawls
   Acceleration = 200
   Braking = 200
   Appearance = TREADS
+End
+Locomotor Walks
+  Surfaces = GROUND
+  Speed = 30
+  TurnRate = 360
+  Acceleration = 200
+  Braking = 200
+  Appearance = TWO_LEGS
 End
 Weapon Rocket
   PrimaryDamage = 8
@@ -64,6 +72,7 @@ Object Rocketman
   Behavior = AIUpdateInterface ModuleTag_02
     AutoAcquireEnemiesWhenIdle = Yes
   End
+  Locomotor = SET_NORMAL Walks
   Behavior = PhysicsBehavior ModuleTag_03
     Mass = 5
   End
@@ -119,6 +128,8 @@ Object Tank
 End
 ";
 fn begin() -> (World, [Idx<Player>; 2]) {
+    static WAYS: Once = Once::new();
+    WAYS.call_once(|| computer::tryWays("HAND:1,LEAVES:1,RIDE:1").unwrap());
     let mut files = FileSystem::default();
     files.mount(b"Maps\\field", Arc::new(OneFile("field.map", map(true))));
     let mut rules = Rules::default();
@@ -149,7 +160,6 @@ fn put(w: &mut World, whose: Idx<Player>, name: &[u8], at: Coord3D) -> Obj {
 /// It drives back as the tank comes, so the men in it shoot and are not shot at.
 #[test]
 fn a_car_full_of_men_who_reach_farther_keeps_away_from_a_tank_and_shoots() {
-    computer::tryWays("HAND:1,LEAVES:1").unwrap();
     let (mut w, [brutal, other]) = begin();
     for _ in 0..30 {
         logic::update(&mut w)
@@ -188,4 +198,41 @@ fn a_car_full_of_men_who_reach_farther_keeps_away_from_a_tank_and_shoots() {
         }
     }
     panic!("the tank lives, and the nearest that they came was {nearest}")
+}
+
+/// Men at home get into a car and stay in it. Out of one that is nearly gone they get, and as long as nobody can repair it they stay out.
+#[test]
+fn men_ride_in_a_car_but_not_in_one_that_is_nearly_gone() {
+    let (mut w, [brutal, _]) = begin();
+    for _ in 0..30 {
+        logic::update(&mut w)
+    }
+    let home = w.now(brutal, |w| Player::objects(w, brutal).next().map(|it| *w[it].getPosition()).expect("its house"));
+    let near = |x: f32| Coord3D { x: home.x + 100.0 + x, y: home.y + 100.0, ..home };
+    let car = put(&mut w, brutal, b"Car", near(0.0));
+    // One of them goes to look around.
+    for i in 1..6 {
+        put(&mut w, brutal, b"Rocketman", near(20.0 * i as f32));
+    }
+    let inside = |w: &mut World| w.now(brutal, |w| ContainModuleInterface::getContainedItemsList(w, w[car].m_contain.expect("seats")).len());
+    let mut most = 0;
+    for second in 0..40 {
+        for _ in 0..30 {
+            logic::update(&mut w)
+        }
+        let now = inside(&mut w);
+        assert!(now >= most, "somebody got out after {second} seconds");
+        most = now
+    }
+    assert_eq!(most, 4, "all seats are taken");
+    let body = w.now(brutal, |w| Object::getActiveBody(w, car)).expect("a body");
+    w.now(brutal, |w| w[body].m_currentHealth = 20.0);
+    let mut empty = 0;
+    for second in 0..40 {
+        for _ in 0..30 {
+            logic::update(&mut w)
+        }
+        empty = if inside(&mut w) == 0 { empty + 1 } else { 0 };
+        assert!(second < 10 || empty > 0, "somebody sits in it again after {second} seconds")
+    }
 }

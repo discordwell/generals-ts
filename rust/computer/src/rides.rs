@@ -34,11 +34,16 @@ pub(crate) fn crewOf(w: &W, it: Obj) -> Vec<Obj> {
     w[it].m_contain.filter(holds).map_or(Vec::new(), |contain| ContainModuleInterface::getContainedItemsList(w, contain))
 }
 
+/// Its seats from which one shoots. One that is nearly gone has none.
+fn seatsOf(w: &W, it: Obj) -> i32 {
+    if healthOf(w, it) > ways::LAST() { seatsOfKind(w, w[it].m_template) } else { 0 }
+}
+
 #[members(Rides)]
 impl AISkirmishPlayer {
     /// Its vehicles with seats, wherever they are
     fn rides(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
-        Self::soldiers(w, w[this].m_player).into_iter().filter(|it| seatsOfKind(w, w[*it].m_template) > 0).collect()
+        Self::soldiers(w, w[this].m_player).into_iter().filter(|it| seatsOf(w, *it) > 0).collect()
     }
     /// One of its factories makes such vehicles, or it has one.
     pub(crate) fn hasRides(w: &Now, this: Idx<AISkirmishPlayer>) -> bool {
@@ -56,14 +61,16 @@ impl AISkirmishPlayer {
     }
     /// It waits at home for more of its crew.
     pub(crate) fn waitsForCrew(w: &W, this: Idx<AISkirmishPlayer>, it: Obj) -> bool {
-        let seats = seatsOfKind(w, w[it].m_template);
+        let seats = seatsOf(w, it);
         seats > 0 && ways::RIDE() > 0.0 && (Self::isBoarding(w, this, w.getID(it)) || (crewOf(w, it).len() as Real) < ways::FULL() * seats as Real)
     }
     /// Who waits at home goes into the vehicles that wait there, the fullest first.
     pub(crate) fn board(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
         let isGoing = |(who, what): &(ObjectID, ObjectID)| {
             let (who, what) = (w.findObjectByID(*who), w.findObjectByID(*what));
-            let hasRoom = |what: Obj, who: Obj| w[what].m_contain.is_some_and(|contain| ContainModuleInterface::isValidContainerFor(w, contain, who, true));
+            let hasRoom = |what: Obj, who: Obj| {
+                seatsOf(w, what) > 0 && w[what].m_contain.is_some_and(|contain| ContainModuleInterface::isValidContainerFor(w, contain, who, true))
+            };
             matches!((who, what), (Some(who), Some(what))
                 if !w[who].isEffectivelyDead() && !w[what].isEffectivelyDead() && w[who].m_containedBy.is_none() && !isIdle(w, who) && hasRoom(what, who))
         };
@@ -72,7 +79,7 @@ impl AISkirmishPlayer {
             reserve.iter().copied().filter(|it| isRiderKind(w, w[*it].m_template) && !boards.iter().any(|(who, _)| *who == w.getID(*it))).collect();
         let mut rides: Vec<(i32, Obj)> = Vec::new();
         for &it in reserve {
-            let seats = seatsOfKind(w, w[it].m_template);
+            let seats = seatsOf(w, it);
             let coming = boards.iter().filter(|(_, what)| *what == w.getID(it)).count();
             let left = seats - (crewOf(w, it).len() + coming) as i32;
             if left > 0 {
@@ -102,7 +109,7 @@ impl AISkirmishPlayer {
     }
     /// So many seats are empty, and so many walk who could sit on one
     pub(crate) fn seatsAndWalkers(w: &W, this: Idx<AISkirmishPlayer>) -> (i32, i32) {
-        let seats = Self::rides(w, this).into_iter().map(|it| seatsOfKind(w, w[it].m_template) - crewOf(w, it).len() as i32).sum();
+        let seats = Self::rides(w, this).into_iter().map(|it| seatsOf(w, it) - crewOf(w, it).len() as i32).sum();
         let walkers = Self::soldiers(w, w[this].m_player).into_iter().filter(|it| isRiderKind(w, w[*it].m_template)).count();
         (seats, walkers as i32)
     }
