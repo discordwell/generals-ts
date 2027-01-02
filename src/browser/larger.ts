@@ -136,6 +136,9 @@ export const BLURS = 8
 /** A part of a level, as it goes to the card. */
 interface Part { level: number; x: number; y: number; width: number; height: number; bytes: Uint8Array }
 
+/** 2 January 2027: single kinds of ground went black some minutes into a game, whole, when the larger picture took the place of the game's. Until it is known why, the ground keeps the game's own picture. */
+const HAS_LARGER_GROUND: boolean = false
+
 export class Larger {
   /** The step of the pictures. */
   step = 0
@@ -190,6 +193,7 @@ export class Larger {
   /** What is bound for this texture, which is seen now, in the world or on the screen. */
   of(texture: Texture, source: Source, isScreen: boolean): WebGLTexture {
     const isBar = isScreen && hasBar(texture, source)
+    if (source.pieces && !HAS_LARGER_GROUND) return texture.name!
     if (this.step < (!isBar && (isScreen || source.pieces) ? 2 : 1)) return texture.name!
     if (source.larger) return source.larger
     if (!source.wanted && !this.isFull && texture.width >= LEAST && texture.height >= LEAST) {
@@ -340,6 +344,7 @@ export class Larger {
   private get large(): Large { return this.step >= FULL && this.isFine ? Large.FULL : Large.HALF }
   expect({ sum, pieces }: Source, { width, height }: Texture): void {
     if (this.step === 0) return
+    if (pieces && !HAS_LARGER_GROUND) return
     if (pieces) for (const { sum } of pieces) this.workers.expect(sum, Large.HALF)
     else if (Math.min(width, height) >= LEAST && Math.max(width, height) < LARGEST) this.workers.expect(sum, this.large)
   }
