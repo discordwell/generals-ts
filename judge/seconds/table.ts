@@ -1,6 +1,6 @@
 /** Says what compare.ts has found: on the screen with all names, in the repository without any, since these are the game's. */
 import { readFileSync, writeFileSync } from 'node:fs'
-import type { Comparison, Difference, Measured } from './compare.ts'
+import { compare, type Comparison, type Difference, type Measured, titleOf } from './compare.ts'
 
 const ABOUT: Record<string, string> = {
   fire: 'Rate of fire, first shot, flight and harm, at each rank and with each upgrade', armour: 'Harm to each kind of armour', aim: 'First shot at what is behind, beside or far away; turrets', bonus: 'Each bonus of a weapon', notice: 'Who sees an enemy, and when he shoots',
@@ -35,6 +35,37 @@ export function tell({ same, byChance, sooner, differences, about, missing }: Co
     console.log(red(`${difference.title}: ${difference.what}: ${show(difference)}${difference.isChance ? ', by chance?' : ''}${more ? `, and ${more} more like it` : ''}`))
   }
   for (const [name, { same, all }] of about) console.log(`${name.padEnd(10)} ${String(same).padStart(7)} of ${String(all).padStart(7)}  ${ABOUT[name] ?? ''}`)
+}
+
+/** Generals have the same things under names of their own, and count once. What only missions and films have counts not at all. */
+const general = /^(Chem|Demo|Slth|Tank|Infa|Nuke|AirF|Lazr|SupW)_/, ofFilms = /^(CINE|GC|Boss|MISSION)_|^Test/i, ofWeapons = new Set(['fire', 'arms', 'armour', 'aim', 'bonus', 'kill', 'chase'])
+/** What its victim loses in ten seconds, or in the whole small game where it fires too seldom for that: then `isAll`. */
+function harmOf(cell: Measured | undefined, isAll: boolean): number {
+  const of = (what: string): number[] => (cell?.values ?? []).flatMap(one => Object.keys(one).filter(key => key.endsWith(what)).map(key => one[key]![0])).sort((a, b) => a - b)
+  const all = of(isAll ? 'harm in all' : 'harm in 10 s')
+  return all.length ? all[all.length >> 1]! : 0
+}
+/**
+ * The weapons that differ most from the original, by name: how much harm each does. The files are those of --table. With Optimized in TypeScript among them it says why: what both engines have is a repair, what only 60 steps have comes of these, and the rest
+ * is this engine's own.
+ */
+export function tellWorst(files: readonly (Measured[] | null)[], most: number): void {
+  const [original, , coarse, fine, typescript] = files.map(all => new Map((all ?? []).map(cell => [titleOf(cell), cell]))) as [Map<string, Measured>, Map<string, Measured>, Map<string, Measured>, Map<string, Measured>, Map<string, Measured> | undefined]
+  const by = new Map<string, Map<string, { size: number; text: string; count: number }>>(), found = compare([...original.values()], [...fine.values()], true).differences.filter(({ about, kind, what }) => ofWeapons.has(about) && /harm in (10 s|all)$/.test(what) && !ofFilms.test(kind))
+  for (const title of new Set(found.map(it => it.title))) {
+    const cells = [original, fine, coarse, typescript].map(all => all?.get(title)), { kind, about } = cells[0]!, isChance = found.filter(it => it.title === title).every(it => it.isChance)
+    const isAll = cells.slice(0, 2).every(cell => harmOf(cell, true) > 0) || cells.slice(0, 2).some(cell => !harmOf(cell, false)), [was, is, at30, there] = cells.map(cell => harmOf(cell, isAll) || harmOf(cell, !isAll)) as [number, number, number, number]
+    const apart = (a: number, b: number): number => (a === b ? 0 : Math.abs(a - b) / Math.max(a, b)), size = apart(was, is), close = Math.max(0.03, size / 4), say = (n: number): string => String(Number(n.toPrecision(3)))
+    const why = !typescript ? 'the worst' : apart(is, there) <= close ? 'a repair: the engine in TypeScript has it too' : apart(at30, there) <= close ? 'comes of 60 steps' : isChance ? 'this engine alone, and differs from game to game' : 'this engine alone'
+    const text = `${about} | ${kind} | ${cells[0]!.how}: harm in ${isAll ? 'all' : '10 s'}: the original ${say(was)}, Optimized ${say(is)}, with 30 steps ${say(at30)}${typescript ? `, in TypeScript ${say(there)}` : ''}`
+    const name = kind.replace(general, ''), whys = by.get(why) ?? by.set(why, new Map()).get(why)!, one = whys.get(name) ?? whys.set(name, { size: 0, text, count: 0 }).get(name)!
+    one.count++
+    if (size > one.size) Object.assign(one, { size, text })
+  }
+  for (const [why, things] of [...by].sort()) {
+    console.log(`\n== ${why}: ${things.size} things`)
+    for (const [name, { size, count, text }] of [...things].sort(([, a], [, b]) => b.size - a.size || b.count - a.count).slice(0, most)) console.log(`${(100 * size).toFixed(0).padStart(4)} of 100 ${name}, in ${count} small games. ${text}`)
+  }
 }
 
 /** What was measured, thing by thing. What comes out alike is said once. */

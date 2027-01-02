@@ -7,6 +7,7 @@
  *   node judge/seconds.ts --from FILE --unit NAME [--only fire]                                    what such a file has of a thing, at once
  *   node judge/seconds.ts --compare FILE,FILE [--rate 60]                                          what two engines have measured: the first is right, the worst differences first, each with its name
  *   node judge/seconds.ts --table FILE,FILE,FILE,FILE[,FILE] --to docs/seconds.md                  the table of the document, which names nobody: the original, and Rust by the rules Original, Optimized with 30 and with 60 steps, and the engine in TypeScript by Optimized
+ *   node judge/seconds.ts --table FILE,FILE,FILE,FILE,FILE --worst 10                                of the same files the ten weapons that differ most, by name, and why: a repair, the finer steps, or this engine
  *
  * --generals      the first game: <folder> is that of Generals
  * --list          only says what there is: things by number and name
@@ -40,13 +41,13 @@ import { moved, pack, type Packed, unpack, WIDTHS } from './seconds/pack.ts'
 import { playInProgram } from './seconds/program.ts'
 import type { Values } from './seconds/reading.ts'
 import { type Line, writeScene } from './seconds/scene.ts'
-import { print, tell, writeTable } from './seconds/table.ts'
+import { print, tell, tellWorst, writeTable } from './seconds/table.ts'
 import { openEngine, playInTypeScript } from './seconds/typescript.ts'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { generals: { type: 'boolean', default: false }, unit: { type: 'string' }, only: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, seeds: { type: 'string' }, to: { type: 'string' }, list: { type: 'boolean' }, log: { type: 'boolean' }, scenes: { type: 'boolean' }, brief: { type: 'boolean' },
-    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, balance: { type: 'string' }, here: { type: 'string', default: 'original' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, first: { type: 'boolean', default: false }, bases: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
+    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, balance: { type: 'string' }, here: { type: 'string', default: 'original' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, worst: { type: 'string' }, first: { type: 'boolean', default: false }, bases: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
 })
 if (values.compare) {
   const [here, there] = values.compare.split(',') as [string, string]
@@ -64,7 +65,12 @@ if (values.from) {
   process.exit()
 }
 if (values.table) {
-  const [here, original, coarse, fine, typescript] = values.table.split(',').map(path => (path ? readMeasured(path) : null)), held = (one: Measured[] | null | undefined, other: Measured[] | null | undefined, isFiner = false): Comparison | null => (one && other ? compare(one, other, isFiner) : null)
+  const files = values.table.split(',').map(path => (path ? readMeasured(path) : null))
+  if (values.worst) {
+    tellWorst(files, Number(values.worst))
+    process.exit()
+  }
+  const [here, original, coarse, fine, typescript] = files, held = (one: Measured[] | null | undefined, other: Measured[] | null | undefined, isFiner = false): Comparison | null => (one && other ? compare(one, other, isFiner) : null)
   writeTable(values.to!, values.generals, [held(here, original), held(here, coarse), held(here, fine, true), held(coarse, fine, true), held(typescript, coarse)])
   process.exit()
 }
