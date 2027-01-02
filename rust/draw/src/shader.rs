@@ -1,6 +1,7 @@
 //! The programs of the graphics card. They compute what the fixed functions of Direct3D 8 do with the states that the game sets (src/browser/d3d8shaders.ts writes the same formulas for each state), but find
 //! place, turn and bones by themselves, for thousands of units in one call.
 
+use crate::enhance_aerial;
 use crate::enhance_below;
 use crate::enhance_drive;
 use crate::enhance_lain;
@@ -50,7 +51,7 @@ pub const OURS: u32 = 1 << 23;
 pub const TAKES_COLOUR: u32 = 1 << 24;
 /// The bones are those of one of our men, who moves by himself: enhance_men.rs
 pub const MEN: u32 = 1 << 25;
-/// Of a vehicle of ours with tracks or tyres, whose picture goes on with the ground: enhance_drive.rs
+/// Of a vehicle of ours with tracks or tyres, whose picture goes on with the ground, or with an aerial, which bends: enhance_drive.rs, enhance_aerial.rs
 pub const DRIVES: u32 = 1 << 26;
 /// It shines, or one sees through it: no snow stays on it. `Look::is_solid`
 pub const BARE: u32 = 1 << 27;
@@ -229,6 +230,9 @@ bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
   vec4 turn = between(turnOf(old1.xy), turnOf(now1.xy), eye.w);
   spot = rotate(turn, spot) * uintBitsToFloat(row(unit.x, 3u).w) + mix(uintBitsToFloat(old0.xyz), uintBitsToFloat(now0.xyz), eye.w);
   normal = rotate(turn, normal);
+#ifdef DRIVES
+BENT
+#endif
   return true;
 }
 ";
@@ -625,6 +629,7 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
                 .replace("HUNG", if traits.0 & OURS != 0 { enhance_own::HUNG } else { "" })
                 .replace("MOVED", enhance_men::MOVED)
                 .replace("DRIVEN", enhance_drive::DRIVEN)
+                .replace("BENT", enhance_aerial::BENT)
         ),
         &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & (GLOWS | GLARES) != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
     );

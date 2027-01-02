@@ -544,9 +544,9 @@ impl Scene {
         self.plays.begin(clock, self.frames.number());
         let mut drives = false;
         for group in &self.frames.groups {
-            if let Some(sides) = self.ours.sides(group.model) {
+            if let Some(moved) = self.ours.moved(group.model) {
                 drives = true;
-                group.all().for_each(|at| self.plays.drive(self.frames.id(at), self.frames.unit(at), self.frames.row(at), sides.half));
+                group.all().for_each(|at| self.plays.drive(self.frames.id(at), self.frames.unit(at), self.frames.row(at), &moved));
             }
             let (Some(men), Some(man)) = (&self.men, self.ours.man(group.model)) else { continue };
             for at in group.all() {
@@ -761,12 +761,15 @@ impl Scene {
         (units, Traits(SILHOUETTE | self.bones_of(model) | shader::OURS))
     }
 
-    /// What those who drive and shoot throw up where snow or dust lies: enhance_powder.rs
+    /// What those who drive and shoot throw up where snow or dust lies, and the smoke of tanks that start: enhance_powder.rs
     fn throw_powder(&mut self, frame: &Frame) {
-        let Some(ground) = self.ground.as_mut().filter(|ground| self.enhance.pictures >= 1 && self.enhance.has(0, Without::Snow) && ground.winter.is_there())
-        else {
+        let Some(ground) = self.ground.as_mut().filter(|_| self.enhance.pictures >= 1 && self.enhance.has(0, Without::Snow)) else { return };
+        self.effects.own.add(enhance_powder::PICTURE, Kind::Dust, [0.94, 0.96, 1.0], [0.42, 0.62]);
+        if !ground.winter.is_there() {
+            // On grass nothing lies that one could throw up. Only engines smoke.
+            self.effects.powder.go_on(frame.head.logic, Vec::new(), &[], &[], &self.plays.exhausts, ground.light());
             return;
-        };
+        }
         let (mut movers, mut breaths) = (Vec::new(), Vec::new());
         for group in &self.frames.groups {
             let model = &self.models[group.model];
@@ -831,8 +834,7 @@ impl Scene {
             }
         }
         self.effects.own.set_winter(ground.winter.is_cold());
-        self.effects.own.add(enhance_powder::PICTURE, Kind::Dust, [0.94, 0.96, 1.0], [0.42, 0.62]);
-        self.effects.powder.go_on(frame.head.logic, movers, &shots, &breaths, ground.winter.clear(ground.light()));
+        self.effects.powder.go_on(frame.head.logic, movers, &shots, &breaths, &self.plays.exhausts, ground.winter.clear(ground.light()));
     }
 
     /// The house with this row, on the ground
@@ -1480,7 +1482,7 @@ impl Scene {
     fn traits_of_ours(&self, model: usize, material: &enhance_own::Material, is_sampled: bool, glows: bool, glares: bool, is_veiled: bool) -> Traits {
         let (has_holes, is_veiled) = (material.holes > 0.0, is_veiled || material.marks & enhance_own::SOFT != 0);
         let traits = [
-            (self.ours.sides(model).is_some(), DRIVES),
+            (self.ours.moved(model).is_some(), DRIVES),
             (is_veiled, VEILED),
             (has_holes, ALPHA_TEST),
             (is_sampled && has_holes && !is_veiled, SAMPLED),

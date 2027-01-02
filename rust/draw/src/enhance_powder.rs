@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use paint::field::Dice;
 
 use crate::effects::{ALPHA, Puff};
+use crate::enhance_drive::Exhaust;
 use crate::enhance_snow::WIND;
 use crate::pose::{Vector, add};
 
@@ -23,6 +24,10 @@ const HANGS: f32 = 3.2;
 const BLOWS: f32 = 0.07;
 /// So many frames of the logic steam comes out of a hole.
 const STEAMS: u32 = 540;
+/// Smoke of an engine, as a part of the light on it. It is gone within a second from the start on and stays low, since smoke that goes on and rises says that somebody is hit.
+const SOOT: Vector = [0.17, 0.165, 0.165];
+/// When more tanks than these start at once each has less of it, so that an army that sets off does not vanish in it.
+const ENGINES: f32 = 16.0;
 
 #[derive(Clone, Copy, Default, Debug)]
 struct Grain {
@@ -191,6 +196,27 @@ impl Powder {
         }
     }
 
+    /// A puff behind a tank that starts
+    fn smoke(&mut self, exhaust: &Exhaust, share: f32) {
+        if self.dice.part() > share {
+            return;
+        }
+        let place = exhaust.places[(self.dice.part() < 0.5) as usize];
+        let (wild, big, life) = (self.around(0.07), self.dice.between(0.8, 1.25), self.dice.between(13.0, 21.0));
+        self.throw(Grain {
+            place,
+            // It hangs back behind who drives away.
+            velocity: [wild[0] - 0.12 * exhaust.step[0], wild[1] - 0.12 * exhaust.step[1], 0.07],
+            size: 2.4 * big,
+            growth: 0.34,
+            alpha: 0.7,
+            life,
+            drag: 0.93,
+            dust: Some(SOOT),
+            ..Grain::default()
+        });
+    }
+
     /// Breath before the mouth of a soldier, who looks this way: once in about three seconds
     fn breathe(&mut self, &Breath { place, way }: &Breath) {
         if self.dice.part() > 0.013 {
@@ -325,7 +351,7 @@ impl Powder {
     }
 
     /// The logic has come to this frame, one or some after the last one, or to none: it stands still. `light` is the light on level ground.
-    pub fn go_on(&mut self, logic: u32, mut movers: Vec<Mover>, shots: &[Shot], breaths: &[Breath], light: Vector) {
+    pub fn go_on(&mut self, logic: u32, mut movers: Vec<Mover>, shots: &[Shot], breaths: &[Breath], exhausts: &[Exhaust], light: Vector) {
         let passed = logic.wrapping_sub(self.logic);
         self.logic = logic;
         if passed == 0 {
@@ -341,6 +367,7 @@ impl Powder {
             movers.iter_mut().for_each(|mover| mover.place = add(mover.place, mover.step));
             self.step(&movers, if frame == 0 { shots } else { &[] });
             breaths.iter().for_each(|breath| self.breathe(breath));
+            exhausts.iter().for_each(|exhaust| self.smoke(exhaust, (ENGINES / exhausts.len() as f32).min(1.0)));
         }
         self.show(light);
     }
@@ -405,7 +432,7 @@ mod tests {
         let mut powder = Powder::default();
         let stands = Mover { name: (1, 1), place: [0.0; 3], step: [0.0; 3], long: 10.0, wide: 7.0, high: 9.0, snow: 0.0, dust: None };
         let mut go_on = |logic: u32, movers: Vec<Mover>| {
-            powder.go_on(logic, movers, &[], &[], [1.0; 3]);
+            powder.go_on(logic, movers, &[], &[], &[], [1.0; 3]);
             powder.puffs.len()
         };
         assert_eq!((0..90).map(|frame| go_on(frame + 1, vec![stands])).sum::<usize>(), 0);
@@ -419,5 +446,21 @@ mod tests {
         let many = (270..360).map(|frame| go_on(frame + 1, crowd.clone())).max().unwrap();
         assert!(many > 300 && many <= MOST, "{many}");
         assert_eq!(go_on(420, Vec::new()), 0);
+    }
+    #[test]
+    fn an_army_that_sets_off_smokes_little_and_for_less_than_a_second() {
+        let starts = |tanks: usize| {
+            let (mut powder, engine) = (Powder::default(), Exhaust { places: [[0.0, 0.0, 5.0]; 2], step: [1.5, 0.0, 0.0] });
+            let mut go_on = |logic: u32, tanks: usize| {
+                powder.go_on(logic, Vec::new(), &[], &[], &vec![engine; tanks], [1.0; 3]);
+                assert!(powder.puffs.iter().all(|puff| puff.place[2] < 8.0 && puff.colour[0] < 50), "low and dark");
+                powder.puffs.len()
+            };
+            let most = (1..=8).map(|logic| go_on(logic, tanks)).max().unwrap();
+            assert_eq!((9..=30).map(|logic| go_on(logic, 0)).last(), Some(0));
+            most
+        };
+        let (one, thousand) = (starts(1), starts(1000));
+        assert!((4..=8).contains(&one) && thousand <= 160, "{one} {thousand}");
     }
 }

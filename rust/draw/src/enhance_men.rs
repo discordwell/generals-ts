@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::enhance_drive::Drives;
+use crate::enhance_drive::{Drives, Exhaust, Moved};
 use crate::format::{Did, Unit, rows};
 use crate::gl;
 use crate::men_play::{
@@ -403,6 +403,10 @@ pub struct Plays {
     pub table: Option<Table>,
     rows: Vec<[u32; WORDS]>,
     clock: u32,
+    /// So many frames of the logic have passed since the one before.
+    frames: u32,
+    /// Of this frame: whose engine smokes
+    pub exhausts: Vec<Exhaust>,
 }
 
 impl Plays {
@@ -412,6 +416,8 @@ impl Plays {
         let step = self.clock.wrapping_sub(was) as f32 / 1000.0;
         self.left.iter_mut().for_each(|left| left.part.second += if step <= GONE { step } else { f32::INFINITY });
         self.rows.clear();
+        self.exhausts.clear();
+        self.frames = (30.0 * step).round() as u32;
         if self.playing.len() > 64 {
             let now = self.clock;
             self.playing.retain(|_, mine| mine.away(now).is_some());
@@ -484,11 +490,12 @@ impl Plays {
         self.playing.insert(number, Mine { seen: self.clock, ..mine });
     }
 
-    /// The same for a vehicle whose tracks or tyres are ours. `number` is that of its row, and `half` how far its sides lie from its middle.
-    pub fn drive(&mut self, number: u32, unit: &Unit, row: usize, half: f32) {
-        let ahead = crate::pose::rotate(unit.turn.map(|k| k as f32 / 32767.0), [1.0, 0.0, 0.0]);
+    /// The same for a vehicle whose tracks, tyres or aerials are ours. `number` is that of its row.
+    pub fn drive(&mut self, number: u32, unit: &Unit, row: usize, moved: &Moved) {
+        let (rows, exhaust) = self.drives.go_on(number, unit, moved, self.frames);
         let mut said = [0; WORDS];
-        said[..4].copy_from_slice(&self.drives.go_on(number, unit.place, ahead, half * unit.scale).map(f32::to_bits));
+        said.iter_mut().zip(rows.as_flattened()).for_each(|(to, k)| *to = k.to_bits());
+        self.exhausts.extend(exhaust);
         self.say(row, said);
     }
     /// Vehicles that are not among these any more are forgotten.

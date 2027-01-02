@@ -50,6 +50,24 @@ test('a good file is laid on the bones and the size of the game\'s model', () =>
   assert.deepEqual([words[links + 3], words[links + 9], words[links + 12], words[links + 15]], [1, 255, 0, 1])
 })
 
+test('an aerial goes with the part whose name it has and says how high each corner is over its foot, and a track is no tyre', () => {
+  const sidesOf = (name: string, extras = {}): number[] => {
+    const own = readOwnModel(file({ names: ['body', name], extras })), words = fitOwnModel(own, theirs, []), [corners, , materials] = words, parts = 8 + MATERIAL * materials! + 10 * corners!
+    assert.equal(words[parts + 3], name.startsWith('flash') ? 1 : 0)
+    return [...words.subarray(parts + corners! + 3, parts + 2 * corners!)]
+  }
+  // 6 long in the game, in parts of 64
+  assert.deepEqual(sidesOf('flash_aerial'), [3 | (384 << 17), 3 | (384 << 17), 3 | (384 << 2) | (384 << 17)])
+  assert.deepEqual(sidesOf('flash_aerial.001'), sidesOf('flash_aerial'))
+  // A strip of cloth that only some have is tied to the tip of it: it bends with the aerial, and not from a foot of its own.
+  const own = readOwnModel(file({ names: ['body', 'flash_aerial'] })), aerial = own.meshes[1]!, raised = aerial.places.map((value, i) => (i % 3 === 2 ? value + 2 : value))
+  const tied = { ...own, meshes: [own.meshes[0]!, aerial, { ...aerial, name: 'v:1/1 flash_aerial', trait: 'v:1', places: raised }], traits: readOwnModel(file({ names: ['body', 'v:1/1 flash_aerial'] })).traits }
+  const words = fitOwnModel(tied, theirs, [])
+  assert.ok(words.includes(3 | (256 << 2) | (384 << 17)) && words.includes(3 | (640 << 2) | (384 << 17)))
+  const tread = (pattern: string) => ({ tread: { width: 2, apart: 12, link: 1, pattern } })
+  assert.deepEqual([sidesOf('flash'), sidesOf('track_left', tread('pads')), sidesOf('track_right', tread('tyre')), sidesOf('track_right')].map(([side]) => side), [0, 1 | 4, 2, 2])
+})
+
 // A house stood twice in the snow: its walls have another name there than by day.
 test('a house takes the place of all that is solid, whatever its name, and its shadow body is no part of what is seen', () => {
   const part = (name: string, isSolid: boolean) => ({ name, bone: 0, isSkin: false, isSeen: true, isSolid, size: 9 })

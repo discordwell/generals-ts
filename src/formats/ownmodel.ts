@@ -132,7 +132,10 @@ function treadsIn(from: unknown): OwnTread[] {
   return [{ width, apart, link, pattern: pattern as OwnTread['pattern'], at: Number.isNaN(last) ? 0 : last }]
 }
 /** Blender puts a number behind a name that it has already. And a letter before it says to which trait the mesh belongs: traits.ts. */
-export const plainName = (name: string): string => withoutLetter(name.replace(/\.\d{3}$/, '').trim()).toLowerCase()
+const named = (name: string): string => withoutLetter(name.replace(/\.\d{3}$/, '').trim()).toLowerCase()
+const AERIAL = /_aerial$/
+/** `turret_aerial` goes with the part `turret`, and bends. */
+export const plainName = (name: string): string => named(name).replace(AERIAL, '')
 /** Some names in the game's files end in a tab, which nobody can see who writes them down. */
 const inGame = (name: string): string => name.trim().toLowerCase()
 
@@ -282,6 +285,23 @@ const back = ([x, y, z, w]: Turn): number[] => [-x!, -y!, -z!, w!]
 const plus = (a: Vector, b: Vector, k = 1): number[] => a.map((value, i) => value + k * b[i]!)
 
 /** Which bone each of the file's hangs on in the drawing, and for one of our men where all of his lie at rest. */
+/** What belongs to a trait and lies within so many steps of the aerial that all have, such as a strip of cloth at its tip, bends with that one. */
+const TIED = 3
+/** `Corner::side` of rust/draw/src/enhance_own.rs for each corner of a mesh: a track or a tyre on the left or the right, and whether it is a track (`TRACK` of enhance_drive.rs), or an aerial, how high the corner is over its foot and how long it is (enhance_aerial.rs). */
+function sidesOf({ meshes, treads }: OwnModel, mesh: OwnMesh, scale: number): (corner: number) => number {
+  const name = named(mesh.name)
+  if (!AERIAL.test(name)) {
+    const side = name.endsWith('_left') ? 1 : name.endsWith('_right') ? 2 : 0, isTrack = treads.some(({ pattern }) => pattern !== 'tyre')
+    return () => (side > 0 && isTrack ? side | 4 : side)
+  }
+  const along = ({ places }: OwnMesh, axis: number): number[] => Array.from({ length: places.length / 3 }, (_, v) => places[3 * v + axis]! * scale)
+  const middleOf = (mesh: OwnMesh): number[] => [0, 1].map(axis => along(mesh, axis).reduce((sum, value, _, { length }) => sum + value / length, 0)), [x, y] = middleOf(mesh) as [number, number]
+  const isNear = (other: OwnMesh): boolean => { const [there, beside] = middleOf(other) as [number, number]; return Math.hypot(there - x, beside - y) < TIED }
+  const stem = mesh.trait === null ? mesh : meshes.find(other => other.trait === null && named(other.name) === name && isNear(other)) ?? mesh
+  const heights = along(mesh, 2), ends = along(stem, 2), foot = Math.min(...ends), parts = (high: number): number => Math.min(32767, Math.max(0, Math.round(64 * high))), long = parts(Math.max(...ends) - foot)
+  return long === 0 ? () => 0 : v => (3 | (parts(heights[v]! - foot) << 2) | (long << 17)) >>> 0
+}
+
 interface Laid { bone(number: number, mesh: string): number; rest: { turn: number[]; place: number[] }[] | null; size: number }
 
 /** For each bone of ours the number of the game's that has its name, or -1, and whether that one lies somewhere else */
@@ -366,7 +386,7 @@ export function putTogether(own: OwnModel, pieces: readonly Piece[]): OwnModel {
  * there before is not seen. */
 export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly number[], men: Men | null = null, isOfPack = false, madeFor: readonly string[] | null = null): Uint32Array {
   if (theirs.pieces) own = putTogether(own, theirs.pieces)
-  const { meshes, traits, keep, carries } = own, without = isOfPack && own.without.length === 0 && !carries ? ['solid'] : own.without, { scale, parts } = theirs, materials = meshes.some(isShadow) ? [...own.materials, SHADOW] : own.materials
+  const model = own, { meshes, traits, keep, carries } = own, without = isOfPack && own.without.length === 0 && !carries ? ['solid'] : own.without, { scale, parts } = theirs, materials = meshes.some(isShadow) ? [...own.materials, SHADOW] : own.materials
   // The shadow comes behind all that is seen.
   const materialOf = (mesh: OwnMesh): number => (isShadow(mesh) ? own.materials.length : mesh.material)
   if (carries && !men) throw new Error('The movements of our men are not there.')
@@ -418,7 +438,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
     for (let i = 0; i < 3 * count; i++) floats[places + 3 * first + i] = own.places[i]! * scale
     floats.set(own.normals, normals + 3 * first)
     floats.set(own.coordinates, coordinates + 2 * first)
-    const side = laid.rest ? 0 : /_left$/.test(name) ? 1 : /_right$/.test(name) ? 2 : 0
+    const sideOf = laid.rest ? () => 0 : sidesOf(model, own, scale)
     for (let v = 0; v < count; v++) {
       for (let k = 0; k < 4; k++) {
         const weight = own.weights && !isStill ? own.weights[4 * v + k]! : k === 0 ? 255 : 0
@@ -426,7 +446,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
         bytes[4 * (links + first + v) + k] = weight === 0 ? 0 : own.links && !isStill ? laid.bone(own.links[4 * v + k]!, own.name) : stiff
       }
       words[mesh + first + v] = meshOf[at]!
-      words[sides + first + v] = side
+      words[sides + first + v] = sideOf(v)
     }
     for (let i = 0; i < own.corners.length; i++) words[order + done + i] = own.corners[i]! + first
     first += count

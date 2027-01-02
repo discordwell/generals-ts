@@ -5,8 +5,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::enhance_aerial::{AERIAL, Aerial, aerial};
 use crate::enhance_curves::{Span, on_bone, turned_back};
-use crate::enhance_drive::{LEFT, Sides, sides};
+use crate::enhance_drive::{KIND, LEFT, Moved, Sides, sides};
 use crate::enhance_fewer::{Fewer, Goal, Surface, Turned, fewer};
 use crate::enhance_men::{Hung, Man, Men};
 use crate::enhance_shapes::{LEVELS, OFF};
@@ -193,14 +194,15 @@ impl Words<'_> {
         let (levels, turned) = fewer(&Surface { places: self.places, points: &same_places(self.places), normals: self.normals, apart: &apart }, seen, &goals);
         Simpler { levels, turned, shades: self.shades() }
     }
-    /// What throws the shadow, one for each of `SHADES`: the body that the file brings for it, or else what is seen. Each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there.
+    /// What throws the shadow, one for each of `SHADES`: the body that the file brings for it, or else what is seen. Each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there, and an aerial none either: its shadow would stand straight beside it.
     fn shades(&self) -> Vec<Fewer> {
         let (seen, body) = self.split();
         let (same, of) = (same_places(self.places), |corner: u32| (self.parts[corner as usize], self.bones[corner as usize][0]));
         let is_stiff = |t: &&[u32; 3]| t.iter().all(|&corner| self.weights[corner as usize][0] == 255 && of(corner) == of(t[0]));
+        let bends = |t: &&[u32; 3]| self.sides[t[0] as usize] & KIND == AERIAL;
         // Of all corners with one place the first one stands for all: there is no light and no paint, so there are no seams either.
         let mut first = BTreeMap::new();
-        let stiff = if body.is_empty() { seen } else { body }.as_chunks().0.iter().filter(is_stiff).flatten();
+        let stiff = if body.is_empty() { seen } else { body }.as_chunks().0.iter().filter(|t| is_stiff(t) && !bends(t)).flatten();
         let corners: Vec<u32> = stiff.map(|&corner| *first.entry((of(corner), same[corner as usize])).or_insert(corner)).collect();
         let points: Vec<u32> = (0..self.places.len() as u32).collect();
         let (mut shades, turned) = fewer(
@@ -271,7 +273,7 @@ pub struct Corner {
     pub holds: [u32; 3],
     /// Their numbers, a byte each
     pub bones: u32,
-    /// `enhance_drive::LEFT` or the right one, for a track or a tyre whose picture goes on as its side of the vehicle does. 0 for all else
+    /// `enhance_drive::LEFT` or the right one, for a track or a tyre whose picture goes on as its side of the vehicle does, and `enhance_aerial::AERIAL` for what bends. 0 for all else
     pub side: u32,
 }
 
@@ -391,6 +393,7 @@ struct Own {
     is_ready: bool,
     /// It has tracks or tyres whose picture goes on with the ground.
     sides: Option<Sides>,
+    aerial: Option<Aerial>,
     /// Its walls with windows that are lit by night
     lit: Vec<Wall>,
     /// Out of a pack (docs/pack-brand.md): its author wants it seen with the original's graphics too.
@@ -469,7 +472,7 @@ impl Ours {
         own.traits.parts.iter().for_each(|part| marks[part.number as usize] = marks[part.of as usize]);
         let side_of = |v: usize| own.sides[v];
         let sides = sides(own.places, own.normals, own.coordinates, own.corners, side_of);
-        let along = |v: usize| sides.filter(|_| side_of(v) >= LEFT).map_or(0.0, |sides| sides.along[(side_of(v) - LEFT).min(1) as usize]);
+        let along = |v: usize| sides.and_then(|sides| sides.along.get((side_of(v) & KIND).wrapping_sub(LEFT) as usize).copied()).unwrap_or(0.0);
         let simpler = self
             .fewer
             .entry(sum_of(&[crate::format::words(own.places), crate::format::words(own.normals), own.corners]))
@@ -543,6 +546,7 @@ impl Ours {
             is_moving: false,
             is_ready: false,
             sides,
+            aerial: aerial(own.places, side_of),
             lit: walls(&own.shining()),
             is_always,
         };
@@ -655,8 +659,9 @@ impl Ours {
     pub fn hung(&self, model: usize, batch: usize) -> Span {
         self.known.get(&model).and_then(|own| own.hung.get(batch)).copied().unwrap_or_default()
     }
-    pub fn sides(&self, model: usize) -> Option<Sides> {
-        self.known.get(&model)?.sides
+    /// None if nothing of it goes with the way of its vehicle
+    pub fn moved(&self, model: usize) -> Option<Moved> {
+        self.known.get(&model).map(|own| Moved { sides: own.sides, aerial: own.aerial }).filter(|moved| moved.sides.is_some() || moved.aerial.is_some())
     }
     pub fn is_man(&self, model: usize) -> bool {
         self.known.get(&model).is_some_and(|own| own.man.is_some())
@@ -805,5 +810,37 @@ mod tests {
         assert!(Words::read(&with(&[0, 0, 1, 0, 0, 1, 3, 0, 0, 0, 0])).unwrap().known().is_none());
         assert!(Words::read(&made(3, 1)).is_none() && Words::read(&made(2, 2)).is_none());
         assert!(Words::read(&[u32::MAX; 40]).is_none());
+    }
+    #[test]
+    fn an_aerial_throws_no_shadow_since_that_would_stand_straight_beside_it() {
+        // A pole with three sides, 5 long, and how many triangles of it throw a shadow in each form
+        let thrown = |side: u32| {
+            let places: Vec<Vector> = (0..12)
+                .map(|at| {
+                    let (sine, cosine) = (at as f32 % 3.0 * std::f32::consts::TAU / 3.0).sin_cos();
+                    let (ring, thick) = ((at / 3) as f32, [0.13, 0.1, 0.07, 0.05][at / 3]);
+                    [thick * cosine, thick * sine, 8.0 + ring * 5.0 / 3.0]
+                })
+                .collect();
+            let corners: Vec<u32> = (0..3)
+                .flat_map(|ring| {
+                    (0..3).flat_map(move |k| [[k, (k + 1) % 3, k + 3], [(k + 1) % 3, (k + 1) % 3 + 3, k + 3]].map(|t| t.map(|corner| 3 * ring + corner)))
+                })
+                .chain([[0, 2, 1], [9, 10, 11]])
+                .flatten()
+                .collect();
+            let mut all = vec![12, corners.len() as u32 / 3, 1, 0, 0, 0, 0, 0];
+            all.extend_from_slice(words(&[Material { count: corners.len() as u32 / 3, ..Material::default() }]));
+            all.extend_from_slice(words(&places));
+            all.extend_from_slice(words(&places.iter().map(|&[x, y, _]| [x / x.hypot(y), y / x.hypot(y), 0.0]).collect::<Vec<Vector>>()));
+            all.extend([0; 2 * 12 + 12]);
+            all.extend([u32::from_le_bytes([255, 0, 0, 0]); 12]);
+            all.extend([0; 12]);
+            all.extend([side; 12]);
+            all.extend(corners);
+            Words::read(&all).unwrap().shades().iter().map(|shade| shade.triangles.len()).collect::<Vec<_>>()
+        };
+        assert!(thrown(0)[0] > 0);
+        assert_eq!(thrown(AERIAL), [0; SHADES.len()]);
     }
 }
