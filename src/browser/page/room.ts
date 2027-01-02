@@ -9,6 +9,7 @@ import type { Asking } from '../../net/claims.ts'
 import type { Gone } from '../../engine/room.ts'
 import { saveFile } from '../desktop-page.ts'
 import type { Link } from '../link.ts'
+import { copyText } from './copytext.ts'
 import { button } from './fault.ts'
 import { COUNTS } from './manyroom.ts'
 import type { Wish } from './manyseats.ts'
@@ -310,18 +311,6 @@ export async function linkForOthers(): Promise<string> {
   const { origin, hostname, search, hash } = location
   const answer = hostname === 'localhost' && await fetch(new URL('link.txt', import.meta.url))
   return `${answer && answer.ok ? await answer.text() : isAtSecond ? SECOND : NAME || origin}/${codeOfLink()}${wordForOthers(new URLSearchParams(search))}${hash}`
-}
-
-/** Of a text that is there, or on its way: Safari wants to be asked before the first wait. */
-export async function copyText(coming: string | Promise<string>): Promise<void> {
-  if (isSecureContext) return navigator.clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(coming).then(text => new Blob([text], { type: 'text/plain' })) })])
-  const text = await coming
-  const field = document.createElement('textarea')
-  field.value = text
-  ;(document.querySelector('dialog[open]') ?? document.body).append(field) // Behind an open dialog nothing can be selected.
-  field.select()
-  document.execCommand('copy')
-  field.remove()
 }
 
 const WHY: Readonly<Record<Gone['why'], string>> = { gone: 'is gone', behind: 'is catching up', loading: 'is still loading' }

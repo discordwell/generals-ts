@@ -3,7 +3,8 @@
 
 import { lackingForRust } from './which.ts'
 import type { Games } from './folders.ts'
-import { codeOfLink, copyText, holdLink, linkForOthers } from './room.ts'
+import { copyText } from './copytext.ts'
+import { codeOfLink, holdLink, linkForOthers } from './room.ts'
 import type { Trial } from './trial.ts'
 import { aboutBattle, aboutBrowser, aboutGraphics, aboutLine, aboutRules, type Battle, isWeak, type Verdict } from './verdicts.ts'
 import { damageLine } from './whole.ts'

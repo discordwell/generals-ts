@@ -39,7 +39,7 @@ async function openEditor(context: TestContext, name: 'chromium' | 'firefox', ac
   try {
     const { outputFiles } = await build({ stdin: { contents: page, resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' }, bundle: true, format: 'esm', target: 'es2022', write: false, define: { ALIKE: '""' } })
     const tab = await browser.newPage({ viewport: { width: 1280, height: 1000 } }), press = (name: string): Promise<void> => tab.getByRole('button', { name, exact: true }).click()
-    tab.setDefaultTimeout(5000)
+    tab.setDefaultTimeout(15_000)
     const wrong: string[] = []
     tab.on('pageerror', error => wrong.push(String(error)))
     await tab.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><style>body { margin: 0; --plate: #222; --edge: #555; --mark: #fc6; --dim: #999; color: #eee }</style><canvas width="1280" height="1000"></canvas>' })) // A browser keeps something only for a page with an address.

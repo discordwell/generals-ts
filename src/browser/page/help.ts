@@ -3,7 +3,7 @@
 import { button } from './fault.ts'
 import type { Finder } from './find.ts'
 import { isHandheld } from './handheld.ts'
-import { copyText } from './room.ts'
+import { copyText } from './copytext.ts'
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 
