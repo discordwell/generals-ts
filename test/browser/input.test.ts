@@ -105,6 +105,16 @@ test('mouse and keyboard of the page', async context => {
       deepEqual(await wheel(), 0)
     })
 
+    await context.test('two fingers on a computer that shows few pictures a second do not zoom by a whole notch with each of them', async () => {
+      await page.evaluate(async () => {
+        for (let i = 0; i < 3; i++) {
+          await new Promise(resolve => setTimeout(resolve, 60))
+          dispatchEvent(new WheelEvent('wheel', { deltaY: -10 }))
+        }
+      })
+      deepEqual(await wheel(), 0)
+    })
+
     await context.test('what goes down in the game goes up over a dialog of the page too', async () => {
       await page.mouse.move(100, 100)
       await page.mouse.down({ button: 'middle' })

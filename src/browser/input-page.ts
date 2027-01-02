@@ -70,7 +70,7 @@ for (const type of ['mousemove', 'mousedown'] as const) addEventListener(type, e
 
 /** What WheelEvent.wheelDelta and WM_MOUSEWHEEL call one notch. */
 const NOTCH = 120
-/** After so many milliseconds without one, a wheel event stands by itself: a hand turns a wheel click by click, and a trackpad sends one for each picture. */
+/** On a Mac, after so many milliseconds without one, a wheel event stands by itself: a hand turns a wheel click by click, and a trackpad sends one for each picture. Elsewhere a click is always a whole notch, and a trackpad on a slow computer is as far apart as this. */
 const ALONE = 40
 /** After so many the fingers have left the trackpad. */
 const LIFTED = 250
@@ -97,7 +97,7 @@ class Wheel {
     const delta = (isTurned ? wheelDeltaX : wheelDeltaY) ?? way * (isInPixels ? -3 : -40)
     if (delta === 0) return 0
     if (passed >= LIFTED || Math.sign(delta) !== Math.sign(this.rest)) this.rest = 0
-    if (passed >= ALONE && Math.abs(delta) < NOTCH && Math.abs(way) >= CLICK) {
+    if (isMac && passed >= ALONE && Math.abs(delta) < NOTCH && Math.abs(way) >= CLICK) {
       this.rest = 0
       return Math.sign(delta)
     }
