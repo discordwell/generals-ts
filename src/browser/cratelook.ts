@@ -22,8 +22,8 @@ export interface Shown { set: number; marks: number; opacity: number; tint: read
 export interface Shine { place: readonly [number, number, number]; outer: number; diffuse: readonly [number, number, number]; inner: number; ambient: readonly [number, number, number]; number: number }
 
 const none = [0, 0, 0] as const
-/** No snow stays on what one has to find and is small, nor on what flies. Charges that somebody lays are mines too. */
-const CLEAN = [KindOfType.KINDOF_INFANTRY, KindOfType.KINDOF_MINE, KindOfType.KINDOF_DEMOTRAP, KindOfType.KINDOF_CRATE, KindOfType.KINDOF_DRONE, KindOfType.KINDOF_AIRCRAFT]
+/** No snow stays on what one has to find and is small, nor on what flies. Charges that somebody lays are mines too. Trees and bushes have as much as their makers have painted on them: green, yellow and red ones stand between the white. */
+const CLEAN = [KindOfType.KINDOF_INFANTRY, KindOfType.KINDOF_MINE, KindOfType.KINDOF_DEMOTRAP, KindOfType.KINDOF_BOOBY_TRAP, KindOfType.KINDOF_CRATE, KindOfType.KINDOF_DRONE, KindOfType.KINDOF_AIRCRAFT, KindOfType.KINDOF_SHRUBBERY]
 
 /** What a man does: `state` of rust/draw/src/men_play.rs, in the order of its bits */
 const STATES: readonly (readonly string[])[] = [

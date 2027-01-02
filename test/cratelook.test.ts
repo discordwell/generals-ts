@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Shown, RowWriter } from '../src/browser/cratelook.ts'
+import { lookOf, MARK, type Shown, RowWriter } from '../src/browser/cratelook.ts'
 import type { CrateModels, Known } from '../src/browser/cratemodels.ts'
-import { Animatable3DObjClass_SINGLE_ANIM, type Drawable, DrawableInfo, G, looksOf, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, type RenderObjClass, TimeOfDay } from '../src/engine/all.ts'
+import { Animatable3DObjClass_SINGLE_ANIM, type Drawable, DrawableInfo, G, KindOfType, looksOf, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, type RenderObjClass, TimeOfDay } from '../src/engine/all.ts'
 
 const HEAD = 8, UNIT = 20, TURN_ABOUT_Z = 2
 
@@ -74,4 +74,14 @@ test('the look of a thing goes by its own number, whatever number its picture ha
   writer.add(tank(0), known, 3, shown, draw(900, thing))
   const block = writer.end(1)
   assert.deepEqual([0, 1, 2].map(at => block[HEAD + at * UNIT + 18]), [looksOf(thing), looksOf(thing), looksOf(thing)])
+})
+
+// On a map that calls its weather snowy snow lies on all that stands: yellow, red and green trees of a film were all white. They are ordinary models in the first game.
+test('on trees and bushes, and on a trap that one has to find, lies no more snow or sand than their makers have painted, and on a tank it may lie', () => {
+  G.TheWritableGlobalData = { m_enableBehindBuildingMarkers: false } as never
+  const staysClean = (kind: KindOfType): boolean => {
+    const draw = { isKindOf: (one: KindOfType) => one === kind, getTintColor: () => null, getSelectionColor: () => null, getEffectiveOpacity: () => 1, getSecondMaterialPassOpacity: () => 0, getReceivesDynamicLights: () => true, getObject: () => null }
+    return (lookOf({ Own_Shadow: null } as unknown as RenderObjClass, draw as unknown as Drawable, false).marks & MARK.CLEAN) !== 0
+  }
+  assert.deepEqual([KindOfType.KINDOF_SHRUBBERY, KindOfType.KINDOF_BOOBY_TRAP, KindOfType.KINDOF_VEHICLE].map(staysClean), [true, true, false])
 })
