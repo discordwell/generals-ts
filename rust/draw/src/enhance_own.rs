@@ -679,6 +679,8 @@ vec4 madeOf(out vec3 mirrored) {
   vec3 uneven = turnedBy(n, at);
   float his = layer > 0. ? matter[0].a * own.a : 0., cover = coverAt(n, his, matter[2].y > 0. ? facts.r : -1., base); // enhance_lain.rs
   metal *= 1. - cover;
+  // What is as rough as cloth and soot has no gloss in the sun, which would lie on black as a grey veil. What lies on it is as bright as ever.
+  float gloss = .04 * mix(1. - smoothstep(.5, .9, rough), 1., cover);
   rough = mix(rough, 1., cover);
   facing = 1.;
   sharp = clamp(2. / (rough * rough * rough * rough) - 2., 2., 180.);
@@ -696,7 +698,7 @@ vec4 madeOf(out vec3 mirrored) {
 #ifndef MEN
   if (his > 0.) c += shownBy(his, houses[int(layer)].rgb, base, c) * shade * (1. - cover);
 #endif
-  mirrored *= shade * min(back * (sharp + 8.) / 8., 1.5);
+  mirrored *= shade * min(mix(vec3(gloss), base, metal) * (sharp + 8.) / 8., 1.5);
   // Windows and lamps, when it is night on the map
   if (suns[int(lamps.x & 65535u) + 6].w > 0. && matter[3].rgb != vec3(0.)) c += texture(ownGlow, at).rgb * matter[3].rgb * (1. - cover);
   return vec4(c, matter[2].x > 0. ? own.a * matter[2].x : 1.);
