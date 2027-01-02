@@ -517,7 +517,7 @@ mkdirSync(values.out, { recursive: true })
 const said = new Map<string, number>()
 const isIdle = values['idle-card'] || !(values.drawn || values.card || values.shots || values.headed || values.browser !== 'chromium')
 const game = await openGame(folder, {
-  hasWindow: values.headed, hasCard: values.card, enhance: values.enhance, art: values.art, browser: values.browser as NonNullable<GameOptions['browser']>, width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: isIdle, isCardCounted: isIdle, isDrawn: true, words: ['-noshellmap', '-quickstart'], pictures: 60, settings: { ...BEST, ...JSON.parse(values.settings) as object },
+  hasWindow: values.headed, hasCard: values.card, enhance: values.enhance, art: values.art, browser: values.browser as NonNullable<GameOptions['browser']>, width, height, rust: values.rust, isCardIdle: isIdle, isCardCounted: isIdle, isDrawn: true, words: ['-noshellmap', '-quickstart'], pictures: 60, settings: { ...BEST, ...JSON.parse(values.settings) as object },
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)

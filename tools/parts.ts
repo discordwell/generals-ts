@@ -186,7 +186,7 @@ const slots = ['HPlayer,0,0,TT,-1,-1,-1,-1,1', ...new Array<string>(Number(value
 for (const threads of values.threads.split(',')) for (const units of values.units.split(',').map(Number)) {
   const game = await openGame(folder, {
     isAsPlayed: true,
-    width, height, rust: threads === '0' ? undefined : threads, draw: values.draw, enhance: values.enhance, isCardIdle: true, pictures: 60,
+    width, height, rust: threads, draw: values.draw, enhance: values.enhance, isCardIdle: true, pictures: 60,
     ...values.armies ? { asked: { armies: values.armies, seed: '1', map: values.map }, settings: {} } : { skirmish: { map: values.map, seed: 1, slots, cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES } },
     onMessage: text => { if (!/^\s*$|Not there yet|DevTools/.test(text)) console.log(`[page] ${text.slice(0, 600)}`) },
   })
