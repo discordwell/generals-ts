@@ -213,6 +213,7 @@ Whatever a guest sends is read as bytes that may be anything. What is no packet 
 - What he does not confirm is kept up to a thousand pieces. Behind that he is told the match anew when he comes.
 - At the door 400 may stand who have not said yet who they are, five seconds at most. One more, and the one goes who has stood there the longest, of those from where the most come. From where somebody comes who was led on by the relay that one says: whoever has said the key is believed.
 - Who says that he is the relay or the second machine may send as much as he likes when he has said the key. Before that not more than 8 KB are read of him.
+- **A state that comes from others,** in the file of a saved battle or from the page of a player whose match goes over to a machine, may be anything too. Each reference in it has to lead to a row that is there and of its class (`World::take_state` in `rust/world`), or nothing of it is taken and the match does not begin.
 - A fault in his letters is his alone: they begin anew. For that the program is built so that it can catch one (`unwinds` in its `Cargo.toml`).
 
 ## Two machines

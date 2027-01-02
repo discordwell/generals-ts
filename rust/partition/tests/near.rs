@@ -306,6 +306,41 @@ fn who_takes_the_state_has_room_for_all() {
     }
 }
 
+/// A state comes from somebody else's machine, and a reference in it is a place in memory.
+#[test]
+fn a_state_leads_nowhere_but_to_rows_of_the_right_class() {
+    for order in [FAST, Order::Exact] {
+        let (mut f, mut other) = (Field::new(order, 1), Field::new(order, 1));
+        partition::update(&mut f.w);
+        let mut bytes = Vec::new();
+        f.w.put_state(&mut bytes);
+        let (it, team) = (f.all[0], f.w[f.all[0]].m_team.unwrap().bits());
+        let number = f.w.number(it);
+        let instead = |of: u32, by: u32| -> Vec<u8> {
+            let (of, by) = (of.to_le_bytes(), by.to_le_bytes());
+            let (mut all, mut count) = (bytes.clone(), 0);
+            for at in 0..all.len() - 4 {
+                if all[at..at + 4] == of {
+                    all[at..at + 4].copy_from_slice(&by);
+                    count += 1
+                }
+            }
+            assert!(count > 0);
+            all
+        };
+        let beyond = team | 0x7f_ffff;
+        for spoilt in
+            [instead(team, beyond), instead(team, it.bits()), instead(it.bits(), team), instead(it.bits(), it.bits() + 100_000), instead(team, 0x1ff << 23)]
+        {
+            assert!(other.w.take_state(&mut &spoilt[..]).is_err(), "{order:?}");
+            assert!(other.w.find::<Object>(number).is_none(), "and nobody is there any more")
+        }
+        other.w.take_state(&mut &bytes[..]).unwrap();
+        assert_eq!(f.w.sums(), other.w.sums());
+        assert!(std::panic::catch_unwind(|| it.cast::<Team>()).is_err(), "nor does a rule take a row for one of another class")
+    }
+}
+
 /// Physics changes a little about whoever stands still, by rounding. For the original that is no move: nobody looks whether he touches somebody now.
 #[test]
 fn whoever_trembles_has_not_moved() {

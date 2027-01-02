@@ -1,8 +1,9 @@
 //! The whole state as bytes, for whoever has parted from the others or comes late, and its sums by part.
 
-use crate::class::ClassInfo;
-use crate::pools::Pool;
-use crate::updates::Updates;
+use crate::class::{Class, ClassInfo};
+use crate::handles::{self, CLASSES, Idx};
+use crate::pools::{Pool, Raw};
+use crate::updates::{UpdateModule, Updates};
 use crate::world::World;
 use bynumber::ByNumber;
 use math::unitrandom::mix;
@@ -102,8 +103,53 @@ impl World {
         self.threads.run(pieces.len(), |at| work(at * PIECE..count.min((at + 1) * PIECE), &mut pieces[at].lock().unwrap()));
         pieces.into_iter().map(|piece| piece.into_inner().unwrap()).collect()
     }
-    /// Into a world that was made by the same rules and has had a row of each class that comes. Behind an error the world is of no use.
+    /// Into a world that was made by the same rules and has had a row of each class that comes. Behind an error the world is of no use, and nobody is in it any more.
     pub fn take_state(&mut self, from: &mut &[u8]) -> Result<()> {
+        handles::heed();
+        let who = self.who;
+        let taken = self.take_rows(from);
+        let references = handles::heeded();
+        let checked = taken.and_then(|()| if (who == 0 || who == self.who) && self.holds(&references) { Ok(()) } else { Err(Error("STATE_REFERENCE")) });
+        if checked.is_err() {
+            self.empty()
+        }
+        checked
+    }
+    /// A reference is a place in memory, and nobody asks again whether it is a good one. A state comes from others, and who means ill can write into it what he likes: so each has to be one of a row that is there, and of its class.
+    fn holds(&self, references: &[(u32, u16)]) -> bool {
+        let is = |bits: u32, class: u16| {
+            Idx::<()>::of_bits(bits).is_some_and(|at| {
+                let pool = self.pools.get(at.class() as usize).and_then(Option::as_ref);
+                pool.is_some_and(|pool| at.place() < pool.owners.len() && (pool.info.number == class || pool.info.bases.contains(&class)))
+            })
+        };
+        let isWho = |bits: u32| bits == 0 || is(bits, self.who);
+        // The modules of each, which have their turns on his thread, are his own.
+        let isHis = |place: usize, bits: u32| {
+            is(bits, <UpdateModule as Class>::NUMBER)
+                && Idx::<()>::of_bits(self.owner_of(bits)).is_some_and(|his| his.class() == self.who && his.place() == place)
+        };
+        let updates = &self.updates;
+        references.iter().all(|(bits, class)| is(*bits, *class))
+            && self.pools.iter().flatten().all(|pool| {
+                let isOwn = |place: usize, bits: u32| Idx::<()>::of_bits(bits).is_some_and(|at| at.class() == pool.info.number && at.place() == place);
+                // Who has turns is his own, or two of them would be at work on the rows of one.
+                let isOfOthers = pool.info.number != self.who;
+                pool.owners.iter().enumerate().all(|(place, bits)| *bits == 0 || isOwn(place, *bits) || isOfOthers && isWho(*bits))
+            })
+            && self.byNumber.runs().into_iter().all(|(bits, _)| isWho(bits))
+            && self.gone.iter().all(|bits| isWho(*bits))
+            && updates.heap.modules.iter().all(|bits| *bits == 0 || is(*bits, <UpdateModule as Class>::NUMBER))
+            && updates.of.iter().all(|of| of.iter().enumerate().all(|(place, all)| all.iter().all(|(bits, _)| isHis(place, *bits))))
+    }
+    /// Nobody has a turn, no number finds anybody and no reference leads anywhere until another state has come.
+    fn empty(&mut self) {
+        self.pools.iter_mut().flatten().for_each(|pool| pool.owners.iter_mut().for_each(|owner| *owner = 0));
+        *self.table = [Raw::NONE; CLASSES];
+        self.updates = Updates::new(self.isExact());
+        (self.byNumber, self.gone) = (ByNumber::default(), Vec::new())
+    }
+    fn take_rows(&mut self, from: &mut &[u8]) -> Result<()> {
         let mut head = (0u32, 0u32);
         head.take(from)?;
         (self.frame, self.seed) = head;

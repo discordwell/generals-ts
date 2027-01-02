@@ -197,7 +197,6 @@ impl ModuleClass {
 /// `this` as a row of a class of which the table says that it is one.
 #[inline(always)]
 pub fn own<T: world::Class + Is<BehaviorModule>>(this: Idx<BehaviorModule>) -> Idx<T> {
-    debug_assert!(!T::FINAL || this.class() == T::NUMBER);
     this.cast()
 }
 /// Stands for an `update` that nobody has written yet: the module has no turn any more.

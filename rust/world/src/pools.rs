@@ -33,6 +33,7 @@ unsafe impl Sync for Pool {}
 
 impl Pool {
     pub fn new(info: &'static ClassInfo) -> Pool {
+        crate::handles::knows(info.number, info.bases);
         Pool { info, rows: std::ptr::null_mut(), room: 0, owners: Vec::new(), free: Vec::new() }
     }
     pub fn raw(&self) -> Raw {

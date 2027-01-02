@@ -564,7 +564,7 @@ impl W<'_> {
         }
     }
     fn wake_ptr(&self, phase: u8, place: usize) -> *mut u32 {
-        self.world().updates.wake[phase as usize][place..].as_ptr().cast_mut()
+        (&raw const self.world().updates.wake[phase as usize][place]).cast_mut()
     }
     fn next_ptr(&self, phase: u8, place: usize, i: usize) -> *mut u32 {
         (&raw const self.world().updates.of[phase as usize][place][i].1).cast_mut()

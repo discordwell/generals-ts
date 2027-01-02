@@ -1,9 +1,11 @@
 //! References that are numbers.
 
 use crate::class::{Class, Is};
+use std::cell::RefCell;
 use std::fmt;
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
+use std::sync::OnceLock;
 use xfer::State;
 
 /// The upper bits of a reference say which class the row is of, the lower ones where it lies among those of its class.
@@ -57,11 +59,28 @@ impl<T> Idx<T> {
         const { assert!(H::FINAL, "a class with others below it: ask `w.is::<Class>(it)`") }
         (self.class() == H::NUMBER).then_some(Idx(self.0, PhantomData))
     }
+    /// Whoever knows of what class the row is. He is asked all the same: a state from others may have another row there than the rules would ever give, and a row of another class is no place to write to.
     #[doc(hidden)]
     #[inline(always)]
-    pub fn cast<H>(self) -> Idx<H> {
+    pub fn cast<H: Class>(self) -> Idx<H> {
+        if self.class() != H::NUMBER && (H::FINAL || !isBelow(self.class(), H::NUMBER)) {
+            isAnother(H::NAME)
+        }
         Idx(self.0, PhantomData)
     }
+}
+/// The classes above each that a world has known.
+static ABOVE: [OnceLock<&'static [u16]>; CLASSES] = [const { OnceLock::new() }; CLASSES];
+pub(crate) fn knows(class: u16, above: &'static [u16]) {
+    ABOVE[class as usize].get_or_init(|| above);
+}
+fn isBelow(class: u16, above: u16) -> bool {
+    ABOVE[class as usize].get().is_some_and(|all| all.contains(&above))
+}
+#[cold]
+#[inline(never)]
+fn isAnother(name: &str) -> ! {
+    panic!("a row that is no {name}")
 }
 impl<T> Mine<T> {
     #[inline(always)]
@@ -82,7 +101,6 @@ impl<T> Mine<T> {
     #[doc(hidden)]
     #[inline(always)]
     pub fn cast<H: Class + Is<T>>(self) -> Mine<H> {
-        debug_assert!(!H::FINAL || self.0.class() == H::NUMBER);
         Mine(self.0.cast())
     }
 }
@@ -162,7 +180,18 @@ impl<T: Pointed> xfer::Saved for Idx<T> {
         Ok(())
     }
 }
-impl<T> State for Idx<T> {
+thread_local! {
+    /// What a state has brought since `heed`: each reference as it came, and the class of which its row has to be.
+    static HEEDED: RefCell<Option<Vec<(u32, u16)>>> = const { RefCell::new(None) };
+}
+/// From now on every reference that is read on this thread is written down, until `heeded` asks for them.
+pub(crate) fn heed() {
+    HEEDED.set(Some(Vec::new()))
+}
+pub(crate) fn heeded() -> Vec<(u32, u16)> {
+    HEEDED.take().unwrap_or_default()
+}
+impl<T: Class> State for Idx<T> {
     fn put(&self, to: &mut Vec<u8>) {
         self.bits().put(to)
     }
@@ -174,6 +203,7 @@ impl<T> State for Idx<T> {
         let mut bits = 0u32;
         bits.take(from)?;
         *self = Self::of_bits(bits).ok_or(xfer::Error("STATE_REFERENCE"))?;
+        HEEDED.with_borrow_mut(|all| all.iter_mut().for_each(|all| all.push((bits, T::NUMBER))));
         Ok(())
     }
 }
