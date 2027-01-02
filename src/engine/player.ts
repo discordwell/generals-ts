@@ -497,8 +497,12 @@ export class Player extends Snapshot {
   init(pt: PlayerTemplate | null): void {
     this.m_skillPointsModifier = 1
     this.m_attackedFrame = 0
-    // The original leaves it to initFromDict, where the neutral player never comes: whoever had hit something neutral in the match before had that still, and who opened the page for this match had not.
-    if (isNetworkGame()) this.m_attackedBy.fill(0)
+    // The original leaves these to initFromDict, where the neutral player never comes, and which asks for the place before it knows the new one: whoever had played before had other ones than who opened the page for this match.
+    if (isNetworkGame()) {
+      this.m_attackedBy.fill(0)
+      this.m_playerRelations.m_map.clear()
+      this.m_mpStartIndex = 0
+    }
 
     this.m_isPreorder = false
     this.m_isPlayerDead = false
@@ -818,7 +822,7 @@ export class Player extends Snapshot {
       if (d.getBool(TheKey_playerIsPreorder.key(), exists)) this.m_isPreorder = true
       if (sides.getNumSkirmishSides() > 0) {
         // Human player gets scripts from CIVILIAN player.
-        // m_mpStartIndex is still the one of the game before.
+        // m_mpStartIndex is still the one of the game before, but 0 in a game over a network.
         const mySide = 'Civilian', number = numberOfPlace(this.m_mpStartIndex)
         let i: number
         let found = false

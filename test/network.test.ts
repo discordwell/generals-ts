@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { type AIGroup, CommandList, Coord3D, G, type GameInfo, GameMessage, GameMessage_Type, MSG_HAND_BACK, Network, Player as PlayerOfGame, type Player, orderFromBytes, orderToBytes, PhysicsBehavior, ScriptEngine, ScriptEngine_TFade, Squad } from '../src/engine/all.ts'
+import { type AIGroup, CommandList, Coord3D, G, type GameInfo, GameMessage, GameMessage_Type, MSG_HAND_BACK, Network, Player as PlayerOfGame, type Player, Relationship, orderFromBytes, orderToBytes, PhysicsBehavior, ScriptEngine, ScriptEngine_TFade, Squad } from '../src/engine/all.ts'
 import type { FrameEntry, Line } from '../src/net/line.ts'
 
 const { TheCommandList, ThePlayerList, TheNameKeyGenerator } = G
@@ -137,15 +137,20 @@ test('whoever chooses the same units again and again has them once, and his orde
   G.TheGameLogic = TheGameLogic
 })
 
-test('whoever has hit something neutral in the match before has not when the next one begins', () => {
+test('what the game before has left with the neutral player is gone when a match over a network begins', () => {
   const { TheNetwork, TheRankInfoStore } = G
   Object.assign(G, { TheNetwork: {}, TheRankInfoStore: { getRankInfo: () => null } })
-  const neutral = new PlayerOfGame(0)
+  const neutral = new PlayerOfGame(0), other = new PlayerOfGame(3)
   neutral.m_attackedBy[3] = 1
+  neutral.setPlayerRelationship(other, Relationship.ENEMIES)
+  neutral.m_mpStartIndex = 5
   try {
     neutral.init(null)
   } finally {
     Object.assign(G, { TheNetwork, TheRankInfoStore })
   }
   assert.equal(neutral.getAttackedBy(3), false)
+  assert.deepEqual([...neutral.m_playerRelations.m_map], [[0, Relationship.ALLIES]])
+  assert.equal(neutral.getEnemies(), 0)
+  assert.equal(neutral.getMpStartIndex(), 0)
 })

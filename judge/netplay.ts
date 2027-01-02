@@ -27,6 +27,7 @@ import type { XferJudge } from './dump.ts'
 import { line as connection, runRelay, World } from './lines.ts'
 import { XferNetwork } from './netdump.ts'
 import { buttonsOf, mapFor, messageOf, nonsense, Person, worldNow } from './people.ts'
+import { start } from './start.ts'
 import { giveView, updateView } from './view.ts'
 
 /** The machine of a player: all of it that must make no difference. */
@@ -37,7 +38,7 @@ interface Seat {
   client?: number
   /** The least detail, a slow machine and no sound. */
   isPoor?: boolean
-  /** Has played another game before, and the engine goes on from there: playAnother. */
+  /** Has played other games before, and the engine goes on from there: playOthers. */
   isSecond?: boolean
   /** Plays the recording of this seat, and no stream. */
   recording?: string
@@ -152,12 +153,20 @@ function otherRules(): string {
   return text.join('\r\n')
 }
 
-/** Another game before this one: on another map, with other rules, and with a sabotage at its end. Nothing of it may be left. */
-function playAnother(): void {
+/** A mission alone, and then another match: on another map, from other places, with other rules, and with a sabotage at its end. Nothing of them may be left. */
+function playOthers(): void {
   const draws = RandomValue.TheJudgeLogicDraws, other = map === 'alpine assault' ? 'desert fury' : 'alpine assault'
   XferDisk.files.set(`maps\\${other}\\map.ini`, Buffer.from(otherRules(), 'latin1'))
   const line = new OwnLine(0, null), logic = G.TheGameLogic!
-  startNetworkGame(gameOf(settings().replace(/SD=\d+/, `SD=${seed + 1}`).replace(`maps/${map}`, `maps/${other}`).replace(/;S=.*$/, ';S=HA,0,0,TT,0,-1,0,-1,1:HB,0,0,TT,1,-1,1,-1,1:X:X:X:X:X:X:;')), 0, line)
+  const missions = G.TheCampaignManager!.m_campaignList.flatMap(({ m_name, m_missions }) => m_missions.map(mission => `mission ${m_name} ${mission.m_name}`))
+  start(missions[seed % missions.length]!)
+  for (let rounds = 0; rounds < 300; rounds++) {
+    G.TheGameClient!.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    logic.UPDATE()
+  }
+  G.TheChallengeGenerals?.setCurrentPlayerTemplateNum(0) // Only the menus and a saved game know whom somebody has chosen last.
+  startNetworkGame(gameOf(settings().replace(/SD=\d+/, `SD=${seed + 1}`).replace(`maps/${map}`, `maps/${other}`).replace(/;S=.*$/, ';S=HA,0,0,TT,0,-1,1,-1,1:HB,0,0,TT,1,-1,0,-1,1:X:X:X:X:X:X:;')), 0, line)
   const speak = peopleSay([['H'], ['H']], new Dice(seed + 7), (slot, bytes) => line.say({ slot, bytes }))
   while (logic.isInGame() || logic.getFrame() === 0) {
     if (logic.getFrame() === 1500) {
@@ -427,7 +436,7 @@ function sit(seat: Seat): void {
     Object.assign(G.TheGameLODManager!, { m_slowDeathScale: 0.5, m_dynamicDebrisSkipMask: 1 })
     G.TheAudio!.setOn(false, AudioAffect.AudioAffect_All)
   }
-  if (seat.isSecond) playAnother()
+  if (seat.isSecond) playOthers()
   if (Number(values.cheat)) watch()
   if (seat.recording) {
     const dump = new XferNetwork(textFile(join(out, `${seat.name}.txt`)), values.detail, Number(values.every))

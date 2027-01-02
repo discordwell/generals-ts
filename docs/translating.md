@@ -58,7 +58,7 @@ Everything else is as in the original, its faults too: a comment says where one 
 - In the first game the buttons of the control bar act when the mouse goes down, as Zero Hour's do (`ControlBar.init`). A click was lost when the bar was laid out anew before the mouse went up.
 - What the control bar asks leaves the logic as it is. In the original it starts the timer of a special power that all buildings share (`Player.getOrStartSpecialPowerReadyFrame`), puts down that a weapon is ready again (`Weapon.getStatus`) and
   counts on the numbers of what is built (`requestUniqueUnitID`), so two players' machines differed in that.
-- A game over a network begins with the rules of the files, and without a sabotage from the game before or the memory of who had hit something neutral in it (`mapchanges.ts`, `Energy.init`, `Player.init`). In the original what a `map.ini` changes of upgrades, armor, sides, creation lists, bonuses and some more
+- A game over a network begins with the rules of the files, and without a sabotage from the game before or what the neutral player remembers of it: who had hit him and whom he was told to like (`mapchanges.ts`, `Energy.init`, `Player.init`). In the original what a `map.ini` changes of upgrades, armor, sides, creation lists, bonuses and some more
   stays for all games after it, and so it does here in a game of one player.
 - In a game over a network a building in which somebody hides counts as occupied on all machines when its occupants are put to their places anew (`OpenContain.monitorConditionChanges`). In the original only who knows of him does it then.
 - What the logic says to itself, such as its checksum, reaches it before the next frame, also when several frames run in one round (`GameEngine.updateLogic`).
