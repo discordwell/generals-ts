@@ -66,6 +66,8 @@ fields! {
         m_desiredGatherers: i32, save;
         m_priorityBuild: bool, save;
         m_currentGatherers: i32, save(since 2);
+        /// Not of its list, but put there to be built once
+        m_isExtra: bool, state;
     }
 }
 /// m_numRebuilds of what is built again for ever

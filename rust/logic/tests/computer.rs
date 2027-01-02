@@ -1033,7 +1033,9 @@ fn among_many_a_place_where_nobody_can_build_holds_up_nothing() {
         let isNext = |s: &Skirmish| s.w[me].m_pBuildList.iter().any(|info| info.m_location == at && info.m_priorityBuild);
         assert!(isNext(&s));
         (0..4 * 60 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
-        assert_eq!(isNext(&s), count == 8, "{count} players: {}", s.says())
+        assert_eq!(isNext(&s), count == 8, "{count} players: {}", s.says());
+        // In a war of three hours 7,300 such places stood in the list of one, and each was looked at every two seconds.
+        assert_eq!(s.w[me].m_pBuildList.iter().any(|info| info.m_location == at), count == 8, "{count} players")
     }
 }
 

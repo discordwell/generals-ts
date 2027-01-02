@@ -175,7 +175,9 @@ impl AIPlayer {
             let m_since = w[this].m_income.m_unbegun.iter().find(|it| it.m_at == m_at).map_or(now, |it| it.m_since);
             if m_since + patience > now { waits.push(Spot { m_at, m_since }) } else { w[player].m_pBuildList[i].m_priorityBuild = false }
         }
-        w[this].m_income.m_unbegun = waits
+        w[this].m_income.m_unbegun = waits;
+        // What was to be built once and has fallen or comes no more goes from the list, which would grow for as long as somebody is strong: after three hours one had 7,300 such places, and looked at each of them every two seconds.
+        w[player].m_pBuildList.retain(|info| !info.m_isExtra || info.m_priorityBuild || info.m_objectID != ObjectID::INVALID_ID)
     }
 
     /// Its scripts want few teams at a time, and late in a war it earns more than these cost. So while money lies there and a factory does nothing it makes a team that fights, whatever its scripts say: of two that it could make the dearer one. False: there is none.

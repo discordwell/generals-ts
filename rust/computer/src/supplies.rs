@@ -337,6 +337,7 @@ impl AIPlayer {
             m_angle: angle,
             m_priorityBuild: true,
             m_numRebuilds: 1,
+            m_isExtra: true,
             ..Default::default()
         };
         let player = w[this].m_player;
