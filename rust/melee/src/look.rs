@@ -110,7 +110,11 @@ impl<T: Write> Look<T> {
                 base.y
             );
         }
-        look.say(&(text + "]}"));
+        let oil = look.ask(w, |w| {
+            let pays = |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_TECH_BUILDING) && computer::earns(w, w[*obj].m_template) > 0.0;
+            allObjects(w).filter(pays).map(|obj| w[obj].getPosition()).map(|at| format!("{:.0},{:.0}", at.x, at.y)).collect::<Vec<_>>().join(",")
+        });
+        look.say(&format!("{text}],\"pays\":[{oil}]}}"));
         if let Some(player) = look.whoseTeams {
             let player = w.the::<PlayerList>().getNthPlayer(player);
             let lines = look.ask(w, |w| kindsOfTeams(w, player));

@@ -1,4 +1,4 @@
-//! How somebody falls: every ten seconds what each has, who is after him with how much, who stands before his base and how much of that he sees, and each thing that has fallen, by whose shot. `falls=yes` says it, and tools/falls.ts tells it.
+//! How somebody falls: every ten seconds what each has, who is after him with how much, who stands before his base and how much of that he sees, and each thing that has fallen, by whose shot. `falls=yes` says it, and `node judge/melee.ts --falls 20` tells it.
 
 use computer::{AISkirmishPlayerWar, isFighter, knows, skirmishAI};
 use enums::*;
@@ -107,6 +107,15 @@ fn note(w: &W, index: u8, all: &mut BTreeMap<ObjectID, There>) {
         }
     }
 }
+/// Of each thing that he has how many, once a minute
+fn hasOf(w: &W, player: Idx<Player>) -> String {
+    let mut all = BTreeMap::<String, u32>::new();
+    if w.getFrame().is_multiple_of(60 * w.steps()) {
+        let isOne = |obj: &Obj| !w[*obj].isEffectivelyDead() && kindOf(w, *obj).is_some();
+        Player::objects(w, player).filter(isOne).for_each(|obj| *all.entry(nameOf(w, obj)).or_default() += 1)
+    }
+    format!("{{{}}}", all.iter().map(|(name, many)| format!("\"{name}\":{many}")).collect::<Vec<_>>().join(","))
+}
 fn pulseOf(w: &W, index: u8, alive: Players, fallen: &BTreeMap<(u8, char, String, u8, String, bool), (u32, Real)>) -> String {
     let player = playerOf(w, index);
     let base = baseOf(w, player);
@@ -150,10 +159,11 @@ fn pulseOf(w: &W, index: u8, alive: Players, fallen: &BTreeMap<(u8, char, String
     let ready = skirmishAI(w, player).map_or(0.0, |ai| AISkirmishPlayer::atHome(w, ai).iter().map(|obj| costOf(w, *obj)).sum());
     let (money, earned) = (w[player].m_money.countMoney(), w[player].m_scoreKeeper.m_totalMoneyEarned);
     let mut text = format!(
-        "{{\"player\":{index},\"money\":{money},\"earned\":{earned},\"home\":{home:.0},\"ready\":{ready:.0},\"away\":{away:.0},\"guns\":{guns:.0},\"planes\":{planes:.0},\"works\":{works},\"buildings\":{buildings},\"danger\":{danger:.0},\"seen\":{seen:.0},\"hunters\":[{}],\"against\":[{}],\"armies\":[{}],\"fell\":[",
+        "{{\"player\":{index},\"money\":{money},\"earned\":{earned},\"home\":{home:.0},\"ready\":{ready:.0},\"away\":{away:.0},\"guns\":{guns:.0},\"planes\":{planes:.0},\"works\":{works},\"buildings\":{buildings},\"danger\":{danger:.0},\"seen\":{seen:.0},\"hunters\":[{}],\"against\":[{}],\"armies\":[{}],\"has\":{},\"fell\":[",
         hunters.join(","),
         against.join(","),
-        armies.join(",")
+        armies.join(","),
+        hasOf(w, player)
     );
     let mut isFirst = true;
     for ((owner, kind, name, by, with, isHome), (many, cost)) in fallen.iter().filter(|(key, _)| key.0 == index) {

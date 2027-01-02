@@ -7,6 +7,8 @@
  *       --long             a line for each player at the end and every ten minutes
  *       --ground FILE.png  pictures too, one for two minutes: node tools/maps.ts meridian --check --picture FOLDER makes the ground. A line goes from each attacker to his victim: thin to the one he has chosen, thick to those whom he hits
  *       --every 2          so many minutes from picture to picture
+ *       --falls 20         how each level stands from minute to minute, and how the first twenty who fell did so, each half minute of it: what he had, who was after him with how much, who stood before his doors, and what fell by whose shot. Of games
+ *                          that were played with `-- falls=yes`
  *       --maps FOLDER      other maps of ours than those of this repository, as `node tools/maps.ts --to` has made them
  *   node judge/melee.ts --same FOLDER,FOLDER        games that two builds have played with `-- sums=yes`: in which minute the first one parts from the second. What is meant for more than eight players leaves those of eight as they were, to the last bit. --but AISkirmishPlayer: what has got a new field
  *
@@ -24,7 +26,7 @@ const own = process.argv.indexOf('--'), passed = own < 0 ? [] : process.argv.sli
 const { values, positionals: [game] } = parseArgs({
   args: process.argv.slice(2, own < 0 ? undefined : own), allowPositionals: true, options: {
     map: { type: 'string', default: 'Meridian' }, count: { type: 'string', default: '8' }, seeds: { type: 'string', default: '1' }, to: { type: 'string', default: '.' }, levels: { type: 'string', default: 'MH' }, sides: { type: 'string', default: '-1' },
-    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, maps: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, starts: { type: 'boolean', default: false }, ground: { type: 'string' }, every: { type: 'string', default: '2' },
+    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, maps: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, starts: { type: 'boolean', default: false }, ground: { type: 'string' }, falls: { type: 'string' }, every: { type: 'string', default: '2' },
   },
 })
 
@@ -44,7 +46,13 @@ type Line =
   | { what: 'superweapon'; frame: number; player: number; name: string }
   | { what: 'strike'; frame: number; player: number; name: string; on: number | null; waited: number }
   | { what: 'end'; frame: number; left: number[] }
+  | { what: 'pulse'; frame: number; players: Pulse[] }
   | { what: 'sum'; frame: number; sums: Record<string, string> }
+/** What rust/melee/src/falls.rs says every ten seconds of each: what stands at home and away, in money, who is after him, whose armies go against him with how much, and what has fallen: b building, g gun, w who works, p plane, s soldier */
+interface Pulse {
+  player: number; money: number; earned: number; home: number; away: number; guns: number; planes: number; works: number; buildings: number; danger: number; seen: number; hunters: number[]; against: [number, number][]; armies: [number, number, number][]
+  fell: [kind: string, name: string, many: number, cost: number, by: number, with: string, atHome: 0 | 1][]
+}
 interface Game { name: string; steps: number; who: Map<number, Who>; lines: Line[]; minutes: Minute[] }
 
 const only = <K extends Line['what']>({ lines }: Game, what: K): Extract<Line, { what: K }>[] => lines.filter((line): line is Extract<Line, { what: K }> => line.what === what)
@@ -138,6 +146,42 @@ function starts(games: Game[]): void {
     [place, it.wins, mean(it.order).toFixed(1), mean(it.earned).toFixed(1), error(it.earned).toFixed(1), mean(it.centers).toFixed(1), mean(it.derricks).toFixed(1), mean(it.hunters).toFixed(1)])])}`)
 }
 
+/** How each level stands beside the others in the same wars */
+function levels(games: Game[]): void {
+  const rows: (string | number)[][] = [['min', 'level', 'alive of 100', 'of all buildings', 'of all that is earned', 'soldiers at home', 'away', 'guns', 'buildings', 'before its doors', 'hunted by', 'armies against it']]
+  for (const minute of [1, 2, 3, 4, 6, 8, 10, 15, 20, 30, 40, 50, 60]) {
+    const all = games.flatMap(game => only(game, 'pulse').filter(({ frame }) => frame === minute * 60 * game.steps).map(({ players }) => ({ game, players }))), has = (of: (it: Pulse) => number): number => sum(all.flatMap(({ players }) => players.map(of)))
+    for (const level of [3, 2, 1, 0]) {
+      const begun = sum(all.map(({ game }) => [...game.who.values()].filter(who => who.level === level).length)), own = all.flatMap(({ game, players }) => players.filter(({ player }) => game.who.get(player)!.level === level))
+      const mean = (of: (it: Pulse) => number): string => (sum(own.map(of)) / own.length).toFixed(0)
+      if (begun) rows.push([minute, 'EMHB'[level]!, share(own.length, begun), share(sum(own.map(it => it.buildings)), has(it => it.buildings)), share(sum(own.map(it => it.earned)), has(it => it.earned)), ...own.length ? [mean(it => it.home), mean(it => it.away), mean(it => it.guns),
+        mean(it => it.buildings), mean(it => it.danger), (sum(own.map(it => it.hunters.length)) / own.length).toFixed(1), mean(it => sum(it.against.map(([, worth]) => worth)))] : Array<string>(7).fill('-')])
+    }
+  }
+  console.log(`\n== how the levels stand, ${games.length} games\n${table(rows)}`)
+}
+/** How each of the first who fell did so */
+function falls(game: Game, left: number): number {
+  const pulses = only(game, 'pulse'), level = (player: number): string => 'EMHB'[game.who.get(player)?.level ?? 9] ?? ''
+  for (const { frame, player, by } of only(game, 'out').slice(0, left)) {
+    left--
+    console.log(`\n${game.name}: ${named(game, player)}${level(player)} fell after ${minutesOf(game, frame).toFixed(1)} min, hit at the end by ${Object.keys(by).map(who => `${named(game, Number(who))}${level(Number(who))}`).join(', ')}`)
+    const mine = pulses.flatMap(({ frame, players }) => players.filter(it => it.player === player).map(it => ({ frame, ...it })))
+    const rows: (string | number)[][] = [['min', 'money', 'earned', 'home', 'away', 'guns', 'planes', 'work', 'buildings', 'before its doors', 'against it', 'fell', 'by']]
+    for (let i = 2; i < mine.length; i += 3) {
+      const it = mine[i]!, fell = new Map<string, number>(), from = new Map<number, number>()
+      for (const { fell: all } of mine.slice(i - 2, i + 1)) for (const [kind, , , cost, who, , atHome] of all) {
+        fell.set(kind + (atHome ? '' : ' away'), (fell.get(kind + (atHome ? '' : ' away')) ?? 0) + cost)
+        from.set(who, (from.get(who) ?? 0) + cost)
+      }
+      rows.push([minutesOf(game, it.frame).toFixed(1), it.money, it.earned, it.home, it.away, it.guns, it.planes, it.works, it.buildings, it.danger, it.against.map(([who, worth]) => `${who}${level(who)}:${worth}`).join(' ') || '-', [...fell].map(([kind, cost]) => `${kind}:${cost}`).join(' ') || '-',
+        [...from].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([who, cost]) => `${who || 'nobody'}${level(who)}:${cost}`).join(' ') || '-'])
+    }
+    console.log(table(rows))
+  }
+  return left
+}
+
 // ---- pictures
 
 type Colour = [number, number, number]
@@ -213,5 +257,6 @@ for (const one of games) {
   if (!values.starts) tell(one)
   if (values.ground) pictures(one, values.ground)
 }
+if (values.falls) { levels(games); games.reduce((left, game) => falls(game, left), Number(values.falls)) }
 if (values.starts) starts(games)
 else if (games.length) compare(games)
