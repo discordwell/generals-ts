@@ -275,6 +275,9 @@ export class Robot {
     return true
   }
 
+  /** Whether a click or a key was lost on its way to the game, or the game made nothing of it. */
+  private async cameIn(): Promise<string> { return this.ask(() => eyes.letters(6), null) }
+
   fault(what: string, details = ''): void {
     const known = this.faults.get(what)
     if (known) return void known.count++
@@ -700,7 +703,7 @@ export class Robot {
         await this.cancel()
         return false
       }
-      if (pressed.mine.some(({ id }) => id === builder.id)) this.fault('a button to build does nothing', `${button.thing} of ${who(builder)}, money ${pressed.money}, now ${pressed.mine.filter(({ isSelected }) => isSelected).map(who).join(', ')}; the button ${JSON.stringify(pressed.buttons.find(({ thing }) => thing === button.thing) ?? 'is gone')}, before ${button.x},${button.y} for ${button.cost}; waits for a place: ${pressed.pendingPlace || 'nothing'}, command: ${pressed.pendingCommand || 'none'}; chosen anew at ${await this.ask(() => Engine.G.TheInGameUI!.m_frameSelectionChanged, null)}, now ${pressed.frame}`)
+      if (pressed.mine.some(({ id }) => id === builder.id)) this.fault('a button to build does nothing', `${button.thing} of ${who(builder)}, money ${pressed.money}, now ${pressed.mine.filter(({ isSelected }) => isSelected).map(who).join(', ')}; the button ${JSON.stringify(pressed.buttons.find(({ thing }) => thing === button.thing) ?? 'is gone')}, before ${button.x},${button.y} for ${button.cost}; waits for a place: ${pressed.pendingPlace || 'nothing'}, command: ${pressed.pendingCommand || 'none'}; chosen anew at ${await this.ask(() => Engine.G.TheInGameUI!.m_frameSelectionChanged, null)}, now ${pressed.frame}; came in: ${await this.cameIn()}`)
       this.refuse(button.thing, 2000)
       return false
     }
@@ -844,7 +847,7 @@ export class Robot {
     const selected = seen.mine.filter(({ isSelected }) => isSelected)
     if (selected.length === 0) {
       const alive = this.army(seen).filter(({ id }) => army.some(other => other.id === id))
-      if (!isGroup && alive.length > 0 && !(await this.comesLate('the key for all units', now => now.mine.some(({ isSelected }) => isSelected)))) this.fault('the key for all units selects nobody', alive.map(who).join(', '))
+      if (!isGroup && alive.length > 0 && !(await this.comesLate('the key for all units', now => now.mine.some(({ isSelected }) => isSelected)))) this.fault('the key for all units selects nobody', `${alive.map(who).join(', ')}; came in: ${await this.cameIn()}`)
       this.lastAttack = now.frame
       return false
     }

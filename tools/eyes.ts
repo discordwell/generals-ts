@@ -214,6 +214,15 @@ export function makeEyes() {
 
   /** What there was for eyes and ears since the last question, by name, with how often: a sound of whoever it was, a word of the base, an effect, smoke and fire, a mark on the radar, a number that rises. */
   const witnessed: Record<'heard' | 'said' | 'shown' | 'smokes' | 'marked', Map<string, number>> = { heard: new Map(), said: new Map(), shown: new Map(), smokes: new Map(), marked: new Map() }
+  /** What came in lately by keys and mouse, and what the game made of it: letters of its stream, but for where the mouse goes. */
+  const letters: { frame: number; at: number; name: string }[] = [], letterNames = new Map<number, string>(Object.entries(Engine.GameMessage_Type).map(([name, value]) => [Number(value), name.replace(/^MSG_/, '')]))
+  const stream = G.TheMessageStream!, append = stream.appendMessage_GameMessage_Type
+  stream.appendMessage_GameMessage_Type = type => {
+    const name = letterNames.get(type) ?? String(type)
+    if (!/POSITION|FRAME_TICK|_HINT$|REPLAY_CAMERA/.test(name)) letters.push({ frame: G.TheGameLogic!.getFrame(), at: performance.now(), name })
+    if (letters.length > 100) letters.shift()
+    return append.call(stream, type)
+  }
   const witness = (kind: keyof typeof witnessed, name: string): void => void witnessed[kind].set(name, (witnessed[kind].get(name) ?? 0) + 1)
   /** Before each call of a function that does it. */
   const beside = <T extends object, K extends keyof T>(owner: T, name: K, look: (...given: T[K] extends (...given: infer A) => unknown ? A : never) => void): void => {
@@ -678,6 +687,8 @@ export function makeEyes() {
       // one whose frames take 3 ms scrolls for ten times as many of them: two engines that are held beside each other would not have met the same player.
       G.TheFramePacer!.isCoupled = () => true
     },
+    /** The letters of the last seconds, each with its frame, as `letters` has them. */
+    letters: (seconds: number): string => letters.filter(({ at }) => at > performance.now() - 1000 * seconds).map(({ frame, name }) => `${frame} ${name}`).join(', '),
     /** How many pictures the robot has waited for, and how many there were. */
     waited: () => waited,
   }
