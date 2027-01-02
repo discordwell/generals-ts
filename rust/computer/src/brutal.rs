@@ -88,7 +88,7 @@ impl AISkirmishPlayer {
     // ---- what its money is for
 
     /// What it has in hand, without what is put aside for something that earns
-    fn purse(w: &W, this: Idx<AISkirmishPlayer>) -> u32 {
+    pub(crate) fn purse(w: &W, this: Idx<AISkirmishPlayer>) -> u32 {
         w[w[this].m_player].m_money.countMoney().saturating_sub(AIPlayer::putAside(w, this.up()))
     }
 
@@ -131,8 +131,8 @@ impl AISkirmishPlayer {
         };
         // The first buildings come before all shares.
         let isSafe = shares[Purse::Income as usize] > 0.0;
-        let oil = if isSafe { Self::wantOfOil(w, this, &standing) } else { None };
-        if let Some(buy) = oil {
+        let oil = || if isSafe && !isManyPlayers(w) { Self::wantOfOil(w, this, &standing) } else { None };
+        if let Some(buy) = Self::wantAmongMany(w, this, &standing, isSafe).or_else(oil) {
             Some((Purse::Income, buy))
         } else if isSafe && Self::missingGatherers(w, this) > 0 && AIPlayer::findMaker(w, this.up(), KindOfType::KINDOF_HARVESTER, false).is_some() {
             // Each who gathers has brought what he has cost after a minute or two.
@@ -160,13 +160,9 @@ impl AISkirmishPlayer {
         let isAtHome = |it: &&Obj| distSqr(w[**it].getPosition(), &base) < 1200.0 * 1200.0;
         let has: Real = Self::soldiers(w, w[this].m_player).iter().chain(guns).filter(isAtHome).map(|it| costOf(w, *it)).sum();
         // Among many the next base is so near that those who stand in it would be an alarm that never ends.
-        let (danger, alarm) = if isManyPlayers(w) {
-            (Self::mightOfInvaders(w, this, 1200.0), ways::MANY_ALARM())
-        } else {
-            (Self::mightAround(w, this, &base, 1200.0), ways::ALARM())
-        };
+        let danger = if isManyPlayers(w) { Self::mightOfInvaders(w, this, 1200.0) } else { Self::mightAround(w, this, &base, 1200.0) };
         let wise = within(ways::WISE() * (minutes - ways::WISE_FROM()), 0.0, 12000.0);
-        if has < danger * alarm {
+        if has < danger * ways::ALARM() {
             return [0.0, 1.0, 0.0];
         }
         // At first nobody comes: nothing but what earns and what one needs for the rest.
@@ -177,7 +173,7 @@ impl AISkirmishPlayer {
             return [ways::LOW_INCOME(), 1.0, ways::LOW_BASE()];
         }
         let income = if minutes < ways::EARLY() { ways::INCOME_EARLY() } else { ways::INCOME() };
-        [income, ways::ARMY() + ways::ARMY_LATER() * minutes, ways::BASE()]
+        [income + ways::INCOME_LATER() * minutes, ways::ARMY() + ways::ARMY_LATER() * minutes, ways::BASE()]
     }
     /// The buildings without which nothing goes, in this order, as soon as each can be had. Vehicles cost much, so their factory comes when somebody gathers and the first soldiers are there.
     fn opening(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<Buy> {
@@ -222,6 +218,9 @@ impl AISkirmishPlayer {
             && let Some(buy) = Self::buildingOf(w, this, K::KINDOF_FS_SUPPLY_CENTER, standing)
         {
             return Some(buy);
+        }
+        if isManyPlayers(w) {
+            return Self::wantOfWealth(w, this, standing);
         }
         for kind in [K::KINDOF_FS_SUPPLY_DROPZONE, K::KINDOF_FS_BLACK_MARKET, K::KINDOF_FS_INTERNET_CENTER] {
             if count(kind) < ways::MARKETS() as usize
@@ -268,9 +267,11 @@ impl AISkirmishPlayer {
         if let Some((factory, thing)) = Self::finderToTrain(w, this, standing) {
             return Some(Buy::Soldier(factory, thing));
         }
-        let (each, from, most, men) = Self::waysOfGuns(w);
-        if (guns as Real) < within(each * (minutes - from), 0.0, most)
-            && soldiers as Real >= men * guns as Real
+        if let Some(buy) = Self::wantOfCrew(w, this, standing) {
+            return Some(buy);
+        }
+        if (guns as Real) < within(ways::GUARDS() * (minutes - ways::GUARDS_FROM()), 0.0, ways::MOST_GUARDS())
+            && soldiers as Real >= ways::MEN_FOR_A_GUN() * guns as Real
             && let Some(buy) = Self::buildingOf(w, this, KindOfType::KINDOF_FS_BASE_DEFENSE, standing)
         {
             return Some(buy);
@@ -328,17 +329,22 @@ impl AISkirmishPlayer {
         None
     }
     /// A building of this kind, or the power that it needs. None: it cannot be had now, or enough are being built.
-    fn buildingOf(w: &Now, this: Idx<AISkirmishPlayer>, kind: KindOfType, standing: &[Obj]) -> Option<Buy> {
+    pub(crate) fn buildingOf(w: &Now, this: Idx<AISkirmishPlayer>, kind: KindOfType, standing: &[Obj]) -> Option<Buy> {
+        let thing = Self::buildable(w, this, kind)?;
+        Self::siteOf(w, this, thing, kind, standing)
+    }
+    /// The same for this very thing, whatever else is of its kind
+    pub(crate) fn siteOf(w: &Now, this: Idx<AISkirmishPlayer>, thing: ThingTemplateRef, kind: KindOfType, standing: &[Obj]) -> Option<Buy> {
         let player = w[this].m_player;
         let isSite = |it: &&Obj| hasStatus(w, **it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
-        if standing.iter().filter(isSite).count() >= SITES || !Self::hasFreeDozer(w, this) {
+        let sites = SITES + if isManyPlayers(w) { (Self::purse(w, this) as Real / (4.0 * ways::MANY_IDLE())) as usize } else { 0 };
+        if standing.iter().filter(isSite).count() >= sites || !Self::hasFreeDozer(w, this) {
             return None;
         }
         let isVain = |kind: KindOfType| w[this].m_brutal.m_vain.iter().any(|it| it.m_kind == kind.0);
         if isVain(kind) {
             return None;
         }
-        let thing = Self::buildable(w, this, kind)?;
         let (energy, uses) = (&w[player].m_energy, rules(w).thing(thing).m_energyProduction);
         // What is being built will need some too, and a plant that is being built will give some.
         let soon: i32 = standing.iter().filter(isSite).map(|it| rules(w).thing(w[*it].m_template).m_energyProduction).sum();
@@ -585,7 +591,7 @@ impl AISkirmishPlayer {
         let isReady = |it: &&Obj| ProductionUpdate::of(w, **it).is_some() && !hasStatus(w, **it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
         standing.iter().filter(isReady).map(|it| (*it, trains(*it))).filter(|(_, things)| !things.is_empty()).collect()
     }
-    fn kindsOf(trainers: &[(Obj, Vec<ThingTemplateRef>)]) -> Vec<ThingTemplateRef> {
+    pub(crate) fn kindsOf(trainers: &[(Obj, Vec<ThingTemplateRef>)]) -> Vec<ThingTemplateRef> {
         let mut kinds: Vec<ThingTemplateRef> = Vec::new();
         for &thing in trainers.iter().flat_map(|(_, things)| things) {
             if !kinds.contains(&thing) {

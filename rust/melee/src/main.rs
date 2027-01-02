@@ -1,9 +1,9 @@
 //! Computer players, everybody against everybody, until one is left, and what one has to know to say whether that is a good game: who lives, who is after whom and how far away he is, who shoots at whom, money and where it comes from, who stands
 //! idle, and whose superweapons strike whom. `judge/melee.ts` starts it, and makes tables and pictures of what it says.
 //!
-//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [falls=yes] [deeds=yes] [ways=NAME:1,OTHER:0.5] [deal=yes] [track=FILE] [sweep=FILE] [pro=RULES] [balance=FILE] [keep=FILE] [from=FILE]
+//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [falls=yes] [deeds=yes] [ways=NAME:1,OTHER:0.5] [deal=yes] [allied=2] [track=FILE] [sweep=FILE] [pro=RULES] [balance=FILE] [keep=FILE] [from=FILE]
 //!
-//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `ways` sets numbers of computer/src/ways.rs, by which Brutal plays. `falls=yes` says every ten seconds what one has to know to say why somebody fell. `deal=yes` deals the places evenly, for whoever asks who wins from where. `track=FILE` writes what tools/warmap.ts draws, and `sweep=FILE` beside it which squads search the map for somebody who hides. `pro` has the rules of docs/pro-rules.md.
+//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `ways` sets numbers of computer/src/ways.rs, by which Brutal plays. `falls=yes` says every ten seconds what one has to know to say why somebody fell. `allied=2` lets each two who follow each other in `levels` play together. `deal=yes` deals the places evenly, for whoever asks who wins from where. `track=FILE` writes what tools/warmap.ts draws, and `sweep=FILE` beside it which squads search the map for somebody who hides. `pro` has the rules of docs/pro-rules.md.
 //! `deeds=yes` counts what is done beside driving and shooting: powers, captured houses, planes, bridges, crates, tunnels.
 //! `keep=FILE` writes the whole state every ten minutes, into FILE.10, FILE.20 and so on, and `from=FILE.20` with the same other words goes on from there, in a program with the same rows: so the end of a long war can be tried with other rules without its beginning.
 //! `balance=FILE` is a balance set, as `judge/balance.ts --line` writes it.
@@ -14,7 +14,7 @@ mod look;
 
 use files::FileSystem;
 use look::{Look, squadsOf};
-use object::{Player, PlayerList, REPAIRS, Rules, Shown};
+use object::{AIPlayer, AISkirmishPlayer, Player, PlayerList, REPAIRS, Rules, Shown};
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Instant;
@@ -63,6 +63,7 @@ fn play(words: &[String]) -> Result<(), String> {
         number("cash", 10000)?,
         word("pro").unwrap_or_default(),
         word("deal").is_some(),
+        number("allied", 1)? as usize,
     );
     let settings = start::withBalance(&settings, word("balance"))?;
     let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
@@ -70,6 +71,13 @@ fn play(words: &[String]) -> Result<(), String> {
     let threads = Arc::new(Threads::new(number("threads", 1)? as usize));
     let (mut w, _) = start::startNewGame(rules, &files, &mut game, order, steps, threads)?;
 
+    // N: Hard, without the money that its scripts hand it
+    let levels = word("levels").unwrap_or("MH").as_bytes();
+    for (_, player) in computers(&w).into_iter().enumerate().filter(|(i, _)| levels[i % levels.len()] == b'N') {
+        if let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)) {
+            w.now(player, |w| w[ai].m_isPoor = true)
+        }
+    }
     if let Some(from) = word("from") {
         let state = std::fs::read(from).map_err(|error| format!("{from}: {error}"))?;
         w.take_state(&mut &state[..]).map_err(|error| error.0.to_string())?
@@ -146,7 +154,7 @@ fn play(words: &[String]) -> Result<(), String> {
 /// So many computers, each in no team, with a colour and a place by chance. `sides` and `levels` go round. With `deal` the first places of the map are dealt out evenly: the game puts the second player as far from the first as it can and so on,
 /// so a place has always about the same number in the row, and who is asked first takes the better enemy.
 #[allow(clippy::too_many_arguments)]
-fn settings(map: &str, count: usize, levels: &str, sides: &str, seed: u32, cash: u32, pro: &str, deal: bool) -> String {
+fn settings(map: &str, count: usize, levels: &str, sides: &str, seed: u32, cash: u32, pro: &str, deal: bool, allied: usize) -> String {
     let (mut places, mut chance): (Vec<i32>, u64) = ((0..count as i32).collect(), u64::from(seed) + 1);
     for i in (1..count).rev() {
         chance = chance.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -154,7 +162,19 @@ fn settings(map: &str, count: usize, levels: &str, sides: &str, seed: u32, cash:
     }
     let place = |i: usize| if deal { places[i] } else { -1 };
     let sides: Vec<&str> = sides.split(',').collect();
-    let slot = |i: usize| if i < count { format!("C{},-1,{},{},-1", &levels[i % levels.len()..][..1], sides[i % sides.len()], place(i)) } else { "X".into() };
+    let slot = |i: usize| {
+        if i < count {
+            format!(
+                "C{},-1,{},{},{}",
+                levels[i % levels.len()..][..1].replace('N', "H"),
+                sides[i % sides.len()],
+                place(i),
+                if allied > 1 { (i / allied) as i32 } else { -1 }
+            )
+        } else {
+            "X".into()
+        }
+    };
     let slots: Vec<String> = (0..count.max(start::MAX_SLOTS)).map(slot).collect();
     format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={}:P{pro}:;", slots.join(":"))
 }

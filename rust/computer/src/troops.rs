@@ -3,6 +3,7 @@
 
 use crate::brutal::{costOf, within};
 use crate::known::{isKnownAs, isSeen};
+use crate::many::seatsIn;
 use crate::worth::{fighter, isSoldierKind};
 use crate::*;
 use math::trig::Sqrt;
@@ -150,7 +151,12 @@ impl AISkirmishPlayer {
         // Among more than eight war.rs leads the armies of every computer. Two who lead them would send them to and fro. Who belongs to none stands at home, and defends it.
         if isManyPlayers(w) {
             let home: Vec<Obj> = reserve.iter().copied().filter(|it| !Self::isOut(w, this, *it)).collect();
-            Self::defend(w, this, &home);
+            if !Self::defend(w, this, &home) {
+                // Who has driven somebody off comes back.
+                let base = w[this].m_baseCenter;
+                let far: Vec<Obj> = home.iter().copied().filter(|it| isIdle(w, *it) && !within2D(w[*it].getPosition(), &base, 600.0)).collect();
+                attackMove(w, &far, &front)
+            }
         } else if !Self::defend(w, this, &reserve) {
             // Who comes out of a factory goes to the front and waits there.
             let late: Vec<Obj> = reserve
@@ -189,9 +195,7 @@ impl AISkirmishPlayer {
                 && !hasStatus(w, *it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
                 && w[*it].m_contain.is_some_and(|contain| {
                     // One that is full holds up nobody: the next house gets him.
-                    let room = ContainModuleInterface::getContainMax(w, contain);
-                    ContainModuleInterface::isGarrisonable(w, contain)
-                        && (ContainModuleInterface::getContainCount(w, contain) as i32) < if room > 0 && room < 5 { room } else { 5 }
+                    ContainModuleInterface::isGarrisonable(w, contain) && (ContainModuleInterface::getContainCount(w, contain) as i32) < seatsIn(w, contain)
                 })
         };
         let Some(bunker) = Player::objects(w, player).find(isOne) else { return };
@@ -217,7 +221,7 @@ impl AISkirmishPlayer {
     fn capture(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
         let (player, base, now) = (w[this].m_player, w[this].m_baseCenter, w.getFrame());
         let isMany = isManyPlayers(w);
-        let (most, reach) = if isMany { (ways::MANY_CAPTORS(), ways::MANY_OIL()) } else { (ways::CAPTORS(), ways::OIL()) };
+        let (most, reach) = (ways::CAPTORS(), ways::OIL());
         w[this].m_brutal.m_learns = AsciiString::new();
         w[this].m_brutal.m_needsCapturer = false;
         let mut captures = std::mem::take(&mut w[this].m_brutal.m_captures);
@@ -313,8 +317,11 @@ impl AISkirmishPlayer {
     fn defend(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) -> bool {
         let (player, now, long) = (w[this].m_player, w.getFrame(), seconds(w, STILL_THERE) as u32);
         let buildings: Vec<Coord3D> = Player::structures(w, player).map(|it| *w[it].getPosition()).collect();
-        let isThreat =
-            |it: &&Sighting| isSoldierKind(rules(w).thing(it.m_thing)) && it.m_frame + long > now && buildings.iter().any(|at| within2D(at, &it.m_pos, 400.0));
+        // Among many the next base is so near that who stands in it is seen from here. Whoever goes there runs into its guns.
+        let isComing = |it: &Sighting| !isManyPlayers(w) || Self::isNearerToMe(w, this, it);
+        let isThreat = |it: &&Sighting| {
+            isSoldierKind(rules(w).thing(it.m_thing)) && it.m_frame + long > now && buildings.iter().any(|at| within2D(at, &it.m_pos, 400.0)) && isComing(it)
+        };
         let base = w[this].m_baseCenter;
         let nearest = w[this]
             .m_brutal

@@ -118,7 +118,7 @@ fn game(more: [&[&str]; 2]) -> String {
         building("Barracks", "FS_BARRACKS", "Plant", 500, -4, MAKES),
         building("Depot", "CASH_GENERATOR FS_SUPPLY_CENTER", "Plant", 1500, -1, &format!("{MAKES}{dock}")),
         building("Market", "FS_BLACK_MARKET", "Barracks", 2500, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 2000\n    DepositAmount = 20\n  End\n"),
-        building("Zone", "FS_SUPPLY_DROPZONE", "Barracks", 2500, -4, "  Behavior = OCLUpdate Tag_2\n    OCL = Parcels\n    MinDelay = 120000\n    MaxDelay = 120000\n  End\n"),
+        building("Zone", "FS_SUPPLY_DROPZONE", "Shack", 2500, -4, "  Behavior = OCLUpdate Tag_2\n    OCL = Parcels\n    MinDelay = 120000\n    MaxDelay = 120000\n  End\n"),
         building("House", "FS_INTERNET_CENTER", "Barracks", 2500, 0, "  Behavior = InternetHackContain Tag_2\n    Slots = 2\n    AllowInsideKindOf = MONEY_HACKER\n  End\n"),
         building("Garage", "REPAIR_PAD", "", 800, 0, "  Behavior = RepairDockUpdate Tag_2\n    TimeForFullHeal = 3000\n    NumberApproachPositions = 3\n  End\n"),
         building("Silo", "FS_SUPERWEAPON", "Barracks", 5000, 0, ""),
@@ -131,6 +131,9 @@ fn game(more: [&[&str]; 2]) -> String {
         unit("Soldier", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, "  VisionRange = 250\n  ShroudClearingRange = 250\n  Behavior = AIUpdateInterface Tag_3\n  End\n"),
         unit("Taker", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, &format!("  Behavior = AIUpdateInterface Tag_3\n  End\n{TAKES}")),
         "Weapon Gun\n  PrimaryDamage = 20\n  AttackRange = 100\n  AcceptableAimDelta = 5\n  DelayBetweenShots = 200\nEnd\n".into(),
+        "Weapon Rifle\n  PrimaryDamage = 20\n  AttackRange = 200\n  AcceptableAimDelta = 5\n  DelayBetweenShots = 200\nEnd\n".into(),
+        unit("Marksman", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 300, "  Behavior = AIUpdateInterface Tag_3\n  End\n  WeaponSet\n    Weapon = PRIMARY Rifle\n  End\n"),
+        building("Nest", "FS_BASE_DEFENSE", "Barracks", 600, 0, "  Behavior = GarrisonContain Tag_2\n    ContainMax = 2\n    ImmuneToClearBuildingAttacks = Yes\n  End\n"),
         unit("Plane", "AIRCRAFT SELECTABLE CAN_ATTACK", "Barracks", 900, "  Behavior = AIUpdateInterface Tag_3\n  End\n  WeaponSet\n    Weapon = PRIMARY Gun\n  End\n"),
         unit("Clicker", "INFANTRY SELECTABLE MONEY_HACKER", "Barracks", 600, CLICKS),
         buttons("Dozer", &[&["Plant", "Barracks", "Depot", "Tower", "Shack"], more[0]].concat()),
@@ -1317,6 +1320,70 @@ fn among_many_brutal_has_guns_early() {
         (0..150 * 30).for_each(|_| logic::update(&mut s.w));
         let guns = s.count("Flak") + s.count("Tower");
         assert_eq!(guns >= 2, count == 9, "{count} players, {guns} guns: {}", s.says())
+    }
+}
+/// Among many Brutal buys what earns without supplies, and first what has to stand before it: once, and not again and again while it is being built.
+#[test]
+fn among_many_brutal_buys_what_earns_and_what_it_needs() {
+    let mut s = amongWith((FAST, 30), 9, [&["Zone"], &[]]);
+    let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+    s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_BRUTAL;
+    for _ in 0..450 {
+        s.w[me].m_money.m_money = 9000;
+        (0..30).for_each(|_| logic::update(&mut s.w))
+    }
+    assert!(s.count("Zone") >= 2 && s.count("Shack") == 1, "{} zones, {} shacks: {}", s.count("Zone"), s.count("Shack"), s.says())
+}
+/// The houses out of which soldiers shoot stood empty: nobody was trained for them, and the first one that was full was taken for one with room, so that nobody ever went into the next.
+#[test]
+fn among_many_brutal_has_somebody_in_each_of_its_houses() {
+    let mut s = amongWith((FAST, 30), 9, [&[], &["Marksman", "Plane"]]);
+    let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+    s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_BRUTAL;
+    for (name, x, y) in [("Plant", 1100.0, 100.0), ("Barracks", 1100.0, 200.0), ("Nest", 900.0, 100.0), ("Nest", 900.0, 0.0), ("Nest", 900.0, -100.0)] {
+        s.put(name, 1, x, y);
+    }
+    for _ in 0..200 {
+        s.w[me].m_money.m_money = 3000;
+        (0..30).for_each(|_| logic::update(&mut s.w))
+    }
+    let nests = s.all(1, "Nest");
+    let inside: Vec<u32> = s.w.ask(|w| nests.iter().map(|it| ContainModuleInterface::getContainCount(w, w[*it].m_contain.unwrap())).collect());
+    assert_eq!(inside, [2, 2, 2], "{}", s.says())
+}
+/// Who has lost the building that makes those who build, and has one of them left, puts it up again before all else, also when it is poor: later it never could.
+#[test]
+fn among_many_brutal_builds_first_what_makes_those_who_build() {
+    let mut s = amongWith((FAST, 30), 9, [&["Center"], &[]]);
+    let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+    s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_BRUTAL;
+    (0..90 * 30).for_each(|_| logic::update(&mut s.w));
+    for center in s.all(1, "Center") {
+        s.w.now_nobody(|w| TheGameLogic_destroyObject(w, center))
+    }
+    s.w[me].m_money.m_money = 2100;
+    (0..60 * 30).for_each(|_| logic::update(&mut s.w));
+    assert!(s.count("Center") > 0, "{}", s.says())
+}
+/// After a time the other levels set out whatever he has. Brutal has no money from nowhere that makes good what falls then, and waits until it is the stronger one.
+#[test]
+fn among_many_brutal_does_not_set_out_by_the_clock() {
+    for (level, goes) in [(GameDifficulty::DIFFICULTY_HARD, true), (GameDifficulty::DIFFICULTY_BRUTAL, false)] {
+        let mut s = among((FAST, 30), 9);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = level;
+        s.put("Center", 2, -1000.0, 0.0);
+        for i in 0..30 {
+            s.put("Soldier", 2, -1100.0 - 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real);
+        }
+        let mine: Vec<Obj> = (0..25).map(|i| s.put("Soldier", 1, 1100.0 + 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real)).collect();
+        for _ in 0..330 {
+            s.w[me].m_money.m_money = 0;
+            (0..30).for_each(|_| logic::update(&mut s.w))
+        }
+        // They have no weapons, so all of them live.
+        let gone = mine.iter().filter(|obj| s.w[**obj].getPosition().x < 900.0).count();
+        assert_eq!(gone > 12, goes, "{level:?}: {gone} of 25 have gone")
     }
 }
 /// Where soldiers are trained all the time the barracks always has work, and whoever could take a well was trained only in one without: once its first ones had fallen Brutal took no well any more.

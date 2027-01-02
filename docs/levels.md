@@ -68,7 +68,17 @@ All five runs together: +5 ± 1 against who waits, +4 ± 1 against who presses, 
 
 What a raid would be worth if it cost nothing: when Hard loses one thing of a kind every so often without a fight, each supply center brings Brutal some 5 points of 100, each power plant 4 with China and 2 with America, each dozer as much, and who gathers 1 or less. From the GLA nothing of this is worth anything: its houses stand up again by themselves, and it lives by its army. But to send whole attacks, a general's strikes and superweapons at just these things brought nothing either (-1 ± 3 and -2 ± 1 in 144 battles each).
 
-**Among more than eight** (`rust/computer/src/many.rs`) every neighbour goes for the weakest of his, and that was Brutal: Hard has guns in its first minute and, from its scripts, twice the money in the fourth. So Brutal has guns from the first minute on, five for each minute until there are forty: to whoever looks for somebody weak they count as much as soldiers, and where they stand they take two for one. Who belongs to no army defends the base beside them. Oil comes before the fourth truck, and four soldiers at a time go for it. It goes by its own plans all through; from the second minute on `growth.rs` and `income.rs` build on beside them, and half of what it earns is put aside for what earns more. `war.rs` leads its armies, as those of all ([rust.md](rust.md)), and that knows how much somebody has, though not where, as long as nobody has seen it.
+**Among more than eight** (`rust/computer/src/many.rs`) every neighbour goes for the weakest of his, and that was Brutal: Hard has guns in its first minute and, from its scripts, twice the money in the fourth. So
+
+- it has guns from the first minute on, five for each minute until there are forty: to whoever looks for somebody weak they count as much as soldiers, and where they stand they take two for one. Most of them are houses out of which its rocket men shoot, where its side has such a house: those take five for one, and for a seat that is free somebody is trained before all others. Who belongs to no army defends the base beside them, against whoever is nearer to it than to his own, and comes back,
+- it earns first, and that is worth more than any gun: of what was tried on 2 January nothing brought more than the second supply center at once and the third soon after, and learning to take oil as soon as the first truck drives. Four soldiers at a time go for oil,
+- supplies last for a quarter of an hour. So from the fifth minute on it buys what earns without them, as long as one more gives back more than it costs, and first what has to stand before it; the share for that grows with each minute (`wealth.rs`). Money that lies there becomes factories, and then superweapons,
+- no army of it sets out by the clock, as those of the other levels do after three minutes, but when it has half as much again as the one for whom it goes: nobody gives it the money for another one,
+- whoever has lost the building that makes his dozers puts it up again before all else.
+
+Where its numbers differ from those for eight and fewer they stand in a table of their own (`AMONG_MANY` in `ways.rs`): leaving a fight, standing at the edge of the base and better armor make it stronger against one opponent and weaker here. They were found in another way than those: in 1,100 wars of four Brutal ones among twelve of Hard each Brutal played by numbers drawn by chance, and least squares over all 4,500 lives say what each number brings.
+
+It goes by its own plans all through; `growth.rs` builds more bases beside them, and `war.rs` leads its armies, as those of all ([rust.md](rust.md)). That one knows how much somebody has, though not where, as long as nobody has seen it.
 
 **What was tried and stays off** (`ways.rs` has a switch for each, and `judge/levels.ts --ways` sets it):
 
@@ -228,15 +238,23 @@ Brutal thinks once a second, each at a moment of its own. Among two and eight mo
 
 With the three plain armies, 90 battles on the first five maps, Brutal won 61:25 against Medium (America 13:14).
 
-In games of sixteen, eight of each level, each against all, it is much weaker than Hard. Sixteen games on four maps, on beginnings by which nothing had been chosen; of 128 of each level were alive after
+In games of sixteen, eight of each level, each against all, it holds its own late, if it lives. Twelve games of an hour on three maps that had never been played while its numbers were chosen, of 96 of each level; what it has is its share of what both have together, where 50 of 100 would be as much as Hard:
 
-| | 10 min | 15 | 20 | 30 |
-|---|---:|---:|---:|---:|
-| Brutal | 106 | 76 | 55 | 33 |
-| Brutal without early guns and oil, in the same games | 79 | 47 | 29 | 19 |
-| Hard | 127 | 122 | 113 | 81 |
+| | 10 min | 20 | 30 | 40 | 60 |
+|---|---:|---:|---:|---:|---:|
+| Brutal alive, of 96 | 88 | 56 | 33 | 19 | 14 |
+| Hard alive, of 96 | 96 | 89 | 73 | 49 | 27 |
+| Brutal has of all soldiers, guns and buildings, of 100 | 33 | 30 | 27 | 31 | 36 |
+| Brutal has earned, of 100 | 47 | 37 | 32 | 32 | 37 |
+| The same a day before: has | 34 | 16 | 11 | 6 | 5 |
 
-After twenty minutes eight Brutal ones together have a fifth of all buildings and have earned a quarter of all money. What they die of then: Hard has 7,700 a minute from oil, markets and hackers after a quarter of an hour, which it has begun with the money of its scripts, and Brutal a third of that. `node judge/melee.ts GAME --map Meridian --count 16 --levels BH --sides 2,2,3,3,4,4 --seeds 1-4 --minutes 30 --to FOLDER --falls 10 -- steps=30 falls=yes deal=yes` plays such games, and tells how each level stands from minute to minute and how the first ten fell.
+At the end a Brutal computer was the largest of all in six of the twelve games, and a day before in none. Against Hard without the money of its scripts it has 77 of 100 all through.
+
+That was the version of the morning of 2 January. What came in the course of the day was held against it where it is hardest, four of Brutal among twelve of Hard, sixteen games of 25 minutes on four maps: 50 of 100 are alive at the end in place of 39, and the four have 17 of 100 of all soldiers, guns and buildings in place of 8, where 25 would be as much as Hard.
+
+**Alone among fifteen of Hard it falls within the first quarter of an hour.** Each of them goes for the weakest in reach, and in the second minute that is the one to whom nobody gives money: three or four of them come between the third and the fifth minute, each with an army for which it cannot have paid by then. It is being worked on.
+
+`node judge/melee.ts GAME --map Meridian --count 16 --levels BH --sides 2,2,3,3,4,4 --seeds 1-4 --minutes 30 --to FOLDER --falls 10 -- steps=30 falls=yes deal=yes` plays such games, and tells how each level stands from minute to minute and how the first ten fell.
 
 **It is not yet what it is meant to be,** which is eight of ten against Hard and no side below half. More money alone is not the answer: a third and a fourth center at once earned 3,000 more by minute 10 and won nothing. Measure on battles that nobody has turned a number on.
 

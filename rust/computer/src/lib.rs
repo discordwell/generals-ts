@@ -47,6 +47,7 @@ mod troops;
 mod unseen;
 mod war;
 mod ways;
+mod wealth;
 mod worth;
 pub use aiming::*;
 pub use aiplayer::*;
@@ -75,6 +76,7 @@ pub use unseen::*;
 pub use war::*;
 use ways::askEach;
 pub use ways::{Manner, tryWays, tryWaysOf};
+pub use wealth::*;
 pub use worth::exchangeOf;
 use worth::*;
 
@@ -92,7 +94,7 @@ pub fn fill() {
         with(w, player, AIPlayer::update);
         let holds = StandInPlayer::of(w, player).is_some_and(|it| w[it].onlyHolds());
         if let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).filter(|_| !holds && isManyPlayers(w)) {
-            w.timed("wageWar", |w| AISkirmishPlayer::wageWar(w, ai))
+            with(w, player, |w, _| w.timed("wageWar", |w| AISkirmishPlayer::wageWar(w, ai)))
         }
         w.timed("updateGenericScripts", |w| Player::updateGenericScripts(w, player))
     });
@@ -118,7 +120,7 @@ fn with(w: &mut Now, player: Idx<Player>, does: impl FnOnce(&mut Now, Idx<AIPlay
         let brutal = w.down::<AIPlayer, AISkirmishPlayer>(this);
         let manner = brutal.map_or(Manner::Brutal, |brutal| Manner::ALL[w[brutal].m_brutal.m_manner as usize]);
         let nation = ways::Nation::of(&w[player].m_baseSide);
-        ways::inTurnOf(manner, nation, || does(w, this))
+        ways::inTurnOf((manner, nation, isManyPlayers(w)), || does(w, this))
     }
 }
 

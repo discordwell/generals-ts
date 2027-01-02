@@ -67,8 +67,9 @@ const HARD: Growth = Growth {
     superweapons: 4,
     buysUpgrades: true,
 };
-/// It has no money but what it earns, so more of it goes into what earns, and sooner.
-const BRUTAL: Growth = Growth { earning: Earning { from: 2, share: 0.5, ..HARD.earning }, ..HARD };
+/// It buys what earns out of its own purse (many.rs): here it only takes what the map has, and seats its hackers.
+const BRUTAL: Growth = Growth { earning: Earning { from: NEVER, share: 0.0, ..HARD.earning }, ..HARD };
+const NEVER: u32 = 10000;
 /// For so much more money in hand its armies may be as large once more.
 const ANOTHER_ARMY: u32 = 10000;
 /// With more units than that on the whole map it trains only what its scripts want. Where nobody is beaten for hours the money of the strongest would make armies of thousands, and at some time no machine could play them any more.

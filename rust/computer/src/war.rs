@@ -82,6 +82,8 @@ pub struct Generalship {
 const EASY: Generalship = Generalship { fronts: 1, patience: 300, smallest: 6, caution: 1.5 };
 const MEDIUM: Generalship = Generalship { fronts: 1, patience: 210, smallest: 12, caution: 1.3 };
 const HARD: Generalship = Generalship { fronts: 2, patience: 180, smallest: 18, caution: 1.2 };
+/// Seconds, more than any war has
+const NEVER: u32 = 1_000_000;
 
 /// What one knows of another player
 #[derive(Clone, Copy, Default)]
@@ -277,11 +279,13 @@ impl AISkirmishPlayer {
 
     // ---- armies
 
-    fn generalship(w: &W, this: Idx<AISkirmishPlayer>) -> &'static Generalship {
+    fn generalship(w: &W, this: Idx<AISkirmishPlayer>) -> Generalship {
         match w[this].m_difficulty {
-            GameDifficulty::DIFFICULTY_EASY => &EASY,
-            GameDifficulty::DIFFICULTY_NORMAL => &MEDIUM,
-            _ => &HARD,
+            GameDifficulty::DIFFICULTY_EASY => EASY,
+            GameDifficulty::DIFFICULTY_NORMAL => MEDIUM,
+            // It has no money from nowhere that makes good what an army loses that goes too early. So it sets out when it is the stronger one, and never by the clock.
+            GameDifficulty::DIFFICULTY_BRUTAL => Generalship { patience: NEVER, caution: ways::CAUTION(), ..HARD },
+            _ => HARD,
         }
     }
     fn isAtHome(w: &W, this: Idx<AISkirmishPlayer>, at: &Coord3D) -> bool {

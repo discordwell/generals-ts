@@ -2,8 +2,9 @@
 
 use crate::aiskirmishplayer::{Approach, approachTo};
 use crate::brutal::{isGathering_, within};
+use crate::many::holdsMen;
 use crate::troops::{healthOf, within2D};
-use crate::worth::{fighter, isSoldierKind};
+use crate::worth::{Fighter, fighter, isSoldierKind};
 use crate::*;
 use economy::{BuildAssistant, workOf};
 use math::basetype::PI;
@@ -52,7 +53,15 @@ impl AISkirmishPlayer {
             .into_iter()
             .filter(|it| within2D(w[*it].getPosition(), &place, 300.0) && Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BASE_DEFENSE))
             .fold((0, 0), |(guns, towers), it| if helpsOthers(w, w[it].m_template) { (guns, towers + 1) } else { (guns + 1, towers) });
+        let houses = if isManyPlayers(w) { ways::MANY_HOUSES() } else { 0.0 };
+        let riders = if houses > 0.0 { Self::whoSitsInHouses(w, this) } else { Vec::new() };
         let worth = |thing: &ThingTemplateRef| {
+            let holdsMen = holdsMen(w, *thing);
+            // A house out of which soldiers shoot is as good as these, and they live ten times as long in there.
+            if holdsMen && !riders.is_empty() {
+                let inside = |it: &Fighter| others.iter().map(|(other, cost)| it.against(w, other) * cost).sum::<Real>();
+                return houses * riders.iter().map(inside).fold(0.0, |most: Real, it| if it > most { it } else { most });
+            }
             if helpsOthers(w, *thing) {
                 return if guns > 0 && towers == 0 { ways::TOWER() * others.iter().map(|(_, cost)| cost).sum::<Real>() } else { 0.0 };
             }
@@ -62,7 +71,6 @@ impl AISkirmishPlayer {
             let finds = rules(w).thing(*thing).m_behaviorModuleInfo.iter().any(|module| module.first == "StealthDetectorUpdate");
             let fight = if finds && w[this].m_brutal.m_isHitByHidden { fight * 2.0 } else { fight };
             // A house out of which men shoot holds what no man on foot holds, and men who shoot far are what it has.
-            let holdsMen = rules(w).thing(*thing).m_behaviorModuleInfo.iter().any(|module| module.first == "GarrisonContain");
             let fight = if holdsMen && ways::HOUSES() > 0.0 { fight * ways::HOUSES() } else { fight };
             // What shoots by somebody who comes out of it has no weapon of its own.
             if it.isArmed() { fight } else { 0.5 * others.iter().map(|(_, cost)| cost).sum::<Real>() }
