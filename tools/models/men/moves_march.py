@@ -4,18 +4,19 @@
 import moves
 from moves import *
 
+LARGE = 1.25                                                                                              # on parade one looks at the rifle first of all, and only from afar: it is so much larger there
 PACE = 7.07                                                                                                # from one foot to the other: long ones, 120 of them a minute. So fast the parades go over the ground
 def sharp(x, much=1.5): return np.tanh(much * x) / np.tanh(much)          # from side to side in a jerk, and a moment of rest at each end
 
 def march(carry='bayonet', seconds=1., paces=2 * PACE, kick=52., slant=43.):
-    """kick: how high the straight leg flies up, in degrees. slant: how far the rifle, which he holds in both hands before his breast, leans to his right, the bayonet up: so one sees from above how long it is, and no arm swings. (The lead, 2027-01-02: as in 2003.)"""
+    """kick: how high the straight leg flies up, in degrees. slant: how far the rifle, which he holds in both hands before his breast, leans to his right, the bayonet up: so one sees from above how long it is, and no arm swings. It is held so high that barrel and bayonet stand out over his right shoulder, also for who looks from behind. (The lead, 2027-01-02: as in 2003.)"""
     c = CARRY[carry]; m = Move(seconds, True, {'neck.turn': (0, -2, 0)}, c['lie'], carry=carry); long = 6.54; high = 7.26; up = lambda a, r=long: (r * np.sin(np.radians(a)), high - .2 - r * np.cos(np.radians(a)) - SKELETON.place['foot_l'][2])
     (far, top), (down, low) = up(kick), up(kick - 9); w, c1, c2 = gait(m, paces, on=.5, land=3.25, heel=[(0, -8), (.1, 0), (.55, 0), (.8, 16), (1, 46)], swing=[(.17, -2.9, 1.2, 56), (.38, .6, .8, 12), (.64, far, top, -16), (.78, down, low, -20)],
         bob=-.28, high=high, hips=dict(yaw=4, pitch=0, roll=2.5, sway=.1), back=dict(yaw=8, pitch=-4, roll=1.5), toe_out=6, wide=.72)
     f = m.t / seconds; stamp = sum(knock((f - a) % 1 * seconds, 0, 5., .45) for a in (0, .5)); m.add('hips.place', rows(0, 0, -.08 * stamp)); m.set('look.turn', rows(0, -4 - .9 * stamp, 0))
-    lean = np.radians(slant); rock = .035 * np.cos(w + .1); gun = Hold('chest', rows(2.05, 1.15, -1.25 - .06 * stamp), rows(.16 + .012 * stamp, -np.sin(lean + rock), np.cos(lean + rock)), (-.95, -.10, .12))
+    lean = np.radians(slant); rock = .035 * np.cos(w + .1); gun = Hold('chest', rows(2.15, .55, .05 - .06 * stamp), rows(.26 + .012 * stamp, -np.sin(lean + rock), np.cos(lean + rock)), (-.95, -.10, .12))
     R = gun.world({'chest': (np.zeros((m.n, 3)), np.repeat(np.eye(3)[None], m.n, 0))}, m.n)[1][0]; at = lambda x, *fingers: Hold('weapon', (x, 0, .1), back(R) @ V(*fingers), (1, 0, 0))          # both fists close round it, the thumbs towards the bayonet
-    return m.set('elbow_r', (-.5, -.9, -.5)).set('elbow_l', (-.7, .7, -.4)).set('fist_l', .9).set('index_l', .9).set('index_r', .9).hold('weapon', gun).hold('hand_l', at(-1.0, 1, -.35, 0)).hold('hand_r', at(3.0, .8, .6, 0))
+    return m.set('elbow_r', (-.5, -.9, -.5)).set('elbow_l', (-.7, .7, -.4)).set('fist_l', .9).set('index_l', .9).set('index_r', .9).hold('weapon', gun).hold('hand_l', at(-1.9, 1, -.35, 0)).hold('hand_r', at(1.95, .8, .6, 0)).set('weapon.size', LARGE)
 
 BEFORE_HIM = Hold('ground', (4.9, -1.8, .4), (.3, .95, 0), (-.95, .3, .06))          # where his gun lies: across his way, out of his reach when he kneels upright
 ON_HIS_KNEES = {**EMPTY_EASE, 'hips.place': (2.9, 0, 4.05), 'hips.turn': (0, 0, 0), 'back.turn': (0, 2, 0), 'look.turn': (0, 4, 0), 'elbow_l': (-.3, 1, -.3), 'elbow_r': (-.3, -1, -.3)}; HIS_FEET = ((-.1, .95, 6), (-.1, -.95, -6))

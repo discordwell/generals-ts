@@ -12,7 +12,7 @@ if BLENDER: import bpy
 
 words = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]; name, out = words[:2]; value = lambda w, other=None: words[words.index(w) + 1] if w in words else other; start = time.time()
 BLENDER and bpy.ops.wm.read_factory_settings(use_empty=True); kit.KEPT = value('--shade'); who = importlib.import_module(name); man = who.make(); ps = man.parts; pack_rects(ps)
-moves = stage.Moves(value('--moves', os.path.join(HERE, '../../../models/men/movements.glb'))); pose = moves.pose(who.CARRIES + '/stand', 0)
+moves = stage.Moves(value('--moves', os.path.join(HERE, '../../../models/men/movements.glb'))); pose = moves.pose(getattr(who, 'SHADED', who.CARRIES) + '/stand', 0)
 groups = {}
 for p in ps: groups.setdefault(p.only or 'body', []).append(p)
 meshes = {k: Mesh(v) for k, v in groups.items()}; count = {k: len(m.tri) for k, m in meshes.items()}; print('triangles', count, 'of the first choice', sum(n for k, n in count.items() if k == 'body' or k.endswith(':1'))); '--count' in words and print({k: v for m in meshes.values() for k, v in m.count.items()})

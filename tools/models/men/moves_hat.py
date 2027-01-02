@@ -62,7 +62,7 @@ def rolls(m, at, pace, heading, bends, rim, lies, spins_in_air=1., lifts=7., run
     axis = side * np.cos(lean)[:, None] + V(0, 0, 1) * np.sin(lean)[:, None]; up_ = V(0, 0, 1) * np.cos(lean)[:, None] - side * np.sin(lean)[:, None]; base = np.stack([way, np.cross(axis, way), axis], -1); spin_ = np.degrees(far / rim) * -np.sign(bends); Q = base @ turn(spin_) @ back(about((1, 0, 0), lies[1]) @ about((0, 1, 0), lies[0]))
     land = p0 * V(1, 1, 0) + .35 * pace * end * V(np.cos(h0), np.sin(h0), 0); rolls_ = land + track + up_ * rim - up_[:1] * V(1, 1, 0) * rim + V(0, 0, thick); k = np.clip(s / end, 0, 1); flies = np.stack([p0[0] + (rolls_[0, 0] - p0[0]) * k, p0[1] + (rolls_[0, 1] - p0[1]) * k, p0[2] + lifts * s - G * s ** 2 / 2], -1)
     air = part_way(np.repeat(R0[None], m.n, 0), np.repeat(Q[:1], m.n, 0), soft(k)) @ turn(0, 360 * spins_in_air * k, 0); on = (s > 0)[:, None]; down = (s >= end)[:, None]
-    m.about['rolls'] = at; m.W['hat'] = (np.where(on, np.where(down, rolls_, flies), P), np.where(on[..., None], np.where(down[..., None], Q, air), R)); return m.place_bones()
+    m.about['beside_him'] = ('hat',); m.W['hat'] = (np.where(on, np.where(down, rolls_, flies), P), np.where(on[..., None], np.where(down[..., None], Q, air), R)); return m.place_bones()
 def loses(make, at, **k): return lambda c: rolls(make(c), at, **k)
 
 # ---------------------------------------------------------------- the helmet that is too large

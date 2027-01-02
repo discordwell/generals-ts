@@ -104,6 +104,7 @@
   //   stood: 60              the same: it has done nothing for so many seconds, counted from when you have it in sight
   //   part: "!BURNERFX01"    the same by a part of the game's own model: while that one is not shown, and without the ! while it is. Of several with commas one is enough.
   //   moves: "hat"           he does things in a way of his own: who carries a rifle by the movements rifle_hat/run, rifle_hat/stand and so on, and what is not there as usual. Of two such things the upper one goes first.
+  //                          "night" is his only by night: shoulder_night. Who has above it a thing that moves: "shoulder", as he usually does, does all as by day.
   traits: {
     "America's soldiers": { face: { mesh: "a", often: "in turns" } },
     "China's soldiers": {
@@ -138,8 +139,9 @@
       helmet: { mesh: "i:1", often: "in turns" },
       "soft hat": { mesh: "i:2", often: "1 in 25" },
       bear: { mesh: "j:1", often: "1 in 30" },
-      goggles: { mesh: "k:1", often: "1 in 3" },
-      "night vision": { mesh: "l", often: "in turns", needs: "helmet" },
+      goggles: { mesh: "k:1", often: "1 in 3", moves: "shoulder" }, // dark ones before his eyes: he leaves his night vision turned up
+      "bracket for night vision": { mesh: "l:2", often: "in turns", needs: "helmet" },
+      "night vision": { mesh: "l", often: "in turns", needs: "helmet", moves: "night" }, // by night he folds it down when he goes, aims or looks far
       socks: { mesh: "m:1", often: "1 in 25" },
       neckerchief: { mesh: "x:1", often: { veteran: "all" } }, // from here on what he has earned
       "strokes on his vest": { mesh: "t:1", often: { elite: "all" } },
@@ -152,9 +154,10 @@
       toothbrush: { mesh: "d:1", often: "1 in 13", needs: "helmet" },
       helmet: { mesh: "i:1", often: "in turns" },
       "soft hat": { mesh: "i:2", often: "1 in 30" },
-      goggles: { mesh: "k:1", often: "1 in 2" },
-      "night vision": { mesh: "l", often: "in turns", needs: "helmet" },
       "sits on his helmet": { mesh: "n:1", often: "1 in 8", needs: "helmet", moves: "seat" },
+      goggles: { mesh: "k:1", often: "1 in 2", moves: "tube" }, // as a Ranger's
+      "bracket for night vision": { mesh: "l:2", often: "in turns", needs: "helmet" },
+      "night vision": { mesh: "l", often: "in turns", needs: "helmet", moves: "night" },
       blossoms: { mesh: "x:1", often: { veteran: "all" } },
       "more blossoms": { mesh: "t:1", often: { elite: "all" } },
       hearts: { mesh: "u:1", often: { elite: "all" } },

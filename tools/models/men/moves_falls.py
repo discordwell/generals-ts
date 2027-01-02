@@ -117,12 +117,12 @@ def die_back(carry, way=0): return (runs_backwards, sits_down, tips_over)[way](c
 BULKY = dict(sniper=.7)          # a suit of rags stands off from who lies in it: so much more
 AT_THE_KEYS = dict(down=2., presses=(.2, 1.4), bears_him=True)          # who falls over the open case lies high on it: it is pressed into the ground with him
 def lies_low(m):
-    """Who has fallen presses himself into the ground, at once when he strikes it and a little more as the life goes out of him, and what lies beside him half as much (what he lies upon goes down with him: `bears_him`). The logic lets the dead sink away slowly, and who lay on the ground like a board would be seen long after the others are gone."""
+    """Who has fallen presses himself into the ground, at once when he strikes it and a little more as the life goes out of him, and what lies beside him half as much (what he lies upon goes down with him: `bears_him`; what has rolled or fallen away by itself stays: `beside_him`). The logic lets the dead sink away slowly, and who lay on the ground like a board would be seen long after the others are gone."""
     hasattr(m, 'W') or m.solve(); W = m.W; high = np.max([W[b][0][:, 2] for b in ('hips', 'chest', 'head')], 0); i = int(np.nonzero(high > 3.2)[0].max(initial=-1)) + 1
     if i >= m.n - 1:
         if 'down' not in m.about: return m
         i = int(round(m.about['down'] * RATE))
-    (hard, soft_), s = m.about.get('presses', (.28, PRESSED_IN - .28)), m.t - m.t[i]; deep = hard * soft(s / .10) + (soft_ + BULKY.get(m.about.get('carry'), 0.)) * soft(s / 1.3); K = SKELETON; lie_there = 'weapon', 'other', *m.about.get('beside_him', ()); loose = lambda b: b in lie_there or K.parent[b] is not None and loose(K.parent[b])
+    (hard, soft_), s = m.about.get('presses', (.28, PRESSED_IN - .28)), m.t - m.t[i]; deep = hard * soft(s / .10) + (soft_ + BULKY.get(m.about.get('carry'), 0.)) * soft(s / 1.3); K = SKELETON; there = m.about.get('beside_him', ()); loose = lambda b: b in ('weapon', 'other') or K.parent[b] is not None and loose(K.parent[b])
     for b, (p, R) in W.items():
-        if b != 'root': W[b] = (p - np.outer(deep * (0. if b == 'hat' and 'rolls' in m.about else .5 if loose(b) and not m.about.get('bears_him') else 1.), V(0, 0, 1)), R)
+        if b != 'root': W[b] = (p - np.outer(deep * (0. if b in there or b == 'nv' and 'hat' in there else .5 if loose(b) and not m.about.get('bears_him') else 1.), V(0, 0, 1)), R)
     return m.place_bones()

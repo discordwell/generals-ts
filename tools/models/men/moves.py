@@ -659,7 +659,7 @@ def hack(carry='case', seconds=4.8):
 def backwards(f):
     """The same from its end to its beginning."""
     def turned_(carry):
-        m = f(carry).solve(); m.W = {b: (p[::-1], R[::-1]) for b, (p, R) in m.W.items()}; m.local = {b: (p[::-1], R[::-1]) for b, (p, R) in m.local.items()}; m.ch = {k: v[::-1] for k, v in m.ch.items()}; return m
+        m = f(carry).solve(); m.W = {b: (p[::-1], R[::-1]) for b, (p, R) in m.W.items()}; m.follows = {b: m.W[b] for b in m.follows}; m.local = {b: (p[::-1], R[::-1]) for b, (p, R) in m.local.items()}; m.ch = {k: v[::-1] for k, v in m.ch.items()}; return m
     return turned_
 
 # ---------------------------------------------------------------- up a wall, down a rope
@@ -723,6 +723,7 @@ for c_ in ('rpg', 'stinger', 'rifle', 'bayonet', 'commando', 'long', 'hip', 'pis
 SETS['rpg']['hurt_brace'] = lambda c: flinch(brace(c, FLINCH, False), CARRY[c]['braced_sight'])
 SETS['tube'] |= dict(hurt_aim=TUBE.with_strap(lambda c: flinch(TUBE.tube_aim(FLINCH, False), TUBE.TO_SIGHT, TUBE.SADDLE)), hurt_brace=TUBE.with_strap(lambda c: flinch(TUBE.braced(FLINCH), TUBE.BRACED_SIGHT, TUBE.SADDLE)))
 SETS = __import__('moves_field').mended(SETS)          # Colonel Burton's knife
+SETS = __import__('moves_sneak').mended(SETS)          # Jarmen Kell, who creeps
 SETS = __import__('moves_usa_crew').mended(SETS)          # the pilot with his radio, the man with the long lance and its hose
 SETS = __import__('moves_china').mended(SETS)          # the gun of many barrels, the hacker's aerial and dish, an officer's sign
 SETS['lotus'] = __import__('moves_lotus').hers(ALL)          # China's heroine: the case, and an aerial out of it
@@ -733,6 +734,10 @@ SETS = __import__('moves_hat').mended(SETS)          # two of China's soldiers: 
 LIKE |= {c: c.split('_')[0] for c in SETS if c.endswith(('_hat', '_helmet', '_goose'))}
 SETS = __import__('moves_usa_traits').mended(SETS)          # America's: who steers on without a car, who throws like a pitcher, who sits on his helmet
 LIKE |= {'pilot_wheel': 'pilot', 'rifle_pitch': 'rifle', 'tube_seat': 'tube'}
+SETS = __import__('moves_night').mended(SETS)          # America's by night: who has night vision on his helmet folds it down when he goes, aims or looks far
+LIKE |= {'rifle_night': 'rifle', 'tube_night': 'tube'}
+SETS = __import__('moves_shoulder').mended(SETS)          # the Ranger, who waits with his rifle on his shoulder, by day and by night
+LIKE |= {'shoulder': 'rifle', 'shoulder_night': 'rifle', 'shoulder_pitch': 'rifle'}
 SETS['rifle_upright'] = {n: SETS['rifle'][n] for n in ('stand', 'look_about', 'helmet', 'raise', 'lower', 'hurt')}
 FALLS = 'die_', 'crash'
 MOVES = {f'{c}/{n}': (lambda f=f, c=c, lies=lies_low if n.startswith(FALLS) else lambda m: m: lies(f(LIKE.get(c, c)))) for c, fs in SETS.items() for n, f in fs.items()}

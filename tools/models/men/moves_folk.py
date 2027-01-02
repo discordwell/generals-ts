@@ -1,4 +1,4 @@
-# moves_folk.py: what ordinary people do, who are no soldiers: they stand about and talk, stroll, flee with their arms over their heads, and fall as somebody does who was never taught to. moves.py brings in with one line behind SETS all who are not in an army:
+# moves_folk.py: what ordinary people do, who are no soldiers: they stand about and talk, stroll, flee with their arms flung up, and fall as somebody does who was never taught to. moves.py brings in with one line behind SETS all who are not in an army:
 #   SETS = __import__('moves_folk').mended(SETS)
 #   folk       empty hands: the men and women of the maps. `skirt` and `handbag` (moves_women.py) do the same with cloth between the legs, or a bag on a strap
 #   yoke, hoe, sower, basket (moves_people.py), angry, angry_throw (moves_mob.py), guns, hip_held, level, sentry (moves_stances.py), burning, gas (moves_dying.py)
@@ -87,19 +87,18 @@ def hanging_arm(w, e, much=.66):
 def rounds(m, k):
     """The same round k times, so that the trunk may do something on it that takes longer than two steps."""
     M = Move((m.n - 1) * k / RATE, True, m.base, m.lie, carry='folk'); more = lambda y: np.concatenate([y[:-1]] * (k - 1) + [y]); M.ch = {n: more(y) for n, y in m.ch.items()}; M.about |= {'way': m.about['way'] * k, 'steps': [s + j * m.seconds for j in range(k) for s in m.about['steps']]}; return M
-def flees(seconds=.6, stride=14.6, k=3):
-    """He runs bent for his life: both arms over his head, and now and then he ducks still lower and stumbles on."""
-    m = rounds(running(seconds, stride, 44., high=7.1, bob=.42, back=dict(yaw=13, pitch=24, roll=6), swing=[(.2, -3.6, 2.6, 80), (.45, -1.4, 3.1, 66), (.68, 1.6, 2.5, 14), (.88, 2.5, 1.0, -12)], land=1.75)[0], k); t = m.t; p = t / m.seconds; S = lambda n, a=0.: np.sin(2 * np.pi * (n * p + a)); duck = soft(.5 + .9 * S(1)); w = 2 * np.pi * k * p
-    m.add('hips.place', rows(0, .22 * S(1, .2), -.38 * duck)).add('hips.turn', rows(6 * S(1, .1), 5 * duck, 3 * S(1, .3))).add('back.turn', rows(7 * S(1, .15), 11 * duck, 5 * S(1, .2))).add('look.turn', rows(24 * S(1, .62), 16 + 7 * duck, 9 * S(1, .4)))
-    over = lambda e, a: Hold('head', rows(-.18 + .16 * S(k, a), e * (.66 + .10 * S(k, a)) - .08 * e, 2.02 + .10 * S(2 * k, a) - .12 * duck), (-.34, -.93 * e, -.10), (-.92, .30 * e, .25)); m.set('elbow_l', (.75, .75, -.1)).set('elbow_r', (.75, -.75, -.1)).set('elbow_l.own', .5).set('elbow_r.own', .5)
-    return m.set('fist_l', .22).set('fist_r', .22).set('index_l', .16).set('index_r', .16).hold('hand_l', over(1, 0)).hold('hand_r', over(-1, .4))
-GATHERS = Hold('hips', (1.22, 1.32, -1.05), (.25, -.35, -.9), (.95, .1, .2))          # a fist in the cloth before the left thigh
-def hurries(seconds=.5, stride=11.6, k=4):
-    """Short quick steps, upright: one hand gathers up robe or skirt, the other one is flung out before him, and he looks back at what is behind him."""
-    m = rounds(running(seconds, stride, 15., on=.36, land=1.6, high=7.5, bob=.26, wide=.58, heel=[(0, -4), (.15, 0), (.5, 8), (1, 52)], swing=[(.2, -2.7, 1.9, 62), (.45, -1.1, 2.2, 50), (.68, 1.1, 1.7, 14), (.88, 1.95, .8, -8)], hips=dict(yaw=12, pitch=6, roll=6, sway=.16), back=dict(yaw=13, pitch=8, roll=4))[0], k); t = m.t; p = t / m.seconds; w = 2 * np.pi * k * p
-    back_ = curve([(0, 0), (.30, 0), (.42, 1), (.70, 1), (.84, 0), (1, 0)], p)[:, 0]; m.add('look.turn', rows(-138 * back_, 2 + 4 * back_, 6 * back_)).add('back.turn', rows(-36 * back_, -5 * back_, 4 * back_)).add('hips.turn', rows(-10 * back_, 0, 0)).set('look.own', 1 - .12 * back_)
-    lift = .22 * np.sin(2 * w); m.hold('hand_l', moved(GATHERS, rows(0 * w, 0 * w, .12 * np.sin(2 * w + .6)))).set('fist_l', .92).set('index_l', .9).set('elbow_l', (-.55, .9, -.2)).set('elbow_l.own', .3)
-    return m.set('fist_r', .15).set('index_r', .1).set('elbow_r', (-.2, -.9, -.4)).hold('hand_r', Loose('chest', rows(3.0 - 2.1 * back_ + .45 * np.sin(w), -2.5 - 1.4 * back_ + .25 * np.cos(w), .9 + .5 * back_ + lift + .35 * np.cos(w + 1))))
+def flees(seconds=.6, stride=17., k=3):
+    """He runs for his life: he throws himself ahead, more falling than running, both arms flung out before him and up, and now and then he stumbles and catches himself."""
+    m = rounds(running(seconds, stride, 50., high=6.95, bob=.5, on=.30, land=1.9, hips=dict(yaw=13, pitch=26, roll=6, sway=.2), back=dict(yaw=15, pitch=36, roll=7), swing=[(.2, -4.2, 3.4, 90), (.45, -1.6, 3.9, 78), (.68, 1.9, 3.0, 20), (.88, 2.9, 1.2, -12)])[0], k); t = m.t; p = t / m.seconds; S = lambda n, a=0.: np.sin(2 * np.pi * (n * p + a)); trips = np.exp(-((p - .62) / .11) ** 2)
+    m.add('hips.place', rows(0, .24 * S(1, .2), -.34 * trips)).add('hips.turn', rows(5 * S(1, .1), 5 * trips, 3 * S(1, .3))).add('back.turn', rows(6 * S(1, .15), 9 * trips, 5 * S(1, .2))).add('look.turn', rows(16 * S(1, .62), 11 + 6 * trips, 8 * S(1, .4)))
+    flung = lambda e, a: Loose('chest', rows(.95 + .8 * S(k, a), e * (1.95 + .35 * S(k, a + .3) + .5 * trips), 5.55 + .55 * S(k, a + .08) + .25 * S(1, a) + .45 * trips)); m.set('elbow_l', (.35, .9, -.5)).set('elbow_r', (.35, -.9, -.5))
+    return m.set('fist_l', .12).set('fist_r', .12).set('index_l', .08).set('index_r', .08).hold('hand_l', flung(1, 0)).hold('hand_r', flung(-1, .5))
+def hurries(seconds=.5667, stride=15.6, k=4):
+    """Bent ahead on long steps, one arm over his head against what may come down on it, the other one thrown out before him, and once he looks back at what is behind him."""
+    m = rounds(running(seconds, stride, 42., on=.32, land=1.85, high=7.05, bob=.42, hips=dict(yaw=12, pitch=26, roll=6, sway=.18), back=dict(yaw=14, pitch=27, roll=6), swing=[(.2, -3.8, 2.9, 80), (.45, -1.5, 3.4, 68), (.68, 1.7, 2.6, 16), (.88, 2.6, 1.1, -12)])[0], k); t = m.t; p = t / m.seconds; w = 2 * np.pi * k * p
+    back_ = curve([(0, 0), (.34, 0), (.46, 1), (.68, 1), (.80, 0), (1, 0)], p)[:, 0]; m.add('look.turn', rows(-128 * back_, 4 + 4 * back_, 6 * back_)).add('back.turn', rows(-30 * back_, -7 * back_, 5 * back_)).add('hips.turn', rows(-8 * back_, 0, 0)).set('look.own', 1 - .12 * back_)
+    over = Loose('head', rows(-.10 + .12 * np.sin(w), -.75, 2.05 + .10 * np.sin(2 * w))); m.set('elbow_r', (.75, -.75, -.1)).set('elbow_r.own', .5).set('fist_r', .2).set('index_r', .14)
+    return m.set('fist_l', .12).set('index_l', .08).set('elbow_l', (.2, .9, -.6)).hold('hand_r', over).hold('hand_l', Loose('chest', rows(1.9 + .9 * np.sin(w + .4) - .4 * back_, 2.1 + .3 * np.cos(w) + .5 * back_, 4.7 + .8 * np.sin(w) - .4 * back_)))
 
 # ---------------------------------------------------------------- falling: nobody has taught them how. They clutch where it hurts, their knees give way, and they go down where they stand
 def lies_at(m, when, bone, *places):

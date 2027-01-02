@@ -219,13 +219,17 @@ class Move:
         if 'pack' in s.holds: W['pack'] = held('pack')
         W['muzzle'] = on_it('muzzle')
         for k in SIDES: s.arm(W, k)
-        for b in K.names:                                                                # what nothing here moves goes with its parent
-            if b not in W: q = K.parent[b]; r = W[q][1] @ back(K.turn[q]); W[b] = (W[q][0] + mul(r, K.way(q, b)), r @ K.turn[b])
+        s.follows = {}
+        for b in K.names:
+            if b not in W: W[b] = s.follows[b] = s.on_parent(W, b)          # what nothing here moves goes with its parent
         s.W = W; s.place_bones()
         return s
+    def on_parent(s, W, b): K = SKELETON; q = K.parent[b]; r = W[q][1] @ back(K.turn[q]); return W[q][0] + mul(r, K.way(q, b)), r @ K.turn[b]
     def place_bones(s):
-        """Each bone on the one it hangs on, out of where all are in the model."""
+        """Each bone on the one it hangs on, out of where all are in the model. What goes with its parent does so too when somebody has moved that one since: the night vision on a helmet that he takes off."""
         K, W = SKELETON, s.W; s.local = {}
+        for b, was in s.follows.items():
+            if W[b] is was: W[b] = s.follows[b] = s.on_parent(W, b)
         for b in K.names:
             p, R = W[b]; q = K.parent[b]
             if q: p = mul(back(W[q][1]), p - W[q][0]); R = back(W[q][1]) @ R

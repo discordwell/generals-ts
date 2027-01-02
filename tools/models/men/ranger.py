@@ -5,12 +5,14 @@ import finds
 import rank_finds
 from rank_finds import from_
 
-REPLACES, CARRIES = 'airngr_skn, airngr_f_skn', 'rifle'
+REPLACES, CARRIES = 'airngr_skn, airngr_f_skn', 'shoulder'
+SHADED = 'rifle'          # his shade is traced with the rifle before him: he runs and fights so, and on his shoulder it would leave a dark stripe there
 TRAITS = {
     'c': finds.Trait(12, 'ace', 'the ace of spades taped to his helmet', finds.ace, 'i:1'), 'd': finds.Trait(14, 'photograph', 'a photograph under the band of his helmet', finds.photograph, 'i:1'), 'e': finds.Trait(13, 'shades', 'sunglasses pushed up at the back of his helmet', finds.pushed_up, 'i:1'),
     'f': (finds.Trait(12, 'belt', 'a tin mug', finds.mug), finds.Trait(10, 'belt', "a pitcher's old glove", finds.glove)), 'g': finds.Trait(10, 'sleeves', 'one pushed up to the shoulder, one let down below the elbow', finds.unlike_sleeves), 'h': finds.Trait(11, 'book', 'a paperback in the pocket on his thigh', finds.paperback),
     'i': finds.Trait(25, 'head', 'a soft hat', finds.soft_hat), 'j': finds.Trait(30, 'bear', 'a small stuffed bear strapped to his pack', finds.bear), 'k': finds.Trait(3, 'goggles', 'dark goggles before his eyes', lambda m: m.goggles()), 'm': finds.Trait(25, 'socks', 'two socks that are not a pair, hung at his belt to dry', finds.socks)}
-BRINGS = {'f:2': 'rifle_pitch'}          # who has the glove throws like a pitcher
+BRINGS = {'f:2': 'shoulder_pitch'}          # who has the glove throws like a pitcher
+BY_NIGHT = {'l:1': 'shoulder_night', 'l:3': 'shoulder_night'}          # who has tubes on his helmet folds them down (moves_night.py): models/traits.json5 says so, and who goes without
 EARNED = {
     'x:1': from_('veteran', 'neckerchief', 'a cream cloth knotted behind his neck', rank_finds.neckerchief),
     't:1': from_('elite', 'strokes', 'five broad strokes on his vest', rank_finds.strokes),

@@ -79,9 +79,10 @@ def torn(m):
     N = m.part('trunk').net; low = int(N[..., 2].mean(1).argmin()); N[low, ::2, 2] -= .22; N[low, 1::2, 2] += .12
 
 # ---------------------------------------------------------------- poison
-# A sick green on all three, pale as a toadstool where it lies thick and nowhere bright, so that by night he is as dark as all others. Which poison it was one sees by its cast: yellow, cold as verdigris, or bruised violet in the folds.
+# Each poison has its own colour, as in the game: green, blue, violet. It is a sign that one reads from afar: get out of there. So it is clear and brighter than sand or asphalt, about half way from the game's own, which shines like a lamp, to a wet coat; and by night it
+# is no lamp either.
 #             in the folds        the coat itself     where light falls    where it lies thick
-POISON = dict(green=(rgb(20, 56, 9), rgb(56, 105, 20), rgb(88, 126, 33), rgb(137, 146, 73)), blue=(rgb(5, 49, 47), rgb(29, 96, 74), rgb(61, 120, 88), rgb(114, 144, 112)), violet=(rgb(59, 18, 70), rgb(85, 64, 85), rgb(93, 114, 64), rgb(129, 137, 97)))
+POISON = dict(green=(rgb(17, 60, 4), rgb(46, 118, 12), rgb(74, 150, 24), rgb(132, 176, 66)), blue=(rgb(4, 42, 66), rgb(18, 92, 122), rgb(40, 124, 152), rgb(106, 162, 176)), violet=(rgb(74, 10, 92), rgb(140, 38, 152), rgb(168, 66, 174), rgb(190, 128, 188)))
 FORM, LIGHT = dict(green=.6, blue=.6, violet=.6), .5          # FORM: how much darker than the rest are his legs and what is turned away from the light. LIGHT: how much of its own colour it keeps in the shade
 PACK = ('pack', 'pack-back', 'wall', 'loop', 'box')
 def poisoned(m, colour):

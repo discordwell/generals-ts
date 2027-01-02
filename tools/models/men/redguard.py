@@ -34,5 +34,5 @@ def make():
     sleeve = m.part('sleeve'); old = sleeve.paint          # sleeves of dark cloth: on him dark lies beside light, so that one finds him
     def dark(c): old(c); c.col = mix(c.col, rgb(24, 26, 29), 1 - c.team)
     sleeve.paint = dark; china.armband(m, .9, 4.1); m.scarf(army=True)
-    m.cap(); china_finds.on_his_head(m, 'cap', 'cap-peak'); m.ears(); china_finds.faces(m, 'redguard'); china_finds.hairline(m, 'head1', 'head2', 'head3'); china_finds.mended_elbow(m); china_finds.with_goose(m); kalashnikov(m, bayonet=True); longer(m, .9, blade=1.35); rank_finds.wear(m, EARNED); return m
+    m.cap(); china_finds.on_his_head(m, 'cap', 'cap-peak'); m.ears(); china_finds.faces(m, 'redguard'); china_finds.hairline(m, 'head1', 'head2', 'head3'); china_finds.mended_elbow(m); china_finds.with_goose(m); kalashnikov(m, bayonet=True); longer(m, .9, blade=1.35, broad=1.9); rank_finds.wear(m, EARNED); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('look_about', 1, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

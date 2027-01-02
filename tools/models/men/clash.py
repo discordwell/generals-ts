@@ -122,6 +122,9 @@ def find_cloth(pieces):
         p.cloth = True
 def clashing(p, q): return bool(p.only and q.only and p.only != q.only and p.only[:2] == q.only[:2])          # two choices of one thing
 
+def brings_of(who):
+    """All that brings him movements of its own, by day or by night."""
+    return {**getattr(who, 'BRINGS', {}), **getattr(who, 'BY_NIGHT', {})}
 def dressed(parts, brings, wears):
     """A man who wears something that brings movements of its own (`brings` of his page) is a man by himself: who wears it, or all the others without any of it. Who is brought to them by a state of the game (`armed`) wears what the others do."""
     if not (wears and ':' in wears): return [p for p in parts if not p.only or p.only.split('/')[0] not in brings]
@@ -131,7 +134,7 @@ def dressed(parts, brings, wears):
 class Figure:
     """Everything of one man that does not change from movement to movement."""
     def __init__(s, name, wears=None):
-        s.who = importlib.import_module(name); man = s.who.make(); man.parts = dressed(man.parts, getattr(s.who, 'BRINGS', {}), wears); s.pieces = [Piece(p, rest, side) for p in man.parts for _, rest, side in p.places]; find_cloth(s.pieces); heaps = {}
+        s.who = importlib.import_module(name); man = s.who.make(); man.parts = dressed(man.parts, brings_of(s.who), wears); s.pieces = [Piece(p, rest, side) for p in man.parts for _, rest, side in p.places]; find_cloth(s.pieces); heaps = {}
         for p in s.pieces:          # a hand is too thin for anything to be deep in it
             if p.cloth: heaps['cloth', p.only, p.name()] = [p]                # closed with a lid, for what he holds: a muzzle that is under his coat
             elif p.limb[:4] != 'hand': heaps.setdefault((p.limb, p.only), []).append(p)
@@ -299,7 +302,7 @@ def look(man, moves, f, size=(480, 480), far=(11, 25)):
 
 def report(name, movements, folder=None, most=99, wears=None):
     """All of one man, in words; the faults of one pair of things together, the worst first. wears: who has this, with the movements that it brings and the usual ones that it does not."""
-    start = time.time(); man = Figure(name, wears); moves = stage.Moves(movements); way = man.who.BRINGS[wears] if wears else man.who.CARRIES; mine = [m for m in moves.all if m.startswith(way + '/')]; mine += [m for m in moves.all if wears and ':' in wears and m.startswith(man.who.CARRIES + '/') and f"{way}/{m.split('/')[1]}" not in moves.all]; pairs, unseen, bones = {}, 0, []
+    start = time.time(); man = Figure(name, wears); moves = stage.Moves(movements); way = brings_of(man.who)[wears] if wears else man.who.CARRIES; mine = [m for m in moves.all if m.startswith(way + '/')]; mine += [m for m in moves.all if wears and ':' in wears and m.startswith(man.who.CARRIES + '/') and f"{way}/{m.split('/')[1]}" not in moves.all]; pairs, unseen, bones = {}, 0, []
     for m in mine:
         faults, u = clashes(man, moves, m); unseen += u; bones += [f"  {m.split('/')[1]}: {b}" for b in skeleton(man, moves, m)]
         for f in faults: pairs.setdefault(f.pair, []).append(f)
@@ -317,4 +320,4 @@ if __name__ == '__main__':
     words = sys.argv[1:]; value = lambda w, other=None: words[words.index(w) + 1] if w in words else other; kept = {k: v.copy() for k, v in REST.items()}
     for name in [w for i, w in enumerate(words) if not w.startswith('--') and (not i or words[i - 1] not in ('--moves', '--look'))]:
         name = os.path.basename(name).removesuffix('.py')
-        for wears in [None, *getattr(importlib.import_module(name), 'BRINGS', {})]: REST.update({k: v.copy() for k, v in kept.items()}); report(name, value('--moves', os.path.join(HERE, '../../../models/men/movements.glb')), value('--look'), wears=wears)
+        for wears in [None, *brings_of(importlib.import_module(name))]: REST.update({k: v.copy() for k, v in kept.items()}); report(name, value('--moves', os.path.join(HERE, '../../../models/men/movements.glb')), value('--look'), wears=wears)

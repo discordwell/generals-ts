@@ -100,14 +100,14 @@ def kalashnikov(m, bayonet=False, folding=False):
     on('barrel', turned([(3.4, .085), (5.66, .085), (5.68, .12), (6.0, .12), (5.95, 0)], 8, (0, 0, .55)), metal, flat=2, fine=.8); on('frontsight', block([5.18, 5.40], -.05, .05, .58, 1.10, .02), metal, flat=3, fine=.7); on('rearsight', block([1.55, 1.95], -.07, .07, .82, 1.05, .03), metal, flat=3, fine=.7)
     S = block([-2.65, -1.6, -.70], -.13, .13, .22, .74, .06); k = step(-.75, -2.6, S[..., 0]); S[..., 2] -= k * np.where(S[..., 2] < .45, .46, .12); on('stock', S, wood, flat=2)
     if bayonet:
-        def blade(c): c.lay(c.all, rgb(150, 153, 153), .35); c.H -= .01 * np.exp(-(c.c - .32) ** 2 / .002)
+        def blade(c): c.lay(c.all, rgb(204, 208, 210), .35); c.H -= .01 * np.exp(-(c.c - .32) ** 2 / .002)
         on('bayonet', np.array([[(x, .035 * math.sin(a), .33 + h * math.cos(a)) for a in np.radians([0, 90, 180, 270])] for x, h in [(5.3, .10), (5.9, .11), (7.5, .09), (7.95, .01)]]), blade, flat=2, fine=.8)
-def longer(m, more, thick=1.6, blade=1.):
-    """A kalashnikov of 2003, as one knew its man by it from above: `more` of barrel, the barrel so many times as thick, and the bayonet, if there is one, so many times as long and broad. Grip and hand guard stay, since his hands are closed round them."""
+def longer(m, more, thick=1.6, blade=1., broad=1.):
+    """A kalashnikov of 2003, as one knew its man by it from above: `more` of barrel, the barrel so many times as thick, and the bayonet, if there is one, so many times as long and broad, and broader still by `broad`: from above one knows a parade by it. Grip and hand guard stay, since his hands are closed round them."""
     seat('muzzle', 'weapon', (6. + more, 0, .55)); names = [p.name for p in m.parts]
     for name, k in (('barrel', thick), ('frontsight', thick), ('bayonet', 1), ('gastube', 1.25), ('receiver', 1.2), ('stock', 1.2)):
         if name in names: N = m.part(name).net; N[..., 0] += more * (N[..., 0] > 4); N[..., 1] *= k; N[..., 2] = .55 + (N[..., 2] - .55) * (k if name == 'barrel' else 1)
-    if 'bayonet' in names: N = m.part('bayonet').net; x0, z0 = N[..., 0].min(), N[..., 2].mean(); N[..., 0] = x0 + (N[..., 0] - x0) * blade; N[..., 1] *= blade; N[..., 2] = z0 + (N[..., 2] - z0) * blade
+    if 'bayonet' in names: N = m.part('bayonet').net; x0, z0 = N[..., 0].min(), N[..., 2].mean(); N[..., 0] = x0 + (N[..., 0] - x0) * blade; N[..., 1] *= blade; N[..., 2] = z0 + (N[..., 2] - z0) * blade * broad
 class Rocket:
     """The rocket launcher of the east: a long thin tube that is longer than the man, two grips below it, a small sight on its left, and in its mouth a pointed rocket, the `load`. rocket: its colour, whoever's it is; without one it has a band in the army's. large: how much longer and thicker it is."""
     Z, MIDDLE, MUZZLE, EYE = .62, (4.2, 0, .62), (5.35, 0, .62), (-1.1, .95, 1.15)

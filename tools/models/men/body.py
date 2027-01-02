@@ -245,18 +245,18 @@ class Man:
         m.add(name, np.array(R), HEAD, paint, fine=1.25)
         for s, side in ((1, ''), (-1, '2')): m.add('chinstrap' + side, np.array([[np.array(p) * V(1, s, 1) + o * V(.06, 0, .03) for o in (-1, 1)] for p in ((.02, 1.0, 13.45), (.10, .82, 12.95), (.30, .66, 12.60), (.46, .36, 12.42), (.52, 0, 12.38))]), HEAD, plain(L['web'] * .8), loop=False, fine=.8, inside=(0, 0, 12.9))
     def night_vision(m, name='nv', tubes=2, at=(1.27, 14.02)):
-        """The bracket at the front of the helmet and on it the tubes, turned up; tubes=0: the bracket alone."""
-        L = m.look; iron, rubber = L['iron'], L['rubber']; x, z = at; tilt = about('y', -14); up = about('y', -64)
+        """The bracket at the front of the helmet and on it the tubes, turned up; tubes=0: the bracket alone. The tubes hang on the bone `nv`, whose middle is the hinge: moves_night.py folds them down before his eyes."""
+        L = m.look; ON = solid('nv'); iron, rubber = L['iron'], L['rubber']; x, z = at; tilt = about('y', -14); up = about('y', -64)
         def bracket(c): c.lay(c.all, iron * .92, .75); d = edge_of(c, .14); c.lay(step(0, .05, d) * (np.abs(c.y) < .2), iron * .62, .8, -.03); [c.lay(1 - step(.035, .055, np.hypot(np.abs(c.y) - .26, c.z - z - q)), iron * 1.35, .6, .02) for q in (-.17, .17)]
         m.add(name + '-plate', pillow((x - .02, 0, z), (0, 1, 0), tuple(tilt @ V(0, 0, 1)), tuple(tilt @ V(1, 0, 0)), .74, .62, .17, .09), HEAD, bracket, loop=False, flat=3, fine=1.3)
         if not tubes: m.add(name + '-shoe', block([0, .22], -.17, .17, -.13, .13, .05, at=(x + .10, 0, z), R=tilt), HEAD, plain(iron * .75, .7), flat=3); return
-        m.add(name + '-arm', block([0, .26, .50], -.17, .17, -.13, .13, .05, at=(x + .04, 0, z + .04), R=about('y', -38)), HEAD, plain(iron * .8, .7), flat=3)
+        m.add(name + '-arm', block([0, .26, .50], -.17, .17, -.13, .13, .05, at=(x + .04, 0, z + .04), R=about('y', -38)), ON, plain(iron * .8, .7), flat=3)
         o = V(x + .34, 0, z + .16); ys = (-.29, .29) if tubes == 2 else (0.,)
         def tube(c):
             c.lay(c.all, iron, .7); light(c, .1); c.lay((c.u < c.row(2)) * 1., rubber, .9); c.lay((c.u > c.row(4)) * 1., rubber, .85)
             c.lay((c.u > c.row(6)) * 1., mix(np.broadcast_to(rgb(30, 46, 42), c.P.shape), rgb(78, 110, 96), .5 + .5 * np.sin(c.v * 2 * np.pi)), .3)
-        for i, y in enumerate(ys): m.add(f'{name}-tube{i}', turned([(-.10, 0), (-.10, .20), (.08, .24), (.46, .24), (.50, .30), (.72, .30), (.72, .23), (.64, 0)], 10, tuple(o + V(0, y, 0)), up), HEAD, tube, fine=1.3)
-        if tubes == 2: m.add(name + '-bridge', block([0, .24], -.3, .3, -.16, .17, .05, at=tuple(o + up @ V(.12, 0, 0)), R=up), HEAD, plain(iron * .88, .7), flat=3)
+        for i, y in enumerate(ys): m.add(f'{name}-tube{i}', turned([(-.10, 0), (-.10, .20), (.08, .24), (.46, .24), (.50, .30), (.72, .30), (.72, .23), (.64, 0)], 10, tuple(o + V(0, y, 0)), up), ON, tube, fine=1.3)
+        if tubes == 2: m.add(name + '-bridge', block([0, .24], -.3, .3, -.16, .17, .05, at=tuple(o + up @ V(.12, 0, 0)), R=up), ON, plain(iron * .88, .7), flat=3)
 
     def cap(m, name='cap', army=True, badge=True, peak=.62, colour=None, puffy=1.):
         """A soft field cap with a band and a short peak; army: its crown has the army's colour, which one sees from above."""
