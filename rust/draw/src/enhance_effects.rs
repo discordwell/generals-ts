@@ -110,7 +110,12 @@ impl Puffs {
         self.rows = vec![[-1.0, 1.0, 1.0, 0.0]; 2 * self.theirs.len()];
         for (number, (theirs, rows)) in self.theirs.iter().zip(self.rows.chunks_exact_mut(2)).enumerate() {
             let Some((theirs, shape)) = theirs.as_ref().and_then(|theirs| Some((theirs, self.shapes.get(theirs.kind as usize)?))) else { continue };
-            let wide = (theirs.radius / shape[STEPS]).clamp(0.75, 1.35);
+            let most = theirs.colour.into_iter().fold(theirs.cover, |most, k| if theirs.cover > 0.0 { most } else { most.max(k) });
+            let mut wide = (theirs.radius / shape[STEPS]).clamp(0.75, 1.35);
+            // A picture that is bright nearly everywhere takes more room in place of more heat: ours would be a flat disc without folds.
+            while wide < 1.6 && power_for(most / (wide * wide), shape) < 0.8 {
+                wide *= 1.05;
+            }
             let power = |mean: f32| power_for(mean / (wide * wide), shape);
             let first = (theirs.kind as usize * VARIANTS) as f32;
             if theirs.cover > 0.0 {
@@ -321,6 +326,17 @@ flat out vec3 sunward;
 flat out vec2 quarter;
 #endif
 ";
+/// Ours is as wide as the picture of the game lies in its square, and some are wider than that: then the square grows, or it would cut their edges off.
+pub const VERTEX_WIDE: &str = "
+#ifdef OWN
+  if (((look >> 30) & 1u) != 0u) {
+    float wide = max(1. / ours[2 * int(look & 65535u)].y, 1.);
+    vec3 middle = .5 * (from + to);
+    place = middle + wide * (place - middle);
+    at = .5 + wide * (at - .5);
+  }
+#endif
+";
 pub const VERTEX: &str = "
   burns = (look >> 31) != 0u ? suns[6].w : 0.;
 #ifdef OWN
@@ -396,7 +412,9 @@ const _: () = assert!(Kind::Earth as usize == KINDS.len() - 1 && VARIANTS == 4);
 
 #[cfg(test)]
 mod tests {
-    use super::{Blaze, off_ground};
+    use paint::puff::puff;
+
+    use super::{Blaze, KINDS, Kind, Puffs, SHAPE, STEPS, Theirs, off_ground};
 
     #[test]
     fn many_flames_over_each_other_shine_through_and_a_single_one_has_folds() {
@@ -414,6 +432,19 @@ mod tests {
             assert!(told(1, half, 0.0, 500.0) > 200 && told(200, half, 0.0, 500.0) < 3);
         }
         assert!(told(200, 0.05, 0.8, 500.0) > 250);
+    }
+
+    #[test]
+    fn a_picture_that_is_bright_all_over_is_no_flat_disc() {
+        let mut shape = [0.0; SHAPE];
+        let points = puff(Kind::Fire, 0, 64);
+        points.iter().for_each(|point| shape[point[0] as usize] += 1.0 / points.len() as f32);
+        shape[STEPS] = 0.43;
+        let mut puffs = Puffs { shapes: vec![shape; KINDS.len()], ..Puffs::default() };
+        let theirs = Theirs { kind: Kind::Fire as u32, colour: [0.39, 0.29, 0.13], cover: 0.0, radius: 0.55 };
+        puffs.tell(3, crate::format::words(&[theirs]));
+        let ([_, narrow, ..], [red, ..]) = (puffs.rows[6], puffs.rows[7]);
+        assert!(red > 0.7 && narrow > 0.6, "{red} {narrow}");
     }
 
     #[test]

@@ -314,6 +314,7 @@ void main() {
   float side = float(corner & 1), end = float(corner >> 1);
   vec3 place = mix(from, to, end) + mix(fromHalf, toHalf, end) * (2. * side - 1.);
   at = vec2(side, HEAT ? end : mix(along.x, along.y, end));
+OWN_WIDE
   colour = mix(first, last, end);
   which = vec4(float(look & 65535u), float((look >> 16) & 15u), float((look >> 20) & 15u), float((look >> 24) & 1u));
   shift = along;
@@ -417,8 +418,13 @@ fn program(pixel: &str, traits: u32, is_heat: bool, is_test: bool) -> Program {
             .replace("TEST", &is_test.to_string())
             .replace("FAR_AWAY", if traits & GLOWS == 0 { "" } else { FAR_AT })
     };
-    let own =
-        |source: &str, head: &str, lines: &str| source.replace("OWN_HEAD", head).replace("OWN_LINES", lines).replace("OWN_END", &enhance_effects::pixel_end());
+    let own = |source: &str, head: &str, lines: &str| {
+        source
+            .replace("OWN_HEAD", head)
+            .replace("OWN_WIDE", enhance_effects::VERTEX_WIDE)
+            .replace("OWN_LINES", lines)
+            .replace("OWN_END", &enhance_effects::pixel_end())
+    };
     let vertex = own(VERTEX, enhance_effects::VERTEX_HEAD, enhance_effects::VERTEX);
     shader::build(Traits(traits), &word(&vertex), &word(&own(pixel, &enhance_effects::pixel_head(), enhance_effects::PIXEL)))
 }
