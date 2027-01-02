@@ -8,12 +8,13 @@
 import json, os, struct, sys
 if __name__ == '__main__': sys.dont_write_bytecode = True; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:1] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), 'men')]           # so `kit` is that of the men, and ours is `vehicles.kit`
 import numpy as np
-from vehicles.kit import V, along, area, cloud, face, mix, rgb, step, turned, unit
+from vehicles.kit import V, along, area, cloud, face, inset, mix, rgb, step, turned, unit
 
 SIZE, K = 256, 6.5
 # x, y, width and height of each field, in points. What lies at its rim goes on into the next two points, so no field shines into its neighbour.
-TILES = dict(plaster=(0, 0, 92, 72), wall=(92, 0, 92, 72), core=(184, 0, 72, 72), brick=(0, 72, 72, 64), road=(72, 72, 92, 64), armour=(164, 72, 92, 64), car=(0, 136, 92, 48), flange=(92, 136, 92, 11), girder=(92, 147, 92, 37), front=(184, 136, 72, 26), rust=(184, 162, 72, 22),
-             tin=(0, 184, 64, 72), door=(64, 184, 50, 60), bright=(64, 244, 50, 12), scrap=(114, 184, 50, 50), shard=(114, 234, 50, 22), wheel=(164, 184, 48, 48), tread=(164, 232, 36, 12), soot=(200, 232, 12, 12), hem=(164, 244, 48, 12), drum=(212, 184, 44, 72), lamp=(184, 136, 22, 18))          # `lamp` is a piece of `front`
+TILES = dict(plaster=(0, 0, 92, 72), wall=(92, 0, 92, 72), core=(184, 0, 72, 48), barrel=(184, 48, 72, 24), brick=(0, 72, 72, 64), road=(72, 72, 92, 64), hull=(164, 72, 92, 36), trim=(164, 108, 92, 8), gilt=(164, 116, 92, 20),
+             car=(0, 136, 92, 36), rubble=(0, 172, 92, 12), flange=(92, 136, 92, 11), girder=(92, 147, 92, 37), front=(184, 136, 72, 26), rust=(184, 162, 72, 22),
+             tin=(0, 184, 64, 72), door=(64, 184, 50, 60), lamp=(184, 136, 22, 18), scrap=(114, 184, 50, 50), shard=(114, 234, 50, 22), wheel=(164, 184, 48, 48), tread=(164, 232, 36, 12), soot=(200, 232, 12, 12), hem=(164, 244, 48, 12), drum=(212, 184, 44, 72))          # `lamp` is a piece of `front`
 SOOT, ASH, STEEL = rgb(24, 21, 19), rgb(168, 157, 140), rgb(204, 200, 191)
 
 
@@ -31,6 +32,15 @@ class Field:
         q = f.soft(size, seed, n, stretch) + rag * (f.soft(size / 3.5, seed + 20, n, stretch) + .44 * f.soft(size / 9, seed + 40, 1, stretch)); q = (q - q.mean()) / q.std()
         if way: w = unit(V(*way, 0.)); q = q + 5 * ((f.u / f.w - .5) * w[0] + (f.v / f.h - .5) * w[1])
         at = np.quantile(q, 1 - share); return step(at - edge, at + edge, q)
+    def rooted(f, mask):
+        """Of a mask only what hangs together with the rim of the field, and no holes in it: a spot by itself in the middle looks like a stencil, since many pieces have it."""
+        def grown(m):
+            at = np.zeros_like(m); at[[0, -1]] = m[[0, -1]]; at[:, [0, -1]] = m[:, [0, -1]]
+            while True:
+                q = np.pad(at, 1); q = m & (q[1:-1, 1:-1] | q[2:, 1:-1] | q[:-2, 1:-1] | q[1:-1, 2:] | q[1:-1, :-2])
+                if (q == at).all(): return at
+                at = q
+        return np.where(grown(mask < .98), mask * grown(mask > .02), 1)
     def scorch(f, share, way=None, seed=5, much=.88, size=22): """Black with a ragged edge, through which what it lies on can be guessed, and brown where it ends."""; f.lay(.5 * f.patch(min(share + .2, 1), size, seed, .7, way=way, rag=.3), rgb(58, 45, 37)); f.lay(much * f.patch(share, size, seed, .3, way=way, rag=.35), SOOT)
     def courses(f, row, long, seed=8):
         """Bricks or blocks. Out: a number from 0 to 1 for each of them, and where the joints are."""
@@ -40,8 +50,9 @@ def bricks(f):
     """Each of another tone, a few nearly black, a few pale."""
     tone, joint = f.courses(8.6, 17); c = np.array(rgb(140, 92, 68)) * (.55 + .7 * tone)[..., None]; c = mix(c, rgb(50, 38, 33), (tone < .2) * 1.); c = mix(c, rgb(178, 148, 120), (tone > .84) * .85); return mix(c, rgb(94, 82, 71), .65 * joint) * (1 + .4 * (f.soft(5, 1, 3) - .5))[..., None]
 def plaster(f):
-    f.fill(rgb(172, 148, 122), .14, 12); f.lay(.45 * f.patch(.35, 16, 2, .5), rgb(122, 104, 86)); edge = f.soft(21, 3, 2) + .3 * f.soft(6, 23, 2) + .1 * f.soft(2.5, 43, 1); edge = (edge - np.quantile(edge, .62)) / edge.std(); f.line(edge + .12, .1, 1.2); off = step(-.08, .08, edge); f.col = mix(f.col, bricks(f), off); f.line((edge - .14) * (edge > 0) + (edge <= 0), .12, .5)
-    f.scorch(.45, (.55, 1)); f.lay(.4 * f.patch(.07, 12, 7), ASH); f.punch(1.25)
+    """Bricks look out at its upper left, soot comes from the right and from below; what lies between is bare, so that no piece wears a mark."""
+    f.fill(rgb(134, 112, 91), .16, 12); f.lay(.5 * f.patch(.35, 16, 2, .5), rgb(104, 87, 72)); off = f.rooted(f.patch(.2, 15, 3, .12, way=(-1, -.55), rag=.45)); f.lay(step(.02, .5, f.soft(9, 31) * off) * .4, rgb(186, 166, 140)); f.col = mix(f.col, .84 * bricks(f), step(.25, .6, off))
+    edge = np.hypot(*np.gradient(off)); f.lay(.55 * step(.12, .4, edge), rgb(60, 47, 39)); f.lay(.45 * f.patch(.45, 17, 15, .6, way=(.9, .7), rag=.3), rgb(66, 52, 42)); f.lay(.9 * f.rooted(f.patch(.36, 15, 5, .25, way=(.75, .75), rag=.4)), SOOT); f.punch(1.2)
 def wall(f):
     tone, joint = f.courses(11, 21, 3); f.fill(rgb(104, 97, 87), .2, 6); f.col = f.col * (.5 + .86 * tone)[..., None]; f.lay(.65 * joint, rgb(42, 38, 34)); f.lay(.45 * f.patch(.2, 14, 6, .5, stretch=(1, .4)), ASH); f.scorch(.48, (-1, .5), 2); f.punch(1.3)
 def stones(f, size, seed=0):
@@ -49,20 +60,40 @@ def stones(f, size, seed=0):
     g = np.random.default_rng(seed); n = int(f.w * f.h / size ** 2); p = np.c_[g.uniform(-2, f.w + 2, n), g.uniform(-2, f.h + 2, n)]; d = np.hypot(f.u[..., None] - p[:, 0], f.v[..., None] - p[:, 1]); o = np.argsort(d, -1)[..., :2]; a, b = (np.take_along_axis(d, o[..., i:i + 1], -1)[..., 0] for i in (0, 1)); return g.uniform(0, 1, n)[o[..., 0]], b - a
 def core(f):
     """Where a wall is broken: pale, with stones in it and holes where stones were."""
-    f.fill(rgb(142, 120, 97), .26, 7); who, edge = stones(f, 4.6, 4); inside = step(.1, 1.6, edge); f.line(edge, .8, .84); f.lay(.5 * (who > .88) * inside, rgb(138, 92, 70)); f.lay(.6 * (who < .1) * inside, rgb(66, 55, 46)); f.lay(.4 * (np.abs(who - .5) < .16) * inside, rgb(184, 167, 143)); f.lay(.55 * f.patch(.3, 16, 5, .6), rgb(74, 60, 50)); f.punch(1.3)
+    f.fill(rgb(142, 120, 97), .26, 7); who, edge = stones(f, 4.6, 4); inside = step(.1, 1.6, edge); f.line(edge, .8, .84); f.lay(.5 * (who > .88) * inside, rgb(138, 92, 70)); f.lay(.6 * (who < .1) * inside, rgb(66, 55, 46)); f.lay(.4 * (np.abs(who - .5) < .16) * inside, rgb(184, 167, 143)); f.lay(.5 * f.patch(.3, 16, 5, .6), rgb(74, 60, 50)); f.scorch(.24, (.5, .9), 7, .8, 14); f.punch(1.2)
 def brick(f): f.col = bricks(f); f.lay(.45 * f.patch(.16, 14, 4, .4), rgb(150, 130, 110)); f.scorch(.36, (-.7, -.7), 4); f.punch(1.25)
+def crack(f, path, wide, seed=1):
+    """How near each point is to a crack through these places, which runs in jags and is widest in its middle."""
+    g = np.random.default_rng(seed); p = V(*path); out = np.zeros((f.h, f.w)); d = np.diff(p, axis=0); k = np.linspace(0, 1, 5)[:-1]; q = np.concatenate([a + np.outer(k, b) + np.outer(g.uniform(-1, 1, 4) * (k > 0) * .14, (-b[1], b[0])) for a, b in zip(p, d)] + [p[-1:]])
+    for i, (a, b) in enumerate(zip(q, q[1:])): t = np.clip(((f.u - a[0]) * (b - a)[0] + (f.v - a[1]) * (b - a)[1]) / ((b - a) ** 2).sum(), 0, 1); w = wide * (1.25 - abs(2 * (i + .5) / (len(q) - 1) - 1)) * g.uniform(.7, 1.2); out = np.maximum(out, step(w + .7, w - .3, np.hypot(f.u - a[0] - t * (b - a)[0], f.v - a[1] - t * (b - a)[1])))
+    return out
 def road(f):
-    f.fill(rgb(104, 102, 97), .16, 6); f.lay(.8 * step(1.9, 1.1, np.abs(f.v - 14)), rgb(178, 173, 158)); [f.lay(.75 * step(1.5, .8, np.abs(f.v - y)), rgb(176, 146, 58)) for y in (43, 48)]; who, edge = stones(f, 21, 6); f.lay(.8 * step(1.9, .5, edge + 2.2 * (f.soft(5, 3) - .5)), rgb(38, 36, 34)); f.lay(.3 * f.patch(.16, 14, 9), ASH); f.scorch(.16, None, 6, .7)
-def armour(f):
-    """Ochre with sunk panels, half of it burnt, and rubbed down to the bare steel in places."""
-    f.fill(rgb(150, 110, 54), .14, 12); f.lay(.85 * f.patch(.5, 24, 2, .4, way=(.2, 1), rag=.3), rgb(66, 46, 32))
-    for x0, y0, x1, y1 in ((6, 6, 27, 25), (38, 5, 62, 30), (12, 36, 36, 57), (47, 41, 84, 57), (72, 7, 87, 32)): d = np.minimum(np.minimum(f.u - x0, x1 - f.u), np.minimum(f.v - y0, y1 - f.v)); f.lay(.8 * step(-.4, .6, d), rgb(42, 32, 26)); f.lay(.75 * step(-2, -1.2, d) * step(.2, -.5, d), rgb(204, 162, 76))
-    f.scorch(.44, (.8, .7), 6, .94); f.lay(.9 * f.patch(.34, 16, 11, .5) * f.patch(.3, 3.4, 12, .5, (1, .5), rag=.2), STEEL)
+    """Dark asphalt with its lines, and two long cracks that branch."""
+    f.fill(rgb(80, 79, 76), .2, 6); f.lay(.4 * f.patch(.3, 20, 9, .6), rgb(46, 45, 43)); worn = .55 + .45 * f.soft(7, 12); f.lay(.85 * step(1.9, 1.1, np.abs(f.v - 13)) * worn, rgb(184, 180, 166)); [f.lay(.85 * step(1.4, .7, np.abs(f.v - y)) * worn, rgb(188, 152, 56)) for y in (42, 46.5)]
+    for path, wide in (((-2, 24), (17, 30), (31, 21), (50, 31), (68, 27), (94, 36)), 1.1), (((31, 21), (37, 9), (48, -2)), .8), (((50, 31), (53, 46), (64, 66)), .9), (((17, 30), (14, 47), (4, 66)), .7), (((68, 27), (76, 14), (79, -2)), .7): c = crack(f, path, wide, len(path) + int(path[0][0])); f.lay(.3 * np.roll(c, 2, 0), rgb(122, 118, 110)); f.lay(.92 * c, rgb(18, 17, 16))
+    f.scorch(.14, (-1, 1), 6, .6)
+def rubble(f):
+    """The broken side of a road: pale stones, black between them."""
+    f.fill(rgb(196, 190, 177), .2, 5); who, edge = stones(f, 5, 9); f.col = f.col * (.62 + .6 * who)[..., None]; f.lay(.85 * step(1.3, .3, edge), rgb(30, 27, 25)); f.lay(.75 * f.patch(.2, 7, 4, .4), rgb(44, 39, 36))
+def hull(f):
+    """Armour out of a fire: black, brown where the heat ended, one seam, and bare steel in a few small scuffs."""
+    f.fill(rgb(17, 13, 11), .25, 9); f.lay(.85 * f.patch(.3, 17, 2, .8, way=(0, .6), rag=.25), rgb(80, 51, 29)); f.line(f.v - 25 - .06 * f.u, .8, .35); f.line(f.v - 26.6 - .06 * f.u, .7, 1.5); f.line(f.u - 58, .7, .4); f.lay(.95 * f.patch(.24, 13, 11, .3) * f.patch(.36, 3, 12, .3, (.55, 1), rag=.15), STEEL)
+def trim(f):
+    """The edge of a plate, v across it: gold, a dark groove, a narrow band of brighter gold."""
+    f.fill(rgb(168, 114, 38), .18, 10); f.lay(step(.6, .2, np.abs(f.v - 4.2) - .3), rgb(36, 25, 18)); f.lay(step(.9, .5, np.abs(f.v - 6)), rgb(228, 180, 80)); f.lay(.8 * f.patch(.14, 7, 3, stretch=(.5, 1)), rgb(40, 30, 24))
+def gilt(f):
+    """Ochre armour with a row of black slots, scorched from one end."""
+    f.fill(rgb(150, 112, 46), .16, 9); f.lay(.5 * f.patch(.3, 12, 2, .6), rgb(98, 70, 36)); f.line(f.v - 2.6, .7, .4); f.line(f.v - 4, .6, 1.3); [f.lay(.92 * step(.5, -.3, np.maximum(np.abs(f.u - u) - 1.2, np.abs(f.v - 12.5) - 4.6)), rgb(22, 18, 16)) for u in (16, 20.5, 25, 29.5, 60, 64.5, 69)]; f.line(f.u - 45, .8, .35); f.lay(.85 * f.patch(.25, 11, 6, .3, way=(1, .2)), SOOT); f.lay(.8 * f.patch(.1, 5, 8, .3), SOOT)
+def barrel(f):
+    """All of a gun barrel, v around it, its muzzle at the right: gold along the side that faces up, with a long black slot, and the rest brown and burnt black."""
+    f.fill(rgb(54, 37, 23), .22, 9); d = np.abs(f.v - 7 - 1.2 * (f.soft(14, 3) - .5)); f.lay(.95 * step(5.6, 2.6, d), rgb(164, 108, 32)); f.lay(.95 * step(3.4, .8, d), rgb(236, 180, 72)); f.lay(.6 * step(1.6, .4, d), rgb(255, 214, 116)); f.lay(.85 * step(6.5, 2.5, np.abs(f.v - 18.5)), SOOT); f.lay(.7 * f.patch(.16, 7, 3, .4, (.3, 1)) * step(1, 4, d), rgb(44, 30, 21))
+    for a, b in ((48, 62), (17, 23)): f.lay(.95 * step(.5, -.4, np.maximum(np.abs(f.u - (a + b) / 2) - (b - a) / 2, np.abs(f.v - 7.6) - 1.7)), rgb(15, 12, 11))
+    f.lay(.9 * step(1.6, 1, np.abs(f.u - 44)), rgb(24, 18, 14)); f.lay(.8 * step(11, 0, f.u + 7 * (f.soft(5, 7) - .5)), SOOT)
 def metal(f):
     """The sheet of a burnt car: nearly black, rubbed paler in one direction, rust where its paint has gone."""
     f.fill(rgb(43, 42, 42), .16, 14); f.lay(.5 * f.patch(.3, 15, 3, .6, (.35, 1)), rgb(80, 78, 77)); f.lay(.4 * f.patch(.05, 9, 7, .4), rgb(92, 62, 46)); f.lay(.7 * f.patch(.26, 18, 9, .6), rgb(24, 23, 23))
 def crease(f, way): f.line(way, 1, .55); f.line(way - 2, .9, 1.25)
-def car(f): metal(f); [crease(f, q) for q in (f.v - 15, f.v - 37, f.u - 30 + .2 * f.v, f.u - 66)]
+def car(f): metal(f); [crease(f, q) for q in (f.v - 11, f.v - 29, f.u - 30 + .2 * f.v, f.u - 66)]
 def front(f):
     """The face of a car: a lamp, and beside it the grille, over the bumper."""
     metal(f); x, y = f.u, f.v; f.lay(step(.6, -.6, np.maximum(np.abs(x - 47) - 23, np.abs(y - 10) - 7.5)), rgb(92, 90, 87)); f.lay(step(.6, -.6, np.maximum(np.abs(x - 47) - 21.4, np.abs(y - 10) - 6)), rgb(17, 16, 16)); [f.lay(.9 * step(.9, .3, np.abs(y - q)) * step(.5, -.5, np.abs(x - 47) - 21.4), rgb(80, 78, 75)) for q in (7, 10, 13)]
@@ -74,18 +105,20 @@ def girder(f):
     f.fill(rgb(196, 190, 176), .1, 12); x, y = np.abs(f.u % 13.14 - 6.57), np.abs(f.v - 15); d = np.maximum(x - 3.6, y - 6.5) + .35 * np.maximum(x + y - 8, 0); f.lay(step(2, 1, d), rgb(222, 216, 201)); f.lay(step(.4, -.4, d), rgb(20, 18, 17)); [f.line(f.v - q, 1, .5) for q in (1, 27, 36)]; f.line(f.v - 29, 1, 1.25)
     f.lay(.5 * f.patch(.16, 10, 4, stretch=(1, .35)), rgb(110, 76, 54)); f.lay(.7 * f.patch(.12, 15, 6), rgb(50, 46, 43))
 def tin(f):
-    """Bright corrugated sheet, shot through and black round the shots."""
-    f.fill(rgb(188, 190, 192), .1, 12); f.lay(.45 * f.patch(.2, 10, 2, stretch=(1, .25)), rgb(232, 233, 232)); f.lay(.4 * f.patch(.1, 9, 3, stretch=(1, .3)), rgb(134, 92, 62)); shots = ((21, 30, 2.6), (38, 42, 3), (43, 24, 1.8)); black = np.hypot((f.u - 33) / 1.25, f.v - 34) + 15 * (f.soft(13, 5, 2) - .5) * 2 + 3 * (f.soft(4, 6) - .5) * 2
-    f.col = f.col * (.7 + .3 * np.cos(f.u / 5.333 * 2 * np.pi))[..., None]; f.lay(.5 * step(27, 17, black), rgb(60, 50, 44)); f.lay(.9 * step(20, 12, black), SOOT)
-    for x, y, r in shots: d = np.hypot(f.u - x, f.v - y) + 2.4 * (f.soft(4, 4) - .5) - r; f.lay(.9 * step(2.6, 1.8, d) * step(-4, 1, f.u - x + y - f.v), rgb(206, 204, 198)); f.hole = np.maximum(f.hole, step(.5, -.5, d))
-def drum(f): f.fill(rgb(168, 112, 40), .14, 12); [f.line(f.v - y, 1.3, k) for y, k in ((23, .55), (25.6, 1.25), (47, .55), (49.6, 1.25))]; f.lay(.75 * f.patch(.3, 13, 3), rgb(88, 54, 34)); f.scorch(.38, None, 5)
+    """Bright corrugated sheet with a few shots through it, of which one has torn it open. Soot covers half of it and runs out over one edge; one corner has gone."""
+    f.fill(rgb(196, 198, 200), .1, 12); f.lay(.45 * f.patch(.2, 10, 2, stretch=(1, .25)), rgb(232, 233, 232)); f.lay(.45 * f.patch(.1, 9, 3, stretch=(1, .3)), rgb(122, 84, 58)); f.lay(.6 * step(.5, 0, np.abs(f.v - 50) - .4), rgb(60, 56, 53))
+    f.lay(.5 * f.patch(.62, 20, 5, .8, (1, .6), (.8, -.35), rag=.3), rgb(66, 58, 52)); f.lay(.84 * f.patch(.46, 20, 5, .7, (1, .6), (.7, -.3), rag=.45), rgb(33, 30, 28)); f.col = f.col * (.66 + .34 * np.cos(f.u / 3.55 * 2 * np.pi))[..., None]; rag = 3 * (f.soft(4, 4) - .5) + 4 * (f.soft(9, 14) - .5)
+    for x, y, r, long in ((24, 41, 4.6, 1.5), (43, 30, 2.5, 1), (17, 20, 1.3, 1), (48, 52, 1.6, 1.2)): d = np.hypot(f.u - x, (f.v - y) / long) + rag * r / 3.4 - r; f.lay(.9 * step(.5 * r + .9, .25 * r + .4, d) * step(-r, 1, f.u - x + y - f.v), rgb(212, 210, 204)); f.hole = np.maximum(f.hole, step(.5, -.5, d))
+    gone = f.u * .8 + (f.h - f.v) - 15 + 2.4 * rag + 2.4 * np.sin(f.u * .5 + 1) + 1.3 * np.sin(f.u * 1.3); f.lay(.85 * step(3, 1.6, gone), rgb(206, 204, 198)); f.hole = np.maximum(f.hole, step(.5, -.5, gone))
+def drum(f):
+    """Around the drum from above to below, its height from left to right: two hoops, yellow paint, rust where it has come off, and soot at its torn edge."""
+    f.fill(rgb(186, 128, 44), .14, 9); f.lay(.8 * f.patch(.34, 13, 3, .3, (.6, 1)), rgb(92, 55, 33)); [(f.line(f.u - x, 1, .4), f.line(f.u - x - 2, .9, 1.45)) for x in (14, 29)]; f.lay(.9 * f.patch(.3, 12, 5, .3, (.6, 1), (.8, 0), rag=.4), SOOT); f.lay(.7 * f.patch(.06, 4, 8, .3), rgb(206, 190, 160))
 def wheel(f):
     x, y = (f.u - 24) / 23, (f.v - 24) / 23; r, a = np.hypot(x, y), np.arctan2(y, x); f.fill(rgb(36, 34, 33), .12, 9); f.line(r - .93, .06, 1.35); f.line(r - .74, .03, .5); f.lay(step(.66, .62, r), rgb(160, 155, 147)); f.lay(step(.55, .51, r), rgb(15, 14, 14)); spoke = np.abs((a * 5 / 2 / np.pi) % 1 - .5) * 2
     f.lay(step(.58, .55, r) * step(.5, .3, spoke * np.maximum(r, .2) / .42), rgb(160, 155, 147)); f.lay(step(.2, .16, r), rgb(160, 155, 147)); f.lay(step(.1, .06, r), rgb(24, 23, 22)); f.lay(.55 * f.patch(.3, 14, 3, .3), SOOT)
 def tread(f): f.fill(rgb(54, 51, 49), .1, 8); f.lay(.85 * step(-.25, .25, np.sin(f.u / 4 * 2 * np.pi + 1.3 * np.sign(f.v - 6))), rgb(19, 18, 17)); f.line(f.v - 6, .8, .5)
 def soot(f): f.fill(SOOT, .1, 5)
 def hem(f): """The folded or cut edge of a car's sheet."""; f.fill(rgb(86, 84, 81), .16, 8); f.lay(.7 * f.patch(.3, 9, 3), rgb(40, 38, 37))
-def bright(f): """Steel where it has just been torn."""; f.fill(rgb(208, 202, 188), .14, 6); f.lay(.85 * f.patch(.4, 8, 3), rgb(190, 142, 60)); f.lay(.8 * f.patch(.16, 6, 4), rgb(54, 43, 34))
 def door(f):
     metal(f); x, y = np.abs(f.u - 25), f.v; pane = step(18.6, 17.4, x + .28 * (26 - y)) * step(5, 6, y) * step(25.5, 24.5, y); f.line(np.maximum(x + .28 * (26 - y) - 19, np.maximum(5 - y, y - 26)), 1.1, 1.5); shard = step(4, 3, (f.u - 9) * .6 + (24 - y) * .7) + step(3.4, 2.6, np.abs(f.u - 31) * .8 + (24.5 - y))
     f.lay(pane, rgb(84, 92, 94)); f.hole = pane * (1 - np.clip(shard, 0, 1)); [f.line(f.u - q, .9, .5) for q in (4, 46)]; f.line(f.v - 56, .9, .5); crease(f, y - 41); f.lay(step(.9, .4, np.maximum(np.abs(f.u - 39) / 3.6, np.abs(f.v - 32) / 1.3)), rgb(142, 136, 127))
@@ -105,16 +138,16 @@ def picture(seed=5):
 
 # ---------------------------------------------------------------- shapes
 class Chunk:
-    """Triangles with their places on the picture. Faces that meet at less than `round` degrees share the light between them. rough: how dull it is."""
-    def __init__(c, seed=1, rough=.95): c.g, c.rough, c.at, c.uv, c.round = np.random.default_rng(seed), rough, [], [], []
+    """Triangles with their places on the picture. Faces that meet at less than `round` degrees share the light between them. rough: how dull it is. spot: for the name of a field the place on it where faces lie, (u, v) from 0 to 1, and -1 as a third if mirrored; else any."""
+    def __init__(c, seed=1, rough=.95, spot=()): c.g, c.rough, c.spot, c.at, c.uv, c.round = np.random.default_rng(seed), rough, dict(spot), [], [], []
     def take(c, at, uv, round_): c.at.append(at); c.uv.append(uv); c.round.append(np.full(len(at), round_))
     def lie(c, flat, tile, k=K, turn=None, whole=False):
         """Where a flat piece lies on its field: anywhere that it fits, and smaller if it does not. whole: it takes all of the field."""
-        x, y, w, h = TILES[tile]; lo, size = flat.min(0), np.maximum(np.ptp(flat, axis=0), 1e-6)
+        x, y, w, h = TILES[tile]; *at, mirror = (*c.spot.get(tile, c.g.uniform(0, 1, 2)), 1)[:3]; flat = flat * (mirror, 1); flat = flat[:, ::-1] if whole and turn else flat; lo, size = flat.min(0), np.maximum(np.ptp(flat, axis=0), 1e-6)
         if whole: return (V(x, y) + 1.2 + (flat - lo) / size * (V(w, h) - 2.4)) / SIZE
         turn = (size[0] < size[1]) != (w < h) if turn is None else turn
         if turn: flat, lo, size = flat[:, ::-1], lo[::-1], size[::-1]
-        room = V(w, h) - 2.4; k = np.minimum(k, room / size); k = np.minimum(k, k.min() * 2); return (V(x, y) + 1.2 + (room - size * k) * c.g.uniform(0, 1, 2) + (flat - lo) * k) / SIZE
+        room = V(w, h) - 2.4; k = np.minimum(k, room / size); k = np.minimum(k, k.min() * 2); return (V(x, y) + 1.2 + (room - size * k) * at + (flat - lo) * k) / SIZE
     def flat(c, P, tile, **k):
         """One flat polygon, seen from where its corners go round against the clock."""
         P = np.array(P, float); n = unit(area(P - P[0])); s = face(P, n); c.take(P[s.tri], c.lie(s.flat * (1, -1), tile, **k)[s.tri], 20)
@@ -124,13 +157,13 @@ class Chunk:
         s = face(np.c_[o, 0 * o[:, :1]], V(0, 0, 1)); c.take(up[s.tri], c.lie(o, top)[s.tri], 20); below and c.take(down[s.tri[:, ::-1]], c.lie(o, below)[s.tri[:, ::-1]], 20); out = unit(np.c_[(np.roll(o, -1, 0) - np.roll(o, 1, 0))[:, 1], -(np.roll(o, -1, 0) - np.roll(o, 1, 0))[:, 0]])
         t = c.g.uniform(.3, .7, n)[:, None]; mid = up * t + down * (1 - t) + np.c_[out * (c.g.uniform(-.2, 1, n) * rough)[:, None], np.zeros(n)]
         for i, j in enumerate(near):
-            for a, b in ((down, mid), (mid, up)) if rough and sides[i] == 'core' and sides[i - 1] == 'core' and sides[j] == 'core' else ((down, up),): q = np.array([a[i], a[j], b[j], b[i]]); w = np.r_[0, np.linalg.norm(q[1] - q[0])]; h = np.linalg.norm(q[3] - q[0]); uv = c.lie(np.array([(w[0], h), (w[1], h), (w[1], 0), (w[0], 0)]), sides[i]); c.take(q[[(0, 1, 2), (0, 2, 3)]], uv[[(0, 1, 2), (0, 2, 3)]], 20)
-    def net(c, P, tile, back=None, thick=0., round_=40, rim=None, whole=False, k=K):
+            for a, b in ((down, mid), (mid, up)) if rough and {sides[i], sides[i - 1], sides[j]} <= {'core', 'rubble'} else ((down, up),): q = np.array([a[i], a[j], b[j], b[i]]); w = np.r_[0, np.linalg.norm(q[1] - q[0])]; h = np.linalg.norm(q[3] - q[0]); uv = c.lie(np.array([(w[0], h), (w[1], h), (w[1], 0), (w[0], 0)]), sides[i]); c.take(q[[(0, 1, 2), (0, 2, 3)]], uv[[(0, 1, 2), (0, 2, 3)]], 20)
+    def net(c, P, tile, back=None, thick=0., round_=40, rim=None, whole=False, k=K, turn=None):
         """Sheet metal through rows by columns of points, which lie in front of one from left to right and from below to above. back: the paint behind, `thick` away. rim: that of its narrow sides; without one they are open, which nobody sees of thin sheet."""
         P = np.array(P, float); r, n = P.shape[:2]; N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); N = unit(N); way = lambda ax: np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=ax), axis=-1).mean(1 - ax))]
         flat = np.stack(np.meshgrid(way(1), -way(0)), -1).reshape(-1, 2); i = np.arange(r * n).reshape(r, n); a, b, d, e = (q.ravel() for q in (i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1])); tri = np.r_[np.c_[a, b, d], np.c_[a, d, e]]
-        c.take(P.reshape(-1, 3)[tri], c.lie(flat, tile, k, whole=whole)[tri], round_)
-        if back: Q = P - N * thick; c.take(Q.reshape(-1, 3)[tri[:, ::-1]], c.lie(flat, back, k, whole=whole)[tri[:, ::-1]], round_)
+        c.take(P.reshape(-1, 3)[tri], c.lie(flat, tile, k, turn, whole)[tri], round_)
+        if back: Q = P - N * thick; c.take(Q.reshape(-1, 3)[tri[:, ::-1]], c.lie(flat, back, k, turn, whole)[tri[:, ::-1]], round_)
         if rim:
             ring = np.r_[i[0, :-1], i[:-1, -1], i[-1, :0:-1], i[:0:-1, 0]]; p, q = P.reshape(-1, 3), Q.reshape(-1, 3)
             for s, t in zip(ring, np.roll(ring, -1)): w = np.linalg.norm(p[t] - p[s]); uv = c.lie(np.array([(0, thick), (w, thick), (w, 0), (0, 0)]), rim); c.take(np.array([q[s], q[t], p[t], p[s]])[[(0, 1, 2), (0, 2, 3)]], uv[[(0, 1, 2), (0, 2, 3)]], 20)
@@ -141,15 +174,26 @@ class Chunk:
             if end: uv = c.lie((ring - ring[0]) @ np.linalg.svd(ring - ring.mean(0))[2][:2].T, end); m = len(ring); t = np.array([(0, i, i + 1) for i in range(1, m - 1)]); c.take(ring[t], uv[t], 20)
     def lathe(c, a, b, profile, cols, tile, ends=('soot', 'soot'), start=0., torn=0., **k):
         """From a to b: (way from 0 to 1, radius). torn: its far end is ripped by so much of its length."""
-        M = along(a, b); long = np.linalg.norm(V(*b) - V(*a)); w = np.radians(start + np.arange(cols) * 360 / cols); P = np.array([[(x * long, r * np.cos(t), r * np.sin(t)) for t in w] for x, r in profile]); P[-1, :, 0] -= c.g.uniform(0, torn, cols) * long; P[-1, :, 1:] *= 1 + np.sign(torn) * c.g.uniform(-.1, .35, cols)[:, None]; c.tube(P @ M[:3, :3].T + M[:3, 3], tile, ends, **k)
+        M = along(a, b); long = np.linalg.norm(V(*b) - V(*a)); w = np.radians(start + np.arange(cols) * 360 / cols); P = np.array([[(x * long, r * np.cos(t), r * np.sin(t)) for t in w] for x, r in profile]); P[-1, :, 0] -= c.g.uniform(0, torn, cols) * long; P[-1, :, 1:] *= 1 + np.sign(torn) * c.g.uniform(-.1, .35, cols)[:, None]; P = P @ M[:3, :3].T + M[:3, 3]; c.tube(P, tile, ends, **k); return P
     def rod(c, path, r=.16, tile='rust'):
         """An iron out of the concrete, bent: three sides."""
         p = np.array(path, float); d = unit(np.gradient(p, axis=0)); x = unit(np.cross(d, (.3, .2, 1))); y = np.cross(d, x); w = np.radians((90, 210, 330)); c.tube([p[i] + r * (np.cos(w)[:, None] * x[i] + np.sin(w)[:, None] * y[i]) for i in range(len(p))], tile, (None, tile), round_=80)
-    def sheet(c, P, front, back, thick, rim, joined=(), **k):
-        """A flat piece of sheet or plate, seen from where its corners go round against the clock. joined: its sides, by their first corner, where the next piece goes on."""
-        P = np.array(P, float); Q = P - unit(area(P - P[0])) * thick; c.flat(P, front, **k); c.flat(Q[::-1], back)
+    def sheet(c, P, front, back, deep, rim, joined=(), **k):
+        """A flat piece of sheet or plate, seen from where its corners go round against the clock. deep: how far its back lies behind each corner. joined: its sides, by their first corner, where the next piece goes on."""
+        P = np.array(P, float); Q = P - deep; c.framed(P, [i for i in range(len(P)) if i not in joined][1]) if front == 'frame' else c.flat(P, front, **k); c.flat(Q[::-1], back)
         for i in range(len(P)):
-            if i not in joined: j = (i + 1) % len(P); w = np.linalg.norm(P[j] - P[i]); uv = c.lie(np.array([(0, thick), (w, thick), (w, 0), (0, 0)]), rim); c.take(np.array([Q[i], Q[j], P[j], P[i]])[[(0, 1, 2), (0, 2, 3)]], uv[[(0, 1, 2), (0, 2, 3)]], 20)
+            if i not in joined: j = (i + 1) % len(P); q = np.array([Q[i], Q[j], P[j], P[i]]); w, h = np.linalg.norm(P[j] - P[i]), np.linalg.norm(deep[i]); c.strip(q, rim) if rim == 'trim' else c.take(q[[(0, 1, 2), (0, 2, 3)]], c.lie(V((0, h), (w, h), (w, 0), (0, 0)), rim)[[(0, 1, 2), (0, 2, 3)]], 20)
+    def strip(c, q, tile):
+        """A narrow side, whose third and fourth corner have the upper edge of the field."""
+        q = np.array(q, float); x, y, w, h = TILES[tile]; way = unit(q[1] - q[0]); u = (q - q[0]) @ way * K; u = u - u.min(); u = u * min(1, (w - 2.4) / u.max()); uv = (V(x, y) + 1.2 + np.c_[u + (w - 2.4 - u.max()) * c.g.uniform(), V(1, 1, 0, 0) * (h - 2.4)]) / SIZE; t = [(0, 1, 2), (0, 2, 3)]; c.take(q[t], uv[t], 20)
+    def framed(c, P, torn, deep=.4):
+        """A plate with an opening in it that is sunk in, black, and a frame of gold round it. torn: the side through which the break runs, so that the opening is cut off there."""
+        n = unit(area(P - P[0])); m = np.cross(n, unit(np.roll(P, -1, 0) - P)); w = .95 * c.g.uniform(.75, 1.1, len(P)); w[torn] = 0; I = []
+        for i, p in enumerate(P): a, b, k = m[i - 1], m[i], m[i - 1] @ m[i]; u, v = np.linalg.solve(V((1, k), (k, 1)), (w[i - 1], w[i])); I.append(p + a * u + b * v)
+        I = np.array(I); mid = I.mean(0); D = mid + (I - mid) * .97 - n * deep; D[[torn, (torn + 1) % len(P)]] = I[[torn, (torn + 1) % len(P)]]
+        for i in range(len(P)):
+            if i != torn: j = (i + 1) % len(P); c.strip([P[i], P[j], I[j], I[i]], 'trim'); c.flat([I[i], I[j], D[j], D[i]], 'gilt')
+        c.flat(D, 'soot')
     def turn(c, *turns): """All of it so far, in degrees."""; R = turned(*turns); c.at = [q @ R.T for q in c.at]; return c
     def fit(c, size, mid=(0, 0, 0)):
         """As large as it is to be along x, y and z."""
@@ -187,10 +231,10 @@ def peeled(g, o, keep=.66, teeth=3):
         if stays[i]: ends = x
         else: t = (np.arange(teeth) + g.uniform(.25, .75, teeth)) / teeth; deep = np.where(np.arange(teeth) % 2, .2, .02) * g.uniform(.6, 1.3, teeth) * np.ptp(far); out += [ends, *(ends + np.outer(t, x - ends) - np.outer(deep, way)), x]
     return np.array(out)
-def chunk(w, h, thick, whole='', face_='plaster', behind='wall', seed=1, irons=0, coat=False, rough=.5, shrink=None, most=.1, turns=(), long=.7, r=.16, skew=.1, wedge=.2):
+def chunk(w, h, thick, whole='', face_='plaster', behind='wall', seed=1, irons=0, coat=False, rough=.5, shrink=None, most=.1, turns=(), long=.7, r=.16, skew=.1, wedge=.2, spot=(), sides='core'):
     """A piece of wall: its face, what lies behind it, broken sides with what walls are made of inside, and irons that stick out, `long` and r thick. skew, wedge: by how much its sides lean at most, and by how much it is thinner at one end. coat: the plaster is a layer of its own, and a part of it has come off the bricks."""
-    c = Chunk(seed); g = c.g; o = broken(g, w, h, whole, most, 2 if len(whole) > 1 and not coat else 1); sides = [('wall' if coat else face_) if q in whole else 'core' for q in sides_of(o, w, h)]; o = o * (1 + 2 * g.uniform(-skew, skew, 2) * o[:, ::-1] / (h, w)); way = unit(g.normal(size=2)) * wedge * 2; up = lambda p: thick / 2 * (1 + p / (w, h) @ way)
-    c.prism(o, -thick / 2, up(o), 'brick' if coat else face_, behind, sides, shrink or g.uniform(.93, 1), 0. if coat else rough * thick, g.uniform(-.25, .25, 2) * thick)
+    c = Chunk(seed, spot=spot); g = c.g; o = broken(g, w, h, whole, most, 2 if len(whole) > 1 and not coat else 1); side = [('wall' if coat else face_) if q in whole else sides for q in sides_of(o, w, h)]; o = o * (1 + 2 * g.uniform(-skew, skew, 2) * o[:, ::-1] / (h, w)); way = unit(g.normal(size=2)) * wedge * 2; up = lambda p: thick / 2 * (1 + p / (w, h) @ way)
+    c.prism(o, -thick / 2, up(o), 'brick' if coat else face_, behind, side, shrink or g.uniform(.93, 1), 0. if coat else rough * thick, g.uniform(-.25, .25, 2) * thick)
     if coat: p = peeled(g, o); c.prism(p, up(p) - .05, up(p) + .34, 'plaster', None, 'plaster')
     for i in range(irons): y = h * (-.3 + .6 * (i + .5) / irons); x = w / 2 * g.uniform(.5, .7); far = long * g.uniform(.7, 1.3); c.rod([(x, y, 0), (w / 2 + far * .4, y + g.uniform(-.2, .2), .1), (w / 2 + far, y + g.uniform(-.6, .6), g.uniform(-.7, .7))], r)
     return c.turn(*turns)
@@ -199,19 +243,20 @@ def sides_of(o, w, h):
     a, b = o, np.roll(o, -1, 0); on = lambda p, q, k, v: (np.abs(p[:, k] - v) < 1e-6) & (np.abs(q[:, k] - v) < 1e-6); out = np.full(len(o), '-')
     for s, k, v in (('b', 1, -h / 2), ('r', 0, w / 2), ('t', 1, h / 2), ('l', 0, -w / 2)): out[on(a, b, k, v)] = s
     return out
-def pier(long, a, b, tile, seed=1, irons=0):
-    """A pillar or a beam of stone, upright, broken off at both ends."""
-    c = Chunk(seed); g = c.g; r = V((-a, -b), (a, -b), (a, b), (-a, b)) / 2; ring = lambda z, k: np.c_[r * k, z + g.uniform(-.09, .09, 4) * long]; lo, mid, hi = ring(-long * .42, 1), np.c_[r, g.uniform(-.1, .1, 4) * long], ring(long * .4, .97); tip = [V(*g.uniform(-.2, .2, 2) * a, s * long / 2) for s in (-1, 1)]
-    for k in range(4):
-        j = (k + 1) % 4; q = np.array([lo[k], lo[j], mid[j], hi[j], hi[k], mid[k]]); w = np.linalg.norm(r[j] - r[k]); f = np.array([(0, -lo[k][2]), (w, -lo[j][2]), (w, -mid[j][2]), (w, -hi[j][2]), (0, -hi[k][2]), (0, -mid[k][2])]); uv = c.lie(f, tile, turn=False); t = [(0, 1, 2), (0, 2, 5), (5, 2, 3), (5, 3, 4)]; c.take(q[t], uv[t], 20)
-        for ring_, p, s in ((lo, tip[0], -1), (hi, tip[1], 1)): c.flat([ring_[k], ring_[j], p][::s], 'core')
-    for i in range(irons): x, y = r[i * 2] * .5; c.rod([(x, y, long * .3), (x, y, long * .5), (x * 1.5 + g.uniform(-.2, .2), y * 1.4, long * .66)], .13)
+def pier(long, a, b, tile, seed=1, irons=0, spot=(), k=1.4 * K):
+    """A pillar or a beam of stone, upright. Above it is broken off in a step, with one high corner, and the stone shows some way down two of its sides; what burns has blackened the lower half. Its bricks are small ones. Below it is cut off aslant."""
+    c = Chunk(seed, spot=spot); g = c.g; x, y = a / 2, b / 2; s, t = g.uniform(-.3, 0) * a, g.uniform(-.1, .2) * a; z = lambda *q: (.5 - V(*q) * g.uniform(.85, 1.15, len(q))) * long
+    lo = -z(0, .05, .16, .1)[[0, 1, 2, 3]]; l0, ls, lt, l3 = z(.32, .23, .22, .3); hs, h1, h2, ht = z(.1, .0, .1, .13); m0, m1, m2 = z(.24, .3, .26); B = [(-x, -y, lo[0]), (x, -y, lo[1]), (x, y, lo[2]), (-x, y, lo[3])]
+    L0, LS, LT, L3, HS, H1, H2, HT = (-x, -y, l0), (s, -y, ls), (t, y, lt), (-x, y, l3), (s, -y, hs), (x, -y, h1), (x, y, h2), (t, y, ht); F, C, R = (s + (x - s) * .45, -y, m0), (x, -y, m1), (x, y * .1, m2)
+    c.flat([B[0], B[1], C, F, LS, L0], tile, k=k, turn=False); c.flat([LS, F, C, H1, HS], 'core'); c.flat([B[1], B[2], H2, R, C], tile, k=k, turn=False); c.flat([C, R, H2, H1], 'core'); c.flat([B[2], B[3], L3, LT, HT, H2], tile, k=k, turn=False); c.flat([B[3], B[0], L0, L3], tile, k=k, turn=False)
+    c.flat([L0, LS, LT, L3], 'soot'); c.flat([LT, LS, HS, HT], 'core'); c.flat([HS, H1, H2], 'core'); c.flat([HS, H2, HT], 'core'); c.flat([B[3], B[2], B[1]], 'core'); c.flat([B[3], B[1], B[0]], 'core')
+    for i in range(irons): q = V(-x * (.35 + .25 * i), y * (.5 - i), l0); top = long * (.42 - .13 * i); c.rod([q - (0, 0, .2), (q[0], q[1], (q[2] + top) / 2), (q[0] - x * .45, q[1] * 1.1, top)], .1)
     return c
-def fan(low, top, high, turn, thick, seed=1, face_='brick', inner='core', parts=5, bite=.07):
-    """A piece out of the shell of a cooling tower, which leans inwards: radius below and above. Broad, with slanted ends and ragged rims."""
-    c = Chunk(seed); g = c.g; a = np.radians(np.linspace(-turn / 2, turn / 2, parts + 1)); n = unit(V(high, top - low) * (1, -1)); tooth = lambda: np.where(np.arange(parts + 1) % 2, 0, 1) * g.uniform(.5, 1, parts + 1) * bite; b = a * g.uniform(.82, .95) + np.radians(turn * g.uniform(-.08, .08))
-    at = lambda q, w, deep: np.c_[(low + (top - low) * q - n[0] * deep) * np.cos(w), (low + (top - low) * q - n[0] * deep) * np.sin(w), high * q - n[1] * deep]; lo, hi = tooth(), 1 - tooth(); wide = thick * g.uniform(.7, 1, parts + 1); out, in_ = ([at(lo, a, d), at(hi, a + (b - a) * hi, d)] for d in (0, wide))
-    c.net(out, face_, round_=30); c.net(in_[::-1], inner, round_=30); c.net([out[1], in_[1]], 'core', round_=10); c.net([in_[0], out[0]], 'core', round_=10)
+def fan(low, top, high, turn, thick, seed=1, face_='brick', inner='core', parts=5, bite=.3, slope=.26, spot=()):
+    """A piece out of the shell of a cooling tower, which leans inwards: radius below and above. Broad, with slanted ends. Its upper rim is torn, with one high corner, and slopes outwards, so that one sees from outside too how thick it is. bite, slope: how deep, in parts of its height."""
+    c = Chunk(seed, spot=spot); g = c.g; a = np.radians(np.linspace(-turn / 2, turn / 2, parts + 1)); n = unit(V(high, top - low) * (1, -1)); tooth = lambda k, down=.5: (np.linspace(0, 1, parts + 1)[::g.choice((-1, 1))] * down + np.where(np.arange(parts + 1) % 2, 0, 1 - down) * g.uniform(.6, 1, parts + 1)) * k; b = a * g.uniform(.82, .95) + np.radians(turn * g.uniform(-.08, .08))
+    at = lambda q, w, deep: np.c_[(low + (top - low) * q - n[0] * deep) * np.cos(w), (low + (top - low) * q - n[0] * deep) * np.sin(w), high * q - n[1] * deep]; lo, hi = tooth(.07, 0), 1 - tooth(bite, .7); wide = thick * g.uniform(.7, 1, parts + 1); out, in_ = ([at(lo, a, d), at(h, a + (b - a) * h, d)] for d, h in ((0, hi - g.uniform(.55, 1, parts + 1) * slope), (wide, hi)))
+    c.net(out, face_, round_=14); c.net(in_[::-1], inner, round_=14); c.net([out[1], in_[1]], 'core', round_=10); c.net([in_[0], out[0]], 'core', round_=10)
     for i, s in ((0, 1), (-1, -1)): c.flat([out[0][i], out[1][i], in_[1][i], in_[0][i]][::s], 'core')
     return c
 def corner(a, b, thick, high, seed=1, notch=0.):
@@ -229,24 +274,28 @@ def beam(long, high, wide, tile='rust', bent=12., seed=1, t=.24):
 
 
 # ---------------------------------------------------------------- pieces of vehicles
-def gun(long, r, profile, cols=8, torn=.08, block=None, seed=1, tile='armour'):
-    """A piece of a barrel, ripped off. block: what it was fastened in, (from, to, half its width, half its height)."""
-    c = Chunk(seed, .85); c.lathe((-long / 2, 0, 0), (long / 2, 0, 0), [(x, k * r) for x, k in profile], cols, tile, torn=torn)
-    if block: a, b, w, h = block; q = lambda x, k: [(x, w * k, -h * k), (x, w * k, h * k * .5), (x, w * k * .6, h * k), (x, -w * k * .6, h * k), (x, -w * k, h * k * .5), (x, -w * k, -h * k)]; c.tube([q(a, .86), q(b, 1)], tile, ('rust', 'armour'), 20)
+def gun(long, r, profile, cols=7, torn=.08, block=None, seed=1, start=-50.):
+    """A piece of a barrel, ripped off at its far end; at the near one is its muzzle with the bore. block: what it was fastened in, (from, to, half its width, half its height). start: how far it has turned about itself; its golden side looks to the right and up."""
+    c = Chunk(seed, .7); ring = c.lathe((long / 2, 0, 0), (-long / 2, 0, 0), [(x, k * r) for x, k in profile], cols, 'barrel', (None, 'soot'), start, torn, whole=True, turn=True)[0]; near = np.roll(np.arange(cols), -1); mid = ring.mean(0); hole = mid + (ring - mid) * .62 - (.5 * r, 0, 0)
+    for i, j in enumerate(near): c.flat([ring[j], ring[i], hole[i], hole[j]], 'trim')
+    c.flat(hole[::-1], 'soot')
+    if block: a, b, w, h = block; q = lambda x, k: [(x, w * k, -h * k), (x, w * k, h * k * .5), (x, w * k * .6, h * k), (x, -w * k * .6, h * k), (x, -w * k, h * k * .5), (x, -w * k, -h * k)]; A, B = q(a, .86), q(b, 1); c.flat(A[::-1], 'soot'); c.flat(B, 'hull'); [c.flat([A[i], A[i - 5], B[i - 5], B[i]], 'gilt' if i == 2 else 'hull') for i in range(6)]
     return c
-def plate(shape, rows, cols, thick=.45, front='armour', back='rust', rim='rust', jag=.15, seed=1, round_=25, rough=.9, **k):
+def plate(shape, rows, cols, thick=.45, front='hull', back='rust', rim='rust', jag=.15, seed=1, round_=25, rough=.9, **k):
     """A sheet or a plate by what makes a place of each (s, t), both from -1 to 1. jag: how ragged its border is. rows, cols: how many, or at which."""
     c = Chunk(seed, rough); S, T = (np.linspace(-1, 1, n) if isinstance(n, int) else np.array(n, float) for n in (cols, rows)); P = np.zeros((len(T), len(S), 3))
     for i, t in enumerate(T):
         for j, s in enumerate(S): inner = V(0 < i < len(T) - 1, 0 < j < len(S) - 1); a, b = c.g.uniform(-jag, jag * .2, 2) * 2; P[i, j] = shape(s * (1 + (a if not inner[1] else a * .4)), t * (1 + (b if not inner[0] else b * .4)))
     c.net(P, front, back, thick, round_, rim, **k); return c
 def panel(shape, rows, cols, **k): """Sheet of a car, bent in a curve."""; return plate(shape, rows, cols, **{**dict(thick=.2, front='car', back='car', rim='hem', jag=.03, round_=35), **k})
-def folded(*pieces, seed=1, rough=.85, tile='car', thick=.18, rim='hem'):
-    """Flat pieces of sheet or plate that meet at sharp folds: each its corners, against the clock as one sees it from outside, or (paint, corners) for one that has a field to itself."""
-    c = Chunk(seed, rough); pieces = [p if isinstance(p[0], str) else ('', p) for p in pieces]; side = lambda P: [(tuple(P[i]), tuple(P[(i + 1) % len(P)])) for i in range(len(P))]; all_ = {q for _, P in pieces for q in side(P)}
-    for name, P in pieces: c.sheet(P, name or tile, tile, thick, rim, [i for i, (a, b) in enumerate(side(P)) if (b, a) in all_], whole=bool(name))
+def folded(*pieces, seed=1, rough=.85, tile='car', thick=.18, rim='hem', spot=()):
+    """Flat pieces of sheet or plate that meet at sharp folds: each its corners, against the clock as one sees it from outside, or (paint, corners) for one that has a field to itself. All of it is as thick at the folds as elsewhere. What is gilt or a frame has a golden edge."""
+    c = Chunk(seed, rough, spot); pieces = [(p[0], np.array(p[1], float)) if isinstance(p[0], str) else ('', np.array(p, float)) for p in pieces]; side = lambda P: [(tuple(P[i]), tuple(P[(i + 1) % len(P)])) for i in range(len(P))]; all_ = {q for _, P in pieces for q in side(P)}; meet = {}
+    for _, P in pieces: [meet.setdefault(tuple(p), []).append(unit(area(P - P[0]))) for p in P]
+    deep = {p: np.linalg.lstsq(np.array(n), np.full(len(n), thick), .1)[0] for p, n in meet.items()}
+    for name, P in pieces: gold = name in ('gilt', 'frame'); c.sheet(P, name or tile, tile, np.array([deep[tuple(p)] for p in P]), 'trim' if gold else rim, [i for i, (a, b) in enumerate(side(P)) if (b, a) in all_], **({} if gold else dict(whole=bool(name))))
     return c
-def armoured(*pieces, seed=1): return folded(*pieces, seed=seed, tile='armour', thick=.5, rim='bright', rough=.7)
+def armoured(*pieces, seed=1, thick=.85, spot=()): """The corner of a hull: thick black plates."""; return folded(*pieces, seed=seed, tile='hull', thick=thick, rim='hull', rough=.9, spot=spot)
 def rolled(r=1.5, wide=1.2, cols=10, flat=0., axle=0., seed=1, bare=False):
     """A burnt wheel, its axle along y, its rim sunk in on both sides. flat: its tyre has sunk in on one side. axle: so much of it has come along. bare: the tyre is gone."""
     c = Chunk(seed, .8); w = np.radians(np.arange(cols) * 360 / cols + 90); k = 1 - flat * step(-.3, -1, np.sin(w)); h = wide / 2; ring = lambda y, e: np.c_[np.cos(w) * r * e * (1 + flat * .2 * step(0, -1, np.sin(w)) * (e == 1)), np.full(cols, y), np.sin(w) * r * e * (k if e == 1 else 1)]; near = np.roll(np.arange(cols), -1)
@@ -306,28 +355,36 @@ def span():
         for a, b in ((0, 1), (1, 2), (2, 3)) if web else ((0, 2), (2, 3)): long = rings[b][k, 0] - rings[a][k, 0]; c.take(np.array([rings[a][k], rings[a][j], rings[b][j], rings[b][k]])[t], c.lie(V((0, wide), (0, 0), (long, 0), (long, wide)), 'girder' if web else 'flange', whole=web)[t], 20)
     for ring, f in ((rings[0], -1), (rings[-1], 1)): [c.flat(ring[i][::f], 'rust') for i in ([0, 1, 2, 11], [3, 4, 9, 10], [5, 6, 7, 8])]
     return c
+def shard_of_road():
+    """A flat splinter of a road, and three of its irons, bent, each of another length."""
+    c = Chunk(4, spot=dict(road=(.9, 1))); g = c.g; c.prism(V((-3.4, -1.6), (-.6, -3.1), (2.7, -2), (3.3, .9), (.6, 2.1), (-1.2, 1.5), (-2.6, 2.9)), V(-.1, -.5, -.6, -.3, 0, -.1, .2) - .6, V(.5, .5, .1, .4, .9, .8, .7), 'road', 'wall', 'rubble', .84, .3)
+    for path in ([(2.4, -.9, 0), (4, -1.2, .2), (5.6, -2.2, -.3)], [(2.2, .6, .2), (3.6, .9, .6), (4.4, .7, 1.5)], [(-2.6, .6, .1), (-4, .4, .1), (-5.4, 1.1, .7)]): c.rod(path, .2, 'flange')
+    return c
 def roof():
     """A sheet of a tin roof, buckled, shot through."""
     return plate(lambda s, t: (s * 10, t * 8.9, .5 * np.sin(s * 2.6 + .6) + .45 * t * s), 4, 6, .1, 'tin', 'tin', None, .03, 4, 60, rough=.55, whole=True)
 def burst():
-    """A steel drum that has burst: crushed, its lid standing open."""
-    c = Chunk(7, .7); g = c.g; w = np.radians(np.arange(9) * 40); ring = lambda z, r, j: np.c_[np.cos(w) * r * (1 + g.uniform(-j, j, 9)), np.sin(w) * r * .9 * (1 + g.uniform(-j, j, 9)), z + g.uniform(-j, j, 9) * 2]
-    c.tube([ring(-2.2, 2.3, .02), ring(-.4, 2.55, .12), ring(1.5, 2.3, .2)], 'drum', ('drum', 'soot'), 45, whole=True); lid = np.c_[np.cos(w) * 2.1, np.sin(w) * 2.1, w * 0] @ turned(('y', -50)).T + V(-1.1, 0, 2.5); c.flat(lid, 'drum'); c.flat(lid[::-1] - V(.05, 0, .05), 'soot'); return c
+    """A steel drum that has burst: its side is split from top to bottom and bent apart into two halves, which hold together at the back. One sees into it. One half is torn off shorter, and the lid hangs on it, the floor on the other."""
+    c = Chunk(7, .7, dict(drum=(.5, .5))); g = c.g; plan = V((1.7, -3), (1.6, -1.9), (3, -.9), (2.9, .9), (1.5, 1.8), (0, .1), (-1.3, 1.7), (-2.7, 1.2), (-3.1, -.4), (-1.9, -1.9), (-2.3, -2.8)); n = len(plan); torn = g.uniform(-1, 1, n); torn[5] = -2; rings = []
+    for z, k, rag in ((0, .86, .15), (2.2, 1, .08), (4.3, 1.06, .35)): rings.append(np.c_[plan * k + (0, -.45 * (k - 1)) + g.uniform(-.1, .1, (n, 2)), (z + torn * rag) * (1 - .32 * np.maximum(np.arange(n) - 6, 0) / 4 * (z > 3))])
+    c.net(rings, 'drum', None, 0, 45, whole=True, turn=True); up, down = rings[2], rings[0]; c.net([q * (.95, .95, 1) for q in (up, down)], 'rust', round_=45)
+    for P in (np.array([up[7], up[8], up[8] + (-1, -.1, -1), up[8] + (-1.1, .9, -1.9), up[7] + (-1.2, .7, -1.6), up[7] + (-.6, .7, -.6)]), np.array([(-.3, -.9, .2), (-.5, .2, .1), down[4], down[3], down[2], down[1]])): d = unit(area(P - P[0])) * .1; c.flat(P, 'drum'); c.flat(P[::-1] - d, 'soot')
+    return c.turn(('z', 185))
 def shred(shape, rows, cols, tile='scrap', **k): """Thin metal with a torn border, which is bright in its picture too, so it has all of its field."""; return plate(shape, rows, cols, **{**dict(thick=.06, front=tile, back=tile, rim=None, jag=.1, round_=30, rough=.5, whole=True), **k})
 
-CANNON = ((0, .8), (.3, .86), (.34, 1.15), (.58, 1.15), (.62, .82), (1, .74))
+CANNON = ((0, .72), (.09, 1.15), (.37, 1.15), (.4, .8), (1, .8))
 ALL = {
     # Thrown by every house: lumps, slabs, piers, corners.
     'abpwrplant_d01': (lambda: chunk(5.4, 2.4, 2.4, 'b', 'brick', 'brick', 1, turns=SIDE), (2.5, 5.4, 2.4)),
-    'abpwrplant_d02': (lambda: chunk(8, 5.6, 1.9, 'l', 'plaster', 'wall', 2, 1, turns=(('x', 90), ('z', 76))), (4.1, 8.2, 5.7)),
+    'abpwrplant_d02': (lambda: chunk(8, 5.6, 1.9, 'l', 'plaster', 'wall', 2, 1, turns=(('x', 90), ('z', 76)), spot=dict(plaster=(0, 0))), (4.1, 8.2, 5.7)),
     'abpwrplant_d03': (lambda: chunk(9, 11, 3, 'l', 'plaster', 'wall', 3, 1, True, turns=(('x', 90), ('z', 100))), (3.8, 9, 11.3)),
     'abpwrplant_d04': (lambda: chunk(6.6, 4.4, 1.7, 't', 'wall', 'wall', 4, 1, turns=SIDE), (2.1, 6.8, 4.5)),
     'abpwrplant_d05': (lambda: chunk(9, 6.4, 2., 'r', 'brick', 'plaster', 5, turns=SIDE), (2.4, 9.3, 6.5)),
-    'abpwrplant_d06': (lambda: pier(5.2, 1.5, 1.3, 'brick', 6), (1.7, 1.4, 5.2)),
-    'abpwrplant_d07': (lambda: pier(4.6, 1.3, 1.3, 'wall', 7, 2), (1.4, 1.4, 5.1)),
+    'abpwrplant_d06': (lambda: pier(5.2, 1.5, 1.3, 'plaster', 6, spot=dict(plaster=(.12, .1))), (1.7, 1.4, 5.2)),
+    'abpwrplant_d07': (lambda: pier(5, 1.3, 1.3, 'wall', 7, 2, k=2 * K), (1.4, 1.4, 5.1)),
     'abpwrplant_d08': (lambda: chunk(4.2, 3.4, 3, 'bl', 'wall', 'core', 8, most=.05, wedge=.12, turns=UPRIGHT), (4.2, 3.6, 3.3)),
-    'abpwrplant_d09': (lambda: pier(3.7, 1.4, 1.3, 'brick', 9), (1.5, 1.4, 3.7), (0, 0, .4)),
-    'abpwrplant_d10': (lambda: pier(3.7, 1.8, 1.3, 'plaster', 10, 1), (2, 1.4, 3.7), (.2, 0, .4)),
+    'abpwrplant_d09': (lambda: pier(3.7, 1.4, 1.3, 'plaster', 9, spot=dict(plaster=(.3, 0, -1))), (1.5, 1.4, 3.7), (0, 0, .4)),
+    'abpwrplant_d10': (lambda: pier(3.7, 1.8, 1.3, 'plaster', 10, 1).turn(('z', 180)), (2, 1.4, 3.7), (.2, 0, .4)),
     'abpwrplant_d11': (lambda: chunk(4.2, 3.6, 2.8, 't', 'plaster', 'core', 11, 1, most=.05, wedge=.12, turns=UPRIGHT), (4.2, 3.6, 3.7)),
     'abpwrplant_d12': (lambda: beam(5.1, 1.4, 1.2, 'rust', 10, 12), (1.5, 1.4, 5.1)),
     'abpwrplant_d13': (lambda: chunk(3, 5.2, 1.2, 'lr', 'brick', 'plaster', 13, turns=UPRIGHT), (3.1, 1.4, 5.3)),
@@ -337,29 +394,29 @@ ALL = {
     'abpwrplant_d17': (lambda: chunk(6.8, 4.6, 1.7, 'b', 'wall', 'wall', 17, turns=UPRIGHT), (6.8, 2.2, 4.6)),
     'abpwrplant_d18': (lambda: chunk(9, 6.2, 1.9, 'b', 'brick', 'plaster', 18, 1, turns=UPRIGHT), (9.4, 2.5, 6.3)),
     'abpwrplant_d19': (lambda: chunk(2.5, 1.5, .9, '', 'brick', 'core', 19, turns=UPRIGHT), (2.4, .7, 1.3), (0, -.3, .5)),
-    'abpwrplant_d20': (lambda: chunk(8.6, 5.4, 2., 't', 'plaster', 'brick', 20, turns=(('x', 90), ('z', 76))), (4.1, 9, 5.7)),
+    'abpwrplant_d20': (lambda: chunk(8.6, 5.4, 2., 't', 'plaster', 'brick', 20, turns=(('x', 90), ('z', 76)), spot=dict(plaster=(1, 0, -1))), (4.1, 9, 5.7)),
     'abpwrplant_d21': (lambda: chunk(9, 8.6, 2.9, 'bl', 'wall', 'wall', 21, 3, long=.5, turns=(('x', 90), ('z', 94))), (3.4, 9, 8.7)),
-    'abpwrplant_d22': (lambda: chunk(6.8, 4.6, 1.7, '', 'plaster', 'wall', 22, turns=SIDE), (2.1, 6.8, 4.6)),
+    'abpwrplant_d22': (lambda: chunk(6.8, 4.6, 1.7, '', 'plaster', 'wall', 22, turns=SIDE, spot=dict(plaster=(0, .9))), (2.1, 6.8, 4.6)),
     'abpwrplant_d23': (lambda: chunk(9, 6.3, 1.2, 'lt', 'brick', 'wall', 23, turns=SIDE), (1.6, 9.1, 6.3), (-.5, 0, 0)),
     'abpwrplant_d24': (lambda: corner(8.4, 5.6, 1.6, 8, 24, .55).turn(('z', -8)), (9, 6, 8.2)),
     'abpwrplant_d25': (lambda: chunk(9, 8.6, 2.6, 't', 'plaster', 'wall', 25, 1, True, turns=(('x', 90), ('z', 8))), (9, 3.4, 8.7)),
     'abpwrplant_d26': (lambda: chunk(6.8, 4.6, 1.8, 'l', 'plaster', 'wall', 26, 1, turns=UPRIGHT), (6.8, 2.1, 4.6)),
     'abpwrplant_d27': (lambda: chunk(9, 6.3, 2., 'br', 'wall', 'plaster', 27, 2, long=.5, turns=UPRIGHT), (9.1, 2.4, 6.3)),
-    'abpwrplant_d28': (lambda: fan(8.8, 6.4, 3, 62, 2.2, 31, 'brick', 'wall'), (3.1, 8.7, 3)),
-    'abpwrplant_d29': (lambda: fan(6.6, 2.6, 3, 90, 2.4, 28, 'wall', 'brick').turn(('z', 50)), (7.6, 6.9, 2.9)),
-    'abpwrplant_d30': (lambda: fan(5.4, 2.6, 3, 74, 2, 33, 'wall', 'brick', 4).turn(('z', 35)), (4.6, 5, 3)),
+    'abpwrplant_d28': (lambda: fan(8.8, 6.4, 3, 62, 2.2, 31, 'brick', 'wall', bite=.07, slope=.06, spot=dict(brick=(.3, .5))).turn(('z', 180)), (3.1, 8.7, 3)),
+    'abpwrplant_d29': (lambda: fan(6.6, 2.6, 3, 90, 2.4, 28, 'wall', 'brick', spot=dict(wall=(1, .6))).turn(('z', 50)), (7.6, 6.9, 2.9)),
+    'abpwrplant_d30': (lambda: fan(5.4, 2.6, 3, 74, 2, 33, 'wall', 'brick', 4, spot=dict(wall=(1, 0))).turn(('z', 305)), (4.6, 5, 3)),
     # Thrown by tanks, guns, aircraft and bombs.
-    'gxmammoth_d01': (lambda: gun(9.6, 1, CANNON, 7, seed=1), (9.6, 1.9, 2.1)),
-    'gxmammoth_d02': (lambda: gun(9.7, .8, ((0, 1), (.5, .95), (1, .86)), 7, block=(-4.6, -1.2, 1.7, 1.15), seed=2), (9.7, 3.4, 2.4)),
-    'gxmammoth_d03': (lambda: gun(5.5, 1, ((0, .8), (.45, .76), (.5, 1), (.95, 1), (1, .84)), 8, 0, seed=3), (5.5, 1.9, 1.9)),
-    'gxmammoth_d04': (lambda: gun(8, .85, ((0, .9), (.5, 1), (1, .9)), 7, .14, seed=4, tile='rust').turn(('y', 5)), (8, 1.6, 2.2)),
-    'gxmammoth_d05': (lambda: gun(6, .8, ((0, .8), (.6, .8), (1, .74)), 7, .1, (-3, .4, 1.7, 1), seed=5), (6, 3.4, 2)),
-    'gxmammoth_d06': (lambda: armoured([(3.3, -.8, 2.9), (3.5, 2.4, 2.2), (1.6, 4.6, 1.7), (-1.9, 3.9, 1.9), (-3.2, -.2, 3)], [(3.3, -.8, 2.9), (-3.2, -.2, 3), (-3.5, -3.4, .7), (-1.2, -4, .3), (.2, -3.5, .6), (2.6, -4.6, 0)], seed=6), (7.1, 9.3, 3)),
-    'gxmammoth_d07': (lambda: armoured([(-.9, -.6, 3.5), (2.4, -.9, 3.3), (2.9, 1.6, 3), (.2, 2.6, 3.3)], [(2.4, -.9, 3.3), (-.9, -.6, 3.5), (-2.2, -3.2, .3), (.6, -3.6, 0), (3.2, -3.2, .5)], [(-.9, -.6, 3.5), (.2, 2.6, 3.3), (-1.6, 3.6, .8), (-3.2, 1.2, .4), (-2.2, -3.2, .3)], seed=7), (6.5, 7.2, 3.6)),
-    'gxmammoth_d08': (lambda: armoured([(-3.4, -1, 3.6), (2.2, -1.4, 3.4), (4.2, .6, 2.6), (1.8, 3.3, 3), (-2.6, 2.8, 3.8)], [(2.2, -1.4, 3.4), (-3.4, -1, 3.6), (-4.2, -2.9, .4), (-1.6, -3.5, .9), (1.4, -3.6, 0)], [(4.2, .6, 2.6), (2.2, -1.4, 3.4), (1.4, -3.6, 0), (3.6, -1.4, .6)], seed=8), (8.6, 7.2, 3.9)),
-    'gxmammoth_d09': (lambda: armoured([(-.6, -3.6, 2.6), (3.2, -4.4, 1.4), (5, -1.2, .6), (3.6, 2.6, 1), (-.2, 3.2, 2.9)], [(-.6, -3.6, 2.6), (-.2, 3.2, 2.9), (-2.6, 4.5, 1.6), (-4.9, 2, 0), (-4.2, -1.8, .2)], seed=9), (10, 9, 3)),
-    'gxmammoth_d10': (lambda: armoured([(3.3, -.2, 2.6), (2.9, 2.4, .3), (-2.4, 2.6, 0), (-1.6, .3, 3)], [(3.3, -.2, 2.6), (-1.6, .3, 3), (-3.4, -2.2, .2), (.4, -2.7, .5), (2.6, -2.4, .1)], seed=10), (6.7, 5.3, 3)),
-    'gxmammoth_d11': (lambda: plate(lambda s, t: (s * 3.4, *((-1.1, -.9 + .5 * s), (-1.1, 1), (1.1, .7 - .3 * s), (1.1, -.6))[int(round((t + 1) * 1.5))]), 4, 3, .22, back='armour', rim='bright', jag=.05, seed=11), (6.9, 2.3, 2.2)),
+    'gxmammoth_d01': (lambda: gun(9.6, 1, CANNON, 7, seed=1), (9.6, 1.65, 1.8)),
+    'gxmammoth_d02': (lambda: gun(9.7, .8, ((0, .9), (.5, .95), (1, 1)), 7, block=(-4.6, -1.2, 1.7, 1.15), seed=2), (9.7, 3.4, 2.4)),
+    'gxmammoth_d03': (lambda: gun(5.5, .8, ((0, 1), (.5, 1), (.54, .62), (1, .5)), 7, seed=3), (5.5, 1.5, 1.5)),
+    'gxmammoth_d04': (lambda: gun(8, .85, ((0, .9), (.5, 1), (1, .94)), 7, .14, seed=4).turn(('y', 5)), (8, 1.4, 2)),
+    'gxmammoth_d05': (lambda: gun(6, .8, ((0, .8), (.6, .8), (1, .8)), 7, .1, (-3, .4, 1.7, 1), seed=5), (6, 3.4, 2)),
+    'gxmammoth_d06': (lambda: flipped(armoured(('gilt', [(-1.6, -1.2, 2.8), (2.2, -1.4, 3), (3.2, 1.6, 2.6), (1.4, 4.6, 2), (-1, 2.2, 2.5)]), [(-3.4, -4.2, .3), (2.6, -4.6, 0), (2.2, -1.4, 3), (-1.6, -1.2, 2.8)], [(-3.5, 1.4, .6), (-3.4, -4.2, .3), (-1.6, -1.2, 2.8), (-1, 2.2, 2.5)], seed=6).turn(('z', 180))), (7.1, 9.3, 3)),
+    'gxmammoth_d07': (lambda: flipped(armoured(('frame', [(-2.6, -1.2, 3.3), (.7, -1, 3.4), (1.1, 1.9, 3.5), (-1, 3.2, 3.6), (-2.9, 1.6, 3.5)]), [(-3.2, -3.5, .3), (1.9, -3.4, 0), (.7, -1, 3.4), (-2.6, -1.2, 3.3)], [(1.9, -3.4, 0), (3.3, 2.6, .5), (1.1, 1.9, 3.5), (.7, -1, 3.4)], seed=7).turn(('z', 90))), (6.5, 7.2, 3.6)),
+    'gxmammoth_d08': (lambda: armoured(('frame', [(-3, -1.4, 3.7), (1.6, -1.5, 3.9), (2.9, .2, 3.8), (2.2, 2.2, 3.7), (-2.3, 2, 3.6)]), [(-4.3, -3.4, .4), (1.2, -3.6, 0), (1.6, -1.5, 3.9), (-3, -1.4, 3.7)], [(1.2, -3.6, 0), (4.2, -.4, .6), (2.9, .2, 3.8), (1.6, -1.5, 3.9)], [(4.2, -.4, .6), (3.9, 3.4, 1.5), (2.2, 2.2, 3.7), (2.9, .2, 3.8)], seed=8).turn(('z', 180)), (8.6, 7.2, 3.9)),
+    'gxmammoth_d09': (lambda: flipped(armoured([(-3.6, -2.6, 1.6), (2.2, -3, 2.9), (2.8, 1.4, 3), (-3, 1.8, 2)], [(-4.9, -4.1, 0), (2.6, -4.5, .6), (2.2, -3, 2.9), (-3.6, -2.6, 1.6)], ('gilt', [(2.2, -3, 2.9), (5, -.6, 1.8), (4, 4.4, 1.9), (2.8, 1.4, 3)]), seed=9)), (10, 9, 3)),
+    'gxmammoth_d10': (lambda: armoured(('gilt', [(-1, .2, 3), (1.2, 0, 2.9), (1.5, 1.7, 2.8), (-.6, 2.6, 2.9)]), [(-3.3, -2.6, 0), (2.4, -2.7, .2), (1.2, 0, 2.9), (-1, .2, 3)], [(2.4, -2.7, .2), (3.4, 2.2, .4), (1.5, 1.7, 2.8), (1.2, 0, 2.9)], seed=10, spot=dict(gilt=(.12, .5))).turn(('z', 90)), (6.7, 5.3, 3)),
+    'gxmammoth_d11': (lambda: armoured(('gilt', [(-2.7, -1, 2.1), (2.6, -.9, 2.2), (2.9, .9, 2.1), (-2.4, 1, 2.2)]), [(-3.4, -1.2, .1), (3.3, -1.1, 0), (2.6, -.9, 2.2), (-2.7, -1, 2.1)], [(3.2, 1.2, .6), (-3.1, 1.15, .2), (-2.4, 1, 2.2), (2.9, .9, 2.1)], [(-3.1, 1.15, .2), (-3.4, -1.2, .1), (-2.7, -1, 2.1), (-2.4, 1, 2.2)], seed=11, thick=.3).turn(('z', 180)), (6.9, 2.3, 2.2)),
     'gxmammoth_d12': (lambda: hatch(), (3.5, 4.1, .6), (0, 0, .12)),
     # Cars, and towers that fall.
     'cvgeneric_x01': (lambda: corner_of_car(1), (5.8, 4, 3.6)),
@@ -382,17 +439,17 @@ ALL = {
     'avscrap4': (lambda: shred(lambda s, t: (s * 1.6, t * .9, .25 * np.cos(2 * s + t)), 2, 4, tile='shard', jag=.12, seed=3), (3.1, 1.8, .5)),
     'avscrap5': (lambda: shred(lambda s, t: (s * (3.2 - .9 * max(t, 0)) + .6 * t, 1.3 * np.sin(2.2 * s + 1.1 * t), t * (2.4 - .8 * max(-s, 0)) - .2 * s), 4, 5, seed=4), (6.5, 2.2, 4.9), (.5, 0, .1)),
     # Bridges, a tin roof, a drum.
-    'cmtsingma_d01': (lambda: chunk(16, 16, 2.6, 'b', 'road', 'wall', 1, 3, most=.22, rough=.35), (16.5, 16, 3.7)),
+    'cmtsingma_d01': (lambda: chunk(16, 16, 2.2, 'b', 'road', 'wall', 1, 2, most=.3, rough=.35, sides='rubble', wedge=.1), (16.5, 16, 3.2)),
     'cmtsingma_d02': (span, (80, 6.2, 11.9)),
     'cmtsingma_d03': (crossed, (30.5, 12.2, .8), (-.2, -1.1, .2)),
-    'cmtsingma_d04': (lambda: chunk(6.2, 6, 2.6, '', 'road', 'core', 4, 2, rough=0, most=.24, long=3, r=.26), (11.4, 6.6, 3.1), (0, -.2, -.4)),
-    'cmtsingma_d05': (lambda: chunk(12, 10, 5, 'l', 'road', 'wall', 5, 1, most=.28, rough=.25, shrink=.72), (11.4, 9.4, 6.6), (.1, -.3, .4)),
+    'cmtsingma_d04': (lambda: shard_of_road(), (11.4, 6.6, 3.1), (0, -.2, -.4)),
+    'cmtsingma_d05': (lambda: chunk(12, 10, 2.8, 'l', 'road', 'wall', 5, 1, most=.28, rough=.25, shrink=.8, sides='rubble', turns=(('y', 13), ('x', 6))), (11.4, 9.4, 5.6), (.1, -.3, .4)),
     'ubpwrplant_d2': (roof, (20, 17.8, .9), (0, 0, .42)),
     'pmbarrel01_d1': (burst, (6.3, 5.5, 4.7), (.1, .1, 2.4)),
 }
 def hatch():
     """The lid of a hatch, thick, with a raised plate on it and what is left of its hinge."""
-    c = Chunk(12, .7); ring = lambda r, n: np.c_[np.cos(np.radians(np.arange(n) * 360 / n + 18)), np.sin(np.radians(np.arange(n) * 360 / n + 18))] * r; c.prism(ring(1.75, 10), -.2, .16, 'armour', 'armour', 'bright', .96); c.prism(ring(1.05, 7) + (-.1, -.15), .1, .34, 'armour', None, 'bright', 1.1); c.prism(V((-.5, 1.5), (.5, 1.5), (.5, 2.3), (-.5, 2.2)), -.15, .3, 'rust', 'rust', 'bright'); return c
+    c = Chunk(12, .7); ring = lambda r, n: np.c_[np.cos(np.radians(np.arange(n) * 360 / n + 18)), np.sin(np.radians(np.arange(n) * 360 / n + 18))] * r; c.prism(ring(1.75, 10), -.2, .16, 'hull', 'hull', 'gilt', .96); c.prism(ring(1.05, 7) + (-.1, -.15), .1, .34, 'hull', None, 'gilt', 1.1); c.prism(V((-.5, 1.5), (.5, 1.5), (.5, 2.3), (-.5, 2.2)), -.15, .3, 'rust', 'rust', 'gilt'); return c
 PARTS = {'avscrap2': 'AVSCRAP2', 'avscrap3': 'AVSCRAP3', 'avscrap4': 'AVSCRAP3', 'avscrap5': 'CHASSIS'}          # the others have one part, with the name of the model
 HOLES = ('tin', 'door')
 
