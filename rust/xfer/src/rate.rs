@@ -241,7 +241,7 @@ const LEFT: Table = &[
     ("ToppleUpdate", "m_numAngleDeltaX"),
 ];
 const GONE: Table = &[
-    ("AIUpdateInterface", "m_blockedFrames"),
+    ("AIUpdateInterface", "m_blockedFrames m_wedgedFrames"),
     ("AcademyStats", "m_idleBuildingUnitsMaxFrames m_powerOutMaxFrames m_maxFramesBetweenIncome"),
     ("DynamicGeometryInfoUpdate", "m_timeActive"),
     ("ParticleUplinkCannonUpdate", "m_frames"),

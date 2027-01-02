@@ -8,6 +8,7 @@ use ground::{TerrainLogic, Waypoint, Waypoints};
 use ini::INI;
 use math::basetype::{Coord3D, Region3D};
 use object::*;
+use scripts::{Begin, ScriptEngine};
 use std::sync::Arc;
 use teams::*;
 use threads::Threads;
@@ -18,6 +19,7 @@ const FAST: Order = Order::Fast(1);
 const GAMES: [(Order, i32); 3] = [(Order::Exact, 30), (FAST, 30), (FAST, 60)];
 const RULES: &str =
     "Locomotor Treads\n Surfaces = GROUND\n Speed = 60\n TurnRate = 720\n Acceleration = 600\n Braking = 600\n Appearance = TREADS\n StickToGround = Yes\nEnd\n
+Locomotor Wheels\n Surfaces = GROUND\n Speed = 60\n TurnRate = 180\n Acceleration = 120\n Braking = 120\n MinTurnSpeed = 15\n Appearance = FOUR_WHEELS\n StickToGround = Yes\nEnd\n
 Weapon Gun\n PrimaryDamage = 20\n AttackRange = 100\n AcceptableAimDelta = 5\n DelayBetweenShots = 200\nEnd\n";
 
 /// Tanks with a gun, of two players, on a field without anything else.
@@ -26,6 +28,8 @@ struct Field {
     tank: ThingTemplateRef,
     /// One that cannot shoot
     truck: ThingTemplateRef,
+    /// On wheels
+    lorry: ThingTemplateRef,
     /// With money in it
     crate_: ThingTemplateRef,
 }
@@ -41,26 +45,34 @@ fn field(order: Order, steps: i32) -> Field {
     (data.m_guardChaseUnitFrames, data.m_guardEnemyScanRate, data.m_guardEnemyReturnScanRate) = (300, 15, 30);
     data.m_attackPriorityDistanceModifier = 100.0;
     let treads = rules.TheLocomotorStore.find(rules.TheNameKeyGenerator.nameToKey(b"Treads"));
-    let goes = AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![treads])], ..Default::default() };
+    let wheels = rules.TheLocomotorStore.find(rules.TheNameKeyGenerator.nameToKey(b"Wheels"));
+    let [goes, rolls] = [treads, wheels]
+        .map(|loco| AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![loco])], ..Default::default() });
     let datas = &mut rules.moduleDatas;
+    let (goes, rolls) = (datas.add(goes), datas.add(rolls));
     let modules = [
         (ActiveBody::NUMBER, datas.add(ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() })),
-        (AIUpdateInterface::NUMBER, datas.add(goes)),
+        (AIUpdateInterface::NUMBER, goes),
         (PhysicsBehavior::NUMBER, datas.add(PhysicsBehaviorModuleData::default())),
         (classes::DESTROY_DIE, datas.add(DieModuleData::default())),
     ];
     let guns = [rules.findWeaponTemplate(b"Gun"), WeaponTemplateRef::NONE, WeaponTemplateRef::NONE];
-    let [tank, truck] = [("Tank", guns), ("Truck", [WeaponTemplateRef::NONE; 3])].map(|(name, guns)| {
-        let template = ThingTemplate {
-            m_nameString: name.into(),
-            m_weaponTemplateSets: vec![WeaponTemplateSet { m_template: guns, ..Default::default() }],
-            m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
-            m_behaviorModuleInfo: modules.iter().map(|(class, data)| ModuleInfo { class: *class, data: *data, ..Default::default() }).collect(),
-            m_visionRange: 150.0,
-            ..Default::default()
-        };
-        rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
-    });
+    let box_ = GeometryInfo::new(GeometryType::GEOMETRY_BOX, false, 10.0, 10.0, 6.0);
+    let (none, point) = ([WeaponTemplateRef::NONE; 3], GeometryInfo::default());
+    let [tank, truck, lorry] =
+        [("Tank", guns, goes, point.clone()), ("Truck", none, goes, point), ("Lorry", none, rolls, box_)].map(|(name, guns, ai, shape)| {
+            let data = |class: u16, data| if class == AIUpdateInterface::NUMBER { ai } else { data };
+            let template = ThingTemplate {
+                m_nameString: name.into(),
+                m_weaponTemplateSets: vec![WeaponTemplateSet { m_template: guns, ..Default::default() }],
+                m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
+                m_behaviorModuleInfo: modules.iter().map(|it| ModuleInfo { class: it.0, data: data(it.0, it.1), ..Default::default() }).collect(),
+                m_geometryInfo: shape,
+                m_visionRange: 150.0,
+                ..Default::default()
+            };
+            rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
+        });
     let money = rules.moduleDatas.add(MoneyCrateCollideModuleData { m_moneyProvided: 500, ..Default::default() });
     let crate_ = ThingTemplate {
         m_kindof: KindOfMaskType::of([KindOfType::KINDOF_CRATE]),
@@ -76,7 +88,7 @@ fn field(order: Order, steps: i32) -> Field {
     w[computer].m_playerType = PlayerType::PLAYER_COMPUTER;
     logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: Coord3D::default(), hi: Coord3D { x: 2000.0, y: 2000.0, z: 1.0 } }));
     paths::newMap(&mut w);
-    Field { w, tank, truck, crate_ }
+    Field { w, tank, truck, lorry, crate_ }
 }
 /// From where they stand first, which is well inside the map
 fn at(x: Real, y: Real) -> Coord3D {
@@ -288,6 +300,36 @@ fn a_team_follows_its_way() {
             f.until(20 * second, |f| tanks.iter().all(|it| f.state(*it) == AIStateType::AI_IDLE));
             assert_eq!(f.isGone(victim), fights, "{order:?} {cmd:?}");
         }
+    }
+}
+
+/// Somebody bars a lorry and never goes away, as in a convoy that has wedged at a gate. In a mission, who follows the way of a script goes through him after a minute, and nobody else does.
+#[test]
+fn who_follows_a_script_does_not_stay_wedged_for_ever() {
+    let [FOLLOW, MOVE] = [AICommandType::AICMD_FOLLOW_WAYPOINT_PATH, AICommandType::AICMD_MOVE_TO_POSITION];
+    for (cmd, isMission, goesOn) in [(FOLLOW, true, true), (FOLLOW, false, false), (MOVE, true, false)] {
+        let mut f = field(Order::Exact, 30);
+        f.w.put(ScriptEngine::new(Begin { isSinglePlayerGame: isMission, ..Default::default() }));
+        f.w.the_mut::<TerrainLogic>().m_waypoints = way();
+        let lorry = f.put(f.lorry, 1, 0.0, 0.0);
+        let parms = AICommandParms { m_waypoint: WaypointID(1), m_pos: at(800.0, 200.0), ..AICommandParms::new(cmd, CommandSourceType::CMD_FROM_SCRIPT) };
+        f.order(&[lorry], parms);
+        let mut isBarredFor = |seconds: i32| {
+            for _ in 0..seconds * 30 {
+                let (ai, now) = (f.w[lorry].m_ai.unwrap(), f.w.frame);
+                f.w.now(lorry, |w| {
+                    // as processCollision() does it
+                    let ai = w.mine(ai);
+                    if w[ai].m_ignoreCollisionsUntil <= now {
+                        (w[ai].m_isBlocked, w[ai].m_curMaxBlockedSpeed) = (true, 0.0)
+                    }
+                });
+                f.steps(1)
+            }
+            f.away(lorry, 0.0, 0.0)
+        };
+        let (before, after) = (isBarredFor(55), isBarredFor(15));
+        assert!(before < 20.0 && (after > 100.0) == goesOn, "{cmd:?}, {isMission}: {before} and {after}")
     }
 }
 

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  ActiveBody, AIFreeToExitType, AIPlayer, BunkerBusterBehavior, ChinookAIUpdate, Coord3D, CrateCollide, DamageInfo, DamageType, ExperienceTracker, FlammableUpdate, G, HelixContain, InstantDeathBehavior, isLeftLying, isShutUp, KindOfType, type Object as GameObject,
+  ActiveBody, AIFreeToExitType, AIPlayer, AIStateType, AIUpdateInterface, BunkerBusterBehavior, ChinookAIUpdate, Coord3D, CrateCollide, DamageInfo, DamageType, ExperienceTracker, FlammableUpdate, G, HelixContain, InstantDeathBehavior, isLeftLying, isShutUp, KindOfType, type Object as GameObject,
   ModuleInfo_Nugget, ObjectID, ObjectStatusTypes, Player, PoisonedBehavior, Pro, REPAIRS, repairFiles, StealthUpdate, SupplyCenterDockUpdate, TransportContain, UndeadBody, WanderAIUpdate, WeaponSet, WeaponTemplate, WeaponAntiMaskType, KindOfMaskType, type ThingTemplate, PI, STEALTH_NOT_WHILE_TAKING_DAMAGE,
 } from '../src/engine/all.ts'
 
@@ -20,6 +20,25 @@ function both<T>(play: () => T): [open: T, closed: T] {
 }
 const make = <T extends object>(kind: { prototype: T }, fields: object): T => Object.assign(Object.create(kind.prototype) as T, fields)
 const frame = (now: number): void => void (G.TheGameLogic = quiet({ getFrame: () => now, findObjectByID: () => null }))
+
+test('who follows the way of a script in a mission and has stood blocked on one spot for a minute goes through whoever bars it, by all rules, and nobody else does', () => {
+  const { AI_FOLLOW_WAYPOINT_PATH_AS_TEAM, AI_MOVE_TO } = AIStateType
+  const goesThrough = (seconds: number, state: number = AI_FOLLOW_WAYPOINT_PATH_AS_TEAM, isMission = true, moves = 0): boolean => {
+    let now = 100
+    G.TheGameLogic = quiet({ getFrame: () => now, isInSinglePlayerGame: () => isMission })
+    const pos = new Coord3D(500, 500, 0)
+    const lorry = make(AIUpdateInterface, {
+      m_curLocomotor: null, m_blockedFrames: 0, m_ignoreCollisionsUntil: 0, m_wedgedFrames: 0, m_wedgedAt: new Coord3D(), getObject: () => quiet({ getPosition: () => pos }), getCurrentStateID: () => state, chooseGoodLocomotorFromCurrentSet() {}
+    })
+    for (; now < 100 + seconds * 30; now++) {
+      lorry.m_isBlocked = true
+      pos.x += moves
+      lorry.doLocomotor()
+    }
+    return lorry.m_ignoreCollisionsUntil > now
+  }
+  assert.deepEqual([goesThrough(59), goesThrough(61), goesThrough(61, AI_MOVE_TO), goesThrough(61, undefined, false), goesThrough(61, undefined, true, 0.1)], [false, true, false, false, false])
+})
 
 test('what heals faster than it is disabled does not save it up', () => {
   const body = make(ActiveBody, { m_currentSubdualDamage: 0, m_maxHealth: 300, getActiveBodyModuleData: () => ({ m_subdualDamageCap: 600, m_maxHealth: 300 }) })

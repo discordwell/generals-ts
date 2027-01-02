@@ -148,6 +148,9 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   m_pathfindGoalCell: ICoord2D = new ICoord2D(-1, -1)
   m_pathfindCurCell: ICoord2D = new ICoord2D(-1, -1)
   m_blockedFrames: number = 0
+  /** Not in the C++: for how many frames it has stood blocked on one spot, and where. See goesThroughWhoeverBarsIt(). Not saved: behind a load the minute begins anew. */
+  private m_wedgedFrames: number = 0
+  private readonly m_wedgedAt: Coord3D = new Coord3D()
   m_curMaxBlockedSpeed: number = 0
   m_bumpSpeedLimit: number = FAST_AS_POSSIBLE
   m_ignoreCollisionsUntil: number = 0
@@ -2939,6 +2942,27 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (maxSpeed > this.m_curMaxBlockedSpeed) return this.m_curMaxBlockedSpeed
     return maxSpeed
   }
+  /**
+   * A repair, by the rules Original too, since nobody can play on without it (docs/repairs.md). In a mission, who follows the way of a script and has stood blocked on one spot for a minute
+   * goes through whoever bars it. The original has a way out after a second (blockedBy), but processCollision() begins that second anew as long as somebody still has to turn, and who is barred does not get to turn.
+   */
+  private goesThroughWhoeverBarsIt(): void {
+    const state = this.m_isBlocked ? this.getCurrentStateID() : AIStateType.AI_IDLE
+    const isOnItsWay = state >= AIStateType.AI_FOLLOW_WAYPOINT_PATH_AS_TEAM && state <= AIStateType.AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT
+    if (!isOnItsWay || !G.TheGameLogic!.isInSinglePlayerGame()) {
+      this.m_wedgedFrames = 0
+      return
+    }
+    const pos = this.getObject()!.getPosition()!
+    const hasMoved = Math.abs(fround(pos.x - this.m_wedgedAt.x)) > PATHFIND_CELL_SIZE_F / 2 || Math.abs(fround(pos.y - this.m_wedgedAt.y)) > PATHFIND_CELL_SIZE_F / 2
+    if (this.m_wedgedFrames === 0 || hasMoved) {
+      this.m_wedgedFrames = 1
+      this.m_wedgedAt.set(pos)
+    } else if (++this.m_wedgedFrames >= 60 * LOGICFRAMES_PER_SECOND) {
+      this.m_wedgedFrames = 0
+      this.m_ignoreCollisionsUntil = G.TheGameLogic!.getFrame() + 3 * LOGICFRAMES_PER_SECOND
+    }
+  }
   /** Compute drive forces */
   doLocomotor(): UpdateSleepTime {
     const obj = this.getObject()!
@@ -2949,6 +2973,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     if (this.m_isBlocked) ++this.m_blockedFrames
     else this.m_blockedFrames = 0
+    this.goesThroughWhoeverBarsIt()
 
     this.m_isBlocked = false
 

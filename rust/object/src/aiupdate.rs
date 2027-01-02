@@ -101,6 +101,9 @@ fields! {
         m_pathfindGoalCell: ICoord2D = ICoord2D { x: -1, y: -1 }, state;
         m_pathfindCurCell: ICoord2D = ICoord2D { x: -1, y: -1 }, state;
         m_blockedFrames: i32, state;
+        /// Not in the C++: for how many frames it has stood blocked on one spot, and where (`goesThroughWhoeverBarsIt`). Not in a saved game: behind a load the minute begins anew.
+        m_wedgedFrames: u32, state;
+        m_wedgedAt: Coord3D, state;
         m_curMaxBlockedSpeed: Real, state;
         m_bumpSpeedLimit: Real = FAST_AS_POSSIBLE, state;
         m_ignoreCollisionsUntil: u32, state;

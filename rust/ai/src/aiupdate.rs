@@ -901,6 +901,30 @@ impl AIUpdateInterface {
         if w[this].m_completedWaypoint != WaypointID::INVALID_WAYPOINT_ID { UPDATE_SLEEP_NONE } else { subMachineSleep }
     }
 
+    /// A repair, by the rules Original too, since nobody can play on without it (docs/repairs.md). In a mission, who follows the way of a script and has stood blocked on one spot for a minute
+    /// goes through whoever bars it. The original has a way out after a second (`blockedBy`), but `processCollision` begins that second anew as long as somebody still has to turn, and who is barred does not get to turn.
+    fn goesThroughWhoeverBarsIt(w: &mut W, this: Ai) {
+        let first = AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM.0 as u32;
+        let last = AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT.0 as u32;
+        let isOnItsWay = w[this].m_isBlocked && (first..=last).contains(&w[this].m_stateMachine.m_currentState);
+        if !isOnItsWay || !ScriptEngine_isInSinglePlayerGame(w) {
+            w[this].m_wedgedFrames = 0;
+            return;
+        }
+        let (pos, at) = (*w[w.me()].getPosition(), w[this].m_wedgedAt);
+        let hasMoved = (pos.x - at.x).abs() > PATHFIND_CELL_SIZE_F / 2.0 || (pos.y - at.y).abs() > PATHFIND_CELL_SIZE_F / 2.0;
+        if w[this].m_wedgedFrames == 0 || hasMoved {
+            w[this].m_wedgedFrames = 1;
+            w[this].m_wedgedAt = pos
+        } else {
+            w[this].m_wedgedFrames += 1
+        }
+        if w[this].m_wedgedFrames >= frames(w, 60 * LOGICFRAMES_PER_SECOND) {
+            w[this].m_wedgedFrames = 0;
+            w[this].m_ignoreCollisionsUntil = w.getFrame() + frames(w, 3 * LOGICFRAMES_PER_SECOND)
+        }
+    }
+
     /// Compute drive forces
     fn doLocomotor(w: &mut W, this: Ai) -> SleepTime {
         let me = w.me();
@@ -913,6 +937,7 @@ impl AIUpdateInterface {
         }
 
         w[this].m_blockedFrames = if w[this].m_isBlocked { w[this].m_blockedFrames + 1 } else { 0 };
+        Self::goesThroughWhoeverBarsIt(w, this);
         w[this].m_isBlocked = false;
         let mut blocked = w[this].m_blockedFrames > 0;
         // Whoever waits for his way lets his locomotor alone.
