@@ -174,6 +174,8 @@ pub fn updatePos(w: &mut W, newPos: &Coord3D) {
         }
         return;
     }
+    // A fault of the original: to know that he walks it works out how high he stands, and keeps that until he moves. Who is put onto a wall hears only behind it that he is not on the ground: he counts as high in the air.
+    Object::keepAltitude(w);
     let room = roomOf(w);
     let cell = room.cellOf(newPos);
     if cell == old {

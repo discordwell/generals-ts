@@ -300,10 +300,15 @@ fn the_height_above_a_bridge_is_kept_for_a_step() {
             let moved = Object::getHeightAboveTerrain(w, it);
             // Nobody has asked for it where it is now, so it counts from the new layer.
             Pathfinder_updateLayer(w, above);
-            [onBridge, off, moved, Object::getHeightAboveTerrain(w, it)]
+            let back = Object::getHeightAboveTerrain(w, it);
+            // Two feet farther it looks for its cells, and for that it asks: so a soldier who is put onto a wall, and hears then that it is one, counts as high in the air.
+            Pathfinder_updateLayer(w, PathfindLayerEnum::LAYER_GROUND);
+            setPosition(w, &Coord3D { z: LEVEL + 1.0, ..at(502.5, 500.0) });
+            Pathfinder_updateLayer(w, above);
+            [onBridge, off, moved, back, Object::getHeightAboveTerrain(w, it)]
         });
         assert!(heights[0].abs() < 2.0 && heights[2] > 10.0 && heights[3].abs() < 2.0, "{order:?}: {heights:?}");
-        assert_eq!(heights[1] == heights[0], isKept, "{order:?}: {heights:?}")
+        assert_eq!((heights[1] == heights[0], heights[4] > 10.0), (isKept, isKept), "{order:?}: {heights:?}")
     }
 }
 
