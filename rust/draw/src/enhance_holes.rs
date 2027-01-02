@@ -6,6 +6,7 @@
 
 use std::collections::VecDeque;
 
+use crate::enhance_flat;
 use crate::enhance_light::Sheet;
 use crate::enhance_tracks::left;
 use crate::format::Plain;
@@ -113,14 +114,7 @@ impl Holes {
             }
         }
         let list = self.list(now);
-        gl::bind_framebuffer(gl::FRAMEBUFFER, sheet.frame);
-        gl::viewport(0, 0, size[0], size[1]);
-        gl::color_mask(gl::COLOUR | gl::ALPHA);
-        gl::clear_color(0.0, 0.0, 0.0, 0.0);
-        gl::clear(gl::COLOR_BUFFER_BIT);
-        gl::disable(gl::DEPTH_TEST);
-        gl::disable(gl::CULL_FACE);
-        gl::enable(gl::BLEND);
+        enhance_flat::begin(sheet);
         // What one has melted or blackened stays so below all others: laid over it, the rim of the next one would bring the snow back in the middle of the black.
         gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_COLOR);
         gl::use_program(program);
@@ -131,8 +125,7 @@ impl Holes {
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &list);
         gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6, list.len() as u32);
         gl::bind_vertex_array(0);
-        gl::color_mask(gl::COLOUR);
-        gl::disable(gl::BLEND);
+        enhance_flat::end();
         sheet.texture
     }
 }

@@ -7,6 +7,7 @@
 use paint::field::smooth;
 use paint::ground::Kind;
 
+use crate::enhance_flat;
 use crate::enhance_ground::Own;
 use crate::enhance_light::Sheet;
 use crate::enhance_tracks::Tracks;
@@ -105,9 +106,9 @@ pub struct Green {
     pub lit: Vec<Beam>,
     was_lit: Vec<Beam>,
     sheet: Option<Sheet>,
-    /// The camera, the light, and which trees and tracks there were when it was drawn
-    drawn: Option<([[f32; 4]; 4], [f32; 2], [u32; 2])>,
-    /// How the sheet is found from a place of the map: `enhance_tracks::flattened`
+    /// The way into it, the light, and which trees and tracks there were when it was drawn
+    drawn: Option<([[f32; 4]; 3], [f32; 2], [u32; 2])>,
+    /// How the sheet is found from a place of the map: `enhance_flat::flattened`
     way: [[f32; 4]; 3],
     /// How far a shadow reaches for each unit of height
     thrown: [f32; 2],
@@ -168,21 +169,14 @@ impl Green {
             }
         }
         let Some(sheet) = &self.sheet else { return 0 };
-        let now = Some((view.camera, thrown, [trees.map_or(0, |trees| trees.changes), tracks.pressed()]));
+        let now = Some((way, thrown, [trees.map_or(0, |trees| trees.changes), tracks.pressed()]));
         if !is_new && self.drawn == now && self.was_lit == self.lit {
             return sheet.texture;
         }
         self.was_lit.clone_from(&self.lit);
         (self.drawn, self.way, self.thrown) = (now, way, thrown);
         let programs = self.programs.get_or_insert_with(build);
-        gl::bind_framebuffer(gl::FRAMEBUFFER, sheet.frame);
-        gl::viewport(0, 0, size[0], size[1]);
-        gl::color_mask(gl::COLOUR | gl::ALPHA);
-        gl::clear_color(0.0, 0.0, 0.0, 0.0);
-        gl::clear(gl::COLOR_BUFFER_BIT);
-        gl::disable(gl::DEPTH_TEST);
-        gl::disable(gl::CULL_FACE);
-        gl::enable(gl::BLEND);
+        enhance_flat::begin(sheet);
         gl::blend_func(gl::ONE, gl::ONE);
         if let Some(trees) = trees {
             trees.look_around(&view.camera, &mut self.seen);
@@ -199,8 +193,7 @@ impl Green {
         }
         self.windows.throw(&self.lit, way);
         tracks.count_over(way);
-        gl::color_mask(gl::COLOUR);
-        gl::disable(gl::BLEND);
+        enhance_flat::end();
         let texture = sheet.texture;
         if let Some(trees) = trees {
             self.mark(trees, ground);

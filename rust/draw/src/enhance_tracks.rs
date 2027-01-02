@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use crate::enhance_flat;
 use crate::enhance_light::Sheet;
 use crate::format::Plain;
 use crate::gl;
@@ -50,8 +51,6 @@ const GONE: f32 = 600_000.0;
 const CUTS: u32 = 8;
 /// A bit of the stencil buffer for whoever lays dust, which is empty before and behind that
 const ONCE: u32 = 0x10;
-/// The picture shows so much more than the camera does, for ground that lies higher or lower than in its middle.
-const WIDER: f32 = 1.16;
 
 /// A stretch: from where to where a vehicle has gone, or how it has turned.
 #[repr(C)]
@@ -169,8 +168,8 @@ pub struct Tracks {
     seen: Vec<[u32; 2]>,
     laid: Vec<[u32; 2]>,
     trodden: Vec<[u32; 2]>,
-    /// Nothing has changed since the picture was drawn with this camera, at this time.
-    drawn: Option<([[f32; 4]; 4], f32, bool)>,
+    /// Nothing has changed since the picture was drawn with this way, at this time.
+    drawn: Option<([[f32; 4]; 3], f32, bool)>,
     /// How often it has been drawn
     times: u32,
 }
@@ -313,13 +312,12 @@ impl Tracks {
 
     /// Before anything of a picture is drawn into the world: the tracks in sight, as seen by this camera. Whoever has bound a framebuffer binds it again.
     /// `is_loud`: each stays for ten minutes, however many there are, for whoever compares.
-    pub fn press(&mut self, view: &View, now: f32, ground: &Ground, is_loud: bool) -> Pressed {
+    pub fn press(&mut self, view: &View, way: [[f32; 4]; 3], now: f32, ground: &Ground, is_loud: bool) -> Pressed {
         if self.rows.is_empty() {
             return Pressed::default();
         }
-        let way = flattened(view, ground);
-        if self.drawn.is_none_or(|(camera, time, was_loud)| camera != view.camera || (now - time).abs() > WEARS || was_loud != is_loud) {
-            self.drawn = Some((view.camera, now, is_loud));
+        if self.drawn.is_none_or(|(was, time, was_loud)| was != way || (now - time).abs() > WEARS || was_loud != is_loud) {
+            self.drawn = Some((way, now, is_loud));
             self.look(&view.camera, now, is_loud, |place| ground.loose(place));
             self.send();
             self.times += 1;
@@ -373,18 +371,11 @@ impl Tracks {
             }
         }
         let Some(sheet) = &self.sheet else { return };
-        gl::bind_framebuffer(gl::FRAMEBUFFER, sheet.frame);
-        gl::viewport(0, 0, size[0], size[1]);
-        gl::color_mask(gl::COLOUR | gl::ALPHA);
-        gl::clear_color(0.0, 0.0, 0.0, 0.0);
-        gl::clear(gl::COLOR_BUFFER_BIT);
-        gl::disable(gl::DEPTH_TEST);
-        gl::enable(gl::BLEND);
+        enhance_flat::begin(sheet);
         gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
         let said = [way[0], way[1], way[2], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]];
         self.run(What::Press, &said);
-        gl::color_mask(gl::COLOUR);
-        gl::disable(gl::BLEND);
+        enhance_flat::end();
     }
 
     /// What flies now, for the effects
@@ -450,19 +441,6 @@ impl Tracks {
         gl::draw_elements_instanced(gl::TRIANGLES, 12 * CUTS, gl::UNSIGNED_SHORT, 0, list.len() as u32);
         gl::bind_vertex_array(0);
     }
-}
-
-/// The camera's own way of a place to the picture, for places that all lie as high as the ground in its middle
-pub(crate) fn flattened(view: &View, ground: &Ground) -> [[f32; 4]; 3] {
-    let [across, up, _, away] = view.camera;
-    let mut height = 0.0;
-    for _ in 0..3 {
-        // Where the middle of the picture meets the ground
-        let far = (height - view.eye[2]) / if away[2].abs() > 0.05 { away[2] } else { -0.05 };
-        height = ground.height_at(view.eye[0] + far * away[0], view.eye[1] + far * away[1]);
-    }
-    let flat = |row: [f32; 4], k: f32| [row[0] * k, row[1] * k, row[2] * height * k + row[3] * k, 0.0];
-    [flat(across, 1.0 / WIDER), flat(up, 1.0 / WIDER), flat(away, 1.0)]
 }
 
 fn build() -> Programs {

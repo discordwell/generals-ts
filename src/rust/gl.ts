@@ -59,6 +59,7 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     clear: mask => gl.clear(mask!),
     clear_color: (r, g, b, a) => gl.clearColor(r!, g!, b!, a!),
     viewport: (x, y, width, height) => gl.viewport(x!, y!, width!, height!),
+    scissor: (x, y, width, height) => gl.scissor(x!, y!, width!, height!),
     enable: what => gl.enable(what!),
     disable: what => gl.disable(what!),
     blend_func: (source, target) => gl.blendFunc(source!, target!),

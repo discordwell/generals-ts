@@ -281,7 +281,7 @@ impl Windows {
         gl::disable(gl::BLEND);
     }
 
-    /// Adds them to the third colour of the picture that is bound. `way` leads from a place of the map into it: `enhance_tracks::flattened`.
+    /// Adds them to the third colour of the picture that is bound. `way` leads from a place of the map into it: `enhance_flat::flattened`.
     pub fn throw(&mut self, beams: &[Beam], way: [[f32; 4]; 3]) {
         let Some(rows) = self.rows.as_ref().filter(|_| !beams.is_empty()) else { return };
         let (program, place) = *self.throws.get_or_insert_with(|| {

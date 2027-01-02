@@ -53,6 +53,7 @@ pub const SAMPLE_ALPHA_TO_COVERAGE: u32 = 0x809e;
 pub const CULL_FACE: u32 = 0x0b44;
 pub const DEPTH_TEST: u32 = 0x0b71;
 pub const STENCIL_TEST: u32 = 0x0b90;
+pub const SCISSOR_TEST: u32 = 0x0c11;
 pub const BLEND: u32 = 0x0be2;
 pub const RASTERIZER_DISCARD: u32 = 0x8c89;
 pub const FRONT: u32 = 0x0404;
@@ -115,6 +116,7 @@ functions! {
     clear(mask: u32);
     clear_color(red: f32, green: f32, blue: f32, alpha: f32);
     viewport(x: i32, y: i32, width: i32, height: i32);
+    scissor(x: i32, y: i32, width: i32, height: i32);
     enable(what: u32);
     disable(what: u32);
     blend_func(source: u32, target: u32);

@@ -9,6 +9,7 @@ use crate::enhance::{Enhance, Without};
 use crate::enhance_below;
 use crate::enhance_curves::{Bent, Span};
 use crate::enhance_desert;
+use crate::enhance_flat::flattened;
 use crate::enhance_green::{Green, Hour};
 use crate::enhance_holes::Hole;
 use crate::enhance_lain;
@@ -20,7 +21,7 @@ use crate::enhance_powder::{self, Breath, Mover, Shot};
 use crate::enhance_relief;
 use crate::enhance_shapes::Shapes;
 use crate::enhance_snow::{self, Foot, Winter};
-use crate::enhance_tracks::{Pressed, Tracks, flattened};
+use crate::enhance_tracks::{Pressed, Tracks};
 use crate::enhance_windows;
 use crate::enhance_worn::{Piece, calls};
 use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
@@ -1130,8 +1131,8 @@ impl Scene {
     pub fn press_tracks(&mut self, view: &View) {
         let sun = self.sun_place();
         let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return };
-        ground.own.pressed = self.tracks.press(view, self.view.time, ground, self.enhance.lively == 3);
         let way = flattened(view, ground);
+        ground.own.pressed = self.tracks.press(view, way, self.view.time, ground, self.enhance.lively == 3);
         ground.hollow = Pressed { texture: ground.holes.draw(way, [view.viewport[2], view.viewport[3]], self.view.time), way };
         if !self.enhance.has(0, Without::Green) {
             ground.grown = Pressed::default();
