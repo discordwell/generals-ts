@@ -5,6 +5,7 @@
 #   bash tools/watch/states.sh [NAMES]  whether all ways to run the engine come to the same state. ZEROHOUR: the folder of the game, for a whole game and for macro mode
 #   bash tools/watch/play.sh [NAMES]    the page, as people play it, with ZEROHOUR
 #   bash tools/watch/first.sh           how long a game's first picture stands, with ZEROHOUR
+#   bash tools/watch/rooms.sh           once a day: whether all in a room of each game come to the same, also who has played before, with ZEROHOUR
 #   bash tools/watch/memory.sh          how much memory a skirmish of two takes, with ZEROHOUR
 # For each thing that is wrong there is a line "@bad NAME | why", and at the end "@done". NAMES are such names, in one word with blanks between them: then only these are tried again.
 here=$(dirname "$0") out=$(mktemp -d /tmp/watch.XXXXXX)

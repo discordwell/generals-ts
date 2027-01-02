@@ -497,6 +497,8 @@ export class Player extends Snapshot {
   init(pt: PlayerTemplate | null): void {
     this.m_skillPointsModifier = 1
     this.m_attackedFrame = 0
+    // The original leaves it to initFromDict, where the neutral player never comes: whoever had hit something neutral in the match before had that still, and who opened the page for this match had not.
+    if (isNetworkGame()) this.m_attackedBy.fill(0)
 
     this.m_isPreorder = false
     this.m_isPlayerDead = false

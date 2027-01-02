@@ -826,7 +826,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
     const { compared, different, apart = [] }: Compared = values.hosted ? { compared: 0, different: [] } : await (isRust || values.back ? compareHealed : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
     const second = [...lines.keys()].filter(i => existsSync(secondFile(i)) && !hasClosed.has(i) && !died.has(i))
-    if (second.length > 1) different.push(...(await compareHealed(second, secondFile)).different.map(text => `in the second game ${text}`))
+    if (second.length > 1) different.push(...(await (isRust ? compareHealed(second, secondFile) : compare(second, secondFile, () => false))).different.map(text => `in the second game ${text}`))
     for (const [i, { report, place }] of players.entries()) if (report && place !== 'light' && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < Math.min(last, ...reports.map(report => report?.over ?? last)) - 60))
     // Who goes on from a state has not seen what was said before it, and who has left what was said afterwards. A page that was loaded again does not say that it has one, and a light one sees none.

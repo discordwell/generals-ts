@@ -47,7 +47,7 @@ for (const what of whats) {
   const wild = /^wild:([\d-]+)$/.exec(what)
   if (wild) {
     const { text } = await say(native, ['wild', wild[1]!, `steps=${values.steps}`, 'all=yes', `keep=${folder}`])
-    for (const line of text.split('\n')) if (/PARTED|STOPPED/.test(line)) console.log(line.slice(0, 300))
+    for (const line of text.split('\n')) if (/PARTED|NOT WHOLE|STOPPED/.test(line)) console.log(line.slice(0, 300))
     const [from, to = from] = wild[1]!.split('-').map(Number) as [number, number?]
     games.push(...readdirSync(folder).filter(file => file.endsWith('.game') && Number(file.slice(0, -5)) >= from && Number(file.slice(0, -5)) <= to!).sort((a, b) => parseInt(a) - parseInt(b)).map(file => join(folder, file)))
   } else if (what.includes('M=')) {

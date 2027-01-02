@@ -634,7 +634,7 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
                 && logic::seen(&mut fourth.world) != logic::seen(&mut first.world)
             {
                 println!("{seed}: step {step}, another one when nobody dozes");
-                return false;
+                return Err("PARTED");
             }
             let sum = first.sum();
             for (other, what) in [(&second, "with four threads, from the end"), (&third, "from the state of the first")] {
@@ -648,23 +648,23 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
                 }
             }
             if wrong > 0 {
-                return false;
+                return Err("PARTED");
             }
         }
         if !known.is_empty() {
-            return false;
+            return Err("NOT WHOLE");
         }
         let w = &first.world;
         println!("{seed}: good, {} things, {:08x}, rate {rate}, {came} came late, {text}", w.the::<GameLogic>().objects.len(), first.sum());
         if words.get("all").is_some() {
             keep();
         }
-        true
+        Ok(())
     }));
     match played {
-        Ok(true) => true,
-        Ok(false) => {
-            println!("{seed}: PARTED, {}, {text}", keep());
+        Ok(Ok(())) => true,
+        Ok(Err(how)) => {
+            println!("{seed}: {how}, {}, {text}", keep());
             false
         }
         Err(_) => {

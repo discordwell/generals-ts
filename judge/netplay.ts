@@ -51,14 +51,15 @@ const { values, positionals } = parseArgs({
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
     wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, cheat: { type: 'string', default: '0' }, warden: { type: 'string' }, change: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, balance: { type: 'string' }, generals: { type: 'boolean', default: false },
-    out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' }, seats: { type: 'string' },
+    out: { type: 'string' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' }, seats: { type: 'string' },
   },
 })
 const [game, wanted] = positionals
 if (!game || !wanted) throw new Error('usage: node judge/netplay.ts <folder of Zero Hour> <map> [--slots H:H:CH] [--last 3000] [--seed 1]')
 const seed = Number(values.seed), last = Number(values.last)
 const slots = values.slots.split(':').map(slot => slot.split(','))
-const file = join(values.out, 'stream.json')
+/** Each game has a folder of its own, by the words that were said for it: two that are played side by side would write into each other's stream. */
+const out = values.out ?? join('build/netplay', process.argv.slice(3).join(' ').replace(/[^\w.:-]+/g, '_')), file = join(out, 'stream.json')
 
 /** All that has been said until now, and what is said goes into the next frame. */
 class OwnLine implements Line {
@@ -153,7 +154,7 @@ function otherRules(): string {
 
 /** Another game before this one: on another map, with other rules, and with a sabotage at its end. Nothing of it may be left. */
 function playAnother(): void {
-  const draws = RandomValue.TheJudgeLogicDraws, other = values.generals || map === 'tournament desert' ? 'alpine assault' : 'tournament desert'
+  const draws = RandomValue.TheJudgeLogicDraws, other = map === 'alpine assault' ? 'desert fury' : 'alpine assault'
   XferDisk.files.set(`maps\\${other}\\map.ini`, Buffer.from(otherRules(), 'latin1'))
   const line = new OwnLine(0, null), logic = G.TheGameLogic!
   startNetworkGame(gameOf(settings().replace(/SD=\d+/, `SD=${seed + 1}`).replace(`maps/${map}`, `maps/${other}`).replace(/;S=.*$/, ';S=HA,0,0,TT,0,-1,0,-1,1:HB,0,0,TT,1,-1,1,-1,1:X:X:X:X:X:X:;')), 0, line)
@@ -383,7 +384,7 @@ const recordingOf = (name: string): string => `${G.TheRecorder!.getReplayDir()}$
 /** The recording that this player has at the end. */
 function playRecording(name: string, dump: XferJudge): void {
   const recorder = G.TheRecorder!, logic = G.TheGameLogic!
-  XferDisk.files.set(recordingOf(name), new Uint8Array(readFileSync(join(values.out, `${name}.rep`))))
+  XferDisk.files.set(recordingOf(name), new Uint8Array(readFileSync(join(out, `${name}.rep`))))
   if (!recorder.playbackFile(`${name}${recorder.getReplayExtention()}`)) throw new Error('the recording cannot be opened')
   G.TheMessageStream!.propagateMessages()
   while (recorder.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && logic.getFrame() < last) {
@@ -429,7 +430,7 @@ function sit(seat: Seat): void {
   if (seat.isSecond) playAnother()
   if (Number(values.cheat)) watch()
   if (seat.recording) {
-    const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
+    const dump = new XferNetwork(textFile(join(out, `${seat.name}.txt`)), values.detail, Number(values.every))
     try {
       playRecording(seat.recording, dump)
     } finally {
@@ -441,7 +442,7 @@ function sit(seat: Seat): void {
   const stream: Stream = isMaker ? { settings: settings(), frames: [] } : JSON.parse(readFileSync(file, 'utf8')) as Stream
   const relayed = isMaker && values.over ? new RelayedGame(values.over) : null
   const line = relayed ?? new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map((entry): FrameEntry => ('change' in entry ? entry : { slot: entry.slot, bytes: Buffer.from(entry.bytes, 'base64') }))))
-  const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
+  const dump = new XferNetwork(textFile(join(out, `${seat.name}.txt`)), values.detail, Number(values.every))
   const mad = new Dice(seed + 99)
   const changes = values.change.split(',').filter(Boolean).map(text => {
     const [slot, change, frame] = text.split(':')
@@ -483,7 +484,7 @@ function sit(seat: Seat): void {
   } finally {
     dump.finish()
     G.TheRecorder!.stopRecording()
-    writeFileSync(join(values.out, `${seat.name}.rep`), XferDisk.files.get(recordingOf(G.TheRecorder!.getLastReplayFileName()))!)
+    writeFileSync(join(out, `${seat.name}.rep`), XferDisk.files.get(recordingOf(G.TheRecorder!.getLastReplayFileName()))!)
     if (isMaker) writeFileSync(file, JSON.stringify({ settings: stream.settings, frames: line.frames.map(entries => entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: Buffer.from(entry.bytes).toString('base64') })) } satisfies Stream))
   }
   const sums = [...line.sums].map(([, sum]) => sum.toString(16))
@@ -495,10 +496,10 @@ function sit(seat: Seat): void {
 
 if (values.seat) sit(JSON.parse(values.seat) as Seat)
 else {
-  mkdirSync(values.out, { recursive: true })
+  mkdirSync(out, { recursive: true })
   const run = promisify(execFile)
   const sitDown = async (seat: Seat): Promise<void> => {
-    const { stdout } = await run(process.execPath, [import.meta.filename, ...process.argv.slice(2), '--seat', JSON.stringify(seat)], { maxBuffer: 1 << 28 }).catch((error: { stdout: string; stderr: string }) => ({ stdout: `${seat.name} FAILED: ${error.stdout}${error.stderr.slice(0, 3000)}` }))
+    const { stdout } = await run(process.execPath, [import.meta.filename, ...process.argv.slice(2), '--out', out, '--seat', JSON.stringify(seat)], { maxBuffer: 1 << 28 }).catch((error: { stdout: string; stderr: string }) => ({ stdout: `${seat.name} FAILED: ${error.stdout}${error.stderr.slice(0, 3000)}` }))
     process.stdout.write(stdout)
     if (/FAILED|DIFFERS/.test(stdout)) process.exitCode = 1
   }
@@ -511,7 +512,7 @@ else {
   seats.push({ name: 'recording', slot: -1, recording: seats[0]!.name })
   await sitDown(seats.at(-1)!)
   for (const { name } of seats) {
-    const { stdout } = await run(process.execPath, [join(import.meta.dirname, 'compare.ts'), join(values.out, 'maker.txt'), join(values.out, `${name}.txt`)]).catch((error: { stdout: string }) => ({ stdout: error.stdout }))
+    const { stdout } = await run(process.execPath, [join(import.meta.dirname, 'compare.ts'), join(out, 'maker.txt'), join(out, `${name}.txt`)]).catch((error: { stdout: string }) => ({ stdout: error.stdout }))
     console.log(`${name}: ${stdout.trim()}`)
     if (!stdout.includes('the same in all')) process.exitCode = 1
   }

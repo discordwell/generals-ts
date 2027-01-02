@@ -3,6 +3,7 @@
 use bitflags::UpgradeMaskType;
 use economy::{BuildAssistant, ProductionUpdate};
 use enums::*;
+use math::basetype::RTS;
 use object::*;
 use players::ObjectObjectUpgrades;
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,7 +152,8 @@ fn whatPlayersHave(w: &Now, objects: &[Obj], executed: &Executed, all: &mut Vec<
 fn upgradesThatNobodyGot(w: &Now, objects: &[Obj], executed: &Executed, all: &mut Vec<String>) {
     for it in objects.iter().copied() {
         let me = &w[it];
-        if me.testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
+        // The first game gives a building what comes with an upgrade while it is still being built.
+        if !RTS::GENERALS() && me.testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
             for module in me.m_behaviors.iter().copied().filter(|module| executed.contains(&module.bits())) {
                 // Some are turned on from the beginning.
                 if moduleClass(w, module).upgradeMux.is_none_or(|mux| (mux.data)(w, module).m_activationUpgradeNames.is_empty()) {
@@ -209,7 +211,10 @@ fn howTheyAre(w: &Now, objects: &[Obj], all: &mut Vec<String>) {
             }
         }
         let level = me.m_experienceTracker.m_currentLevel.0;
-        for (at, bonus) in [Bonus::WEAPONBONUSCONDITION_VETERAN, Bonus::WEAPONBONUSCONDITION_ELITE, Bonus::WEAPONBONUSCONDITION_HERO].into_iter().enumerate() {
+        let bonuses = [Bonus::WEAPONBONUSCONDITION_VETERAN, Bonus::WEAPONBONUSCONDITION_ELITE, Bonus::WEAPONBONUSCONDITION_HERO];
+        // In the first game who is born with a rank has the weapons of one only after his next promotion: its Object::initObject clears them.
+        let isBornSo = RTS::GENERALS() && !bonuses.iter().any(|it| me.testWeaponBonusCondition(*it));
+        for (at, bonus) in bonuses.into_iter().enumerate().filter(|_| !isBornSo) {
             if me.testWeaponBonusCondition(bonus) != (level == at as i32 + 1) {
                 all.push(format!("{} has rank {level} and the weapons of another: {:b}, {:?}", name(w, it), me.m_weaponBonusCondition, me.m_curWeaponSetFlags))
             }

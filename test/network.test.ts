@@ -136,3 +136,16 @@ test('whoever chooses the same units again and again has them once, and his orde
   assert.ok(asked <= 1100, `${asked} units were looked up`)
   G.TheGameLogic = TheGameLogic
 })
+
+test('whoever has hit something neutral in the match before has not when the next one begins', () => {
+  const { TheNetwork, TheRankInfoStore } = G
+  Object.assign(G, { TheNetwork: {}, TheRankInfoStore: { getRankInfo: () => null } })
+  const neutral = new PlayerOfGame(0)
+  neutral.m_attackedBy[3] = 1
+  try {
+    neutral.init(null)
+  } finally {
+    Object.assign(G, { TheNetwork, TheRankInfoStore })
+  }
+  assert.equal(neutral.getAttackedBy(3), false)
+})
