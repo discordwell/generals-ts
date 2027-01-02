@@ -14,7 +14,7 @@ STANDS = [(x, y) for y in (4., 34.7) for x in (-59.1, -31.9, -4.6, 21.3, 46.5, 7
 RUNS = [((-97.8, 25), (-258, 8.2)), ((-94.9, -3.2), (-258, -19.5))]                                                                          # the two catapults
 LANES = [((252, -33.7), (-14, -48.6)), ((252, -59.3), (-14, -73.2))]                                                                         # where they land
 LADDERS = [((-146, -45.8), (253, -23.2)), ((-42, -82.6), (243, -69.)), ((-243, 21.4), (-89, 38.2)), ((-240, -27.2), (-82, -12.4))]                  # of white paint: both sides of the slanting runway, both sides of the bow
-PITS = [box(-95.5, -85.5, -17, 7), box(-99.5, -89.5, 17.5, 40.5)]                                                                             # behind the blast deflectors, which the game lifts
+PITS = [box(-84.7, -72.4, -17., 7.7), box(-88.7, -76.4, 17.7, 42.3)]                                                                         # in which the blast deflectors lie flat until the game lifts them about their edge towards the bow: a pit beside its deflector gapes before the jet
 FINE = .6                                                                # points of the picture for a length, or a ship of 560 units finds no room
 ring = lambda r, n, a=0.: [(r * math.cos(t), r * math.sin(t)) for t in np.radians(np.arange(n) * 360 / n + a)]
 
@@ -69,11 +69,11 @@ def strake(rows, skip=()):
         for (a, e), q in zip(zip(net, net[1:]), no): yield grid(np.array([a, e]), np.broadcast_to(q * (1 if q @ out > 0 else -1), (2, 2, 3)))
 
 def hull(b):
-    flat, tiles = lambda z: put((0, 0, z)), (-262, -172, -72, 26, 124, 262); inner = inset(np.c_[np.array(PLAN, float), np.zeros(len(PLAN))], V(0, 0, 1), 1.2, False)[:, :2]; field = [tuple(p) for p in inner]
+    flat, tiles = lambda z: put((0, 0, z)), (-262, -172, -60, 26, 124, 262); inner = inset(np.c_[np.array(PLAN, float), np.zeros(len(PLAN))], V(0, 0, 1), 1.2, False)[:, :2]; field = [tuple(p) for p in inner]
     for i, (lo, hi) in enumerate(zip(tiles, tiles[1:])): b.add([panel(flat(DECK), clipped(field, lo, hi), PITS if i == 1 else ())] + ([rim(flat(DECK), h, 2.4, False) for h in PITS] if i == 1 else []), deck, fine=FINE)
     # The bow rises a little to where the catapults end, and then falls away to its tip; over each end a pale horn
     edge_ = [(-207, 27.2, -27.8, 0), (-217, 25.6, -28.7, 1.7), (-224, 24.8, -29.2, 2.8), (-232, 23.8, -29.9, 3.5), (-239, 22.4, -30.2, 3.7), (-254, 1., -3., .1)]; net = np.array([[(x, l * (1 - t) + r * t, DECK + z + .06) for t in np.linspace(0, 1, 5)] for x, l, r, z in edge_]); b.add(sheet_up(net[:5]) + sheet_up(net[4:]), deck, fine=FINE)
-    for m, k in ((0, 1), (-1, -1)): b.add([grid(np.stack([net[:, m], net[:, m] * (1, 1, 0) + (0, 0, DECK - .5)]), np.broadcast_to(V(0, k, 0.), (2, len(net), 3)))], rgb(70, 69, 66), fine=FINE * .4)
+    for m, k in ((0, 1), (-1, -1)): low = net[:, m] + np.c_[0 * net[:, 0, 0], k * (.3 + 1.1 * (net[:, 0, 2] - DECK)), DECK + .04 - net[:, m, 2]]; b.add(sheet_up(np.stack([net[:, m], low], 1)), deck, fine=FINE)          # its sides slope down to the deck: upright ones were two black wedges in the film that flies over it
     for (a, e), turn in zip(RUNS, (6, 6)): x, y = -243.6, a[1] + (e[1] - a[1]) * (-243.6 - a[0]) / (e[0] - a[0]); b.add(solid([[(-5.4, -2.3, 2.5), (-5.4, 2.3, 2.5), (-5.4, 2.1, 3.5), (-5.4, -2.1, 3.5)], [(4.8, -3.4, -.4), (4.8, 3.4, -.4), (4.8, 3.2, .7), (4.8, -3.2, .7)]], .25), lambda c: (metal(rgb(196, 194, 184))(c), c.lay(.3 * step(.5, .7, cloud(c.P, .5, 4, 2)), rgb(110, 106, 98)), np.subtract(c.lies, 1, out=c.lies)), put((x, y, DECK + 3.), turned(('z', turn))), fine=FINE * 1.4)
     for h in PITS: b.floor(h, DECK - 2.3, lambda c: (c.lay(c.all, rgb(16, 16, 16)), np.subtract(c.lies, 1, out=c.lies)), fine=FINE * .3)
     section = [(3., 43.2), (-.6, 43), (-2.2, 43.8), (-2.4, 46.), (-2.1, 46.5), (-.2, 46.6), (0., 47.9), (.3, 48.1), (1.3, 48.1), (1.6, 47.2)]; rings = [inset(np.c_[np.array(PLAN, float), np.zeros(len(PLAN))], V(0, 0, 1), g, False) + V(0, 0, z) for g, z in section]; rings = np.array(rings); n = len(PLAN)

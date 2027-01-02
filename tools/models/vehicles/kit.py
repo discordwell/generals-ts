@@ -319,13 +319,13 @@ LOOK = dict(dust=rgb(150, 138, 112), dusty=.12, rim=.18, deep=.28, side=.40, bri
 
 # ---------------------------------------------------------------- the file
 def meshes(v):
-    """{part: (places, normals, coordinates in the picture, triangles)}"""
-    out = {}
+    """{part: (places, normals, coordinates in the picture, triangles)}. v.stands, if there is one: a matrix by which all of it is moved when it has been painted, for an aircraft that stands on another model's lift"""
+    out, stands = {}, getattr(v, 'stands', np.eye(4))
     def add(part, M, at, normal, uv, tri):
         rows = out.setdefault(part, [[], [], [], [], 0]); use, tri = np.unique(tri, return_inverse=True); tri = tri.reshape(-1, 3); rows[0].append(at[use] @ M[:3, :3].T + M[:3, 3]); rows[1].append(unit(normal[use] @ M[:3, :3].T)); rows[2].append(uv[use]); rows[3].append((tri[:, ::-1] if np.linalg.det(M[:3, :3]) < 0 else tri) + rows[4]); rows[4] += len(use)
     for p in v.pieces:
         for sh in p.sheets:
-            for M in p.places: add(p.part, M, sh.at, sh.normal, sh.spot(sh.flat) / SIZE, sh.tri)
+            for M in p.places: add(p.part, stands @ M, sh.at, sh.normal, sh.spot(sh.flat) / SIZE, sh.tri)
     for parts, sh, uv in v.tracks:
         for part, M in zip(parts, (np.eye(4), FLIP)): add(part, M, sh.at, sh.normal, uv, sh.tri)
     return {k: [np.concatenate(q) for q in rows[:4]] for k, rows in out.items()}
