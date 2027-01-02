@@ -233,8 +233,9 @@ const game = await openGame(folder, {
 })
 try {
   await game.until(2)
-  if (!isOfTrees) await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${units}, middle), Engine.G.TheTacticalView.lookAt(middle)))((${middleOfMap})(Engine))`)
-  await game.evaluate('Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())')
+  const reveal = 'Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())'
+  // The engine in Rust rests from when somebody is put there until it is told to go on. Without that nobody fights.
+  await game.evaluate(isOfTrees ? reveal : `void (middle => ((${placeArmies})(Engine, ${units}, middle), ${reveal}, Engine.G.TheTacticalView.lookAt(middle), globalThis.rust?.again()))((${middleOfMap})(Engine))`)
   let wood = ''
   if (isOfTrees) wood = `, ${await game.evaluate(`(${lookAtWood})(Engine, ${values.high})`) as number} trees in the picture${values.high ? ', from as high as one gets' : ''}`
   else {
@@ -255,6 +256,8 @@ try {
   const waiting = (): Promise<number> => screen.evaluate(() => { const { player } = self as unknown as { player: Player }; return (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0) })
   for (const end = performance.now() + (values.card ? 60_000 : 1); performance.now() < end && await waiting() > 0;) await screen.evaluate(measure, { busy, number: BASE.number, planted: null, milliseconds: 500, isAlone: false })
   say(`${values.map}, ${units} units a side${wood}, ${values.size}; ready after ${passed()}, ${await waiting()} larger pictures are still to come; in sight ${await game.evaluate<string>(`(${unitsInSight})(Engine).filter(Boolean).join(' and ')`)} units, ${lights} lights of shots and explosions`)
+
+  if (!isOfTrees && lights === 0) say('NOBODY SHOOTS at this moment, so it is a quiet one and says nothing of a battle. --after 600 waits until they are in the thick of it')
 
   if (values.count) {
     for (const { name, number } of all) {
