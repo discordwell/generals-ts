@@ -39,7 +39,7 @@ function name(texts: string[], ...branches: string[]): void {
 
 git(place, 'init', '--quiet', '--bare', '--initial-branch=main', github)
 git(place, 'clone', '--quiet', github, one)
-for (const path of ['tools/models/store.ts', 'tools/models/list.ts', 'tools/models/beside.ts', 'tools/rust/built.ts', 'src/formats', 'package.json', 'LICENSE.md', 'NOTICES.md']) cpSync(join(root, path), join(one, path), { recursive: true })
+for (const path of ['tools/models/store.ts', 'tools/models/list.ts', 'tools/models/beside.ts', 'tools/rust/built.ts', 'src/formats', 'src/engine/giveback.ts', 'package.json', 'LICENSE.md', 'NOTICES.md']) cpSync(join(root, path), join(one, path), { recursive: true })
 mkdirSync(join(one, 'models/towns'), { recursive: true })
 name([], 'main')
 git(place, 'clone', '--quiet', github, other)
