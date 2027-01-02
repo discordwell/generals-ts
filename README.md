@@ -57,7 +57,7 @@ Two of the maps for 64. Each red square is a place to start.
 - **[Recordings](docs/playing.md#recordings):** every game against others is kept. Watch it again whenever you like.
 - **[Mods](docs/playing.md#mods):** put their `.big` files into your folder of Zero Hour.
 
-**[Computer players fought 306 battles, in the original and here. All 306 are the same to the last frame.](docs/compared.md)**
+**[Computer players fought 306 battles, in the original and in the TypeScript engine here. All 306 are the same to the last frame.](docs/compared.md)** The Rust engine, which everybody plays, fought 56 battles beside that one by the original's rules. All 56 are the same. [57 public recordings of players](docs/compared.md#games-that-people-played-on-the-program-that-was-sold) are the same to their end in a copy of the TypeScript engine that calculates as the compiler of 2003 did.
 
 [Playing](docs/playing.md) · [Hosting](docs/hosting.md) · [When something is wrong](docs/playing.md#when-something-is-wrong) · [Compared with the original](docs/compared.md) · [Making missions](docs/five-minutes.md) · [Making maps](docs/maps.md) · [How the code works](docs/map.md)
 

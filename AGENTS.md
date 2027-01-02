@@ -6,10 +6,10 @@ This is Generals Unlimited: Command & Conquer Generals and Zero Hour (2003) in a
 
 | | Folder | What it is |
 |---|---|---|
-| **Rust** | `rust/` | The engine that everybody will play. It is being built. **What is new in the game's logic goes here** |
-| TypeScript | `src/engine/` | A translation of the C++, file by file, complete and held against the original in hundreds of battles. People play it until the Rust engine can take over. Then it moves to `fallback/`, for browsers from before 2023 and as a second opinion in tests |
+| **Rust** | `rust/` | The engine that everybody plays. **What is new in the game's logic goes here** |
+| TypeScript | `src/engine/` | A translation of the C++, file by file, complete and held against the original in hundreds of battles. Its windows, control bar, sound and the picture of the units are what everybody plays with. Its rules are the fallback for browsers that cannot take the Rust engine ([docs/two-engines.md](docs/two-engines.md)), and a second opinion in tests |
 
-**The TypeScript engine is finished. Do not make it faster, tidier or richer.** It is changed for one of three reasons: something is broken for people who play today, it comes to another state than it should, or the page, the drawing or a room that both engines use needs something of it. If you have an idea for the engine, it belongs into `rust/`.
+**The rules in TypeScript are finished. Do not make them faster, tidier or richer.** They are changed for one of two reasons: a game does not start with them any more, or it comes to another state than it should. What the page, the drawing and a room need of its client is another matter: that is everybody's. If you have an idea for the engine, it belongs into `rust/`.
 
 ## Where to work
 
@@ -24,7 +24,7 @@ This is Generals Unlimited: Command & Conquer Generals and Zero Hour (2003) in a
 
 ## Try it, check it
 
-- `pnpm install`, `pnpm start`, http://localhost:8000/. The world is drawn in Rust; behind the address `?draw=old` has the engine in TypeScript draw it, and `?engine=rust` (or `?rust`) plays with the Rust engine: [docs/two-engines.md](docs/two-engines.md).
+- `pnpm install`, `pnpm start`, http://localhost:8000/. The world is drawn in Rust; behind the address `?draw=old` has the engine in TypeScript draw it, and `?engine=ts` plays with the TypeScript engine: [docs/two-engines.md](docs/two-engines.md).
 - `rust/x check` and `rust/x all` for `rust/`; `pnpm check` and `pnpm test` for the rest.
 - `node judge/port.ts FOLDER recording.rep` plays a recording without a screen. [docs/compared.md](docs/compared.md) says how it is held against the original. Whoever changes a rule plays the battles again.
 

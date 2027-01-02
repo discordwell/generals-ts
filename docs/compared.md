@@ -5,6 +5,8 @@ The rules of the game live in floating-point numbers: one number rounded otherwi
 Computer players fight whole battles in the original C++ and in Generals Unlimited, by the original's rules. The random numbers of every frame are compared, and in every thirtieth frame the state of the whole game, bit by bit.
 Missions are played in the same way: once while nobody gives orders, and once with somebody who does.
 
+The tables are those of the engine in TypeScript. The one in Rust, which everybody plays, is compared with it, by the original's rules and with the random numbers of every frame: 56 battles of computer players, to their end or for 30 minutes, and the 15 missions of Zero Hour and the training, each with the orders of a player to its end. All are the same.
+
 ## Zero Hour
 
 <!-- node judge/battles.ts <results> --table writes from here -->

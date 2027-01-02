@@ -7,13 +7,13 @@ import { ofBrowser } from './kept.ts'
 export type Which = 'rust' | 'typescript'
 
 /** The one that plays when nobody has said anything. The day on which everybody plays the engine in Rust is this word. */
-export const USUAL: Which = 'typescript'
+export const USUAL: Which = 'rust'
 
 /**
  * Who plays the missions of each game, and Zero Hour's Generals Challenge, where the engine in Rust is the one that plays. 'typescript' leaves them to the other one, in a game as in a saved one of either; skirmish and rooms are not touched by it, and whoever
  * asks for Rust in the address gets it in missions too.
  */
-export const MISSIONS: { zeroHour: Which; challenge: Which; generals: Which } = { zeroHour: 'rust', challenge: 'rust', generals: 'rust' }
+export const MISSIONS: { zeroHour: Which; challenge: Which; generals: Which } = { zeroHour: 'rust', challenge: 'rust', generals: 'typescript' }
 /** What a page of this game leaves to the other engine, for PlayedBy. */
 export const leavesOf = (isGenerals: boolean, missions = MISSIONS): { leavesMissions: boolean; leavesChallenge: boolean } =>
   ({ leavesMissions: missions[isGenerals ? 'generals' : 'zeroHour'] === 'typescript', leavesChallenge: !isGenerals && missions.challenge === 'typescript' })

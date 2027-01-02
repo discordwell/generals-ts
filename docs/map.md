@@ -7,8 +7,8 @@ What the original asked of Windows, DirectX and its libraries is asked here thro
 
 | Folder | What is in it |
 |---|---|
-| `src` | The game and the page that plays it, in TypeScript |
-| `rust` | The engine that will take over from the one in `src/engine`, made for battles of thousands, and what draws the world. It is being built: [rust.md](rust.md) |
+| `src` | The page, and the windows, control bar and sound of the game, in TypeScript, with the older engine |
+| `rust` | The engine that everybody plays, made for battles of thousands, and what draws the world: [rust.md](rust.md) |
 | `maps` | Maps of our own, as the game reads them, and in `maps/plans` what they are made from: [maps.md](maps.md) |
 | `tools` | Programs for whoever works on it: build the page, play it without a screen, host it, make maps, write generated files |
 | `judge` | Programs that compare it with the original C++: [compared.md](compared.md) |
