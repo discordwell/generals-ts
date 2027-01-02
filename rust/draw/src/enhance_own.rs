@@ -33,6 +33,8 @@ pub const TWO_SIDED: u32 = 2;
 pub const LIES: u32 = 4;
 /// Nobody sees it: it throws the shadow in place of all others. It is the last one.
 pub const SHADOW: u32 = 8;
+/// From this bit of the marks on: how much of what shines by night does so by day too, 255 for all
+const ALWAYS: u32 = 24;
 /// What belongs to a trait, a card on a helmet, and is smaller than so many times what a level may be off, nobody sees from there: it would be a point or two.
 const SPECK: f32 = 2.0;
 /// With more triangles than these the shadow is that of a simpler form, if the file brings none of its own.
@@ -68,7 +70,7 @@ impl Material {
             [self.metal, self.rough, self.shade, self.bend],
             // The programs of the game's units let through what has less than 96 of 255.
             [if self.holes > 0.0 { 96.0 / 255.0 / self.holes } else { 0.0 }, if self.marks & LIES != 0 { 1.0 } else { 0.0 }, 0.0, 0.0],
-            [x, y, z, 0.0],
+            [x, y, z, (self.marks >> ALWAYS) as f32 / 255.0],
         ]
     }
 }
@@ -720,8 +722,9 @@ vec4 madeOf(out vec3 mirrored) {
   if (his > 0.) c += shownBy(his, houses[int(layer)].rgb, base, c) * shade * (1. - cover);
 #endif
   mirrored *= shade * min(mix(vec3(gloss), base, metal) * (sharp + 8.) / 8., 1.5);
-  // Windows and lamps, when it is night on the map
-  if (suns[int(lamps.x & 65535u) + 6].w > 0. && matter[3].rgb != vec3(0.)) c += texture(ownGlow, at).rgb * matter[3].rgb * (1. - cover);
+  // Windows and lamps when it is night on the map, and by day too what its maker wants to see then
+  float shines = suns[int(lamps.x & 65535u) + 6].w > 0. ? 1. : matter[3].a;
+  if (shines > 0. && matter[3].rgb != vec3(0.)) c += texture(ownGlow, at).rgb * matter[3].rgb * shines * (1. - cover);
   return vec4(c, matter[2].x > 0. ? own.a * matter[2].x : 1.);
 }
 ";

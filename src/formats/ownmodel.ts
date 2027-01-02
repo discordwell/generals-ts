@@ -34,6 +34,8 @@ export interface OwnMaterial {
   lies: boolean
   /** What shines of itself by night, and how much: 0 for what does not */
   glow: number[]
+  /** So much of that by day too, 0 to 1 */
+  always?: number
   /** In `pictures`: colour, normals, shade, roughness and metal, and what shines by night. -1 for none */
   pictures: [number, number, number, number]
 }
@@ -174,12 +176,12 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   }
   const materials = json.materials?.length ? json.materials : [{ name: 'none' }], lies = said.some(({ lies }) => lies === 'red')
   if (materials.length > MOST.materials) throw new Error(`It has ${materials.length} materials. ${MOST.materials} are the most.`)
-  for (const { name = '', pbrMetallicRoughness: base = {}, normalTexture, occlusionTexture, emissiveTexture, emissiveFactor = [0, 0, 0], alphaMode, alphaCutoff = 0.5, doubleSided = false } of materials) {
-    const matter = picture(base.metallicRoughnessTexture, `The metal and roughness of '${name}'`), isLaid = lies && matter >= 0
+  for (const { name = '', pbrMetallicRoughness: base = {}, normalTexture, occlusionTexture, emissiveTexture, emissiveFactor = [0, 0, 0], alphaMode, alphaCutoff = 0.5, doubleSided = false, extras } of materials) {
+    const matter = picture(base.metallicRoughnessTexture, `The metal and roughness of '${name}'`), isLaid = lies && matter >= 0, always = Number((extras as { always?: unknown } | null | undefined)?.always)
     model.materials.push({
       name, isArmy: /_army$/i.test(name.replace(/\.\d{3}$/, '')), isTwoSided: doubleSided, holes: alphaMode === 'MASK' ? alphaCutoff : 0, colour: (base.baseColorFactor ?? [1, 1, 1]).slice(0, 3),
       metal: base.metallicFactor ?? 1, rough: base.roughnessFactor ?? 1, shade: occlusionTexture && matter >= 0 && !isLaid && picture(occlusionTexture, `The shade of '${name}'`) === matter ? occlusionTexture.strength ?? 1 : 0, bend: normalTexture?.scale ?? 1, lies: isLaid,
-      pictures: [picture(base.baseColorTexture, `The colour of '${name}'`), picture(normalTexture, `The normals of '${name}'`), matter, picture(emissiveTexture, `What shines of '${name}'`)], glow: emissiveFactor.slice(0, 3),
+      pictures: [picture(base.baseColorTexture, `The colour of '${name}'`), picture(normalTexture, `The normals of '${name}'`), matter, picture(emissiveTexture, `What shines of '${name}'`)], glow: emissiveFactor.slice(0, 3), always: always > 0 ? Math.min(always, 1) : 0,
     })
   }
 
@@ -354,9 +356,9 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   const HEAD = 5 + gone.length, MATERIAL = 17, words = new Uint32Array(HEAD + drawn.length + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1 + 1) + 3 * faces), floats = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
   let at = HEAD + drawn.length
   const row = (count: number): number => (at += count) - count
-  materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, lies, glow, pictures }, number) => {
+  materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, lies, glow, always = 0, pictures }, number) => {
     const from = row(MATERIAL)
-    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0) | (lies ? 4 : 0) | (number === own.materials.length ? 8 : 0), sorted.reduce((sum, mesh, i) => sum + (materialOf(mesh) === number ? triangles[i]! : 0), 0)], from)
+    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0) | (lies ? 4 : 0) | (number === own.materials.length ? 8 : 0) | (Math.round(255 * always) << 24), sorted.reduce((sum, mesh, i) => sum + (materialOf(mesh) === number ? triangles[i]! : 0), 0)], from)
     floats.set([colour[0]!, colour[1]!, colour[2]!, metal, rough, shade, bend, holes, glow[0]!, glow[1]!, glow[2]!], from + 6)
   })
   const [places, normals, coordinates, links, weights, mesh, sides, order] = [3, 3, 2, 1, 1, 1, 1].map(wide => row(wide * corners)).concat(row(3 * faces)) as [number, number, number, number, number, number, number, number]

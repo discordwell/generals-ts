@@ -41,6 +41,7 @@ export interface GltfMaterial {
   alphaMode?: string
   alphaCutoff?: number
   doubleSided?: boolean
+  extras?: unknown
 }
 export interface GltfTexture { index: number; texCoord?: number; extensions?: Record<string, unknown> }
 interface GltfAccessor { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean; sparse?: unknown; min?: number[]; max?: number[] }

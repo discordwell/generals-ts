@@ -109,6 +109,7 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
   // The card goes through those of all traits for each of a kind, also through what he does not wear.
   const all = own.meshes.reduce((sum, { corners }) => sum + corners.length / 3, 0)
   if (all > 2 * plenty) odd.push(`With all its traits it has ${all} triangles, and the card goes through all of them for each one that is in sight: ${2 * plenty} are plenty.`)
+  for (const { name, always = 0, glow } of own.materials) if (always > 0) (glow.some(Boolean) ? good : odd).push(glow.some(Boolean) ? `'${name}' shines by day too, with ${Math.round(100 * always)} % of its light.` : `'${name}' says always, and nothing of it shines.`)
   const armies = own.materials.filter(({ isArmy }) => isArmy)
   if (theirs.meshes.some(({ hasArmy, name }) => hasArmy && !kept(plainName(name))) && armies.length === 0) odd.push("No material's name ends in _army, so nobody sees whose it is.")
   let turned = 0
