@@ -91,6 +91,7 @@ THICK = {'shin': .68, 'forearm': .6, 'hand': .5}                       # half as
 # Where he touches the ground when he lies: (bone, place from it, half as thick). Behind his back all men are alike, and in front nearly; what differs is the pack, and who falls on it loses it (`torn_off` in moves.py)
 TRUNK = [('hips', (-.15, .75, -.2), 1.05), ('hips', (-.15, -.75, -.2), 1.05), ('spine', (-.1, 0, .5), 1.05), ('chest', (-.1, .95, 1.1), 1.0), ('chest', (-.1, -.95, 1.1), 1.0), ('head', (-.1, 0, .95), 1.05), ('pack', (-.3, .3, 0), 1.0), ('pack', (-.3, -.3, 0), 1.0), ('shoulder_l', (0, 1.25, -.1), .65), ('shoulder_r', (0, -1.25, -.1), .65), ('arm_l', (0, 1.3, 0), .5), ('arm_r', (0, -1.3, 0), .5)]
 SOLE = V((-.8, .3, -.9), (-.8, -.3, -.9), (1.9, .35, -.75), (1.9, -.35, -.75), (1.9, 0, -.2))     # heel and toes of a boot, from the ankle
+PRESSED_IN = .66                                                       # so much deeper than that the dead lie at last (`lies_low` in moves_falls.py)
 FINGERS = 1.75                                                         # from the wrist to where they end
 HELD = {'r': 'weapon', 'l': 'other'}                                  # what lies in each hand, as it lies there at rest
 

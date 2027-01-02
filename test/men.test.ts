@@ -72,7 +72,7 @@ for (const movement of men.movements.filter(({ name }) => name.startsWith('tube/
 
 const at = (name: string): Movement => men.movements.find(movement => movement.name === name)!
 /** Who was never taught to fall: they have three ways to die, one of each, and the guard of the United Nations falls as they do (tools/models/men/moves_folk.py). */
-const IN_NO_ARMY = /^(folk|skirt|handbag|yoke|hoe|sower|basket|angry|angry_throw|angry_rifle|guns|hip_held|level|sentry|burning)\//
+const IN_NO_ARMY = /^(folk|skirt|handbag|yoke|hoe|sower|basket|angry(_throw|_rifle|_aloft|_throw_aloft|_loud)?|guns|hip_held|level|sentry|burning)\//
 
 test('no magazine hangs in the air: it is in the weapon, in his hand or not to be seen', () => {
   const inHand = (name: string): number => name === 'commando/load' ? 1.5 : 1.3          // a drum is thicker, and he has it by its flat side
@@ -103,6 +103,29 @@ test('who falls on his back comes to lie in three ways: of hands, feet and head 
     const ends = ['', '_2', '_3'].map(ending => at(name + ending)).map(movement => ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'head'].map(bone => pose(movement, numberOf(bone), movement.seconds).place))
     for (const [a, b] of [[0, 1], [0, 2], [1, 2]] as const) assert.ok(ends[a]!.filter((place, i) => apart(place, ends[b]![i]!) > 1.5).length >= 3, `${name}: the endings ${a + 1} and ${b + 1}`)
   }
+})
+
+test('who is shot is not thrown: for half a second he keeps himself up, then he goes down, and at the end he lies flat, half in the ground', () => {
+  // Two strangers saw dead men where the original still shows one on his feet, and others long after his were under the ground.
+  const falls = men.movements.filter(({ name }) => /\/die_(back|front|spin)(_low)?(_[23])?(_empty)?$/.test(name) && !/^(burning|lotus|pilot|pilot_wheel|spray)\//.test(name))          // these have deaths of their own
+  assert.ok(falls.length > 120)
+  const high = (movement: Movement, second: number, ...bones: string[]): number => Math.max(...bones.map(bone => pose(movement, numberOf(bone), second).place[2]!))
+  for (const movement of falls) {
+    assert.ok(high(movement, 0.5, 'head') > 7.5, `${movement.name}: after half a second his head is ${high(movement, 0.5, 'head').toFixed(1)} high`)
+    const lies = ['hips', 'chest', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'].map(bone => high(movement, movement.seconds, bone))
+    if (!IN_NO_ARMY.test(movement.name)) assert.ok(Math.max(...lies) < 1.5 && lies.reduce((a, b) => a + b) / lies.length < 0.75, `${movement.name}: he lies ${lies.map(k => k.toFixed(2)).join(' ')} high`)
+  }
+})
+
+test('on parade both hands hold the rifle all the time, slantwise before the breast, and a pilot who gives himself up is on his knees at once', () => {
+  const march = at('bayonet/march')
+  for (const second of pictures(march)) {
+    const { place, turn } = pose(march, numberOf('weapon'), second), along = turned(turn, [1, 0, 0])
+    assert.ok(along[2]! > 0.6 && Math.abs(along[1]!) > 0.5, `the bayonet is up and to the side at ${second.toFixed(2)} s`)
+    for (const hand of ['hand_l', 'hand_r']) assert.ok(apart(pose(march, numberOf(hand), second).place, place) < 4.5, `${hand} at ${second.toFixed(2)} s`)
+  }
+  const kneels = at('pilot/surrender')
+  assert.ok(pictures(kneels).filter(second => second > 0.35).every(second => pose(kneels, numberOf('hips'), second).place[2]! < 4.7))
 })
 
 test('a pistol lies within a step of the hand that has let it go', () => {
@@ -150,7 +173,7 @@ test('the tank hunter has a rocket in the mouth of his launcher, but for three p
 
 test('who aims and is hit ducks where he stands, and is back in his aim within a third of a second', () => {
   const hurt = men.movements.filter(({ name }) => /\/hurt_(aim|brace)$/.test(name))
-  assert.deepEqual(hurt.map(({ name }) => name).sort(), ['angry/hurt_aim', 'angry_rifle/hurt_aim', 'bayonet/hurt_aim', 'commando/hurt_aim', 'hip/hurt_aim', 'long/hurt_aim', 'pistol/hurt_aim', 'rifle/hurt_aim', 'rpg/hurt_aim', 'rpg/hurt_brace', 'sentry/hurt_aim', 'sniper/hurt_aim', 'spray/hurt_aim', 'stinger/hurt_aim', 'tube/hurt_aim', 'tube/hurt_brace'])
+  assert.deepEqual(hurt.map(({ name }) => name).sort(), ['angry/hurt_aim', 'angry_aloft/hurt_aim', 'angry_loud/hurt_aim', 'angry_rifle/hurt_aim', 'bayonet/hurt_aim', 'commando/hurt_aim', 'hip/hurt_aim', 'long/hurt_aim', 'pistol/hurt_aim', 'rifle/hurt_aim', 'rpg/hurt_aim', 'rpg/hurt_brace', 'sentry/hurt_aim', 'sniper/hurt_aim', 'spray/hurt_aim', 'stinger/hurt_aim', 'tube/hurt_aim', 'tube/hurt_brace'])
   for (const movement of hurt) {
     const stance = at(movement.name.replace('hurt_', '')), far = (bone: string, second: number): number => apart(pose(movement, numberOf(bone), second).place, pose(stance, numberOf(bone), 0).place)
     assert.ok(movement.seconds < 0.34, movement.name)
@@ -162,7 +185,7 @@ test('who aims and is hit ducks where he stands, and is back in his aim within a
 
 test('who stands in several ways ends each of them where the others begin, and so does what he does in between', () => {
   const ways = men.movements.filter(({ name }) => name.endsWith('/stand_2')).map(({ name }) => name.replace('stand_2', ''))
-  assert.deepEqual([...ways].sort(), ['angry/', 'angry_rifle/', 'angry_throw/', 'folk/', 'handbag/', 'skirt/'])
+  assert.deepEqual([...ways].sort(), ['angry/', 'angry_aloft/', 'angry_loud/', 'angry_rifle/', 'angry_throw/', 'angry_throw_aloft/', 'folk/', 'handbag/', 'skirt/'])
   for (const way of ways) {
     const all = ['stand', 'stand_2', 'stand_3', 'look_about'].flatMap(name => at(way + name) ?? [])
     for (const bone of ['head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'].map(numberOf)) {
@@ -203,8 +226,22 @@ test('once the mob is armed each of them has a rifle in the hand and nothing els
   }
 })
 
+test('who has brought something along holds it up in his left fist until he is shot, and it never goes into the ground', () => {
+  const held = men.movements.filter(({ name }) => /^angry(_throw)?_(aloft|loud)\//.test(name)), thing = BAG, hand = numberOf('hand_l')
+  assert.ok(held.length > 30)
+  for (const movement of held) for (const second of pictures(movement)) {
+    const when = `${movement.name} at ${second.toFixed(2)} s`, { place, turn } = pose(movement, thing, second)
+    // Who is dead is pressed into the ground a little, and what lies by him with him (`lies_low` of moves_falls.py).
+    assert.ok(place[2]! > (/\/(die_|crash)/.test(movement.name) ? -0.5 : 0), `${when}: it lies ${place[2]!.toFixed(2)} high`)
+    if (/\/(die_|crash|flail|blown_up)/.test(movement.name)) continue
+    // Its handle is along z, and the longest reaches 3.6 below the fist.
+    assert.ok(apart(place, pose(movement, hand, second).place) < 1.1, `${when}: it is not in the hand`)
+    if (!movement.name.startsWith('angry_loud/')) assert.ok(place[2]! + turned(turn, [0, 0, -3.6])[2]! > -0.1, `${when}: its end is in the ground`)
+  }
+})
+
 test('what the mob and the partisan have in their hands lies on the ground near hand or feet when they are dead', () => {
-  for (const movement of men.movements.filter(({ name }) => /^(angry|angry_throw|angry_rifle|guns)\/die_/.test(name))) {
+  for (const movement of men.movements.filter(({ name }) => /^(angry(_throw|_rifle|_aloft|_throw_aloft|_loud)?|guns)\/die_/.test(name))) {
     for (const [thing, hand] of movement.name.startsWith('guns') ? [['weapon', 'hand_r'], ['other', 'hand_l']] as const : [[movement.name.startsWith('angry_rifle') ? 'other' : 'weapon', 'hand_r']] as const) {
       const lies = pose(movement, numberOf(thing), movement.seconds).place, far = Math.min(...[hand, 'foot_l', 'foot_r'].map(bone => apart(lies, pose(movement, numberOf(bone), movement.seconds).place)))
       assert.ok(lies[2]! < 1 && far < 7, `${movement.name}: ${thing} lies ${far.toFixed(1)} from ${hand} and both feet, ${lies[2]!.toFixed(1)} high`)
@@ -248,7 +285,8 @@ test('the secret policeman holds his case far out before him and turns with it t
 test('who is shot at the keys of his case falls over it', () => {
   for (const way of ['case', 'lotus']) {
     const dies = at(`${way}/die_at_work`), chest = pose(dies, numberOf('chest'), dies.seconds), box = pose(dies, numberOf('weapon'), dies.seconds).place
-    assert.ok(apart(box, pose(dies, numberOf('weapon'), 0).place) < 0.1, `${way}: the case stays where it was`)
+    const stood = pose(dies, numberOf('weapon'), 0).place
+    assert.ok(Math.hypot(box[0]! - stood[0]!, box[1]! - stood[1]!) < 0.1, `${way}: the case stays where it was`)
     assert.ok(Math.hypot(chest.place[0]! - box[0]!, chest.place[1]! - box[1]!) < 2.5 && turned(chest.turn, [1, 0, 0])[2]! < -0.8, `${way}: breast down, ${chest.place.map(k => k.toFixed(1)).join(' ')}`)
   }
 })
@@ -268,7 +306,7 @@ test('who has a hat holds it on with his left hand as he goes, and when he falls
   for (const name of ['walk', 'run']) for (const second of pictures(at(`bayonet_hat/${name}`)!)) assert.ok(apart(pose(at(`bayonet_hat/${name}`)!, hat, second).place, pose(at(`bayonet_hat/${name}`)!, hand, second).place) < 2.2, `${name} at ${second.toFixed(2)} s`)
   for (const way of ['bayonet_hat', 'bayonet_helmet', 'hip_helmet']) for (const name of FALLS) {
     const falls = at(`${way}/${name}`)!, lies = pose(falls, hat, falls.seconds).place
-    assert.ok(lies[2]! > 0 && lies[2]! < 0.4 && apart(lies, pose(falls, head, falls.seconds).place) > 4, `${falls.name}: ${lies.map(k => k.toFixed(1))}`)
+    assert.ok(lies[2]! > 0.4 && lies[2]! < 0.7 && Math.hypot(lies[0]!, lies[1]!) < 6 && apart(lies, pose(falls, head, falls.seconds).place) > 4, `${falls.name}: ${lies.map(k => k.toFixed(1))}`)
     assert.ok(pictures(falls).every(second => pose(falls, hat, second).place[2]! > 0), `${falls.name}: never below the ground`)
   }
 })

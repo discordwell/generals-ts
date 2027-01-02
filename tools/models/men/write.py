@@ -23,7 +23,7 @@ def thin(y, most, far):
 def off_places(y, a, b): t = (np.arange(a + 1, b) - a)[:, None] / (b - a); return np.linalg.norm(y[a] + (y[b] - y[a]) * t - y[a + 1:b], axis=1)
 def off_turns(y, a, b): t = (np.arange(a + 1, b) - a)[:, None] / (b - a); q = unit(y[a] + (y[b] - y[a]) * t); return np.degrees(2 * np.arccos(np.clip(np.abs((q * y[a + 1:b]).sum(1)), 0, 1)))
 
-CROWD = 'folk', 'skirt', 'handbag', 'yoke', 'hoe', 'sower', 'basket', 'burning', 'gas'          # who lives on the maps, and who dies there: nobody commands them, and of a hand that is a thirtieth of its breadth beside its place nobody sees anything
+CROWD = 'folk', 'skirt', 'handbag', 'yoke', 'hoe', 'sower', 'basket', 'burning', 'gas'          # who lives on the maps, and who dies there: nobody commands them, and of a hand that is a thirtieth of its breadth beside its place nobody sees anything. So with everybody who falls
 def write(path, moves):
     K = SKELETON; out = bytearray(); acc, anims = [], []; times, had, same = {}, {}, {}
     def put(a, kind, **more):
@@ -40,7 +40,7 @@ def write(path, moves):
     for b in K.names:
         if K.parent[b]: nodes[1 + K.names.index(K.parent[b])].setdefault('children', []).append(1 + K.names.index(b))
     for name, make in moves.items():
-        m = make(); rough = name.split('/')[0] in CROWD
+        m = make(); rough = name.split('/')[0] in CROWD; falls = name.split('/')[1].startswith(('die_', 'crash'))
         if not hasattr(m, 'W'): m.solve()
         ch, sa, todo = [], [], []
         def channel(*row): todo.append(row)          # (bone, what, the pictures that it needs, its whole row, kind)
@@ -48,8 +48,8 @@ def write(path, moves):
         for b in K.names:
             if b in ('root', 'muzzle') or b == 'other' and not drawn: continue
             p, R = m.local[b]; q = quat(R); p0, R0 = rest[b]; soft_ = b.startswith('sway')          # of a hose or a coat tail nobody sees a hundredth of a hand
-            if b in ('hips', 'bag', 'pack', 'weapon', 'load', 'other', 'strap', 'strap2', 'strap3', 'sway', 'sway2', 'sway3', 'hat', 'pet') and np.abs(p - p0).max() > .004 and not (b == 'load' and 'load' not in m.holds): k = thin(p, .03 if rough else .02 if soft_ else .012, off_places); channel(b, 'translation', k, p.astype('<f4'), 'VEC3')
-            if np.degrees(2 * np.arccos(np.clip(np.abs(q @ quat(R0)), 0, 1))).max() > (3 if rough and b in K.near else .2) and not (b == 'load' and 'load' not in m.holds): k = thin(q, 1.2 if soft_ or rough and b in ('bag', 'pack', 'load', 'other') else (.8 if rough else .3) * (1 if b not in K.near else 4), off_turns); channel(b, 'rotation', k, np.round(q * 32767).astype('<i2'), 'VEC4')
+            if b in ('hips', 'bag', 'pack', 'weapon', 'load', 'other', 'strap', 'strap2', 'strap3', 'sway', 'sway2', 'sway3', 'hat', 'pet') and np.abs(p - p0).max() > .004 and not (b == 'load' and 'load' not in m.holds): k = thin(p, .03 if rough or falls else .02 if soft_ else .012, off_places); channel(b, 'translation', k, p.astype('<f4'), 'VEC3')
+            if np.degrees(2 * np.arccos(np.clip(np.abs(q @ quat(R0)), 0, 1))).max() > (3 if rough and b in K.near else .2) and not (b == 'load' and 'load' not in m.holds): k = thin(q, 1.2 if soft_ or rough and b in ('bag', 'pack', 'load', 'other') else (.8 if rough or falls else .3) * (1 if b not in K.near else 4), off_turns); channel(b, 'rotation', k, np.round(q * 32767).astype('<i2'), 'VEC4')
             if b in sizes and (np.ptp(sizes[b]) > 0 or sizes[b][0] != (b != 'other')): k = sorted({0, m.n - 1} | {i for i in range(1, m.n) if sizes[b][i] != sizes[b][i - 1]} | {i - 1 for i in range(1, m.n) if sizes[b][i] != sizes[b][i - 1]}); channel(b, 'scale', k, np.repeat(sizes[b][:, None], 3, 1).astype('<f4'), 'VEC3')
         shared = [tuple(range(m.n))]          # a row of times costs so much (TIMES) that a bone rather takes one that is there already, with some pictures more than it needs
         for b, its, k, y, kind in sorted(todo, key=lambda r: -len(r[2])):

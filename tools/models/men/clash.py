@@ -219,7 +219,8 @@ def seen(man, X, at, a, b, hidden, floor, joint=None):
 # ---------------------------------------------------------------- what is a fault
 SEEN, LONG, DEEP, LINE = .25, .2, .5, .6    # from this depth on, and this length of the line where two things meet, an eye sees it; longer than this, or deeper, is among the worst
 SOFT, PRESSED = .35, .75                    # cloth gives way, and a hand to what it holds; more so the shoulder on which a weapon rests, in a ball round its joint, and a hand that lies on the body
-GROUND, FLOATS, OFF = .7, .25, .3           # a hand's breadth in the ground; a dead man above it (his trunk may lie on his arms, but not higher than 1.2); a hand away from what it holds
+from rig import PRESSED_IN
+GROUND, FLOATS, OFF = .7, .25, .3           # a hand's breadth in the ground (who lies dead is pressed `PRESSED_IN` deeper into it: `lies_low` in moves_falls.py); a dead man above it (his trunk may lie on his arms, but not higher than 1.2); a hand away from what it holds
 IN_THE_AIR = ('free_fall', 'chute_opens', 'hang', 'hang_dead', 'flail', 'blown_up', 'climb', 'slide_down')
 WORDS = {'trunk': 'trunk', 'head': 'head', 'arm_l': 'left arm', 'arm_r': 'right arm', 'hand_l': 'left hand', 'hand_r': 'right hand', 'leg_l': 'left leg', 'leg_r': 'right leg', 'weapon': 'weapon', 'load': 'load', 'other': 'other hand\'s', 'pack': 'pack', 'bag': 'bag'}
 def called(p): w = WORDS.get(p.limb, p.limb); n = p.part.name; return w if n == w else f'{w} ({n})'
@@ -260,9 +261,9 @@ def clashes(man, moves, name):
             for j, k in zip(f, on): row[1][j] = (i, index[w[k]], N[k], float(e[k]))
     for (a, b), (row, who) in rows.items(): tell(row, lambda i: who[i], limbs == a, limbs == b, lambda p, q: f'{called(man.pieces[p])} in {called(man.pieces[q])}', (a, b), joint_of(a, b))
     if floor:
-        firm = ~np.array([p.cloth for p in man.pieces])                         # a coat may lie in it: to the eye it ends where the ground begins
+        most = GROUND + PRESSED_IN * (what.startswith(('die', 'crash')) or name.startswith('gas/')); firm = ~np.array([p.cloth for p in man.pieces])                         # a coat may lie in it: to the eye it ends where the ground begins
         for l in sorted(set(limbs[firm])):
-            on = np.nonzero(((limbs == l) & firm)[man.piece])[0]; low = -X[:, on, 2].min(1); low = np.where(gone[l], 0, low) if l in gone else low; who = lambda i: (lambda k: (man.piece[k], None, k, float(-X[i, k, 2])))(on[X[i, on, 2].argmin()]); tell(np.where(low > GROUND, low, 0), who, limbs == l, None, lambda p, q: f'{called(man.pieces[p])} in the ground', (l, 'ground'))
+            on = np.nonzero(((limbs == l) & firm)[man.piece])[0]; low = -X[:, on, 2].min(1); low = np.where(gone[l], 0, low) if l in gone else low; who = lambda i: (lambda k: (man.piece[k], None, k, float(-X[i, k, 2])))(on[X[i, on, 2].argmin()]); tell(np.where(low > most, low, 0), who, limbs == l, None, lambda p, q: f'{called(man.pieces[p])} in the ground', (l, 'ground'))
     if what.startswith(('die', 'crash')):
         z = X[-1, :, 2]; on = np.nonzero(~np.isin(limbs, HELD)[man.piece])[0]; k = on[z[on].argmin()]; on = np.nonzero(np.isin(limbs, ('trunk', 'pack', 'bag'))[man.piece])[0]; k = on[z[on].argmin()] if z[on].min() > 1.2 else k
         if z[k] > FLOATS: out.append(Fault(name, n - 1, 9., float(z[k]), 'lies above the ground', X[-1, k], [man.pieces[man.piece[k]]], (1, 0, 12)))

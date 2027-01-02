@@ -117,7 +117,7 @@ def falls_over_the_keys(carry='case', seconds=3.3):
     a = np.radians(80 * np.clip((t - .04) / .42, 0, 1) ** 2.2 - 7 * np.maximum(knock(t, .46, 3.2, .4), 0) * (t > .46)); x, z = DISH.x, V(0, 0, 1); off = np.cross(x, z) * 1.; m.set('other.size', 1.).hold('other', Hold('ground', V(*SPOT) + rows(0 * t, 0 * t, .12 * np.sin(a)), np.repeat(x[None], m.n, 0), off * np.sin(a)[:, None] + z * np.cos(a)[:, None]))
     m.hold('hand_l', keys(0 * t, 1), (0, .12, L(2.0, 3.0, 3.6)), (.18, .46, L(.4, 4.1, 2.0)), (.62, .95, L(1.5, .5, -.5)), (1.5, 1.74, Loose('ground', (4.3, 3.6, 1.2))), (1.76, 1.96, Loose('ground', (4.9, 4.1, .5)))).hold('hand_r', keys(0 * t, -1), (0, .11, L(1.2, -3.9, 3.0)), (.16, .42, L(-.3, -4.4, .8)), (.7, 1.1, L(2.4, -2.6, -.6)), (1.24, 1.54, down(-.7)), (1.66, 1.86, Loose('ground', (5.0, -3.7, .9))), (1.86, 1.98, Loose('ground', (5.1, -3.9, .5))))
     for h in 'lr': k(f'fist_{h}', (0, None), (.14, .15), (.5, .3), (.95, .55 if h == 'l' else .2), (1.6, .2), (end, .35)); k(f'index_{h}', (0, None), (.14, .1), (.9, .25), (end, .3)); k(f'knee_{h}.out', (0, None), (1.5, None), (1.8, 24), (end, 24))
-    return m.settle()
+    m.about |= AT_THE_KEYS; return m.settle()
 
 # ---------------------------------------------------------------- the secret policeman
 OUT_THERE = Hold('chest', (3.75, -.45, 1.55), (-.10, .97, .12), (.12, -.10, 1)); OVERHAND = Hold('weapon', (0, 0, 0), (0, -1, -.25), (1, 0, 0)); BELOW_IT = Hold('weapon', (1.35, .1, -3.25), (.25, -1, .1), (.95, .2, .2))

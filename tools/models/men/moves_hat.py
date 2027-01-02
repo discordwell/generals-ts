@@ -2,7 +2,7 @@
 # Hips, back, legs and feet are those of the movement that everybody has, and so are its seconds and its way: only his arms, what he carries and what he wears do something else. The game's logic knows nothing of it.
 # What he wears hangs on the bone `hat`. A movement that says nothing of it leaves it as it lies at rest: a little askew on his head, or over his eyes.
 from moves import *
-from china_finds import HAT_RIM, HELMET_RIM
+from china_finds import HAT_LIES, HAT_RIM, HELMET_LIES, HELMET_RIM
 
 ON_HEAD = SKELETON.way('head', 'hat')
 def worn(m, yaw=0., pitch=0., roll=0., at=(0, 0, 0)):
@@ -53,16 +53,16 @@ def looks_from_under_it(carry, seconds=6.5):
     return worn(m, .30 * late, STRAIGHT['pitch'] * .8 * on, STRAIGHT['roll'] * .8 * on)
 
 # ---------------------------------------------------------------- it comes off when he falls
-def rolls(m, at, pace, heading, bends, rim, spins_in_air=1., lifts=7., runs=.85, done=.28, thick=.14):
-    """What he wears leaves his head at the second `at`, flies, comes down on its rim, rolls on like a coin in a curve, leans over and lies on the ground, shaking a little. pace, lifts: how fast it goes off and up; heading: where to, in degrees; bends: to which side its way bends, 1 left, and the top of it with it; runs: seconds that it rolls; done: so long before the end it lies still."""
+def rolls(m, at, pace, heading, bends, rim, lies, spins_in_air=1., lifts=7., runs=.85, done=.28, thick=.50):
+    """What he wears leaves his head at the second `at`, flies, comes down on its rim, rolls on like a coin in a curve, leans over and lies on the ground, shaking a little. pace, lifts: how fast it goes off and up; heading: where to, in degrees; bends: to which side its way bends, 1 left, and the top of it with it; runs: seconds that it rolls; done: so long before the end it lies still; it stays near where he stood: six steps away the ground of a map is often a hand higher, and it would lie in it. lies: as askew as it is made, which is taken back, so that it lies level; thick: how high its middle is then: the rim a little above the ground, which is seldom as level as here."""
     hasattr(m, 'W') or m.solve(); i = int(round(at * RATE)); P, R = m.W.get('hat') or (m.W['head'][0], m.W['head'][1]); p0, R0 = P[i], R[i]; s = np.maximum(m.t - at, 0); lean0 = np.radians(14.); h0 = np.radians(heading)
     end = (lifts + np.sqrt(lifts ** 2 + 2 * G * (p0[2] - rim * np.cos(lean0) - thick))) / G; u = np.maximum(s - end, 0); tau = runs * .6; far = pace * tau * (1 - np.exp(-u / tau)); turned_ = bends * (1.1 * (u / runs) + .9 * soft(u / runs) ** 2) * (1 - .0 * u); stop = min(m.seconds - done - at - end, runs * 1.15)
     lean = lean0 + (np.pi / 2 - lean0) * soft((u - .55 * stop) / (.45 * stop)) ** 1.4; wobble = np.radians(9) * np.exp(-np.maximum(u - stop, 0) / .11) * np.sin(np.maximum(u - stop, 0) * 34); lean = lean - np.abs(wobble); head = h0 + np.minimum(turned_, turned_[np.argmin(np.abs(u - stop))] if (u > stop).any() else np.inf) if bends > 0 else h0 + np.maximum(turned_, turned_[np.argmin(np.abs(u - stop))] if (u > stop).any() else -np.inf)
-    step_ = np.r_[0, np.diff(far)]; way = np.stack([np.cos(head), np.sin(head), 0 * head], -1); track = np.cumsum(step_[:, None] * way, 0); left_ = np.stack([-np.sin(head), np.cos(head), 0 * head], -1); side = -bends * left_          # the crown points away from the middle of the curve
-    axis = side * np.cos(lean)[:, None] + V(0, 0, 1) * np.sin(lean)[:, None]; up_ = V(0, 0, 1) * np.cos(lean)[:, None] - side * np.sin(lean)[:, None]; base = np.stack([way, np.cross(axis, way), axis], -1); spin_ = np.degrees(far / rim) * -bends; Q = base @ turn(spin_)
-    land = p0 * V(1, 1, 0) + pace * end * V(np.cos(h0), np.sin(h0), 0); rolls_ = land + track + up_ * rim - up_[:1] * V(1, 1, 0) * rim + V(0, 0, thick); k = np.clip(s / end, 0, 1); flies = np.stack([p0[0] + (rolls_[0, 0] - p0[0]) * k, p0[1] + (rolls_[0, 1] - p0[1]) * k, p0[2] + lifts * s - G * s ** 2 / 2], -1)
+    step_ = np.r_[0, np.diff(far)]; way = np.stack([np.cos(head), np.sin(head), 0 * head], -1); track = np.cumsum(step_[:, None] * way, 0); left_ = np.stack([-np.sin(head), np.cos(head), 0 * head], -1); side = -np.sign(bends) * left_          # the crown points away from the middle of the curve
+    axis = side * np.cos(lean)[:, None] + V(0, 0, 1) * np.sin(lean)[:, None]; up_ = V(0, 0, 1) * np.cos(lean)[:, None] - side * np.sin(lean)[:, None]; base = np.stack([way, np.cross(axis, way), axis], -1); spin_ = np.degrees(far / rim) * -np.sign(bends); Q = base @ turn(spin_) @ back(about((1, 0, 0), lies[1]) @ about((0, 1, 0), lies[0]))
+    land = p0 * V(1, 1, 0) + .35 * pace * end * V(np.cos(h0), np.sin(h0), 0); rolls_ = land + track + up_ * rim - up_[:1] * V(1, 1, 0) * rim + V(0, 0, thick); k = np.clip(s / end, 0, 1); flies = np.stack([p0[0] + (rolls_[0, 0] - p0[0]) * k, p0[1] + (rolls_[0, 1] - p0[1]) * k, p0[2] + lifts * s - G * s ** 2 / 2], -1)
     air = part_way(np.repeat(R0[None], m.n, 0), np.repeat(Q[:1], m.n, 0), soft(k)) @ turn(0, 360 * spins_in_air * k, 0); on = (s > 0)[:, None]; down = (s >= end)[:, None]
-    m.W['hat'] = (np.where(on, np.where(down, rolls_, flies), P), np.where(on[..., None], np.where(down[..., None], Q, air), R)); return m.place_bones()
+    m.about['rolls'] = at; m.W['hat'] = (np.where(on, np.where(down, rolls_, flies), P), np.where(on[..., None], np.where(down[..., None], Q, air), R)); return m.place_bones()
 def loses(make, at, **k): return lambda c: rolls(make(c), at, **k)
 
 # ---------------------------------------------------------------- the helmet that is too large
@@ -107,12 +107,12 @@ def ducks(m): return PEEKS + (.94 - PEEKS) * snap(m.t, 0, .05, .30, .30)
 def pulls_his_cap(m):
     """Three times she plucks at his cap. Up goes his hand, and she looks the other way."""
     pluck = sum(snap(m.t, t, .08, .03, .14) for t in (.34, .62, .90)); near = soft((m.t - .1) / .2) * (1 - soft((m.t - 1.08) / .16)); return looks(m, jerks(m, (0, 0), (.1, -24), (1.12, 128), (3.4, 40), (3.9, 0)), nods=10 * near + 14 * pluck, reach=.42 * near + .22 * pluck)
-def lives(make, lands):
+def lives(make):
     """The pack is torn off and she with it, her neck drawn in. It lies, she puts her head out, and looks at one thing after the other: nothing has happened to her."""
-    def made(c): m = make(c); t = m.t; out = soft((t - lands - .28) / .22); return looks(m, jerks(m, (0, 0), (lands + .55, 62), (lands + .88, -58), (lands + 1.16, 24)), duck=.90 * soft(t / .10) * (1 - out) + .12 * out, upright=soft((t - lands + .1) / .15), lags=0.)
+    def made(c): m = make(c); t = m.t; lands = m.about['down'] + .08; out = soft((t - lands - .28) / .22); return looks(m, jerks(m, (0, 0), (lands + .55, 62), (lands + .88, -58), (lands + 1.16, 24)), duck=.90 * soft(t / .10) * (1 - out) + .12 * out, upright=soft((t - lands + .1) / .15), lags=0.)
     return made
 def goose(b):
-    still = ((0, 0), (.5, 58), (1.25, 24), (1.9, -52), (2.7, -18), (3.2, 12), (4.4, 0)); dips = lambda m: soft((m.t - 3.25) / .16) * (1 - soft((m.t - 3.95) / .16)); falls_ = {n: lives(b[n], .62) for n in ('die_back', 'die_back_2', 'die_back_3', 'die_front', 'die_spin', 'crash', 'crash_2', 'crash_3')} | {n: she(b[n], duck=.9, upright=0., lags=0.) for n in ('blown_up', 'flail')}
+    still = ((0, 0), (.5, 58), (1.25, 24), (1.9, -52), (2.7, -18), (3.2, 12), (4.4, 0)); dips = lambda m: soft((m.t - 3.25) / .16) * (1 - soft((m.t - 3.95) / .16)); falls_ = {n: lives(b[n]) for n in ('die_back', 'die_back_2', 'die_back_3', 'die_front', 'die_spin', 'crash', 'crash_2', 'crash_3')} | {n: she(b[n], duck=.9, upright=0., lags=0.) for n in ('blown_up', 'flail')}
     return dict(stand=she(b['stand'], still, nods=lambda m: 52 * dips(m), duck=lambda m: .26 * dips(m)), look_about=she(b['look_about'], ((0, 0), (.9, -60), (2.4, 20), (3.2, 70), (4.9, -25), (5.9, 0))), helmet=lambda c: pulls_his_cap(b['helmet'](c)), walk=she(b['walk'], ((0, 54), (.44, -54), (.99, 54)), reach=waddles), run=she(b['run'], ((0, 26), (.28, -26), (.62, 26)), reach=lambda m: .8 * waddles(m), duck=.10, nods=6.),
                 aim=she(b['aim'], ((0, 0), (1.2, 34), (2.2, -30), (3.3, 0)), duck=PEEKS), fire=she(b['fire'], duck=ducks, nods=12), take_aim=she(b['take_aim'], duck=lambda m: PEEKS * soft(m.t / .25)), **{'raise': she(b['raise'], duck=lambda m: PEEKS * soft(m.t / .3))}, lower=she(b['lower'], ((0, 0), (.45, 30), (.68, 0)), duck=lambda m: PEEKS * (1 - soft((m.t - .3) / .3))), load=she(b['load'], ((0, 0), (.4, -46), (1.1, -64), (1.9, 30), (2.7, 0))), **falls_)
 
@@ -130,7 +130,7 @@ def both_ways(b, k):
 def mended(sets):
     """Ways to carry that have only what they do otherwise; what is not here is as in `bayonet`, `hip` and so on. `_hat`, `_helmet`, `_goose`: who has lost his cap, who has too large a helmet, who carries a goose."""
     from moves_china import belt, with_
-    def fallen(b, **k): return {'die_back': loses(b['die_back'], pace=11, heading=46, bends=1, **k), 'die_back_2': loses(b['die_back_2'], pace=10, heading=62, bends=-1, **k), 'die_back_3': loses(b['die_back_3'], pace=12, heading=-28, bends=1, **k), 'die_front': loses(b['die_front'], pace=10, heading=152, bends=-1, **{**k, 'lifts': 15.}), 'die_spin': loses(b['die_spin'], pace=11, heading=20, bends=1, **k)}
-    def helmet_on(b, *then): return dict(run=bobs(b['run'], 1.), walk=bobs(b['walk'], .5), halt=with_(stops_blind, *then), helmet=with_(peers_out, *then), look_about=with_(turns_within_it, *then), **fallen(b, at=.07, rim=HELMET_RIM, thick=.05, spins_in_air=0., runs=.6, lifts=12.), **both_ways(b, 1.))
-    b = sets['bayonet']; return sets | {'bayonet_hat': dict(run=holds_it_on(b['run'], 'run'), walk=holds_it_on(b['walk'], 'walk'), halt=comes_to_a_stop, helmet=sets_it_straight, look_about=looks_from_under_it, **fallen(b, at=.07, rim=HAT_RIM, lifts=9.), **both_ways(b, 1.5)),
+    def fallen(b, **k): return {n: loses(b[n], pace=11, heading=h, bends=c, **k) for n, h, c in (('die_back', 50, 1.5), ('die_back_2', 95, -1.5), ('die_back_3', 5, 1.5), ('die_front', 95, 1.5), ('die_spin', 10, -1.5))}          # to where nobody falls and nothing else lies
+    def helmet_on(b, *then): return dict(run=bobs(b['run'], 1.), walk=bobs(b['walk'], .5), halt=with_(stops_blind, *then), helmet=with_(peers_out, *then), look_about=with_(turns_within_it, *then), **fallen(b, at=.07, rim=HELMET_RIM, lies=HELMET_LIES, thick=.55, spins_in_air=0., runs=.6, lifts=14.), **both_ways(b, 1.))
+    b = sets['bayonet']; return sets | {'bayonet_hat': dict(run=holds_it_on(b['run'], 'run'), walk=holds_it_on(b['walk'], 'walk'), halt=comes_to_a_stop, helmet=sets_it_straight, look_about=looks_from_under_it, **fallen(b, at=.07, rim=HAT_RIM, lies=HAT_LIES, lifts=14.), **both_ways(b, 1.5)),
                                         'bayonet_helmet': helmet_on(b), 'bayonet_goose': goose(b), 'hip_helmet': helmet_on(sets['hip'], belt)}

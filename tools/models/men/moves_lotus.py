@@ -148,7 +148,7 @@ def die_at_work(c):
     press = lambda x, y, at: Hold('ground', rows(x, y, 1.3 - .09 * sum(snap(t, b, .05, .03, .08) for b in at)), (.96, .2, -.05), (.05, 1, .3)); m.hold('weapon', ON_GROUND).hold('load', lid(np.ones(m.n))).set('other.size', 1.).hold('other', Hold('ground', V(1.55, -3.95, 0) + rows(0 * t, 0 * t, .10 * np.sin(a)), rows(.985 * np.cos(a), -.17 * np.cos(a), -np.sin(a)), far * np.sin(a)[:, None] + rows(0 * t, 0 * t, np.cos(a))))
     m.hold('hand_l', keys(0 * t, 1), (0, .11, L(2.5, 2.2, .9)), (.22, .42, WOUND)).hold('hand_r', keys(0 * t, -1), (0, .13, L(1.0, -3.9, 1.9)), (.3, .55, L(1.9, -3.0, -.4)), (.72, 1.04, press(3.3, -.9, (1.2, 1.5))), (1.6, 1.82, press(4.1, -.4, (1.94,))), (2.1, 2.4, Hold('ground', (4.5, -1.3, 1.34), (.95, .25, -.05), (-.1, 1, .3))))
     for h in 'lr': k(f'fist_{h}', (0, None), (.15, .2), (.5, .3), (2.4, .2), (3.4, .35)); k(f'index_{h}', (0, None), (.15, .15), (1.1, .2), (2.4, .15), (3.4, .3))
-    return lies(m)
+    m.about |= AT_THE_KEYS; return lies(m)
 def further_out(f, by):
     """The same, and the large case further from her leg: the hold that counts, moved in the space of her chest."""
     def made(c): m = f(c); first, then = m.holds['weapon']; m.hold('weapon', *((moved(first, by), *then) if not then else (first, (*then[0][:2], moved(then[0][2], by), *then[0][3:]), *then[1:]))); return m

@@ -102,11 +102,6 @@ def hurries(seconds=.5, stride=11.6, k=4):
     return m.set('fist_r', .15).set('index_r', .1).set('elbow_r', (-.2, -.9, -.4)).hold('hand_r', Loose('chest', rows(3.0 - 2.1 * back_ + .45 * np.sin(w), -2.5 - 1.4 * back_ + .25 * np.cos(w), .9 + .5 * back_ + lift + .35 * np.cos(w + 1))))
 
 # ---------------------------------------------------------------- falling: nobody has taught them how. They clutch where it hurts, their knees give way, and they go down where they stand
-def sinks(m, start, seconds, **ankles):
-    """From the second `start` on his legs bear him no more: ankles: {side: ((second, place in the space of his hips), ...)}."""
-    R, P = turn(*m.of('hips.turn').T), m.of('hips.place'); q = soft((m.t - start) / seconds)
-    for h, k in ankles.items(): n = f'foot_{h}.place'; y = m.of(n); m.ch[n] = y + (P + mul(R, curve(k, m.t)) - y) * q[:, None]; m.set(f'foot_{h}.limp', q)
-    return m
 def lies_at(m, when, bone, *places):
     """Where places of his body come to lie: on the ground below them as he lies at the second `when`."""
     m.solve(); p, R = (x[int(round(when * RATE))] for x in m.W[bone]); return [Loose('ground', np.r_[(p + R @ V(*q))[:2], .5]) for q in places]

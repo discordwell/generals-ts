@@ -106,8 +106,8 @@ def drops(make, side=(.9, -1.5), at=.067, out=None):
         armed = c == 'angry_rifle'; bare = {**CARRY[c], 'weapon': None, **({'right': held_by(SHOULDERED, GRIP)} if armed else {})}; was, CARRY[c] = CARRY[c], bare          # he falls as with empty hands, and the thing has a way of its own
         try: m = make(c)
         finally: CARRY[c] = was
-        m.hold('weapon', IN_HAND).solve(); in_his_fist(lambda _: m)(c); P, R = m.W['weapon']; R = R @ back(np.stack(frame_of(GRIP), -1)) if armed else R; roll, high = was['rest']; i = int(round(at * RATE)); yaw = np.degrees(np.arctan2(R[i][1, 0], R[i][0, 0])); end = turn(yaw + 50) @ (turn(0, -29) if c == 'angry_throw' else turn(0, 0, roll)); T = m.W['hips'][0][-1]; h = m.W['hand_r'][0][-1]
-        box = RIFLE if armed else [(a * 1.1, b * high, d * high) for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)] if c == 'angry' else BOTTLE; to = P[i, :2] + (h[:2] + V(*side) - P[i, :2]) * (.45 if c == 'angry_throw' else .8) if out is None else P[i, :2] + out * unit(P[i] - m.W['hips'][0][i] * V(1, 1, 0) - P[i] * V(0, 0, 1))[:2]; A, B = falls(m.t, at, P, R, box, end, (0, 0, 0), (.1, 1.1), keeps=.1, to=to, springs=.12)
+        m.hold('weapon', IN_HAND).solve(); in_his_fist(lambda _: m)(c); P, R = m.W['weapon']; R = R @ back(np.stack(frame_of(GRIP), -1)) if armed else R; roll, high = was['rest']; go = m.about.get('lets_go', at); i = int(round(go * RATE)); yaw = np.degrees(np.arctan2(R[i][1, 0], R[i][0, 0])); end = turn(yaw + 50) @ (turn(0, -29) if c == 'angry_throw' else turn(0, 0, roll)); T = m.W['hips'][0][-1]; h = m.W['hand_r'][0][-1]
+        box = RIFLE if armed else [(a * 1.1, b * high, d * high) for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)] if c == 'angry' else BOTTLE; to = P[i, :2] + (h[:2] + V(*side) - V(0, 1.2 * (c == 'angry_throw')) - P[i, :2]) * .8 if out is None else P[i, :2] + out * unit(P[i] - m.W['hips'][0][i] * V(1, 1, 0) - P[i] * V(0, 0, 1))[:2]; A, B = falls(m.t, go, P, R, box, end, (0, 0, 0), (.1, 1.1), keeps=.1, to=to, springs=.12)
         m.about['gone'] = at; m.W['weapon'] = A, B; return rides(m).place_bones()
     return made
 
@@ -126,7 +126,7 @@ def waves_it(c, seconds=7.):
 AT_HIS_MOUTH = Hold('head', (1.30, .98, .28), (.40, -.22, .90), (-.86, -.36, .36))          # a hand beside it, so that it is heard farther
 def shouts(c, seconds=6.2):
     """The butt on his hip, the barrel up, and his free fist goes up with every stamp of his foot; then he leans ahead, shouts through his hand, and the barrel shows whom he means."""
-    m = raises_his_fist(c, seconds); s = shakes(m.t, 3.1, 4.9, 2.6); there = (2.5, -3.05, .7), (.97, .12, .20), (-.20, .55, .80); first, k = m.holds['hand_l']; m.hold('hand_l', first, k[0], (2.2, 2.85, AT_HIS_MOUTH), (4.95, 5.7, FIST)).key('fist_l', (0, None), (2.2, None), (2.8, .25), (4.9, .25), (5.5, None), (seconds, None)).key('index_l', (0, None), (2.2, None), (2.8, .18), (4.9, .18), (5.5, None), (seconds, None))
+    m = raises_his_fist(c, seconds); s = shakes(m.t, 3.1, 4.9, 2.6); there = (2.75, -3.3, .7), (.78, -.25, .58), (.05, .93, .36); m.add('back.turn', rows(-20 * soft((m.t - 2.3) / .7) * soft((5.6 - m.t) / .7), 0, 0)); first, k = m.holds['hand_l']; m.hold('hand_l', first, k[0], (2.2, 2.85, AT_HIS_MOUTH), (4.95, 5.7, FIST)).key('fist_l', (0, None), (2.2, None), (2.8, .25), (4.9, .25), (5.5, None), (seconds, None)).key('index_l', (0, None), (2.2, None), (2.8, .18), (4.9, .18), (5.5, None), (seconds, None))
     return waved(m, (.5, *ON_HIP), (2.3, *ON_HIP), (3.0, *there), (4.9, *there), (5.25, (2.5, -3.0, 1.2), (.2, 0, .98), (-.40, .90, .1)), (5.75, SHOULDERED.at, SHOULDERED.x, SHOULDERED.z), by=rows(.45 * s, 0, .22 * s))
 AS_A_BAR = dict(l=Hold('weapon', (3.2, .02, .35), (-.15, -.97, -.1), (.95, .15, .25)), r=Hold('weapon', (-.55, 0, .45), (-.10, -.95, .25), (.97, -.10, .1)))          # both hands round it, palms ahead
 def holds_it_up(c, seconds=6.6):
@@ -151,13 +151,64 @@ def rifle_on_other(make):
     def made(c):
         m = make(c); hasattr(m, 'W') or m.solve(); W = m.W; P, R = (x.copy() for x in W['weapon']); W['other'] = P, R; q, Q = P + mul(R, AHEAD), R.copy(); n = int(np.ceil(m.about.get('gone', np.inf) * RATE)) if 'gone' in m.about else m.n
         if n < m.n: i = max(n - 1, 0); p, H = W['hand_r']; q[i:] = p[i:] + mul(H[i:], back(H[i]) @ (q[i] - p[i])); Q[i:] = H[i:] @ back(H[i]) @ Q[i]
-        W['weapon'] = q, Q
+        W['weapon'] = q, Q; p, C = W['chest']; W['bag'] = p + mul(C, ON_HIS_BACK[0]), C @ ON_HIS_BACK[1]
         for b, size in (('weapon', 0.), ('load', 0.), ('other', 1.)): m.set(b + '.size', size)
         return rides(m).place_bones()
     return made
+
+# ---------------------------------------------------------------- a thing in the left hand, as some of them have brought one along from home (mob_finds.py): a broom, a pan, a placard. It hangs on the bone `bag`, since nobody here has a bag: x is ahead, z up along its handle, and that is at 0 in his fist
+ALONG = [(x, y, z) for x in (-.25, .25) for y in (-1.6, 1.6) for z in (-3.6, 5.)]          # as large is the largest of them
+HORN = [(x, y, z) for x in (-.9, .9) for y in (-1.3, 1.3) for z in (-.6, 2.)]
+ON_HIS_BACK = V(-1.55, .55, .1), turn(0, 0, 20)          # in the space of his chest, once he has a rifle
+def in_his_left(m): p, R = m.W['hand_l']; return p + mul(R, SKELETON.way('hand_l', 'other')), R @ SKELETON.turn['other']
+def upright(m, P, lean=.22):
+    """How he holds it: up, a little ahead, and its upper end comes after his hand. The higher he holds it the more it leans back, as a wrist will have it."""
+    C, arm = m.W['chest'][1], (P - m.W['arm_l'][0]) * V(1, 1, 0); q = mul(back(C), P - m.W['chest'][0])[:, 2]; lean = (lean - .75 * soft((q - 1.8) / 2.6))[:, None]; ahead = unit(unit(C[:, :, 0] * V(1, 1, 0)) + 2. * arm / np.maximum(np.linalg.norm(arm, axis=1, keepdims=True), 1.))
+    z = unit(V(0, 0, 1) + lean * ahead + .16 * (spring(P, 2.4, .4, m.loop) - P) * V(1, 1, .3)); return unit(ahead - z * (ahead * z).sum(-1, keepdims=True)), z
+def brought(make, high=None):
+    """The same with a thing in his fist, which he holds up. high(m): where his fist is, in the space of his chest; without it where it is with nothing in it, but never so high that his arm is straight."""
+    def made(c):
+        m = make(c); hasattr(m, 'W') or m.solve(); p, C = m.W['chest']; q = high(m) if high else mul(back(C), in_his_left(m)[0] - p); over = np.maximum(q[:, 2] - 1.8, 0); P = p + mul(C, q + rows(.5 * over, .75 * soft((.6 - q[:, 2]) / 1.2), -.6 * over))          # low down it is off his thigh
+        x, z = upright(m, P); low = np.maximum(3.7 * z[:, 2] + .1 - P[:, 2], 0); P = P + np.maximum(low, smooth(low, .06, m.loop))[:, None] * V(0, 0, 1); m.hold('hand_l', Hold('ground', P, x, z)).set('fist_l', .95).set('index_l', .92).set('elbow_l', (-.3, 1, -.5)).solve(); m.W['bag'] = in_his_left(m); return m
+    return made
+def speaks(make):
+    """The same with a loudhailer before his mouth, which he holds by its grip."""
+    def made(c): m = make(c); m.hold('hand_l', Hold('head', (2.15, .05, -.50), (.45, -.62, .64), (-.35, .52, .77))).set('fist_l', .95).set('index_l', .8).set('elbow_l', (-.1, 1, -.6)).solve(); m.W['bag'] = in_his_left(m); return m
+    return made
+def falls_from_him(make, at=.1, box=ALONG):
+    """Who is shot lets go of it, and it lies beside his left hand. at: when; 0: it comes down out of the air."""
+    def made(c):
+        m = make(c); hasattr(m, 'W') or m.solve(); P = in_his_left(m)[0]; x, z = upright(m, P); R = np.stack([x, np.cross(z, x), z], -1); hand, hips = m.W['hand_l'][0][-1] * V(1, 1, 0), m.W['hips'][0][-1] * V(1, 1, 0); out = unit(hand - hips); z = np.cross(V(0, 0, 1), out); end = np.stack([V(0, 0, 1), np.cross(z, V(0, 0, 1)), z], -1)
+        if not at: P, R = whirling(m)
+        m.about['beside_him'] = ('bag',)
+        m.W['bag'] = falls(m.t, at, P, R, box, end, (0, 0, 0 if at else -14), (.1, 1.1), keeps=.1, to=(hand + 1.8 * out)[:2], springs=.12); return m.place_bones()
+    return made
+def swung(make):
+    """Who throws with the other hand has no thought for it: it stays up in his fist and leans away from him, wherever his arm goes."""
+    def made(c):
+        m = make(c); m.set('fist_l', .95).set('index_l', .92).solve(); P = in_his_left(m)[0]; C = m.W['chest'][1]; out = unit(C[:, :, 1] * V(1, 1, 0)); z = unit(V(0, 0, 1) + .75 * out); x = unit(np.cross(out, V(0, 0, 1))); low = np.maximum(3.7 * z[:, 2] + .1 - P[:, 2], 0)
+        m.W['bag'] = P + smooth(low, .06)[:, None] * V(0, 0, 1), np.stack([x, np.cross(z, x), z], -1); return m
+    return made
+IN_THE_AIR = V(1.5, 7.4, 7.4)          # so far out on that side as the weapon is on the other
+def whirling(m, p=0.):
+    h = tumbling(p * np.ones(m.n), 1, IN_THE_AIR, 40).world({}, m.n); return h[0], np.stack([h[1][:, :, 2], -h[1][:, :, 1], h[1][:, :, 0]], -1)
+def thrown_up(make):
+    """An explosion tears it out of his hand, and it flies beside him."""
+    def made(c):
+        m = make(c); hasattr(m, 'W') or m.solve(); q = m.t / m.seconds
+        if m.loop: m.W['bag'] = whirling(m, q)
+        else: P, _ = in_his_left(m); x, z = upright(m, P); a, A = whirling(m); w = soft(q); m.W['bag'] = P + (a - P) * w[:, None], part_way(np.stack([x, np.cross(z, x), z], -1), A, w)
+        return m.place_bones()
+    return made
+def with_things(way, hurts):
+    """way: {name: movement} of a mob that has nothing in its left hand, as the programs above make them, hurts: how they fall. All of it for who holds something up, and for who has a loudhailer."""
+    w = lambda m: 2 * np.pi * m.t / m.seconds; high = dict(walk=lambda m: rows(1.5 + .25 * np.cos(w(m)), 2.9, 1.5 + .4 * np.cos(2 * w(m) - .8)), run=lambda m: rows(1.5 + .25 * np.sin(w(m)), 2.9, 3.3 + .4 * np.cos(2 * w(m) - 1)), aim=lambda m: rows(.6, 3.2, 1.2 + 0 * m.t), fire=lambda m: rows(.6, 3.2, 1.2 + 0 * m.t), hurt_aim=lambda m: rows(.6, 3.2, 1.2 + 0 * m.t))
+    held = {n: swung(f) if n in ('ready', 'strike') else brought(f, high.get(n)) for n, f in way.items()}; falls_ = lambda box: {n: falls_from_him(f, .1, box) if n.startswith('die_') else falls_from_him(f, 0, box) if n == 'crash' else thrown_up(f) for n, f in hurts.items()}; return held, held | {n: speaks(way[n]) for n in ('stand', 'stand_2', 'stand_3', 'walk')}, falls_(ALONG), falls_(HORN)
 def brought_in(all_, falls_of_his):
     """The ways to carry. all_: what every man does in moves.py."""
     same = dict(hurt=hurt); stands = dict(stand=brandishes, stand_2=raises_his_fist, stand_3=comes_on, cheer=cheer, walk=stalks, run=charges); dies = {n: drops(f, out=1.3 if n == 'die_spin' else None) if n.startswith('die_') else f for n, f in falls_of_his.items()}
     armed = dict(stand=waves_it, stand_2=shouts, stand_3=holds_it_up, cheer=cheers_with_it, walk=stalks, run=charges, hurt=hurt, aim=from_the_hip, fire=sprays, hurt_aim=hit_at_the_hip) | dies
-    return {'angry_rifle': {n: rifle_on_other(f) for n, f in armed.items()}, 'angry': {n: in_his_fist(f) for n, f in (stands | same).items()} | dict(aim=aim, fire=fires, reload=quick_clip, hurt_aim=lambda c: flinch(aim(c, FLINCH, False), CARRY[c]['sight'])) | dies,
-            'angry_throw': {n: in_his_fist(f) for n, f in (stands | same | dict(ready=winds_up, strike=hurls)).items()} | dies}
+    shoots = dict(aim=aim, fire=fires, hurt_aim=lambda c: flinch(aim(c, FLINCH, False), CARRY[c]['sight'])); throws = dict(ready=winds_up, strike=hurls); fist = lambda fs: {n: in_his_fist(f) for n, f in fs.items()}; same |= stands
+    held, loud, lost, lost_horn = with_things(same | shoots | throws, dies); only = lambda fs, *names: {n: fs[n] for n in names}; placed = lambda fs: {n: (lambda c, f=f: f(c).place_bones()) for n, f in fs.items()}; like = lambda c, fs: {n: (lambda _, f=f: f(c)) for n, f in fs.items()}
+    return {'angry_rifle': {n: rifle_on_other(f) for n, f in armed.items()}, 'angry': fist(same) | shoots | dict(reload=quick_clip) | dies, 'angry_throw': fist(same | throws) | dies,
+            'angry_aloft': like('angry', fist(only(held, *same)) | placed(only(held, *shoots)) | lost), 'angry_throw_aloft': like('angry_throw', fist(only(held, *same, *throws)) | lost), 'angry_loud': like('angry', fist(only(loud, *same)) | placed(only(loud, *shoots)) | lost_horn)}

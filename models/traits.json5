@@ -204,9 +204,9 @@
       hat: { mesh: "h", often: "in turns" },
       shirt: { mesh: "s", often: "in turns" },
       trousers: { mesh: "p", often: "in turns" },
-      "bare feet": { mesh: "f:5", often: "1 in 10" },
-      "socks in sandals": { mesh: "f:6", often: "1 in 25" },
-      shoes: { mesh: "f", often: "in turns" },
+      "bare feet": { mesh: "f:5", often: "1 in 10", moves: "upright" },
+      "socks in sandals": { mesh: "f:6", often: "1 in 25", moves: "upright" },
+      shoes: { mesh: "f", often: "in turns", moves: "upright" }, // whatever he has on his feet: he stands upright and does not stoop as the Ranger does, or one finds him less soon
       sunglasses: { mesh: "e:1", often: "1 in 14", excludes: "cloth over his face" },
       bag: { mesh: "g:1", often: "1 in 7" },
       beads: { mesh: "k:1", often: "1 in 10" },
