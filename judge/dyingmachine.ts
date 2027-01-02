@@ -7,6 +7,8 @@
  * --silent: each time the whole machine is gone without a word, as when it loses its power or its network: nobody says that a line is over
  * --sleeps 1300,1650,1800,4000: it does not die but stands still for so many milliseconds, as when whoever rents it out takes its processors away. Nobody stands much longer than that, or than until the other one has taken over, and two never lead for long.
  *
+ * --cut 500,25000: the small program beside the first machine is gone for so long, or its way to the relay: the two machines hear each other, and no guest comes through to the first one. Then the second one goes on after a second.
+ *
  * A new line costs him five ways there and back: TCP, TLS, the question whether anybody is there, WebSocket and his first word. So he keeps the one that he has, and one way there and back with half of another one is enough.
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
@@ -23,7 +25,7 @@ import { WebSocketLine } from '../tools/relay/websocket.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  silent: { type: 'boolean', default: false }, sleeps: { type: 'string', default: '' }, away: { type: 'string', default: '20,60,150,300' }, kills: { type: 'string', default: '4' }, computers: { type: 'string', default: '8' }, map: { type: 'string', default: 'Meridian' }, port: { type: 'string', default: '8140' },
+  silent: { type: 'boolean', default: false }, sleeps: { type: 'string', default: '' }, cut: { type: 'string', default: '' }, away: { type: 'string', default: '20,60,150,300' }, kills: { type: 'string', default: '4' }, computers: { type: 'string', default: '8' }, map: { type: 'string', default: 'Meridian' }, port: { type: 'string', default: '8140' },
 } })
 if (!given) throw new Error('usage: node judge/dyingmachine.ts <folder of Zero Hour> [--away 20,60,150,300] [--kills 4], see the head of this file')
 /** Milliseconds beside the way: the other machine has to notice it, to be told by more than half of the guests, and to make the first letters. */
@@ -97,6 +99,12 @@ class Side {
     await sleep(milliseconds)
     for (const child of [this.child!, this.calls]) child.kill('SIGCONT')
   }
+  /** The small program beside it is gone for so long: the other machine still hears this one, and no guest does. */
+  async cut(milliseconds: number): Promise<void> {
+    this.calls.kill('SIGKILL')
+    await sleep(milliseconds)
+    this.calls = this.call()
+  }
   async kill(): Promise<void> {
     if (values.silent) {
       for (const child of [this.child!, this.calls]) child.kill('SIGSTOP')
@@ -136,6 +144,7 @@ class Guest {
     this.line.onDrop = why => this.drops.push(`${(performance.now() - this.since).toFixed(0)}: ${why}`)
     setInterval(() => this.step(), 15)
   }
+  get stands(): number { return performance.now() - this.at }
   private step(): void {
     const now = performance.now()
     this.line.step(now)
@@ -166,6 +175,20 @@ const guests = aways.map((away, i) => {
 await until('letters for everybody', 60, () => guests.every(({ letters }) => letters > 30))
 await until('the second machine', 60, () => sides[1]!.said.includes('follows match'))
 let first = 0
+for (const time of values.cut.split(',').filter(Boolean).map(Number)) {
+  await sleep(8000 + Math.random() * 3000)
+  for (const guest of guests) guest.longest = 0
+  const had = sides.map(({ said }) => said.length)
+  await sides[first]!.cut(time)
+  await sleep(10_000)
+  for (const guest of guests) guest.longest = Math.max(guest.longest, guest.stands)
+  const stands = machines.stands.map(stand => stand?.match === match), isOther = stands[1 - first] === true
+  console.log(`no way to the relay for ${time} ms: ${guests.map(({ away, longest, drops }) => `${away} ms away stood for ${longest.toFixed(0)} ms${drops.length > 0 ? ` (${drops.splice(0).join(', ')})` : ''}`).join('; ')}. ${stands.join()}`)
+  sides.forEach(({ said }, i) => console.log(`  ${i}: ${said.slice(had[i]!).split('\n').filter(line => line && !/^ticket|^ *\d+ s: /.test(line)).join(' | ')}`))
+  for (const { away, longest } of guests) if (longest > 1000 + 2 * away + WORKS) faults.push(`no way to the relay for ${time} ms: whoever is ${away} ms away stood for ${longest.toFixed(0)} ms, and not for ${1000 + 2 * away + WORKS} at most`)
+  if (stands[0] === stands[1]) faults.push(`no way to the relay for ${time} ms: ${stands[0] ? 'both lead' : 'none leads'} ten seconds later`)
+  if (isOther) first = 1 - first
+}
 for (const time of values.sleeps.split(',').filter(Boolean).map(Number)) {
   await sleep(8000 + Math.random() * 3000)
   for (const guest of guests) guest.longest = 0
@@ -184,7 +207,7 @@ for (const time of values.sleeps.split(',').filter(Boolean).map(Number)) {
   if (both > BOTH) faults.push(`asleep for ${time} ms: both led for ${both} ms, and not for ${BOTH} at most`)
   if (isOther) first = 1 - first
 }
-for (let i = 0; i < (values.sleeps ? 0 : Number(values.kills)); ++i) {
+for (let i = 0; i < (values.sleeps || values.cut ? 0 : Number(values.kills)); ++i) {
   await sleep(8000 + Math.random() * 3000)
   const usual = guests.map(guest => guest.longest)
   for (const guest of guests) {

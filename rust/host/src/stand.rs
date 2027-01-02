@@ -2,7 +2,7 @@
 //! gone it goes on, at the same step or hardly before it.
 //!
 //! Who leads the guests decide, so that two never lead at once: a page that hears nothing goes to the other machine and knocks there. The second one begins when it hears nothing of the first one itself and more than half of those who
-//! were there have knocked. A first one that is alive and has lost more than half of them stands still (`Play::seeWhoIsHere`), looks whether the other one leads, and follows it then. Whoever starts again after a fault does the same.
+//! were there have knocked. Also when it hears that the first one is there and its clock stands still: then nobody can reach that one. A first one that is alive and has lost more than half of them stands still (`Play::seeWhoIsHere`), looks whether the other one leads, and follows it then. Whoever starts again after a fault does the same.
 
 use crate::SPARE;
 use crate::along::{Along, Files, There};
@@ -32,6 +32,8 @@ use threads::Threads;
 
 /// The first one sends something with each thirtieth of a second. So long without a word, and it is taken for dead.
 const SILENT: Duration = Duration::from_millis(1500);
+/// So long the clock of the first one stands still, and it is taken for one that nobody can reach when its guests are here.
+const STANDS: Duration = Duration::from_secs(1);
 /// Who has knocked within so long still stands at the door.
 const KNOCKS: Duration = Duration::from_secs(6);
 /// After so long one of them is enough: the others may have gone to bed.
@@ -335,6 +337,24 @@ impl Beside {
     }
 }
 
+/// How far the first machine is, and since when
+struct Clock {
+    step: u32,
+    at: Instant,
+}
+impl Clock {
+    fn hears(&mut self, entry: &Entry, at: Instant) {
+        // It may also go back to an earlier step.
+        if let Some(step) = entry.step().filter(|step| *step != self.step) {
+            (self.step, self.at) = (step, at)
+        }
+    }
+    /// It says that it is there, and more than half of those who were there are at this door: its way to them is gone, and it has stopped the clock for them. It follows as soon as this machine leads.
+    fn isForsaken(&self, knocks: usize, here: usize, now: Instant) -> bool {
+        knocks * 2 > here && now.saturating_duration_since(self.at) > STANDS
+    }
+}
+
 /// So much at most of what guests say is kept until this machine leads their match.
 const MOST_EARLY: usize = 10_000;
 /// The match of these is not played here: they look again.
@@ -610,6 +630,7 @@ impl Stand {
             beside = Some(own)
         }
         let (mut heardAt, mut triedAt, mut knockedAt, mut earlyAt) = (Instant::now(), Instant::now(), Instant::now(), Instant::now());
+        let mut clock = Clock { step: 0, at: Instant::now() };
         let mut comes: Option<Receiver<Line>> = None;
         loop {
             let (mut isSilent, began) = (true, Instant::now());
@@ -634,6 +655,7 @@ impl Stand {
                 };
                 heardAt = at;
                 let entry = Entry::read(&bytes).map_err(|_| "the first machine says what nobody understands")?;
+                clock.hears(&entry, at);
                 match (entry, &mut beside) {
                     (Entry::End, _) => {
                         println!("the match is over");
@@ -732,7 +754,8 @@ impl Stand {
                 }
             }
             std::thread::sleep(Duration::from_millis(2));
-            if !isSilent {
+            let (knocks, here, isAny) = own.knocks(Instant::now());
+            if !isSilent && !clock.isForsaken(knocks, here, Instant::now()) {
                 if heardAt > earlyAt && earlyAt.elapsed() > WAITS {
                     turnAway(net, early)
                 }
@@ -752,7 +775,6 @@ impl Stand {
                     _ => {}
                 }
             }
-            let (knocks, here, isAny) = own.knocks(Instant::now());
             // As of a match that is played and where nobody is. Else this machine would stand by for it for ever, and play no other one.
             if isAny {
                 knockedAt = Instant::now()
@@ -783,6 +805,21 @@ mod tests {
         assert_eq!(addressOf("127.0.0.1:8101").ok(), "127.0.0.1:8101".parse().ok());
         assert_eq!(addressOf("[::1]:8101").ok(), "[::1]:8101".parse().ok());
         assert!(addressOf("nobody.invalid:8100").is_err());
+    }
+
+    /// The first machine and the second one heard each other, and no guest came through to the first one any more: everybody stood as long as its way was gone.
+    #[test]
+    fn a_machine_that_nobody_can_reach_is_followed_by_the_other_one() {
+        let now = Instant::now();
+        let later = |milliseconds| now + Duration::from_millis(milliseconds);
+        let mut clock = Clock { step: 0, at: now };
+        clock.hears(&Entry::Ran(600), later(100));
+        assert!(!clock.isForsaken(4, 4, later(900)), "it goes on yet");
+        // It says each second that it is there, and is no farther.
+        clock.hears(&Entry::Ran(600), later(1000));
+        assert_eq!([0, 2, 3].map(|knocks| clock.isForsaken(knocks, 4, later(1200))), [false, false, true]);
+        clock.hears(&Entry::Ran(602), later(1200));
+        assert!(!clock.isForsaken(4, 4, later(1300)), "they are back")
     }
 
     /// A second machine on a server whose processors others took was seven minutes behind at the 75th minute of a match of sixty-four, and nobody knew.

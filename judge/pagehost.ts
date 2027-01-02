@@ -7,6 +7,7 @@
  * --pages 3     so many pages of the room can play
  * --kill 40     in these seconds the program of the page that plays is killed, as when somebody closes his tab
  * --goes 60     in these it says goodbye
+ * --sleeps 40/2000,60/4500  in these it stands still for so many milliseconds, as when a laptop is shut for a moment; --dozes 40/2000 the same for the one that plays along
  * --breaks 50   in these one of the three lines of some page breaks off
  * --back 60     at this second the match goes back to the last state that is a minute old or older
  * --save 40     at this second the host wants the match for another day
@@ -71,7 +72,7 @@ async function badLine(port: number, delay: number, loss: number, carries: numbe
 
 async function judge(): Promise<void> {
   const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-    people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' }, relay: { type: 'string', default: '' }, save: { type: 'string', default: '' }, back: { type: 'string', default: '' }, breaks: { type: 'string', default: '' },
+    people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' }, relay: { type: 'string', default: '' }, save: { type: 'string', default: '' }, back: { type: 'string', default: '' }, breaks: { type: 'string', default: '' }, sleeps: { type: 'string', default: '' }, dozes: { type: 'string', default: '' },
     map: { type: 'string', default: 'meridian' }, threads: { type: 'string', default: '2' }, level: { type: 'string', default: 'medium' }, orders: { type: 'string', default: '300' }, line: { type: 'string', default: '' }, program: { type: 'string' },
   } })
   if (!given) throw new Error('usage: node judge/pagehost.ts <folder of Zero Hour>, see the head of this file')
@@ -169,6 +170,19 @@ async function judge(): Promise<void> {
     const [socket] = [...sockets].find(([socket, name]) => !socket.destroyed && name === playing()) ?? []
     console.log(`second ${at}: a line of the page that plays breaks off`)
     socket?.destroy()
+  })()
+  for (const [words, isSecond] of [[values.sleeps, false], [values.dozes, true]] as const) for (const [at, time] of words.split(',').filter(Boolean).map(word => word.split('/').map(Number) as [number, number])) void (async () => {
+    while ((stands()?.seconds ?? 0) < at) await sleep(50)
+    const page = isSecond ? match.second : match.page
+    if (!page) return console.log(`second ${at}: nobody is there who could sleep`)
+    const { child, number } = of.get(page.token)!, had = stands()?.seconds ?? 0, from = now()
+    console.log(`second ${had}: page ${number}, which plays${isSecond ? ' along' : ''}, sleeps for ${time} ms`)
+    child.kill('SIGSTOP')
+    setTimeout(() => child.kill('SIGCONT'), time)
+    if (!isSecond) while ((stands()?.seconds ?? 0) <= had + 1) await sleep(5)
+    console.log(`  ${match.page === page ? 'it goes on with it' : match.second === page ? 'it plays along' : 'another one has it'}, and the match is two seconds farther after ${Math.round(now() - from)} ms`)
+    await sleep(time + 12_000 - (now() - from))
+    console.log(`  ${Math.round((now() - from) / 1000)} s later page ${number} ${match.page === page ? 'plays it' : match.second === page ? 'plays along' : 'does nothing'}, second ${stands()?.seconds}, ${stands()?.here} are here`)
   })()
   for (const at of times(values.back)) void (async () => {
     while ((stands()?.seconds ?? 0) < at || !stands()?.back) await sleep(50)
