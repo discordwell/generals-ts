@@ -17,6 +17,10 @@
 //!
 //! Who runs at his victim and has `charge` (the terrorist) does so with both arms up, from the order to attack until he is there; on every other way he runs as all do.
 //!
+//! Who marches (`march`) is in step with all others who do: the same foot comes down in the same picture, since his second in it is that of the match's clock and no chance's.
+//!
+//! Who gives himself up lays down his gun and kneels (`surrender`), and stays there with his hands up (`give_up`).
+//!
 //! Who is shot at what he has set up before him (a hacker at the keys) and has `die_at_work` falls over it.
 //!
 //! Something may bring him another way to carry what he has (`brings` in his file), as the weapon that an upgrade gives him does: then his movements are others under the same names. What goes round passes over into its counterpart at once, in step; whatever has an end, a shot or a fall, is done to its end with what he had.
@@ -38,7 +42,8 @@ pub mod state {
     pub const RELOADING: u32 = 1 << 10;
     pub const USING_WEAPON_B: u32 = 1 << 11;
     pub const USING_WEAPON_C: u32 = 1 << 12;
-    pub const PRONE: u32 = 1 << 13;
+    /// He gives himself up: the game has no state for it, and its movement of this name says it (src/browser/cratelook.ts).
+    pub const GIVES_UP: u32 = 1 << 13;
     pub const RAISING_FLAG: u32 = 1 << 14;
     pub const UNPACKING: u32 = 1 << 15;
     pub const PACKING: u32 = 1 << 16;
@@ -58,6 +63,8 @@ pub mod state {
     pub const ARMED: u32 = 1 << 29;
     /// It is night on the map.
     pub const NIGHT: u32 = 1 << 30;
+    /// He goes on parade. His movement in the game says it too.
+    pub const MARCHES: u32 = 1 << 31;
 }
 use state::*;
 
@@ -77,6 +84,8 @@ pub struct Doing {
     pub number: u32,
     /// Which of his ways to carry something he has now: another number when the `Repertoire` is another one.
     pub carries: u32,
+    /// Milliseconds of the match: the beat for who marches
+    pub clock: u32,
 }
 
 /// What the file says of a movement
@@ -131,6 +140,8 @@ pub struct Playing {
     since_blow: f32,
     since_flinch: f32,
     chance: u32,
+    /// `Doing::clock`
+    clock: u32,
 }
 
 /// From here on he runs, and below the second one he walks again.
@@ -172,6 +183,8 @@ const FLINCHES_AGAIN: f32 = 1.5;
 const SHOT_IS_OVER: f32 = 0.8;
 /// So many steps of the world a second goes whoever is on his way, as long as nobody has seen him go
 const USUAL: f32 = 20.0;
+/// So much faster or slower than the ground wants it, and no more, he sets his feet to come back into the step of those who march with him: nobody sees them slide.
+const CATCHES_UP: f32 = 0.08;
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
 
@@ -205,11 +218,12 @@ impl Playing {
             since_blow: f32::INFINITY,
             since_flinch: f32::INFINITY,
             chance: doing.number.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995,
+            clock: doing.clock,
         };
         playing.goal = playing.wanted(doing, all);
         playing.start(playing.goal, all);
         let Movement { seconds, is_round, .. } = all.of(playing.now.movement);
-        if is_round {
+        if is_round && playing.name != "march" {
             playing.now.second = playing.random() * seconds;
         }
         playing.before = playing.now;
@@ -220,6 +234,7 @@ impl Playing {
 
     /// `step`: seconds since the last frame of the logic
     pub fn go_on(&mut self, doing: &Doing, all: &impl Repertoire, step: f32) {
+        self.clock = doing.clock;
         let rounds = advance(&mut self.now, all, step);
         advance(&mut self.before, all, step);
         let was = self.over;
@@ -241,7 +256,7 @@ impl Playing {
         }
 
         // What hangs on his speed and on the last shot can change without his state.
-        let can_change = matches!(self.goal, "run" | "charge" | "walk" | "walk_fire" | "panic" | "limp" | "stand" | "wounded" | "aim");
+        let can_change = matches!(self.goal, "run" | "charge" | "march" | "walk" | "walk_fire" | "panic" | "limp" | "stand" | "wounded" | "aim");
         let is_other_way = std::mem::replace(&mut self.carries, doing.carries) != doing.carries;
         let goal = if doing.states == self.states && !is_other_way && !can_change { self.goal } else { self.wanted(doing, all) };
         self.states = doing.states;
@@ -362,6 +377,8 @@ impl Playing {
             has("hammer")
         } else if is(SPECIAL_CHEERING) {
             has("cheer")
+        } else if is(GIVES_UP) {
+            has("give_up")
         } else {
             None
         };
@@ -380,6 +397,9 @@ impl Playing {
             }
             if is(ATTACKING) && has("charge").is_some() {
                 return "charge";
+            }
+            if is(MARCHES) && has("march").is_some() {
+                return "march";
             }
             let runs = doing.speed > RUNS[(self.goal == "run") as usize];
             return if runs || has("walk").is_none() {
@@ -496,6 +516,7 @@ impl Playing {
             }
             ("run" | "walk" | "limp" | "aim", "stand" | "wounded") if is_low => "halt",
             ("aim", "stand" | "wounded") => "lower",
+            (_, "give_up") => "surrender",
             (_, "walk" | "limp") if carries == Some(Carries::High) => "set_off",
             (_, "run") if carries == Some(Carries::High) => "dash_off",
             (_, goal) => goal,
@@ -559,6 +580,7 @@ impl Playing {
         let second = match going {
             _ if takes_turns => self.random() * seconds,
             _ if way <= 0.0 => 0.0,
+            _ if name == "march" => self.beat(seconds),
             Some(part) => part.second / all.of(part.movement).seconds * seconds,
             None if is_round => self.random() * seconds,
             None => 0.0,
@@ -585,6 +607,9 @@ impl Playing {
                 (_, HANGS) => 0.3,
                 // Both arms have to go up, or come down.
                 (_, "charge") | ("charge", "run" | "walk" | "stand") => 0.2,
+                // Out of the quiet into the step, and out of it again
+                (_, "march") | ("march", "stand") => 0.2,
+                ("hang", "surrender") | ("give_up", _) => 0.3,
                 ("crash", "stand") => 0.5,
                 // He comes into the middle of what he does there.
                 _ if takes_turns => 0.35,
@@ -601,7 +626,8 @@ impl Playing {
         self.now.pace = if self.name == "climb" {
             (doing.states & MOVING != 0) as u32 as f32
         } else if way > 0.0 {
-            if doing.speed > 0.0 { doing.speed * seconds / way } else { 1.0 }
+            let pace = if doing.speed > 0.0 { doing.speed * seconds / way } else { 1.0 };
+            if self.name == "march" { pace + self.out_of_step(seconds).clamp(-CATCHES_UP, CATCHES_UP) } else { pace }
         } else if doing.lasts > 0.0 && !is_round && self.name == self.goal && !self.goal.starts_with("die_") {
             seconds / doing.lasts
         } else if self.name == "stand" {
@@ -609,6 +635,16 @@ impl Playing {
         } else {
             1.0
         };
+    }
+
+    /// Where in this round all are who do it in step
+    fn beat(&self, seconds: f32) -> f32 {
+        (self.clock as f64 / 1000.0 % seconds as f64) as f32
+    }
+    /// So many seconds he is behind them. Below 0: ahead.
+    fn out_of_step(&self, seconds: f32) -> f32 {
+        let behind = self.beat(seconds) - self.now.second;
+        behind - (behind / seconds).round() * seconds
     }
 
     /// From 0 to 1
@@ -858,6 +894,85 @@ mod tests {
         let mut playing = Playing::begin(&attacks, &BOMBER);
         playing.go_on(&Doing { states: ATTACKING | PREATTACK, ..still }, &BOMBER, STEP);
         assert_eq!(playing.name, "ready");
+    }
+
+    /// Who goes on parade, and can give himself up
+    const PARADER: Man = Man(&[
+        ("stand", 5.0, true, 0.0),
+        ("run", 0.7333, true, 16.0),
+        ("walk", 1.1, true, 11.5),
+        ("march", 1.1333, true, 11.34),
+        ("surrender", 3.0, false, 0.0),
+        ("give_up", 4.0, true, 0.0),
+        ("die_back", 2.2, false, 0.0),
+        ("die_front", 2.3, false, 0.0),
+        ("die_spin", 2.2, false, 0.0),
+    ]);
+
+    #[test]
+    fn all_who_march_set_down_the_same_foot_in_the_same_picture() {
+        let seconds = PARADER.0[3].1;
+        // Each comes at a time of his own, some out of the quiet and some already on their way, and each is held up once.
+        let mut men: Vec<(u32, Option<Playing>)> = (0..40).map(|number| (number, None)).collect();
+        for frame in 0..900_u32 {
+            let clock = 7_000_000 + 33 * frame;
+            let mut at = Vec::new();
+            for (number, playing) in &mut men {
+                let (comes, held) = (*number * 7 % 60, 300 + *number * 5);
+                let still = Doing { number: *number, clock, ..Doing::default() };
+                let speed = if (held..held + 20).contains(&frame) { 6.0 } else { 10.1 };
+                let doing = if *number % 2 == 0 && frame < comes + 20 { still } else { Doing { states: MOVING | MARCHES, speed, ..still } };
+                match playing {
+                    _ if frame < comes => continue,
+                    None => *playing = Some(Playing::begin(&doing, &PARADER)),
+                    Some(playing) => playing.go_on(&doing, &PARADER, 0.033),
+                }
+                let playing = playing.as_ref().unwrap();
+                assert_eq!(playing.name, if doing.states == 0 { "stand" } else { "march" });
+                if playing.name == "march" {
+                    at.push(playing.now.second);
+                    let slides = (playing.now.pace - speed * seconds / 11.34).abs();
+                    assert!(slides < 0.081 || playing.over_pace == 0.0 && playing.over == 1.0 && frame == comes, "nobody sees his feet slide: {slides}");
+                }
+            }
+            if (100..300).contains(&frame) || frame > 700 {
+                let apart = at
+                    .iter()
+                    .map(|second| (second - at[0]) - ((second - at[0]) / seconds).round() * seconds)
+                    .fold(0.0, |most: f32, apart| most.max(apart.abs()));
+                assert!(at.len() == 40 && apart < 0.034, "all in one step at {frame}: {apart} s apart");
+            }
+        }
+    }
+
+    #[test]
+    fn who_is_not_on_parade_goes_as_ever_and_who_has_no_march_walks() {
+        for (man, states, its) in [(&PARADER, MOVING, "walk"), (&SOLDIER, MOVING | MARCHES, "walk"), (&PARADER, MOVING | MARCHES, "march")] {
+            let doing = Doing { states, speed: 10.0, number: 3, clock: 5000, ..Doing::default() };
+            let mut playing = Playing::begin(&doing, man);
+            (0..30).for_each(|_| playing.go_on(&doing, man, STEP));
+            assert_eq!(playing.name, its);
+            // The bomb goes off.
+            playing.go_on(&Doing { states: MOVING, speed: 20.0, ..doing }, man, STEP);
+            assert_eq!(playing.name, "run");
+            playing.go_on(&Doing { states: DYING, speed: 0.0, ..doing }, man, STEP);
+            assert!(playing.name.starts_with("die_"));
+        }
+    }
+
+    #[test]
+    fn who_gives_himself_up_lays_down_his_gun_and_then_kneels_until_he_is_told_otherwise() {
+        let still = Doing { number: 3, ..Doing::default() };
+        for (man, its) in [(&PARADER, ["stand", "surrender", "give_up"]), (&SOLDIER, ["stand"; 3])] {
+            let mut playing = Playing::begin(&still, man);
+            let all = [0, 2, 20].map(|seconds| {
+                (0..seconds * 30).for_each(|_| playing.go_on(&Doing { states: GIVES_UP, ..still }, man, STEP));
+                playing.name
+            });
+            assert_eq!(all, its);
+            playing.go_on(&Doing { states: MOVING, speed: 20.0, ..still }, man, STEP);
+            assert_eq!(playing.name, "run");
+        }
     }
 
     #[test]

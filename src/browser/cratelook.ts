@@ -28,13 +28,16 @@ const CLEAN = [KindOfType.KINDOF_INFANTRY, KindOfType.KINDOF_MINE, KindOfType.KI
 /** What a man does: `state` of rust/draw/src/men_play.rs, in the order of its bits */
 const STATES: readonly (readonly string[])[] = [
   ['MOVING'], ['DYING'], ['EXPLODED_FLAILING'], ['EXPLODED_BOUNCING'], ['FREEFALL'], ['PARACHUTING'], ['ATTACKING'], ['PREATTACK_A', 'PREATTACK_B', 'PREATTACK_C'], ['FIRING_A', 'FIRING_B', 'FIRING_C'],
-  ['BETWEEN_FIRING_SHOTS_A', 'BETWEEN_FIRING_SHOTS_B', 'BETWEEN_FIRING_SHOTS_C'], ['RELOADING_A', 'RELOADING_B', 'RELOADING_C'], ['USING_WEAPON_B'], ['USING_WEAPON_C'], ['PRONE'], ['RAISING_FLAG'], ['UNPACKING'], ['PACKING'], ['SPECIAL_CHEERING'],
+  ['BETWEEN_FIRING_SHOTS_A', 'BETWEEN_FIRING_SHOTS_B', 'BETWEEN_FIRING_SHOTS_C'], ['RELOADING_A', 'RELOADING_B', 'RELOADING_C'], ['USING_WEAPON_B'], ['USING_WEAPON_C'], [], ['RAISING_FLAG'], ['UNPACKING'], ['PACKING'], ['SPECIAL_CHEERING'],
   ['PANICKING'], ['AFLAME'], ['CLIMBING'], ['RAPPELLING'], ['REALLYDAMAGED'], ['SPLATTED'], ['CARRYING'], ['STUNNED'], ['STUNNED_FLAILING'], ['DEPLOYED'], ['ACTIVELY_CONSTRUCTING'], ['WEAPONSET_PLAYER_UPGRADE'],
 ]
 /** Behind them: it is night on the map. */
 const NIGHT = 1 << STATES.length
 /** Whom the game lets stand and cheer (the crowds of its films, the angry mob now and then) has no state for it. His movement says it: each of theirs that is a cheer is called so. */
 const CHEER = /_ch[a-z]$/i, CHEERS = 1 << STATES.findIndex(([name]) => name === 'SPECIAL_CHEERING')
+/** Nor has it one for the parade and for who gives himself up, in the same films: their movements are called so too. */
+const MARCH = /_mar$/i, MARCHES = NIGHT << 1, GIVE_UP = /_(sur|sst)$/i, GIVES_UP = 1 << STATES.findIndex(names => names.length === 0)
+const toldBy = (movement: string): number => (CHEER.test(movement) ? CHEERS : MARCH.test(movement) ? MARCHES : GIVE_UP.test(movement) ? GIVES_UP : 0)
 const bitsOf = STATES.map(names => names.map(name => ModelConditionFlags.getBitNames().indexOf(name)))
 function statesOf(draw: Drawable): number {
   const flags = draw.getModelConditionFlags()
@@ -224,7 +227,7 @@ export class RowWriter {
     // How long the logic wants it to last, where it does not leave that to the movement
     i16[2 * at + 21] = motion && pace !== 1 ? Math.min(65535, Math.round((100 * motion.Get_Num_Frames()) / (motion.Get_Frame_Rate() * pace))) : 0
     const states = statesOf(draw), isArmed = (states & ARMED) !== 0 && model !== undefined && showsArms(model.getW3DModelDrawModuleData())
-    u32[at + 16] = ((isArmed ? states : states & ~ARMED) | (motion && CHEER.test(motion.Get_Name()) ? CHEERS : 0)) >>> 0
+    u32[at + 16] = ((isArmed ? states : states & ~ARMED) | (motion ? toldBy(motion.Get_Name()) : 0)) >>> 0
     u32[at + 17] = draw.getID()
   }
 

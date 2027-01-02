@@ -417,7 +417,7 @@ impl Plays {
         let before = self.playing.remove(&number).map(|mine| (self.clock.wrapping_sub(mine.seen) as f32 / 1000.0, mine)).filter(|&(step, _)| step <= GONE);
         let step = before.as_ref().map_or(0.0, |&(step, _)| step);
         let speed = way / if step > 0.0 { step } else { STEP as f32 / 1000.0 } / size;
-        let doing = Doing { states: states & !ARMED, shots, hit, speed, lasts, number, carries };
+        let doing = Doing { states: states & !ARMED, shots, hit, speed, lasts, number, carries, clock: self.clock };
         let mut mine = match before {
             Some((_, mine)) => mine,
             None => Mine { playing: Playing::begin(&doing, &all), seen: self.clock, used_up: None, left: None },
