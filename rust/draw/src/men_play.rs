@@ -277,7 +277,7 @@ impl Playing {
         self.clock = doing.clock;
         self.together = doing.together;
         self.slow = if doing.states & MOVING == 0 || doing.speed > RUNS[1] { 0.0 } else { self.slow + step };
-        let rounds = advance(&mut self.now, all, step);
+        let mut rounds = advance(&mut self.now, all, step);
         advance(&mut self.before, all, step);
         let was = self.over;
         self.over = (was + self.passes * step).min(1.0);
@@ -310,6 +310,8 @@ impl Playing {
             // Who is stepping forward again does so to the end before he waits.
             if self.name != "recover" || !matches!(goal, "aim" | "stand" | "wounded") {
                 self.go_over(was, all);
+                // A round that ended in this picture was one of what he has left.
+                rounds = 0;
             }
         } else if is_other_way && all.of(self.now.movement).is_round {
             self.start(if all.find(self.name).is_some() { self.name } else { self.goal }, all);
@@ -885,6 +887,22 @@ mod tests {
         // It is still on his shoulder.
         assert_eq!(goes(&mut playing, at(20.0), 4), ["aim", "dash_off"]);
         assert_eq!(goes(&mut playing, Doing { states: ATTACKING, ..still }, 22), ["dash_off", "raise", "aim"]);
+    }
+
+    /// In one picture of his run in some twenty he stood there at once: a round of it ended in just the picture in which the order came, and that was counted for what had begun in its place.
+    #[test]
+    fn who_stops_or_aims_out_of_his_run_brakes_first_in_whatever_picture_the_order_comes() {
+        let still = Doing { number: 5, ..Doing::default() };
+        let runs = Doing { states: MOVING, speed: 20.0, ..still };
+        for pictures in 40..90 {
+            let running = || {
+                let mut playing = Playing::begin(&still, &SLUNG);
+                goes(&mut playing, runs, pictures);
+                playing
+            };
+            assert_eq!(goes(&mut running(), still, 40), ["run", "halt", "stand"], "after {pictures} pictures");
+            assert_eq!(goes(&mut running(), Doing { states: ATTACKING, ..still }, 20), ["run", "take_aim", "aim"], "after {pictures} pictures");
+        }
     }
 
     /// A guard whom Jarmen Kell has shot before the film of a mission shows him stood there, rifle in hand, and fell a second later than in the original.
