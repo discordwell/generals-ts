@@ -76,12 +76,12 @@ test('what belongs to a trait has a number of its own, and that of the part of t
   const words = fitOwnModel(own, theirs, []), long = words[7]!
   // Two traits, the rare one first: letter, whether it is a usual one, needs, excludes, its places. And behind them the meshes.
   const quarter = 2 ** 29
-  assert.deepEqual([...words.subarray(8, 8 + long)], [TRAITS_FORM + 2, 97, 0, 0, 0, 0, 0, 0, quarter, quarter, quarter, quarter, ...new Array<number>(10).fill(0), 97, 1, ...new Array<number>(19).fill(0), 3 | (1 << 8) | (1 << 16), 0, 4 | (1 << 8), 0, 5 | (2 << 8) | (1 << 16), 0])
+  assert.deepEqual([...words.subarray(8, 8 + long)], [TRAITS_FORM + 2, 97, 0, 0, 0, 0, 0, 0, quarter, quarter, quarter, quarter, ...new Array<number>(11).fill(0), 97, 1, ...new Array<number>(20).fill(0), 3 | (1 << 8) | (1 << 16), 0, 4 | (1 << 8), 0, 5 | (2 << 8) | (1 << 16), 0])
   const corners = words[0]!, parts = 8 + long + 17 + corners * (3 + 3 + 2 + 1 + 1)
   assert.deepEqual([0, 3, 6, 9].map(corner => words[parts + corner]), [0, 3, 4, 5])
   // Behind the places of each what it waits for: a bit of the row, and a part of the game's that is shown, or is not.
-  const waits = (...when: Trait['when']): number[] => { const words = fitOwnModel({ ...own, traits: own.traits.map(one => ({ ...one, when })), asks: [{ name: 'parked', value: '' }] }, theirs, []); return [...words.subarray(20, 30)] }
-  assert.deepEqual([waits({ name: 'parked', value: '' }), waits({ name: 'part', value: 'turret, !gun' }), waits({ name: 'part', value: 'flag' }), waits({ name: 'part', value: '!flag' }), waits({ name: 'stood', value: '60' }, { name: 'near', value: '' }, { name: 'snow', value: '' })], [[1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 2, 0, 0, 4, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0], new Array(10).fill(0), [0, 0, 0, 0, 0, 0, 0, 0, 60, 3]])
+  const waits = (...when: Trait['when']): number[] => { const words = fitOwnModel({ ...own, traits: own.traits.map(one => ({ ...one, when })), asks: [{ name: 'parked', value: '' }] }, theirs, []); return [...words.subarray(20, 31)] }
+  assert.deepEqual([waits({ name: 'parked', value: '' }), waits({ name: 'part', value: 'turret, !gun' }), waits({ name: 'part', value: 'flag' }), waits({ name: 'part', value: '!flag' }), waits({ name: 'stood', value: '60' }, { name: 'near', value: '' }, { name: 'snow', value: '' }, { name: 'blink', value: '0.6' })], [[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 2, 0, 0, 4, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], new Array(11).fill(0), [0, 0, 0, 0, 0, 0, 0, 0, 60, 3, 600]])
   const many = { ...theirs, parts: Array.from({ length: 95 }, (_, i) => part(`P${i}`)) }
   assert.throws(() => fitOwnModel({ ...own, meshes }, many, [], null, true), /more meshes/)
 })

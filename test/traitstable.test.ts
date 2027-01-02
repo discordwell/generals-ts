@@ -101,7 +101,7 @@ test('three marks for what it has shot have one lot together, and each waits for
   for (let outfit = 0; outfit < 1000; outfit++) for (const [all, most] of [[traits, [3]], [half, [0, 3]]] as const) assert.ok(most.includes(wornBy(outfit, all).filter(({ letter }) => letter === 'm').length as never))
   assert.ok(Math.abs(sharesOf(half).get('marks 2')! * 2 - 1) < 0.05)
   assert.throws(() => of('shot: "1, 3"'), /3 meshes, and shot has 2 steps/)
-  assert.deepEqual(['shot: "1, 2"', 'shot: 3', 'when: "healed, tunnel"', 'has: "Upgrade_Something"'].map(said => readTraitsTable(`traits: { tank: { a1: { mesh: "m:1", ${said} } } }`).mistakes.length), [1, 0, 0, 0])
+  assert.deepEqual(['shot: "1, 2"', 'shot: 3', 'when: "healed, tunnel"', 'has: "Upgrade_Something"', 'blink: 0.6', 'blink: 0.05'].map(said => readTraitsTable(`traits: { tank: { a1: { mesh: "m:1", ${said} } } }`).mistakes.length), [1, 0, 0, 0, 0, 1])
 })
 
 test('a kind goes in step by a word of its own, and who is behind the others has no mesh for it and is drawn as all are', () => {

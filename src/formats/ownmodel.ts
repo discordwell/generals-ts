@@ -509,7 +509,8 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   return all
 }
 
-const secondsAndMarks = (when: readonly Condition[]): number[] => [Math.max(0, ...when.map(({ name, value }) => (name === 'stood' ? Number(value) : 0))), (['snow', 'near'] as const).reduce((marks, name, at) => (when.some(one => one.name === name) ? marks | (1 << at) : marks), 0)]
+const amountOf = (when: readonly Condition[], name: Condition['name']): number => Number(when.find(one => one.name === name)?.value ?? 0)
+const secondsAndMarks = (when: readonly Condition[]): number[] => [amountOf(when, 'stood'), (['snow', 'near'] as const).reduce((marks, name, at) => (when.some(one => one.name === name) ? marks | (1 << at) : marks), 0), Math.round(1000 * amountOf(when, 'blink'))]
 /** `When` of rust/draw/src/waits.rs: what of the row has to be so, and of which parts of the game's one is shown, or is not. Who waits for a part that the model has not waits for ever. */
 function wordsOfWhen(when: readonly Condition[], asks: readonly Condition[], partOf: (name: string) => number): number[] {
   const shown = [0, 0, 0], gone = [0, 0, 0], parts = partsOf(when).map(({ name, isShown }) => ({ part: partOf(name), isShown }))

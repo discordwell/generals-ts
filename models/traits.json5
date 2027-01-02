@@ -115,6 +115,7 @@
   //                            marks: { mesh: "m", shot: "1, 3, 6" },
   //   has: "Upgrade_Name"    the same: it has this upgrade, or its player has. An enemy sees it only where the game shows another weapon for it
   //   stood: 60              the same: it has done nothing for so many seconds, counted from when you have it in sight
+  //   blink: 0.6             the same: for so many seconds it is seen, and then for as many it is not. 0.2 to 9.9
   //   part: "!BURNERFX01"    the same by a part of the game's own model: while that one is not shown, and without the ! while it is. Of several with commas one is enough.
   //   behind: .5             he has nothing that one sees, and so no mesh: in a kind that goes in step he is so many steps behind the others. It wants often.
   //   moves: "hat"           he does things in a way of his own: who carries a rifle by the movements rifle_hat/run, rifle_hat/stand and so on, and what is not there as usual. Of two such things the upper one goes first.

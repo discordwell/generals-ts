@@ -19,8 +19,10 @@ pub struct When {
     stood: u32,
     snow: bool,
     near: bool,
+    /// It is seen for so many milliseconds, and then for as many it is not.
+    blink: u32,
 }
-pub const WORDS: usize = 10;
+pub const WORDS: usize = 11;
 const SNOW: u32 = 1;
 const NEAR: u32 = 2;
 
@@ -32,19 +34,26 @@ pub struct Now {
     pub stood: f32,
     pub snow: bool,
     pub near: bool,
+    /// Milliseconds of the game. It stands still with the rules, and is the same for all who look.
+    pub clock: u32,
 }
 
 impl When {
     /// None: it waits for nothing.
-    pub fn read([answers, asks_parts, a, b, c, d, e, f, stood, marks]: [u32; WORDS]) -> Option<When> {
-        let when = When { answers, asks_parts: asks_parts != 0, shown: [a, b, c], gone: [d, e, f], stood, snow: marks & SNOW != 0, near: marks & NEAR != 0 };
-        (answers != 0 || when.asks_parts || stood != 0 || marks != 0).then_some(when)
+    pub fn read([answers, asks_parts, a, b, c, d, e, f, stood, marks, blink]: [u32; WORDS]) -> Option<When> {
+        let when =
+            When { answers, asks_parts: asks_parts != 0, shown: [a, b, c], gone: [d, e, f], stood, snow: marks & SNOW != 0, near: marks & NEAR != 0, blink };
+        (answers != 0 || when.asks_parts || stood != 0 || marks != 0 || blink != 0).then_some(when)
     }
     pub fn fits(&self, hidden: &Hidden) -> bool {
         !self.asks_parts || (0..hidden.len()).any(|at| self.shown[at] & !hidden[at] | self.gone[at] & hidden[at] != 0)
     }
     pub fn is_so(&self, now: &Now) -> bool {
-        self.answers & !now.answers == 0 && now.stood >= self.stood as f32 && (now.snow || !self.snow) && (now.near || !self.near)
+        self.answers & !now.answers == 0
+            && now.stood >= self.stood as f32
+            && (now.snow || !self.snow)
+            && (now.near || !self.near)
+            && now.clock.checked_div(self.blink).is_none_or(|times| times % 2 == 0)
     }
     pub fn asks_how_long(&self) -> bool {
         self.stood != 0
@@ -107,5 +116,12 @@ mod tests {
             [(230.0, false), (230.0, true), (200.0, false), (250.0, true)].map(|(x, was)| is_near([0.0; 3], [x, 0.0, 0.0], was)),
             [false, true, true, false]
         );
+    }
+
+    #[test]
+    fn what_blinks_is_seen_every_other_time_and_what_does_not_always() {
+        let when = |blink: u32| When::read([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, blink]).unwrap();
+        let seen = |blink: u32, answers: u32| [0, 599, 600, 1199, 1200].map(|clock| when(blink).is_so(&Now { answers, clock, ..Now::default() }));
+        assert_eq!([seen(600, 1), seen(0, 1), seen(600, 0)], [[true, true, false, false, true], [true; 5], [false; 5]]);
     }
 }

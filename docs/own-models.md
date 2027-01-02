@@ -191,6 +191,7 @@ nobody exchanges what he has.
 | `has: "UPGRADE"` | it has this upgrade, or its player has | his own side. An enemy only where the game itself shows another weapon for it; for a part that the game shows with an upgrade `part` is the better word |
 | `part: "!BURNERFX01"` | this part of the game's own model is not shown; without the `!` while it is; of several with commas one is enough | everybody, for it is what the game shows |
 | `stood: 60` | it has done nothing for so many seconds: no step, no turn, no shot, no other movement. 1 to 599 | everybody, but the seconds count from when he has it in sight, as with snow on a hull: nobody learns how long it stood there before. Out of sight and back it has stood on |
+| `blink: 0.6` | for so many seconds, and then for as many it is not: a lamp. 0.2 to 9.9. With `when: "hijacked"` in the same line it blinks while that is so | everybody in the same moment, for it goes by the clock of the game, and stands still with it |
 | `when: "snow"` | it is winter on the map, as in the pictures of ours for snow | everybody |
 | `when: "near"` | the camera is as near as the game's own comes, and until it is a little farther away | each viewer for himself: of two who look at the same man one sees him wave |
 

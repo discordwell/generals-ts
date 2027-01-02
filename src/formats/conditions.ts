@@ -28,6 +28,8 @@ export const CONDITIONS = {
   /** So many seconds since it did something, as whoever looks has seen it: who comes to see it does not learn how long it stood there before. */
   stood: { by: 'drawing', form: /^([1-9]|[1-9]\d|[1-5]\d\d)$/, says: 'is a number of seconds from 1 to 599: so long it has stood still, as you have seen it' },
   snow: { by: 'drawing', says: 'it is winter on the map' },
+  /** So many seconds it is seen, and then for as many it is not, by the clock of the game: the same for all who look. No quicker than five times in two seconds. */
+  blink: { by: 'drawing', form: /^(0\.[2-9]|[1-9](\.\d)?)$/, says: 'is a number of seconds from 0.2 to 9.9: for so long it is seen, and then for as long it is not' },
   /** As near as the game's own camera comes. Everybody has his own. */
   near: { by: 'drawing', says: 'the camera is near' },
 } as const satisfies Record<string, Kind>

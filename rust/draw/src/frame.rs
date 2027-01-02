@@ -122,7 +122,7 @@ fn put_on(
     let is_soldier = model.spot.is_some();
     let stood = if model.traits.ask_how_long { stands.of(name, unit, is_soldier, clock) } else { 0.0 };
     let near = is_near(eye, unit.place, then.is_some_and(|(_, then)| then.near));
-    let now = Dressed::next(unit, then, &model.traits, is_soldier, &Now { answers: unit.answers(), stood, snow, near }, is_seen);
+    let now = Dressed::next(unit, then, &model.traits, is_soldier, &Now { answers: unit.answers(), stood, snow, near, clock }, is_seen);
     let mut hidden = unit.all_hidden();
     model.traits.hide(now.seen, &mut hidden);
     unit.set_hidden(hidden);
@@ -570,7 +570,7 @@ mod tests {
     use crate::traits::FORM;
     use crate::waits;
 
-    const NOW: Now = Now { answers: 0, stood: 0.0, snow: false, near: false };
+    const NOW: Now = Now { answers: 0, stood: 0.0, snow: false, near: false, clock: 0 };
 
     // The light of explosions and shots changed by the frame of the logic, 30 times a second, on a screen with 120 pictures.
     #[test]
@@ -615,7 +615,7 @@ mod tests {
     fn what_waits_for_something_goes_with_it_at_once_and_comes_back() {
         // Everybody has both: a shade while the row says 1 and part 4 is not shown, and something that needs the shade
         let one = |letter: u8, needs: u32, when: [u32; waits::WORDS]| [vec![letter as u32, 0, needs, 0, 0, 0, 0], vec![1 << 31; 4], when.to_vec()].concat();
-        let traits = Traits::read(&[vec![FORM + 2], one(b'a', 0, [1, 1, 0, 0, 0, 1 << 4, 0, 0, 0, 0]), one(b'b', 1, [0; waits::WORDS])].concat()).unwrap();
+        let traits = Traits::read(&[vec![FORM + 2], one(b'a', 0, [1, 1, 0, 0, 0, 1 << 4, 0, 0, 0, 0, 0]), one(b'b', 1, [0; waits::WORDS])].concat()).unwrap();
         let unit = |answers: u32, hidden: u32| Unit { shine: [5, answers], hidden, ..Unit::default() };
         let mut last: Option<(Unit, Dressed)> = None;
         let mut next = |unit: Unit| {
