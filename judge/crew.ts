@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  type Campaign, G, GameMessage, HeadlessGameEngine, mountFolder, MSG_POPUP_VOTE, orderToBytes, ParseAsciiStringToGameInfo, PlayedBy, playGenerals, RandomValue, RULES_LARGE_BATTLES, setStringInRegistry, SkirmishGameInfo, startCrewGame, Version,
+  type Campaign, G, GameMessage, HeadlessGameEngine, mountFolder, MSG_POPUP_VOTE, orderToBytes, ParseAsciiStringToGameInfo, PlayedBy, playGenerals, Pro, RandomValue, RULES_LARGE_BATTLES, setStringInRegistry, SkirmishGameInfo, startCrewGame, Version,
 } from '../src/engine/all.ts'
 import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
@@ -92,7 +92,10 @@ function room(): SkirmishGameInfo {
   info.enterGame()
   if (!ParseAsciiStringToGameInfo(info, `${values.generals ? '' : 'US=1;'}M=07maps/none;MC=0;MS=0;SD=${values.seed};C=100;${values.generals ? '' : 'SR=0;SC=10000;O=N;'}S=${slots.join(':')}:;`)) throw new Error('the room is not understood')
   info.setEngine(PlayedBy.engine)
-  if (values.optimized) info.setRules(RULES_LARGE_BATTLES)
+  if (values.optimized) {
+    info.setRules(RULES_LARGE_BATTLES)
+    info.setRepairs(null) // Those of the rules: the text has said that there are none, and Rust goes by them.
+  }
   return info
 }
 const missionsOf = (campaign: Campaign): string[] => {
@@ -116,6 +119,7 @@ function play(rust: RustLogic | null, line: OwnLine, mission: string, behind: (f
     G.TheNetwork.UPDATE()
     if (!G.TheNetwork.isFrameDataReady()) return
     ;(rust ?? logic).UPDATE()
+    if (logic.getFrame() > 0 && (Pro.repairs !== 0) !== values.optimized) throw new Error('it goes by the other rules')
     if (logic.getFrame() > 0 && G.TheNetwork?.isInGame()) behind(G.TheNetwork.getLastFrame())
   }
 }

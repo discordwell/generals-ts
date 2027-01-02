@@ -6,6 +6,7 @@
  *   --generals       the first game
  *   --pack NAME      on the page of a pack with a campaign (docs/campaigns.md), from the folder --packs: then --campaign is not needed
  *   --file ZIP       each of them opens this pack from his own disk, with ?pack=mine
+ *   --optimized      by these rules, which the host chooses in the room
  *   --armies 2       each has an army of his own (docs/own-armies.md), in a battle of the Challenge that of the general with this --side
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
  *   --late           a friend comes in the middle of the mission
@@ -21,7 +22,7 @@ import { type Browser, chromium, type Page, type Worker } from 'playwright'
 import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  armies: { type: 'string', default: '1' }, pack: { type: 'string', default: '' }, file: { type: 'string', default: '' }, packs: { type: 'string' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
+  armies: { type: 'string', default: '1' }, optimized: { type: 'boolean', default: false }, pack: { type: 'string', default: '' }, file: { type: 'string', default: '' }, packs: { type: 'string' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
   pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
@@ -222,6 +223,7 @@ try {
   await choose('Mission', { index: Number(values.mission) - 1 } as never)
   await sleep(500)
   await choose('Difficulty', values.level)
+  if (values.optimized) await choose('Rules', 'optimized')
   await sleep(500)
   if (values.armies !== '1') await choose('Armies', values.armies)
   await sleep(500)
@@ -236,6 +238,7 @@ try {
   for (const it of all) await it.shot('room')
   await begin()
   await areTogether('at the beginning')
+  check((await Promise.all(all.map(it => it.ask(() => Engine.Large.on)))).every(isOptimized => isOptimized === values.optimized), `everybody plays by the rules ${values.optimized ? 'Optimized' : 'Original'}`)
   for (const it of all) await it.shot('begins')
   // A mission of a pack need not have an opening, and then each looks at his own people by himself.
   if (values.pack && values.armies !== '1') for (const it of all) {
