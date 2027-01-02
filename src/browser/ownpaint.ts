@@ -3,7 +3,7 @@
 import { Drawing } from '../rust/drawing.ts'
 import { linkTo } from './link.ts'
 import { KINDS } from './owngrounds.ts'
-import { hasLittleMemory } from './page/graphics.ts'
+import { hasLittleMemory } from './littlememory.ts'
 import { PUFFS } from './ownpuffs.ts'
 
 /** Points on a side */

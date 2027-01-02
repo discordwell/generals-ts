@@ -16,10 +16,11 @@ import { type Card, type PictureTime, type ToEngine, type ToPainter, WAITING } f
 import { startDesktop } from '../desktop.ts'
 import { type FilesFolder, filesFolder, type Notes, program, readBefore, readSoFar, Unreadable } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
-import { collect, Garbage } from '../garbage.ts'
+import { collect, collectNow, Garbage } from '../garbage.ts'
 import { startGDI } from '../gdi.ts'
 import { startInput } from '../input.ts'
 import { linkTo } from '../link.ts'
+import { hasLittleMemory } from '../littlememory.ts'
 import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { letWait, letWaitForProgram, playsNow } from '../waits.ts'
@@ -335,8 +336,14 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       } finally {
         isRehearsal = false
       }
-      // Without a card there is no picture, and behind a hidden page browsers let a worker go on once in a second: the others in a room do not wait for that.
-      return () => (drawn === before || quiet * STEP > LONG_UNSEEN ? 1 : rehearsed)
+      let isAsked = false
+      return () => {
+        // Now this worker only waits for the card and for the engine in Rust, and half of what the map has made nobody needs any more: 120 MB less at the highest moment, and the game begins a tenth of a second later.
+        if (!isAsked && hasLittleMemory) collectNow()
+        isAsked = true
+        // Without a card there is no picture, and behind a hidden page browsers let a worker go on once in a second: the others in a room do not wait for that.
+        return drawn === before || quiet * STEP > LONG_UNSEEN ? 1 : rehearsed
+      }
     }
     tellSpared = () => {
       G.TheFramePacer!.m_isSparing = sparing.now.isFew

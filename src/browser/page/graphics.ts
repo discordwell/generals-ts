@@ -2,6 +2,7 @@
 
 import { WITHOUT } from '../../rust/enhance.ts'
 import { picturesOf } from '../larger.ts'
+import { memorySaid } from '../littlememory.ts'
 import type { Spared } from '../sparing.ts'
 import { CardTime, Crowd, StepDown } from '../stepdown.ts'
 
@@ -35,10 +36,7 @@ function guess(card: string, points: number): number {
   return isWeak(card) ? (isLarge ? 0x100 : 0x110) : 0xff0
 }
 
-/** The browser says how much memory the machine has, in gigabytes, or nothing. Many cards have no other than that. Older ones say 8 for all that have more. */
-const said = (navigator as { deviceMemory?: number }).deviceMemory, deviceMemory = said ?? 8
-/** The net takes several hundred megabytes while it works, on the card too: that is too much beside a game where both share 8 GB. */
-export const hasLittleMemory = said !== undefined && said <= 8
+const deviceMemory = memorySaid ?? 8
 const picturesFor = deviceMemory >= 8 ? 15 : deviceMemory >= 4 ? 2 : 1
 
 const STEADY = 20_000
