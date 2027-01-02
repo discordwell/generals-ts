@@ -223,8 +223,9 @@ pub struct Model {
     /// For each frame of the animations in which that is so for some: on which of the first 64 bones of `seen` nothing is to be seen
     away: Vec<u64>,
 }
-/// Movements lay what nobody is to see far below the ground: the flash of a weapon that somebody has put away.
+/// Movements lay what nobody is to see below the ground or far away, as the weapon that somebody has put away and its flash: 30 down, 2,000 down, or as far to the side.
 const DEEP: f32 = -20.0;
+const FAR: f32 = 1000.0;
 
 /// What one sees through, with no more than so many triangles, is a light that is sorted by them if it reaches so far in the world.
 pub const TRIANGLES: u32 = 32;
@@ -649,7 +650,7 @@ impl Model {
         let (first, frames) = (self.poses.len(), (poses.len() / bones) as u32);
         let base =
             if self.is_controlled { 0 } else { card.add(poses.chunks_exact(bones).flat_map(|frame| self.seen.iter().map(move |&bone| &frame[bone as usize]))) };
-        let is_away = |pose: &Pose| pose.seen == 0.0 || pose.place[2] < DEEP;
+        let is_away = |pose: &Pose| pose.seen == 0.0 || pose.place[2] < DEEP || dot(pose.place, pose.place) > FAR * FAR;
         let away =
             poses.chunks_exact(bones).map(|frame| self.seen.iter().take(64).enumerate().map(|(at, &bone)| (is_away(&frame[bone as usize]) as u64) << at).sum());
         let away: Vec<u64> = Some(away.collect()).filter(|away: &Vec<u64>| away.iter().any(|&bones| bones != 0)).unwrap_or_default();
@@ -828,13 +829,13 @@ mod tests {
     }
 
     #[test]
-    fn what_a_movement_lays_far_below_the_ground_or_does_not_show_is_away() {
+    fn what_a_movement_lays_below_the_ground_or_far_away_or_does_not_show_is_away() {
         let parts = ModelParts { parents: vec![NO_BONE, 0, 1], rest: vec![Pose::default(); 3], is_whole: true, ..ModelParts::default() };
         let mut model = Model::build(&parts, &mut Geometry::default());
         let at = |z: f32, seen: f32| Pose { place: [1.0, 0.0, z], seen, ..Pose::default() };
         let stands = [[at(0.0, 1.0), at(9.0, 1.0), at(-3.0, 1.0)]; 2].concat();
-        let runs =
-            [[at(0.0, 1.0), at(-33.0, 1.0), at(8.0, 1.0)], [at(0.0, 1.0), at(9.0, 1.0), at(8.0, 0.0)], [at(0.0, 1.0), at(-33.0, 1.0), at(-34.0, 1.0)]].concat();
+        let aside = Pose { place: [-595.0, -1891.0, 269.0], ..Pose::default() };
+        let runs = [[at(0.0, 1.0), at(-33.0, 1.0), at(8.0, 1.0)], [at(0.0, 1.0), at(9.0, 1.0), at(8.0, 0.0)], [at(0.0, 1.0), aside, at(-34.0, 1.0)]].concat();
         let numbers = [&parts.rest, &stands, &runs].map(|poses| model.add_animation(poses, &mut Poses::default()) as u16);
         assert_eq!(numbers, [0, 1, 2]);
         assert_eq!([model.away(1, 0.0), model.away(1, 1.0)], [0, 0]);

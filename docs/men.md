@@ -26,7 +26,7 @@ Both stand at rest in the same way: upright, arms out, looking along X. So each 
 its counterpart does, and the hips move as the game's do, by the ratio of their heights. That is how we compare our men with the game's, and how a man can move who has no movement of his own yet. Where the game's skeleton has no elbow or knee, two
 bones of ours find their way from the shoulder to the hand and from the hip to the foot.
 
-Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`, and are seen when the game shows them: not while its own movement does not, or has laid them far below the ground, as it does with the flash of a weapon that somebody has put away (`Model::away`).
+Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`, and are seen when the game shows them: not while its own movement does not, or has laid them below the ground or far away, as it does with the flash of a weapon that somebody has put away (`Model::away`).
 
 ## Who is there
 

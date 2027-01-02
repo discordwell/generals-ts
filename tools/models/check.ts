@@ -96,8 +96,8 @@ function boxAt({ name, meshes, bones }: GameModel, movement: string | null, fram
     const rest = bones[links[v]!]!, [x, y, z, w] = rest.turn, now = moved ? moved[links[v]!]! : rest
     return add(now.place, rotate(now.turn, rotate([-x, -y, -z, w], add(place, rest.place.map(value => -value) as [number, number, number]))))
   }))
-  // What a movement does not show yet lies far below the ground.
-  return boxOf(all.filter(([, , z]) => z > -50))
+  // What a movement does not show lies far below the ground, or far to the side: `Model::away` of rust/draw/src/model.rs
+  return boxOf(all.filter(place => place[2] > -50 && Math.hypot(...place) < 1000))
 }
 
 async function picture({ name, theirs, uses }: Place): Promise<void> {
