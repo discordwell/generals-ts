@@ -40,7 +40,7 @@ mod values;
 pub use cells::Cells;
 pub use collide::{Contact, Shape, collidesWith, geomCollidesWithGeom};
 pub use findposition::{findPositionAround, tryPosition};
-pub use remembered::Remembered;
+pub use remembered::{Remembered, isOfTheMap};
 pub use sight::{Sight, handlePartitionCellMaintenance, looksOfNobody, xferPartition};
 pub use slots::fill;
 pub use values::setActiveBoundary;
@@ -402,7 +402,11 @@ fn endLooks(w: &mut World) {
     if asksWhoSees {
         let things: Vec<Obj> = w.all().collect();
         w.with(|p: &mut PartitionManager, w| {
+            let isFirst = p.sight.newest == 0;
             p.lookAtAll(w, &things);
+            if isFirst {
+                p.knowTheMap(w, &fixed)
+            }
             p.remember(w, &fixed)
         })
     }

@@ -25,7 +25,7 @@
 use crate::PartitionManager;
 use crate::cells::{Cells, NONE};
 use crate::exact::cellsOfSmall;
-use crate::remembered::Remembered;
+use crate::remembered::{Remembered, isOfTheMap};
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
@@ -346,7 +346,7 @@ pub struct Sight {
     /// Circles that wait for each other. None: each is drawn at once.
     waiting: Option<Vec<Waiting>>,
     /// The highest number of a thing when who sees it was worked out last
-    newest: u32,
+    pub(crate) newest: u32,
     /// By the places of things, and what it was a frame before
     seenBy: [Vec<[AtomicU64; 2]>; 2],
     /// For a page: what lies beyond a border that the map has got, as it was seen then. Column and row, who looked at it, and who knew it
@@ -801,11 +801,18 @@ impl PartitionManager {
     pub fn beginsToRemember(w: &mut World) {
         let things: Vec<Obj> = w.all().collect();
         w.with(|p: &mut PartitionManager, w| {
-            let seen = |it: &Obj| if p.isFixed(*it) { p.sight.everSeen.get(it.place()).copied().unwrap_or(Players::NONE) } else { Players::NONE };
+            // The houses of the map all have known from the start.
+            let (everyone, houses) = (w.the::<PlayerList>().everybody(), w.ask(|w| things.iter().map(|it| isOfTheMap(w, *it)).collect::<Vec<_>>()));
+            let hasSeen = |it: &Obj| p.sight.everSeen.get(it.place()).copied().unwrap_or(Players::NONE);
+            let seen = |it: &Obj, isHouse: bool| match p.isFixed(*it) {
+                false => Players::NONE,
+                true if isHouse => everyone,
+                true => hasSeen(it),
+            };
             let mut all: Vec<[AtomicU64; 2]> = Vec::new();
             all.resize_with(things.iter().map(|it| it.place() + 1).max().unwrap_or(0), Default::default);
-            for it in &things {
-                let Players(players) = seen(it);
+            for (it, isHouse) in things.iter().zip(houses) {
+                let Players(players) = seen(it, isHouse);
                 all[it.place()] = [players as u64, (players >> 64) as u64].map(AtomicU64::new)
             }
             p.sight.newest = things.iter().map(|it| w.number(*it)).max().unwrap_or(0);

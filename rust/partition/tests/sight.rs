@@ -233,6 +233,9 @@ fn put(w: &mut World, template: ThingTemplateRef, player: u8, x: Real) -> Obj {
 }
 /// A house of player 1, and a scout of player 2 who sees it
 fn houseAndScout(order: Order, asksWhoSees: bool) -> (World, Obj, Obj) {
+    houseOf(1, order, asksWhoSees)
+}
+fn houseOf(owner: u8, order: Order, asksWhoSees: bool) -> (World, Obj, Obj) {
     let mut rules = Rules::default();
     let mut thing = |name: &str, kind: KindOfType, sees: Real| {
         let body = rules.moduleDatas.add(ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() });
@@ -249,8 +252,11 @@ fn houseAndScout(order: Order, asksWhoSees: bool) -> (World, Obj, Obj) {
     };
     let (house, scout) = (thing("house", KindOfType::KINDOF_IMMOBILE, 50.0), thing("scout", KindOfType::KINDOF_VEHICLE, 200.0));
     let mut w = world(order, 1, rules);
+    // What the map has belongs to the first one, who is nobody's enemy.
+    let list = w.the_mut::<PlayerList>();
+    (1..PLAYERS).for_each(|player| list.setPlayerRelationship(player, 0, Relationship::NEUTRAL));
     w.the_mut::<PartitionManager>().sight.asksWhoSees = asksWhoSees;
-    let (house, scout) = (put(&mut w, house, 1, 0.0), put(&mut w, scout, 2, 100.0));
+    let (house, scout) = (put(&mut w, house, owner, 0.0), put(&mut w, scout, 2, 100.0));
     logic::settle(&mut w);
     (w, house, scout)
 }
@@ -260,6 +266,29 @@ fn goTo(w: &mut World, scout: Obj, x: Real) {
 }
 fn inMind(w: &World, player: u8) -> Vec<partition::Remembered> {
     w.the::<PartitionManager>().rememberedBy(player).cloned().collect()
+}
+
+/// The original shows the houses of the map from the start. When another machine goes on with a match that is played for all, the page of whoever had never been at a derrick lost it if somebody had taken it meanwhile, and told him so.
+#[test]
+fn a_house_of_the_map_stands_for_everybody_as_it_stood_at_the_start_until_he_sees_it() {
+    for order in [Order::Exact, FAST] {
+        let (mut w, house, _) = houseOf(0, order, true);
+        (0..3).for_each(|_| logic::update(&mut w));
+        let start = inMind(&w, 3);
+        assert_eq!((start.len(), inMind(&w, 2).len()), (1, 0), "{order:?}: player 2 sees it");
+        assert_eq!((start[0].owner, start[0].health), (0, 1.0));
+        w.now_nobody(|w| {
+            let team = w[w.the::<PlayerList>().getNthPlayer(2)].m_defaultTeam;
+            let body = Object::getActiveBody(w, house).unwrap();
+            w[body].m_currentHealth = 40.0;
+            Object_setTeam(w, house, team)
+        });
+        (0..90).for_each(|_| logic::update(&mut w));
+        assert!(inMind(&w, 3) == start, "{order:?}: of what has become of it he knows nothing");
+        w.now_nobody(|w| TheGameLogic_destroyObject(w, house));
+        (0..90).for_each(|_| logic::update(&mut w));
+        assert!(inMind(&w, 3) == start && inMind(&w, 2).is_empty(), "{order:?}: nor that it is gone")
+    }
 }
 
 /// A scout of player 2 walks past a house of player 1 and away again. He keeps it in mind as it was, also when it burns down behind him, until he comes back.

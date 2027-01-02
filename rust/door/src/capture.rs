@@ -8,7 +8,7 @@ use bynumber::ByNumber;
 use enums::*;
 use math::basetype::Coord2D;
 use object::*;
-use partition::PartitionManager;
+use partition::{PartitionManager, isOfTheMap};
 use seen::{M, MOST_PLAYERS, NOBODY, Thing};
 use std::collections::BTreeMap;
 use world::{Idx, W, World};
@@ -99,10 +99,6 @@ pub struct Door {
     /// By the number of a template: the conditions by which its picture can be another one
     pictures: Vec<u128>,
     pub(crate) heard: Heard,
-    /// The houses of the map as they stood when this began, for whoever comes later
-    houses: seen::World,
-    /// Of each of them who has not seen its place since then
-    unseen: Vec<u128>,
     isBegun: bool,
     /// Whoever wants to has read this World by the time the next one begins.
     isRead: bool,
@@ -171,21 +167,7 @@ impl Door {
             for (it, row) in self.still.iter().zip(&mut self.stillRows) {
                 row.marks = row.marks & !M::ALWAYS | self.twins[it.place()].marks & M::ALWAYS
             }
-            self.houses = self.only(|it| it.marks & M::ALWAYS != 0 && it.marks & M::BUILDING != 0);
-            self.unseen = vec![u128::MAX; self.houses.things.len()]
         }
-        if !self.world.turned.is_empty() {
-            for (it, unseen) in self.houses.things.iter().zip(&mut self.unseen).filter(|(_, unseen)| **unseen != 0) {
-                *unseen &= !self.houses.cellsOf(it).iter().fold(0, |all, cell| all | self.world.clear[*cell as usize])
-            }
-        }
-    }
-    fn only(&self, which: impl Fn(&Thing) -> bool) -> seen::World {
-        let mut some = seen::World { allies: self.world.allies.clone(), ..Default::default() };
-        for it in self.world.things.iter().filter(|it| which(it)) {
-            some.add(it.clone(), self.world.cellsOf(it))
-        }
-        some
     }
 
     /// From now on the engine keeps what each player has seen of a building as it last was, so that somebody can begin in the middle of the game (`memories`). Call it before the first frame, on each machine of the game alike.
@@ -226,10 +208,6 @@ impl Door {
                 ..Thing::default()
             };
             past.add(row, &it.cells)
-        }
-        // A house where he has never been stands for him as it stood at the start.
-        for (it, _) in self.houses.things.iter().zip(&self.unseen).filter(|(_, unseen)| seen::has(**unseen, player)) {
-            past.add(it.clone(), self.houses.cellsOf(it))
         }
         past
     }
@@ -572,12 +550,6 @@ fn loadOf(rules: &Rules, template: &ThingTemplate) -> u16 {
         ..=0 => 0xff,
         size => size as u16 & 0xff,
     })
-}
-fn isOfTheMap(w: &W, it: Obj) -> bool {
-    let list = w.the::<PlayerList>();
-    let all =
-        (0..list.getPlayerCount() as u8).filter(|player| w[list.getNthPlayer(*player)].m_isPlayableSide && !w[list.getNthPlayer(*player)].isPlayerObserver());
-    Object::getPlayerIndex(w, it).is_none_or(|owner| all.into_iter().all(|player| list.getRelationship(player, owner) == Relationship::NEUTRAL))
 }
 /// What stands or drives on the ground has the ground for its height, though it hops on a slope.
 pub(crate) fn heightOf(high: f32, flies: bool) -> f32 {

@@ -58,6 +58,16 @@ impl PartitionManager {
     pub fn rememberedBy(&self, player: u8) -> impl Iterator<Item = &Remembered> {
         self.sight.remembered.iter().filter(move |it| it.by.has(player))
     }
+    /// In the first frame of a game. The original shows the houses of the map from the start, beneath the fog: so each has them in mind as they stood then, until he comes by.
+    pub(crate) fn knowTheMap(&mut self, w: &mut World, fixed: &[Obj]) {
+        let all = w.the::<PlayerList>().everybody();
+        for it in fixed {
+            if self.canBeRemembered(w, *it) && w.ask(|w| isOfTheMap(w, *it)) {
+                let cells = self.sight.cellsOfFixed(*it).to_vec();
+                self.sight.remembered.push(w.ask(|w| look(w, *it, Object::getPlayerIndex(w, *it).unwrap_or(0), all, &cells)))
+            }
+        }
+    }
     /// Behind `lookAtAll`: whoever has just lost a building from sight keeps it in mind, and whoever sees its place again has it before him, or sees that it is gone.
     pub(crate) fn remember(&mut self, w: &mut World, fixed: &[Obj]) {
         for it in fixed {
@@ -93,6 +103,14 @@ impl PartitionManager {
         let template = w.rules::<Rules>().thing(w[it].m_template);
         self.isFixed(it) && !template.m_kindof.test(KindOfType::KINDOF_MINE) && !template.drawsNothing()
     }
+}
+/// It belongs to nobody who plays.
+pub fn isOfTheMap(w: &W, it: Obj) -> bool {
+    let list = w.the::<PlayerList>();
+    let plays = |player: u8| w[list.getNthPlayer(player)].m_isPlayableSide && !w[list.getNthPlayer(player)].isPlayerObserver();
+    let isNeutral =
+        |owner| (0..list.getPlayerCount() as u8).filter(|player| plays(*player)).all(|player| list.getRelationship(player, owner) == Relationship::NEUTRAL);
+    Object::getPlayerIndex(w, it).is_none_or(isNeutral)
 }
 /// A house in which only hidden soldiers sit seems to be nobody's to whoever does not know of them: each owner with those who take it for his.
 fn seemsToBelongTo(w: &W, it: Obj, players: Players) -> Vec<(u8, Players)> {

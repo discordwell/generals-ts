@@ -4,7 +4,7 @@ use crate::Door;
 use enums::*;
 use object::*;
 use partition::PartitionManager;
-use seen::{F, FIELDS, Row};
+use seen::{F, Row};
 use world::{W, World};
 
 /// Of a row about somebody who is not on his side: does it say more than he sees, or something else? Asked of the engine, and not of the World.
@@ -40,7 +40,7 @@ pub fn lie(w: &World, door: &Door, i: usize, player: u8, row: &Row) -> Option<&'
     if (row[F::HEALTH] - bar.clamp(0, 32)).abs() > 1 {
         return Some("its health is another, or told too exactly");
     }
-    (F::TASK..FIELDS).any(|field| row[field] != 0).then_some("what it is at is told")
+    (F::TASK..=F::HOLDER).any(|field| row[field] != 0).then_some("what it is at is told")
 }
 
 /// What the original's client asks before it draws a thing (W3DView, W3DScene and StealthUpdate), for this player in the place of the one at the machine: for each row whether he sees it.
