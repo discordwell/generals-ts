@@ -19,6 +19,7 @@
 //   --rooms page      the same without that program: the page of a player works the match out for all, and another one goes on when he is gone. 'rust/x wasm hostpage' has to have built what it needs
 //   --rooms relay     the rooms are on a machine of their own, by tools/relay.ts as whoever runs one starts it, and the referee plays along there. The host makes the room himself, on a map of ours or of the game, and each page works the match out
 //   --crowd N         so many more come who have neither a page nor the game's files (tools/crowd.ts), within the same time: with --rooms server
+//   --orders 4        each of them sends some of his units somewhere, about so often. For a war of many the machines need LASTING=yes (rust/host): then a computer leads the army of each beside him, and it ends by 'End match'
 //   --rooms https://A,https://B   the evening stands already, with two relays and two machines (tools/evening-side.ts): page, rooms and match are theirs, and the guests' lines lead there as they are. --reach ADDRESS:PORT,ADDRESS:PORT
 //                     where the two are, when their names lead nowhere here, --pass WORD what its host's link has behind #pass=, and --key HASH that of a certificate of one's own, as openssl gives it (certificate() below)
 //   --original        by the original's rules
@@ -59,7 +60,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '1' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, orders: { type: 'string', default: '0' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -237,7 +238,7 @@ async function run(): Promise<void> {
     /** As soon as the host has chosen the map: whoever comes into an empty room would be its host. */
     const comeAll = (link: string): void => {
       const code = new URL(ownLink(0, link)).pathname, address = standing.length > 0 ? standing[0]!.origin : `${key ? 'https' : 'http'}://${network.address(mine.length)}:${GUESTS_PORT}`
-      const words = [process.execPath, join(root, 'tools/crowd.ts'), `${address}${code}`, '--people', String(crowd), '--within', values.arrive, '--minutes', values.minutes, '--matches', String(matches.length), '--gone', String(Math.ceil(crowd / 12))], many = standing.length > 0 ? outside(words) : enter(mine.length, words, { NODE_TLS_REJECT_UNAUTHORIZED: '0' })
+      const words = [process.execPath, join(root, 'tools/crowd.ts'), `${address}${code}`, '--people', String(crowd), '--within', values.arrive, '--minutes', values.minutes, '--matches', String(matches.length), '--gone', String(Math.ceil(crowd / 12)), '--orders', values.orders], many = standing.length > 0 ? outside(words) : enter(mine.length, words, { NODE_TLS_REJECT_UNAUTHORIZED: '0' })
       createInterface(many.stdout!).on('line', line => say(`[the others] ${line}`))
     }
     const isThere = new Set<number>()
