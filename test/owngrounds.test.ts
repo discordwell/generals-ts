@@ -39,3 +39,9 @@ test('what is sown or paved goes on in its rows, and a car park as it is', () =>
   assert.deepEqual(told('Cobble', striped), { kind: LAID, kept: 0, rows: 4 })
   assert.deepEqual(told('ParkingLot', striped), { kind: LAID, kept: 0, rows: 0 })
 })
+
+test('slabs that the rules call rocks are paving, and a heap of stones is gravel', () => {
+  const stones = grainy([150, 140, 120]), slabs = (column: number, row: number): Colour => (column % 21 < 3 || (row + 7 * Math.floor(column / 21)) % 18 < 3 ? [90, 70, 40] : stones(column, row).map(k => 0.9 * 150 + 0.1 * k) as unknown as Colour)
+  assert.equal(told('Rocks', slabs).kind, LAID)
+  assert.equal(told('Rocks', stones).kind, KINDS.indexOf('gravel'))
+})

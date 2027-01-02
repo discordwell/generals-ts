@@ -742,7 +742,7 @@ pub const PIXEL_COLOUR: &str = "
   share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
 #endif
   dry *= 1. - min(1.4 * wet, 1.);
-  if (desert[0].w > 0.) windOn(soil, dry);
+  if (desert[0].w > 0.) windOn(soil, dry, likes.y);
   if (holesWay[2].w > 0.) burn(soil, (dry.x + dry.y) * (1. - soil.snow));
   bloom(soil, likes, over, track.a);
   float pool = green[3].z > 0. ? rainOn(soil, likes, clamp(-track.z, 0., 1.), over.a) : 0.;

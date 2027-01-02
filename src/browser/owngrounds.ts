@@ -165,6 +165,26 @@ function isCracked(map: WorldHeightMap, { firstTile, width }: TXTextureClass): b
   return cracked > CRACKED * points.length && cracked < CRACK_WIDE * reaches
 }
 
+/** Single stones are as uneven in the small as their whole picture is, and a slab that men have laid is flat: so much of a tile lies in squares of so many points that are this calm, as a part of how far all points go from the middle. */
+const SLABS = 0.08, SLAB = 6, CALM = 0.35
+function isPaved(map: WorldHeightMap, { firstTile, numTiles }: TXTextureClass): boolean {
+  const size = TILE_PIXEL_EXTENT, points = new Float32Array(size * size)
+  let calm = 0, all = 0
+  for (let tile = 0; tile < numTiles; tile++) {
+    const bytes = map.getSourceTile(firstTile + tile)?.getRGBDataForWidth(size)
+    if (!bytes) continue
+    for (let at = 0; at < points.length; at++) points[at] = bright(bytes[4 * at + 2]!, bytes[4 * at + 1]!, bytes[4 * at]!)
+    const spread = (left: number, low: number, side: number): number => {
+      let [sum, squares] = [0, 0]
+      for (let y = low; y < low + side; y++) for (let x = left; x < left + side; x++) sum += points[y * size + x]!, squares += points[y * size + x]! ** 2
+      return Math.sqrt(Math.max(0, squares / side ** 2 - (sum / side ** 2) ** 2))
+    }
+    const whole = spread(0, 0, size)
+    for (let y = 0; y + SLAB <= size; y += SLAB / 2) for (let x = 0; x + SLAB <= size; x += SLAB / 2, all++) if (spread(x, y, SLAB) < CALM * whole) calm++
+  }
+  return calm > SLABS * all
+}
+
 /**
  * What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. The fourth is the kind, in its second eight bits how much of the player's own picture stays, of 255, or how much of it is snow where ours lies on theirs, and in the third ones how many rows stand on it.
  */
@@ -178,6 +198,7 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
       return
     }
     if (KINDS[kind] === 'sand' && isCracked(map, tile)) kind = KINDS.indexOf('earth')
+    if (KINDS[kind] === 'gravel' && isPaved(map, tile)) kind = LAID
     if (kind === THEIRS) kind = snowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP))
     words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind >= KINDS.length ? kind : /concrete|asphalt/.test(KINDS[kind]!) ? LAID : THEIRS], at)
     if (kind >= KINDS.length) return

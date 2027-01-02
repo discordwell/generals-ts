@@ -23,6 +23,9 @@ const HIGH: f32 = 1.8;
 /// A slope of one is so much brighter or darker than level ground.
 const SHOWN: &str = ".7";
 
+/// How much of a paved place is under the sand that the wind has carried there
+const FILM: &str = ".22";
+
 /// How often `wide` lies on a unit with the wind and across it, where sand runs out in tongues
 pub const AWAY: &str = "vec2(.006, .031)";
 
@@ -124,12 +127,12 @@ void crack(inout Soil soil, float bright) {
   soil.lean *= 1. - .6 * deep;
 }
 
-/// The ground lies as the wind has left it.
-void windOn(inout Soil soil, vec3 dry) {
+/// The ground lies as the wind has left it. `drinks`: that number of `likes`. What men have paved drinks next to nothing, and stays paved: there is no more than a film of sand on it.
+void windOn(inout Soil soil, vec3 dry, float drinks) {
   vec4 here = texture(lies, world.xy * winter[3].xy + winter[3].zw); // which way it goes up, how deep what was blown here is, how far it lies above its surroundings
   vec2 slope = (here.xy * 255. - 127.5) / 127.5 * STEEPEST;
   // What was blown here from the sand beside, or against a wall, is sand, whatever it lies on, and has its ripples. On steep ground it does not stay.
-  float blown = smoothstep(.4, 2.2, here.z * 4.05 + .9 * ragged) * (1. - soil.snow) * (1. - .8 * dry.z) * (1. - dry.x) * smoothstep(.75, .92, up.z), loose = max(dry.x, blown);
+  float blown = smoothstep(.4, 2.2, here.z * 4.05 + .9 * ragged) * (1. - soil.snow) * (1. - .8 * dry.z) * (1. - dry.x) * smoothstep(.75, .92, up.z) * mix(FILM, 1., smoothstep(.26, .42, drinks)), loose = max(dry.x, blown);
   if (blown > 0. && desert[1].x >= 0.) {
     vec4 look; vec2 ripple;
     lay(vec3(world.xy * desert[1].y + shift(3.), desert[1].x), right.xy * desert[1].y, down.xy * desert[1].y, look, ripple);
@@ -157,6 +160,7 @@ pub fn pixel() -> String {
         .replace("GRASS", &number(Kind::Grass))
         .replace("AWAY", AWAY)
         .replace("SHOWN", SHOWN)
+        .replace("FILM", FILM)
         .replace("STEEPEST", &format!("{STEEPEST:.2}"))
         .replace("WIND", &format!("vec2({:.3}, {:.3})", WIND[0], WIND[1]))
 }
