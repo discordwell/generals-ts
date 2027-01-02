@@ -11,8 +11,8 @@ def star(x, y, r):
     a = np.abs((np.arctan2(x, y) + np.pi / 5) % (2 * np.pi / 5) - np.pi / 5); q = np.hypot(x, y); u, v = q * np.cos(a), q * np.sin(a); e = r * .41 * V(math.cos(np.pi / 5), math.sin(np.pi / 5)) - V(r, 0); n = V(e[1], -e[0]) / np.hypot(*e); return (u - r) * n[0] + v * n[1]
 def shielded(x, y): return np.maximum(np.maximum(np.abs(x) - 3.6, y - 3.9 + .35 * np.abs(x) ** .5), np.abs(x) * .8 - y * .6 - 3.1)      # outside above 0
 def badge(c, on, x, y):
-    """The shield of the house: black, a white star, a pale rim. In every army's colour the same"""
-    d = shielded(x, y); c.lay(on * step(.25, .1, d), rgb(206, 204, 190)); c.lay(on * step(-.2, -.35, d), BLACK); c.lay(on * step(.06, -.06, star(x, y - .45, 2.65)), rgb(238, 236, 224)); c.lies -= on * step(.3, 0, d)
+    """The shield of the house: steel blue, a white star over a short bar, a pale rim. In every army's colour the same"""
+    d = shielded(x, y); c.lay(on * step(.25, .1, d), rgb(206, 204, 190)); c.lay(on * step(-.2, -.35, d), rgb(62, 88, 120)); c.lay(on * step(.06, -.06, np.minimum(star(x, y - .95, 2.15), np.maximum(np.abs(x) - 1.2, np.abs(y + 1.75) - .3))), rgb(238, 236, 224)); c.lies -= on * step(.3, 0, d)
 def burnt_half(c, on, x, y):
     """The half of a shield that looks ahead: its paint has burnt off in hard shreds, down to black steel with a brown rim"""
     d = x * .9 + y * .22 - 1.05 + 2.6 * (cloud(c.P, .32, 12, 3) - .5); c.lay(.8 * on * step(-.5, -.3, d), rgb(104, 76, 52)); c.lay(.96 * on * step(-.12, .1, d), SOOT * .6); c.lies -= on * step(-.4, 0, d)

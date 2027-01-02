@@ -100,19 +100,13 @@ def apron(c):
     c.lay(.7 * bitten, EARTH * .9); wall_ = np.where(way, np.minimum(np.where(x > 8, np.abs(y - 25.3), 99), np.abs(y + 65.5)), 99); beside = np.minimum(wall_ + .6, rim_ + 1.3); strewn(c, np.where(way, np.maximum(frosted(c, drawn, 1.2 * tyres, marks) * step(-38, -30, x), .95 * heaped(c, beside) * (1 - .55 * marks)), .62)); blasted(c)
 def oiled(c, on):
     for i, (x, y, r) in enumerate(DRIPS): q = np.hypot((c.x - x) / 2.4, c.y - y) / r + 1.3 * (cloud(c.P, .5, 51 + i, 3) - .5); c.lay(.5 * on * step(1.1, .3, q), OIL); c.lay(.3 * on * step(2., .7, q), OIL); c.lies -= .5 * on * step(1, .6, q)
-PLUMES = [((1., 4.4), (11.1, 8.6), 2., 1.2), ((1.4, 2.9), (11.4, 5.5), 2.1, 1.), ((1.8, 1.3), (10.9, 2.5), 2.1, .8), ((1.8, -.3), (9.9, -.3), 2., .6), ((1.6, -1.8), (8.4, -2.9), 1.8, .4), ((1.2, -3.2), (6.4, -5.2), 1.5, .2)]
-def winged(c, on, u, v):
-    """The star between the runways: red in a black outline, and from behind it a wing sweeps out on each side, white with dark edges, its feathers lying over each other and torn at their ends, as wide as the bay. PLUMES: where each feather begins and ends, half its width, how far it bends up. u to the right, v up as one looks at the hall"""
-    frayed = 1.9 * (cloud(np.c_[u, v, 0 * u], .62, 61, 3) - .5)
-    for s in (1, -1):
-        for k, (a, e, h, bow) in reversed([*enumerate(PLUMES)]):
-            a, e = V(*a), V(*e) + V(.1, -.5) * (s < 0) * (1 - 2 * (k % 2)); d, long = unit(e - a), math.dist(a, e); p = np.c_[u * s, v] - a; t, across = (p @ d) / long, p @ V(-d[1], d[0]) - bow * (t_ := np.clip((p @ d) / long, 0, 1)) ** 2 + bow * .5; w = h * (.55 + .45 * step(0, .45, t)) * np.clip(1 - t + .09 * across / h, 0, 1) ** .66; off = np.where(t > -.02, np.maximum(np.abs(across) - w + frayed * np.clip(t, 0, 1), (t - .99) * long), 9)
-            c.lay(on * step(.1, -.1, off - .5 - .75 * np.clip(t, 0, 1) * (across < 0)), rgb(24, 21, 20)); c.lay(on * step(.05, -.15, off), rgb(236, 230, 214)); c.lay(.5 * on * step(-.1, -.3, off) * step(.5, .15, t + .5 * frayed), rgb(92, 86, 80)); c.lay(.75 * on * step(-.15, -.3, off) * step(.22, .08, np.abs(across + .1 * h)) * band(.35, .86, t, .05), rgb(64, 58, 54))
-    d = star(u, v, 7.2); c.lay(on * step(.85, .65, d), rgb(20, 18, 17)); c.lay(on * step(.1, -.1, d), rgb(212, 32, 24))
+def starred(c, on, u, v):
+    """The star between the runways: red in a black outline, alone and as wide as the bay. Between wings it would be an air force's"""
+    d = star(u, v, 9.6); c.lay(on * step(.95, .75, d), rgb(20, 18, 17)); c.lay(on * step(.1, -.1, d), rgb(212, 32, 24))
 def middle(c):
-    """Between the runways: darker, a red star with torn wings that the jets roll beside, an orange border"""
+    """Between the runways: darker, a red star that the jets roll beside, an orange border"""
     flat = c.N[:, 2] > .8; u, v = c.y - MIDDLE, 4.6 - c.x; c.lay(c.all, CEMENT * .78, .9); cast(c, u, flat * 1., 0, 9); c.lay(.45 * flat, rgb(104, 96, 80)); blocks(c, u, flat * 1., 0, 27); blotch(c, 1.07, .86, .07, 9); hair = cloud(c.P * V(.05, 1, 1), .7, 16, 3); c.lay(.35 * flat * step(.56, .74, hair), WORN * .55)
-    drawn = drifts(c); worn = (.84 + .16 * step(.62, .42, cloud(c.P, .2, 8, 3))) * flat; c.lay(worn * band(-.45, .45, u, .08) * band(-30, -8, c.x, .1), LINE); left = shredded(c, u, v); winged(c, worn * left, u, v)
+    drawn = drifts(c); worn = (.84 + .16 * step(.62, .42, cloud(c.P, .2, 8, 3))) * flat; c.lay(worn * band(-.45, .45, u, .08) * band(-30, -8, c.x, .1), LINE); left = shredded(c, u, v); starred(c, worn * left, u, v)
     for k, colour in ((band(16.8, 18, c.x, .1), rgb(222, 122, 34)), (band(18, 18.9, c.x, .1), LINE)): c.lay(worn * k, colour)
     oiled(c, flat); off = np.hypot(u / 1.1, v); marked = np.maximum(step(12, 9, off), band(16.6, 19.1, c.x, .2)); strewn(c, np.maximum(frosted(c, drawn, wheels(u) * .6, marked, .42), .7 * heaped(c, 21.4 - c.x, 4.) * (c.x > 19.2)) * step(-30, -20, c.x)); blasted(c)
 def helipad(c):

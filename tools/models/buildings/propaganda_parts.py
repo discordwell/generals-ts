@@ -152,10 +152,11 @@ def tattered(b, bones, wide, across, paint, seed=1, least=.55, wave=.3, n=8):
     for q in both: q.tri = q.tri[np.linalg.norm((q.at[q.tri].mean(1) - hole) * (1, 1, .6), axis=1) > wide * .09]
     b.on(names[0]); b.add(both, b.painter(coat), fine=1.1); b.on(held); b.without += names[1:]; b.cloths.append((names, at[:-1], [(q, hold) for q in both]))
 def cloth(base=GRASS, wide=5.8, long=10.4, sign=True, seed=6, burnt=0., big=.34, lit=0.):
-    """For `hanging`. Green or red, a darker hem, and a round sign: a ring of golden teeth, a plain star in its dark middle. It is no flag: no country has it. burnt: how far up from below. lit: lamps shine on it by night."""
+    """For `hanging`. Green or red, a darker hem, and a round sign: China's, a ring of golden teeth, a filled rhomb in a thin line in its dark middle. It is no flag: no country has it. sign: 'column' for red ones, which carry no round field. burnt: how far up from below. lit: lamps shine on it by night."""
     def paint(c):
-        c.lay(c.all, base, .95); blotch(c, 1.1, .88, .25, seed); d = np.minimum(wide / 2 - np.abs(c.t), long - c.s); c.lay(step(.42, .28, d), base * .5); c.lay(band(.45, .8, d, .06), GILT); u, v = c.t, long * .47 - c.s; q, a, r = np.hypot(u, v), np.arctan2(v, u), wide * big
-        if sign: teeth = r * (.9 + .1 * step(-.3, .3, np.cos(a * 14))); c.lay(step(.06, -.06, q - teeth), GILT); c.lay(step(.06, -.06, q - r * .72), rgb(38, 34, 30)); c.lay(step(.07, -.07, star(u, v, r * .58)), rgb(250, 236, 200))
+        c.lay(c.all, base, .95); blotch(c, 1.1, .88, .25, seed); d = np.minimum(wide / 2 - np.abs(c.t), long - c.s); c.lay(step(.42, .28, d), base * .5); c.lay(band(.45, .8, d, .06), GILT); u, v = c.t, long * .47 - c.s; r = wide * big
+        if sign == 'column': column(c, c.t, c.s, wide, long, GILT * 1.1)
+        elif sign: wheel(c, u, v, r, ring=GILT, middle=rgb(38, 34, 30), sign=rgb(250, 236, 200), n=14)
         if burnt: n = .8 * (cloud(np.c_[c.t, c.s, c.t * 0], .5, seed, 3) - .5); c.lay(.95 * step(.1, -.06, (long - c.s) / long - burnt * .75 + n), SOOT)
         c.lies -= 1; lit and np.add(c.glow, c.col * lit * (1 - .7 * step(0, long, c.s))[:, None], out=c.glow)
     return paint

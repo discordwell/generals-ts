@@ -8,8 +8,8 @@
 # barred           what closes a small window: a dark hole behind bars, yellow by night
 # halo             light that stands on the wall round lit windows by night
 # ripped           the same paint with a narrow edge of fresh wood round the holes that `pierce` has torn
-# mat_green        paint: the soldiers' green cloth with a star in a wreath
-# guidon           paint: a red flag that hangs, a golden star above, two golden bars below
+# mat_green        paint: the soldiers' green cloth with China's sign
+# guidon           paint: a red cloth that hangs, golden rhombs one below another, its foot golden with teeth
 # skylights        windows that lie in a slope, in a pale frame
 # firebowl         a heavy bowl of stone with eight sides on a step, glowing coals in it; `broken`: its rim lies about it in pieces
 # canes            a fence of canes that are set one by one: no two as high, as thick, as grey or as straight
@@ -76,11 +76,11 @@ def ripped(paint, holes, pale=rgb(190, 146, 100)):
 GREEN_CLOTH = rgb(112, 138, 56)
 def mat_green(at, half, r=2.7):
     """at: the middle (x, y) of the cloth, half: half its length and width."""
-    def paint(c): u, v = c.y - at[1], at[0] - c.x; c.lay(c.all, GREEN_CLOTH, .95); blotch(c, 1.12, .86, .2, 5); wreath(c, c.all, u, -v, r, GREEN_CLOTH, rgb(40, 52, 24), rgb(36, 46, 22), inner=.62); d = np.minimum(half[1] - np.abs(u), half[0] - np.abs(v)); c.lay(step(.6, .4, d), rgb(70, 90, 38))
+    def paint(c): u, v = c.y - at[1], at[0] - c.x; c.lay(c.all, GREEN_CLOTH, .95); blotch(c, 1.12, .86, .2, 5); wheel(c, u, -v, r, c.all, rgb(40, 52, 24), None, rgb(36, 46, 22)); d = np.minimum(half[1] - np.abs(u), half[0] - np.abs(v)); c.lay(step(.6, .4, d), rgb(70, 90, 38))
     return paint
 def guidon(wide, high):
     """c.t across it, c.s down."""
-    def paint(c): c.lay(c.all, rgb(214, 34, 26), .9); c.col = c.col * (.92 + .16 * cloud(c.P, .6, 3, 2))[:, None]; c.lay(step(.1, -.1, star(c.t, high * .3 - c.s, wide * .4)), rgb(250, 206, 60)); [c.lay(band(q, q + .5, c.s, .06), rgb(240, 190, 60)) for q in (high * .72, high * .72 + .95)]; c.lies -= 1
+    def paint(c): c.lay(c.all, rgb(214, 34, 26), .9); c.col = c.col * (.92 + .16 * cloud(c.P, .6, 3, 2))[:, None]; column(c, c.t, c.s, wide, high, rgb(250, 206, 60)); c.lies -= 1
     return paint
 
 

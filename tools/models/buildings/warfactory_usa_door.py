@@ -6,8 +6,8 @@ X, HALF = 36.9, 15.9
 PLATES = {'MESH01': (.9, 8.9), 'MESH02': (8.9, 15.1), 'DOOR': (15.1, 22.9)}                # from where to where each goes while the gate is shut
 
 def door(c):
-    """Grey steel in level ribs, a large pale star across all three plates, yellow and black at the lower edge"""
-    metal(rgb(128, 116, 98))(c); rib_ = ridges(c.z - .9, 1.55); c.col = c.col * (.84 + .16 * rib_)[:, None]; u = c.y - MID; front = (c.N[:, 0] > .5) * 1.; c.lay(front * .7 * star(u, c.z - 11.2, 6.4), rgb(226, 214, 188)); c.lay(front * .55 * band(6.9, 7.5, np.hypot(u, c.z - 11.2), .1), PAINT)
+    """Grey steel in level ribs, America's sign large and pale across all three plates, a star over a bar in a shield, yellow and black at the lower edge"""
+    metal(rgb(128, 116, 98))(c); rib_ = ridges(c.z - .9, 1.55); c.col = c.col * (.84 + .16 * rib_)[:, None]; u = c.y - MID; front = (c.N[:, 0] > .5) * 1.; c.lay(front * .7 * np.maximum(star(u, c.z - 14.2, 4.4), step(.1, -.1, np.maximum(np.abs(u) - 2.6, np.abs(c.z - 8.6) - .6))), rgb(226, 214, 188)); c.lay(front * .55 * band(-.7, -.1, shielded(u, c.z - 12.3, 1.95), .1), PAINT)
     c.lay(.3 * front * step(.5, .75, cloud(c.P * V(1, 1, .2), .5, 4, 2)), rgb(92, 80, 64)); stripes(c, (c.z < 2.6) * front, 1.6, c.z + c.y); c.lies -= step(1.4, 2.2, c.z)          # it stands upright: snow on its ribs would be a grille of white stripes
 
 def make(state='whole'):

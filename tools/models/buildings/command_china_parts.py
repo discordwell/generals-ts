@@ -8,7 +8,7 @@
 # horn                         golden wood that curves up at the end of a ridge
 # portal, treads, mat, posts   a steel door frame before a wall, its steps, the mat before them; red posts at the corners of a house
 # hanging                      cloth that hangs from a bar and is waved by the game's bones
-# stars, wreath                a star in two colours, a round sign in a wreath: paint
+# stars                        a star in two colours: paint
 # rifle, tank_, atom           how far a place is from such a sign, below 0 inside it, some 25 to 32 units long
 # signboard, signs             a row of star, ring, star in strong yellow, in place of writing; a board with it on a wall, which may be torn
 # flagstones, earth            on the ground: big stones with round corners in dark joints; brown dirt along walls
@@ -30,10 +30,6 @@ def eight(x, y, r):
 
 # ---------------------------------------------------------------- paint
 def stars(c, on, u, v, r, edge=.7, inner=rgb(206, 48, 34), outer=GILT): d = star(u, v, r + edge); c.lies -= .8 * on * step(.5, -.3, d); c.lay(on * step(.12, -.12, d), outer); c.lay(on * step(.12, -.12, star(u, v, r - edge * .8)), inner)
-def wreath(c, on, u, v, r, field=rgb(196, 44, 32), ring=GILT, sign=rgb(244, 236, 210), inner=.66, leaves=18):
-    """A round sign: a star on a field in a wreath of leaves, open above. inner: how much of it the field is."""
-    q, a = np.hypot(u, v), np.arctan2(v, u); lean = a + .55 * np.sign(u) * (q / r - inner) / (1 - inner); leaf = .5 + .5 * np.cos(lean * leaves); mid = (1.06 + inner) / 2; c.lies -= .7 * on * step(r * 1.05, r, q); c.lay(on * step(r * inner, r * (inner - .04), q), field)
-    c.lay(on * band(r * (inner + .07), r, q, .05 * r), ring * .45); c.lay(on * step(.3, .55, leaf) * band(r * (inner + .06), r * 1.02, q, .05 * r), ring); c.lay(on * step(.1, -.1, star(u, v, r * inner * .78)), sign)
 def convex(u, v, *shapes):
     """How far places are from the nearest of these shapes, each a list of corners against the clock that has none inwards."""
     def one(q): q = np.array(q, float); d = unit(np.roll(q, -1, 0) - q); return np.max([(u - x) * b - (v - y) * a for (x, y), (a, b) in zip(q, d)], 0)
@@ -209,7 +205,7 @@ def treads(b, x, y, turn, wide, long=3., high=1.3, z=.9, n=2, paint=None):
     for i in range(n): b.box((-.5, long * (n - i) / n), (-wide / 2, wide / 2), (-.5, z + high * (i + 1) / n), paint, at=[M], w=.2, fine=.8)
 def mat(c, x, y, r=(2.6, 2.6)):
     """Painted on the ground: black with a red border and a golden sign."""
-    d = np.maximum(np.abs(c.x - x) - r[0], np.abs(c.y - y) - r[1]); c.lay(step(.1, -.1, d), rgb(176, 42, 32)); c.lay(step(-.45, -.6, d), rgb(42, 38, 38)); q = np.hypot(c.x - x, c.y - y); c.lay(band(1.35, 1.75, q, .08), GILT); c.lay(step(.08, -.08, star(c.y - y, c.x - x, 1.05)), GILT); c.lies -= .8 * step(.2, -.1, d)
+    d = np.maximum(np.abs(c.x - x) - r[0], np.abs(c.y - y) - r[1]); c.lay(step(.1, -.1, d), rgb(176, 42, 32)); c.lay(step(-.45, -.6, d), rgb(42, 38, 38)); wheel(c, c.y - y, c.x - x, 1.85, ring=GILT, middle=None, sign=GILT, n=14); c.lies -= .8 * step(.2, -.1, d)
 
 
 # ---------------------------------------------------------------- cloth

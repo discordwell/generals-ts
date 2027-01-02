@@ -24,6 +24,9 @@ def silver(c): metal(SILVER * V(1.04, 1.07, 1.14))(c); c.col = c.col * (.9 + .16
 def star(u, v, r):
     """A plain star with five points: 1 inside, 0 outside. u to the right and v up from its middle."""
     a = (np.arctan2(u, v) * 5 / (2 * np.pi) + .5) % 1 - .5; a = np.abs(a) * 2 * np.pi / 5; x, y = np.hypot(u, v) * np.sin(a), np.hypot(u, v) * np.cos(a); k, t = np.pi / 5, r * .382; p, q = (0., r), (t * math.sin(k), t * math.cos(k)); n = V(p[1] - q[1], q[0] - p[0]) / math.dist(p, q); return step(.1, -.1, (x - p[0]) * n[0] + (y - p[1]) * n[1])
+def shielded(u, v, k=1.):
+    """How far a place is from a shield 7.2 k wide, its point down, as `shielded` of command_usa_parts.py. With a star over a short bar in it, on steel blue, it is America's sign."""
+    x, y = np.abs(u) / k, v / k; return k * np.maximum(np.maximum(x - 3.6, y - 3.9 + .35 * x ** .5), x * .8 - y * .6 - 3.1)
 def stripes(c, mask, wide=1.6, way=None):
     """Yellow and black, aslant"""
     q = (c.t + c.s if way is None else way) / wide / 2; on = step(.45, .55, np.abs(q % 1 - .5) * 2); c.lay(mask * on, GOLD); c.lay(mask * (1 - on), DARK * 1.3)

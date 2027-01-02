@@ -6,7 +6,7 @@
 # squared              small rough stones in low courses: the foot of all its walls
 # cream                the pale wall above them, full of small pits
 # barred               a window behind dark bars, which shine with it by night
-# old_sign             the round sign on the plate, worn: a thin wreath with gaps, a grey star, the plate showing through; burnt, what is left of it
+# old_sign             China's sign on the plate, worn: a wheel with teeth, a grey rhomb in a line on red, the plate showing through; burnt, what is left of it
 # showing              rows of boards that show through the cinders on a roof
 from buildings.command_china_parts import *
 import json, struct
@@ -82,10 +82,10 @@ def barred(side, at, wide, low, high, n, lit, black, colour, frame=.45):
 
 # ---------------------------------------------------------------- the plate, and what has burnt
 def old_sign(c, on, u, v, r, burnt=False):
-    """v: away from the garage; the wreath is open towards it. burnt: ragged bites from all sides, and a piece of red is left in the middle."""
-    w, a = np.hypot(u, v) / r, np.arctan2(v, u); n, mid, fine = cloud(c.P, .42, 71, 3), cloud(c.P, .8, 79, 3), cloud(c.P, 1.3, 73, 2); stays = step(.72, .54, n + .12 * (fine - .5)); leaf = (a * 25 / 2 / np.pi) % 1; out = np.abs(w - .9) / .075
-    ring = step(1.05, .8, out + .5 * (fine - .5)) * step(.5, .3, np.abs(leaf - .5 + .22 * (w - .9) / .075)) * (1 - step(.42, .26, np.abs(a + np.pi / 2) + .4 * (n - .5))) * step(.76, .58, cloud(c.P, .3, 74, 2) + .18 * (fine - .5)); c.lay(.72 * on * band(.78, 1.02, w, .04) * (.5 + .5 * stays), rgb(58, 46, 32)); c.lay(.96 * on * ring, rgb(244, 196, 40) * 1.3)
-    c.lay(on * step(.67, .61, w + .1 * (fine - .5)) * (.3 + .68 * stays), rgb(204, 28, 22) * 1.16); c.lay(.9 * on * step(.12, -.16, star(u, -v, r * .36) + .5 * (fine - .5)) * (.6 + .4 * step(.4, .52, mid)), rgb(168, 164, 152)); c.lay(.36 * on * step(1, .9, w) * step(.55, .66, mid), rgb(120, 106, 84))
+    """v: away from the garage. burnt: ragged bites from all sides, and a piece of red is left in the middle."""
+    w, a = np.hypot(u, v) / r, np.arctan2(v, u); n, mid, fine = cloud(c.P, .42, 71, 3), cloud(c.P, .8, 79, 3), cloud(c.P, 1.3, 73, 2); stays = step(.72, .54, n + .12 * (fine - .5));
+    ring = cog(w + .03 * (fine - .5), a, 24) * step(.76, .58, cloud(c.P, .3, 74, 2) + .18 * (fine - .5)); c.lay(.72 * on * band(.78, 1.02, w, .04) * (.5 + .5 * stays), rgb(58, 46, 32)); c.lay(.96 * on * ring, rgb(244, 196, 40) * 1.3)
+    c.lay(on * step(.67, .61, w + .1 * (fine - .5)) * (.3 + .68 * stays), rgb(204, 28, 22) * 1.16); c.lay(.9 * on * step(.12, -.16, rhombs(u, -v, r * .58) + .5 * (fine - .5)) * (.6 + .4 * step(.4, .52, mid)), rgb(168, 164, 152)); c.lay(.36 * on * step(1, .9, w) * step(.55, .66, mid), rgb(120, 106, 84))
     if burnt: way = np.stack([np.cos(a), np.sin(a), 0 * a], -1); edge = .2 + 1.3 * men.noise(way * 1.7 + 3, 1., 5) + .5 * (n - .5); c.lay(.94 * on * step(-.05, .12, w - edge) * step(1.5, .85, w + 1.3 * (n - .5)), SOOT * (.8 + .9 * mid)[:, None])
 def showing(c, seed=5, pitch=1.8, much=.7):
     """How much of the cinders stays, row by row: one board in three has burnt less, and the wind has swept it."""

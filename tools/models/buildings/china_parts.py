@@ -15,6 +15,7 @@
 # brink, torn_top, torn_iron             places on the broken edge of a `shell` and of `walls`, and bare iron that begins in it
 # gate                                   a tall gate of two wings of sheet steel
 # post                                   red wood on a stone foot
+# rhombs, wheel, column                    China's sign, no country's: a rhomb in a line, and it in a wheel with teeth (`cog`); for red cloths a column of them
 # lattice, star_disc                     the railing of crossed bars round a flat roof, and the sign in its middle: black, a yellow toothed ring, a small red middle
 # banner, posters, on_wall               a red board with golden ornaments, torn posters in all colours, and where such a thing hangs. Neither has writing, or a star alone on red: that is a flag
 # casts_shell                            of the unseen body: a round wall, hollow, so that the sun falls into it
@@ -158,6 +159,21 @@ def post(b, x, y, z, r=.6, paint=None, foot=True):
     """A red round post from z[0] to z[1], on a stone."""
     b.round([(0, r), (z[1] - z[0], r * .92), (z[1] - z[0], 0)], put((x, y, z[0]), UP), paint if paint is not None else lacquer(), 10, w=0)
     if foot: b.round([(-.3, r * 1.7), (.7, r * 1.5), (.7, 0)], put((x, y, z[0]), UP), FOOT * 1.1, 10, w=.12, fine=.6)
+def rhombs(u, v, r):
+    """How far a place is from a filled rhomb with one thin line round it, half as wide again as high; inside it is below 0. r: half as wide as they are."""
+    d = (np.abs(u) / 1.5 + np.abs(v) - r / 1.5) * .83; return np.minimum(np.abs(d + .065 * r) - .065 * r, d + .27 * r)
+def cog(q, a, n=18):
+    """A ring with teeth: 1 on it. q: the distance from its middle, 1 at the ends of the teeth; a: the angle"""
+    return step(.72, .74, q) * step(.03, -.03, q - .9 - .1 * step(-.25, .25, np.cos(a * n)))
+def wheel(c, u, v, r, on=1., ring=GOLD, middle=rgb(30, 28, 25), sign=GOLD, n=18):
+    """China's sign, the same on all that is China's: a filled rhomb in a thin line in a wheel with teeth. Made up, and no country's: a star on a cloth, or on red in a wreath, is a flag or a state's arms. middle: None, the ground shows through"""
+    q, a = np.hypot(u, v) / r, np.arctan2(v, u)
+    if middle is not None: c.lay(on * step(.8, .76, q), middle)
+    c.lay(on * cog(q, a, n), ring); c.lay(on * step(.05, -.05, rhombs(u, v, r * .62)), sign)
+def column(c, t, s, wide, long, colour=GOLD, n=3):
+    """China's red cloths: filled rhombs one below another and a golden foot with teeth, and no round field. t: across the cloth from its middle, s: down from its upper edge"""
+    foot = wide * .36; pitch = (long - foot) / n; c.lay(c.all * step(.06, -.06, long - s - foot * (.4 + 1.2 * np.abs(t / (wide / 4) % 1 - .5))), colour)
+    k = np.clip(np.floor(s / pitch), 0, n - 1); c.lay(c.all * step(.05, -.05, rhombs(t, (k + .53) * pitch - s, min(wide * .34, pitch * .6))), colour)
 def star_disc(b, M, r, gap=.5):
     """A round sign as on all of China's buildings: black, a broad yellow ring with teeth, in its middle a small red field with a tiny star. Its faces towards the X of M and away from it, so thick that a post goes through it unseen."""
     def face_(c):

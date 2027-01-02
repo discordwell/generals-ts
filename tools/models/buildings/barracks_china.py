@@ -112,7 +112,7 @@ def hall(b, o):
 def mast(b, o, lean):
     """The mast with the two green banners of the soldiers."""
     rest = [V(*p) for p in CLOTHS[b.state]]; top = (rest[0] + rest[4]) / 2 + (-.1, 0, .5); d = unit(rest[0] - rest[4]); foot = (lean @ (X, Y, 29, 1))[:3]; up = unit(top - foot); b.tube([foot - up, (foot + top) / 2, top + up * 1.6], [.5, .46, .38], lacquer(TIMBER * 1.5), 7); b.round([(0, .4), (.3, .75), (.9, .6), (1.1, 0)], along(top + up * 1.4, top + up * 4), GILT, 8, w=.05); b.rod(top - d * 5.2, top + d * 5.2, .32, lacquer(TIMBER * 1.5), 6)
-    def cloth_(c): green = rgb(92, 114, 52); c.lay(c.all, green, .95); blotch(c, 1.12, .88, .25, 6); d_ = np.hypot(c.t, c.s - 4.1); c.lay(step(1.78, 1.66, d_), rgb(36, 36, 28)); wreath(c, c.all, c.t, 4.1 - c.s, 1.66, rgb(36, 36, 28), GILT, GILT, inner=.66, leaves=14); c.lay(step(.45, .3, np.minimum(2.15 - np.abs(c.t), 8 - c.s)), rgb(56, 70, 34)); c.lies -= .6
+    def cloth_(c): green = rgb(92, 114, 52); c.lay(c.all, green, .95); blotch(c, 1.12, .88, .25, 6); wheel(c, c.t, 4.1 - c.s, 1.75, ring=GILT, middle=rgb(36, 36, 28), sign=GILT, n=14); c.lay(step(.45, .3, np.minimum(2.15 - np.abs(c.t), 8 - c.s)), rgb(56, 70, 34)); c.lies -= .6
     for k in (0, 4): hanging(b, {**{f'BANNERB0{k // 4 * 3 + 1 + i}': rest[k + i] for i in range(3)}, None: rest[k + 3]}, 4.4, paint=cloth_)
 
 

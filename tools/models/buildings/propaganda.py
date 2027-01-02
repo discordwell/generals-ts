@@ -2,7 +2,7 @@
 # The hall's gate is propaganda_door.py.
 from buildings.propaganda_parts import *
 from buildings.warfactory_china_parts import Eaves, covering, crossed, grimy, hips, moulding, oblong, rafters, slabs, sticks, struck, waved
-from buildings.warfactory_china_parts import wreath as sign_
+from buildings.warfactory_china_parts import seal as sign_
 from buildings.supply_china_parts import covered
 from buildings.kit import scorch as tongues
 
@@ -146,7 +146,7 @@ def stair(b):
 def flags(b):
     wood = lacquer(TIMBER); b.rod((X, Y, 39), (X, Y, 57.2), .5, wood, 8); b.box((-7.8, 7.5), (Y - .45, Y + .45), (53.5, 54.3), wood, w=.15); b.round([(0, .5), (.3, .8), (.9, .6), (1.1, 0)], put((X, Y, 56.4), UP), GILT, 10, w=.1)
     for first, rest in ((1, [(3.77, -8.18, 53.5), (3.77, -8.97, 49.05), (3.77, -10.53, 44.89), (3.77, -12.2, 40.9)]), (4, [(-4.33, -8.18, 53.5), (-4.33, -8.47, 48.99), (-4.33, -8.54, 44.55), (-4.33, -7.6, 40.2)])):
-        (functools.partial(tattered, seed=first + (b.state == 'ruin'), least=.72) if b.hurt else hanging)(b, {f'BANNERE0{first + i}': p for i, p in enumerate(rest[:-1])} | {None: rest[-1]}, 6.3, (1, 0), cloth(CLOTH_RED * (1 - .18 * b.hurt), 6.3, 13.4, big=.42, burnt={'whole': 0, 'damaged': .3, 'ruin': .55}[b.state] * (1 if first == 1 else .6)))
+        (functools.partial(tattered, seed=first + (b.state == 'ruin'), least=.72) if b.hurt else hanging)(b, {f'BANNERE0{first + i}': p for i, p in enumerate(rest[:-1])} | {None: rest[-1]}, 6.3, (1, 0), cloth(CLOTH_RED * (1 - .18 * b.hurt), 6.3, 13.4, sign='column', burnt={'whole': 0, 'damaged': .3, 'ruin': .55}[b.state] * (1 if first == 1 else .6)))
 
 # ---------------------------------------------------------------- the hall and the way between both
 def gateway(plan, y0, y1):

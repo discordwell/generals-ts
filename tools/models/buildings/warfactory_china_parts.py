@@ -1,4 +1,4 @@
-# What China's war factory has beside china_parts.py, for other buildings too: curved roofs over any outline, boards, corrugated sheet, a round sign in a wreath.
+# What China's war factory has beside china_parts.py, for other buildings too: curved roofs over any outline, boards, corrugated sheet, a round sign.
 #
 # oblong                       the plan of a hall with eight sides, longer than wide
 # Eaves                        the form of a curved roof from one outline up to a smaller one, whose corners rise: `at` says where each of its places lies
@@ -9,7 +9,7 @@
 # struck, torn_away, rafters   the sides of a roof that these holes touch; the holes themselves, along the ends of its boards; what of its beams one sees in them
 # lying                        a round piece of a chimney that lies on the ground
 # boarded, waved, lines        paint: boards that run down a slope, corrugated sheet, painted lines round a field
-# emblem, wreath               paint: a black star in a toothed ring; a red disc with a star in a golden wreath with a dark line round each leaf
+# emblem, seal                 paint: a black star in a toothed ring; China's sign on the ground, a golden wheel with teeth, a pale rhomb in a line on red
 # hatch                        paint: slanting stripes
 # slabs, ticks, oil            paint: a worn yard of plates of unlike size and tone; rows of short strokes along a line; where something has leaked
 # veil, leaning                snow as a soft veil drawn out in one direction, through which one still sees what is painted there
@@ -48,10 +48,9 @@ def along_(paint, t, s):
 def emblem(c, u, v, r, colour=rgb(25, 24, 23), on=1.):
     """A black star in a ring with teeth, as it is sprayed on sheet"""
     q, a = np.hypot(u, v), np.arctan2(v, u); tooth = .9 + .1 * step(-.3, .3, np.cos(a * 20)); k = on * np.maximum(step(tooth * r + .1, tooth * r - .1, q) * step(.74 * r - .1, .74 * r + .1, q), step(.1, -.1, star(u, v, r * .64))); c.lay(.96 * k, colour); c.lies -= .55 * k
-def wreath(c, u, v, r, on=1., n=26, small=.52, pale=rgb(255, 248, 232) * 1.05, gold=rgb(252, 208, 44) * 1.05):
-    """A pale star on a red disc, round it leaves of gold, each with a dark line. small: the star's radius, of the sign's"""
-    q, a = np.hypot(u, v), np.arctan2(v, u); w = (q / r - .865) / .135; t = np.abs((a * n / 2 / np.pi + .22 * np.sign(u) * w) % 1 - .5) * 2; leaf = np.maximum(np.abs(w), t * .98); dark = rgb(50, 38, 30); far = star(u, v, r * small)
-    c.lay(on * step(r * 1.05, r * 1.01, q), dark, .8); c.lay(on * step(.98, .72, (np.abs(w) ** 2.6 + t ** 2.6) ** (1 / 2.6)), gold); c.lay(on * step(r * .735, r * .71, q), rgb(222, 38, 28) * 1.05); c.lay(on * step(.42, .2, far), rgb(96, 24, 22)); c.lay(on * step(.1, -.14, far), pale)
+def seal(c, u, v, r, on=1., pale=rgb(255, 248, 232) * 1.05, gold=rgb(252, 208, 44) * 1.05):
+    """China's sign as it lies on the ground: a golden wheel with teeth and a dark line round it, a pale rhomb in a line on red"""
+    q, a = np.hypot(u, v) / r, np.arctan2(v, u); far = rhombs(u, v, r * .6); c.lay(on * step(1.05, 1.01, q), rgb(50, 38, 30), .8); c.lay(on * cog(q, a, 26), gold); c.lay(on * step(.735, .71, q), rgb(222, 38, 28) * 1.05); c.lay(on * step(.42, .2, far), rgb(96, 24, 22)); c.lay(on * step(.1, -.14, far), pale)
 def hatch(c, on, pitch=3.4, colour=rgb(118, 46, 34)): c.lay(.92 * on * step(.4, .54, np.abs(((c.x + c.y) / pitch) % 1 - .5) * 2) * (.7 + .3 * step(.36, .5, cloud(c.P, .5, 19, 2))), colour)
 def slabs(c, base, size=(17, 15), seed=3, wear=V(.05, .9, 1)):
     """A yard as old as the works: plates of unlike size and tone, pale scratches and dirt drawn out in one direction (`wear`: so much stretched along x, y, z), chipped corners. Out: how near the next joint is."""

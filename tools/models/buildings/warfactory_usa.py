@@ -24,8 +24,8 @@ def driven(c):
     """What tanks have left before the gate: three ways out of it, none quite straight"""
     for y, turn, much, half, wide, seed in ((0, .004, .85, 7, 3.9, 1), (1.6, -.022, .6, 6.6, 3.7, 2), (-2.6, .03, .5, 5, 2.4, 3)): treads(c, c.y - MID - y - turn * (c.x - 38) ** 2, c.x, much * (c.x > 37) * (np.abs(c.y - MID) < 15.5), half, wide, seed)
 def ramp(c):
-    """Before the gate: pale concrete with our own star on it, yellow and black at its sides"""
-    concrete(rgb(186, 176, 152), (16, 15.4), seed=8)(c); u, v = c.y - MID, c.x - 46; r = np.hypot(u, v); stripes(c, step(13.7, 13.9, np.abs(u)), 1.7); wear = .62 + .3 * step(.62, .4, cloud(c.P, .3, 5, 2)); c.lay(.85 * step(6.1, 5.9, r), rgb(74, 78, 74)); c.lay(wear * band(5.2, 5.8, r, .1), PAINT); c.lay(wear * star(u, v, 4.9), PAINT); driven(c); oil(c, [(45, MID + 2, 2.6), (41, MID - 5, 1.8)], .4); veil(c, drifts(c, .1, 1.2, 3, .08))
+    """Before the gate: pale concrete with America's sign on it, a star over a bar on a shield, yellow and black at its sides"""
+    concrete(rgb(186, 176, 152), (16, 15.4), seed=8)(c); u, v = c.y - MID, c.x - 46; r = np.hypot(u, v); stripes(c, step(13.7, 13.9, np.abs(u)), 1.7); wear = .62 + .3 * step(.62, .4, cloud(c.P, .3, 5, 2)); d = shielded(u, v - .5, 1.6); c.lay(.85 * step(.1, -.1, d), rgb(62, 88, 120)); c.lay(wear * band(-.95, -.3, d, .1), PAINT); c.lay(wear * star(u, v - 1.9, 3.5), PAINT); c.lay(wear * step(.1, -.1, np.maximum(np.abs(u) - 2.1, np.abs(v + 2.6) - .5)), PAINT); driven(c); oil(c, [(45, MID + 2, 2.6), (41, MID - 5, 1.8)], .4); veil(c, drifts(c, .1, 1.2, 3, .08))
 def padfloor(c):
     """Where vehicles are mended: white paint, red and white at both sides, a yellow field in the middle; rubber where their tracks stand, oil between them, scratches"""
     concrete(rgb(218, 210, 184), (17.4, 30), seed=4)(c); y = c.y - 16.2; q = (c.x + np.abs(y)) / 3.4; side = step(11.9, 12.1, np.abs(y)) * step(14.4, 14.2, np.abs(y)); on = step(.45, .55, np.abs(q % 1 - .5) * 2); c.lay(side * on, rgb(184, 74, 42)); c.lay(side * (1 - on), PAINT)
@@ -176,13 +176,13 @@ def debris(b):
         fallen(b, (2, 8.5, 1.6), 16, 10, ('x', 20), ('y', 5), ('z', 20)); fallen(b, (32, 4, 1.2), 9, 8, ('x', 175), ('z', 50)); fallen(b, (-34, -61, 2), 13, 8, ('x', 50), ('z', -4)); fallen(b, (18, 31, 1.4), 9, 7, ('x', -20), ('z', 70)); fallen(b, (0, -16, 8), 16, 9, ('y', 24), ('x', 15), ('z', -10)); sink = FOLDS['ruin']['hall'][0]; b.bent([(x, y, z - sink(V(x, y, z)[None])[0]) for x, y, z in ((-8, -11, 27), (9, -8, 27), (-15, MID + 9, 36), (26, MID - 10, 35), (-19, -51, 27), (19, -3, 10))] + [(4, 32, 14), (9, 33, 8)], 2, 3)
 
 def make(state='whole'):
-    b = Building(boards, state, HIDDEN[state].split(), pages=2); hurt, ruin = b.hurt, state == 'ruin'; fires = [(x, y, z, r * (.8 if ruin else 1)) for x, y, z, r in FIRES.get(state, [])]; b.soot = [(x, y, z, 1.5 * r) for x, y, z, r in fires]; b.wiring = dict(colour=rgb(176, 178, 172) * (.3 if ruin else .5 if hurt else .9))
+    b = Building(boards, state, HIDDEN[state].split(), pages=2); hurt, ruin = b.hurt, state == 'ruin'; fires = [(x, y, z, r * (.62 if ruin else 1)) for x, y, z, r in FIRES.get(state, [])]; b.soot = [(x, y, z, 1.5 * r) for x, y, z, r in fires]; b.wiring = dict(colour=rgb(176, 178, 172) * (.3 if ruin else .5 if hurt else .9))
     b.look |= {'whole': dict(bright=.92), 'damaged': dict(bright=.9, dusty=.25), 'ruin': dict(bright=.86, dusty=.1)}[state]; yard(b); pad(b); footing(b)
     for part in (('hall', (hall, annex)), ('power', (power,))):
         first = len(b.pieces); [f(b) for f in part[1]]
         if hurt: sink, creases = FOLDS[state][part[0]]; broken(b, first, sink, [(x, y, z - (sink(V(x, y, z)[None])[0] if sink else 0), r) for x, y, z, r in WOUNDS[state][part[0]]], rough=None, creases=creases, rim=.3 if ruin else .6)
     winter(b, 0); chimneys(b); [ventilator(b, name, *q) for name, q in FANS[state].items()]; hurt and debris(b)
-    if hurt: burnt(b, 0, fires, (V(.96, .98, 1.), .5, .95, .5) if ruin else (V(1, 1, 1), .2, 1., .2), shots=.8 if ruin else .35); b.soot = []      # the soot of the toolbox is a soft grey cloud: this one is black
+    if hurt: burnt(b, 0, fires, (V(.96, .98, 1.), .4, .79, .5) if ruin else (V(1, 1, 1), .2, 1., .2), shots=.8 if ruin else .35); b.soot = []      # the soot of the toolbox is a soft grey cloud: this one is black
     # The simple bodies that throw the shadow
     y0, y1 = MID - 26.8, MID + 26.8
     for x0, x1, low in ((-33.6, 38, 0),) if not ruin else ((-33.6, -16, 11), (-16, 16, 15), (16, 36, 7)):
