@@ -223,10 +223,12 @@ def helmet(carry, seconds=4.6):
     m = waiting(carry, seconds); c = CARRY[carry]; o = (0, 0, 0); push = row(m, (0, 0), (1.3, 0), (1.5, 1), (1.72, .1), (1.95, .9), (2.3, 0), (seconds, 0))[:, 0]
     at = np.stack([1.15 - .18 * push, .95 - .1 * push, 1.45 + .12 * push], -1); m.add('look.turn', row(m, (0, o), (.3, o), (1.1, (3, 15, 4)), (2.3, (3, 13, 4)), (3.2, (12, -1, 0)), (4., (4, 0, 0)), (seconds, o)) + np.stack([0 * push, 5 * push, -2 * push], -1)).add('back.turn', row(m, (0, o), (.3, o), (1.2, (3, 3, 0)), (2.5, (2, 2, 0)), (3.4, o), (seconds, o)))
     free = Loose('chest', (2.1, 2.3, .6)); held_still(m, left=((.25, .7, free, (.3, .4, 0)), (.65, 1.2, Hold('head', at, (-.25, -.75, .6), (-.85, .1, -.35)), (.3, .2, 0)), (2.45, 2.9, free), (2.85, 3.5, c['left'], (.3, .3, 0)))); return m.key('fist_l', (0, None), (.3, None), (1.0, .35), (2.5, .35), (3.3, None), (seconds, None)).key('index_l', (0, None), (.3, None), (1.0, .2), (2.5, .2), (3.3, None), (seconds, None))
-def hurt(carry, seconds=.5):
-    """A blow that does not fell him."""
-    m = begin(seconds, carry); c = CARRY[carry]; m.feet((c['feet'][0],), (c['feet'][1],)); a = knock(m.t, 0, 1.9, .55) * soft((seconds - m.t) / .15); b = knock(m.t, .03, 1.6, .6) * soft((seconds - m.t) / .15)
-    m.add('back.turn', np.stack([-15 * a, -11 * a, 6 * a], -1)).add('hips.place', np.stack([-.3 * b, -.1 * b, -.3 * b], -1)).add('hips.turn', np.stack([-5 * b, 3 * b, 0 * b], -1)).add('look.turn', np.stack([10 * b, 14 * b, -6 * b], -1)).add('shoulder_l', np.stack([12 * a, 8 * a], -1)).add('shoulder_r', np.stack([8 * a, -8 * a], -1)); return held_still(m)
+def hurt(carry, seconds=.5, dips=None, jumps=.2, much=1.):
+    """A blow that does not fell him, and one sees it from where one plays: in the first two pictures chest and head are thrown back and the shoulder that is hit is turned away, what he carries jumps and sinks, the foot behind him catches him, and by the end he stands as he stood. dips: degrees that the mouth of a gun sinks, less for what lies on his shoulder or is as long as a lance; jumps: how far it leaves the place where he has it; much: how large all of it is."""
+    dips = (12. if carry in BIG or carry == 'spray' else 34.) if dips is None else dips; m = begin(seconds, carry); c = CARRY[carry]; t = m.t; (lx, ly, la), (rx, ry, ra) = c['feet']; ends = soft((seconds - t) / .15); k = snap(t, 0, .034, .05, .24) * ends * much; a = snap(t, 0, .06, .07, .28) * ends * much; b = snap(t, 0, .10, .05, .28) * ends * much
+    m.feet(((lx, ly, la),), ((rx, ry, ra), (-.03, .13, min(lx, rx) - .75 * much, ry - .1, ra - 8, .5), (.27, seconds - .03, rx, ry, ra, .35)), dict(l=[(0, 0)], r=[(0, 0)]))
+    m.add('back.turn', rows(24 * a, -17 * a, -5 * a)).add('hips.place', rows(-1.05 * b, .10 * b, -.34 * b)).add('hips.turn', rows(7 * b, -4 * a, 0)).add('look.turn', rows(12 * k, -20 * k + 16 * snap(t, .08, .08, .06, .20) * ends, -10 * k)).add('shoulder_l', rows(14 * k, -12 * k)).add('shoulder_r', rows(12 * k, 8 * k)); held_still(m); h = c['weapon']
+    return m if h is None or h.space != 'chest' else m.hold('weapon', moved(h, rows(0, 0, jumps * np.sin(np.pi * np.clip((t - .01) / .26, 0, 1)) * much), turn(0, dips * a, 0)))
 
 # ---------------------------------------------------------------- the rifle. Its space: x to the mouth, z up, 0 in the grip
 def carried(name, lie, ease, ease_feet, weapon, left, right, rest, aim, aim_feet, eye, run, walk=None, **more):
@@ -730,6 +732,7 @@ SETS['lotus'] = __import__('moves_lotus').hers(ALL)          # China's heroine: 
 SETS = __import__('moves_bomber').mended(SETS)          # the terrorist's charge
 SETS = __import__('moves_march').mended(SETS)          # on parade, and who gives himself up
 SETS = __import__('moves_folk').mended(SETS)          # who is in no army: the people of the maps, the angry mob, partisans, who burns or dies of poison
+SETS = __import__('moves_four').red_guard(SETS)          # the Red Guard with his bayonet up
 SETS = __import__('moves_hat').mended(SETS)          # two of China's soldiers: who holds his hat on, and who has too large a helmet
 LIKE |= {c: c.split('_')[0] for c in SETS if c.endswith(('_hat', '_helmet', '_goose'))}
 SETS = __import__('moves_usa_traits').mended(SETS)          # America's: who steers on without a car, who throws like a pitcher, who sits on his helmet
@@ -739,5 +742,6 @@ LIKE |= {'rifle_night': 'rifle', 'tube_night': 'tube'}
 SETS = __import__('moves_shoulder').mended(SETS)          # the Ranger, who waits with his rifle on his shoulder, by day and by night
 LIKE |= {'shoulder': 'rifle', 'shoulder_night': 'rifle', 'shoulder_pitch': 'rifle'}
 SETS['rifle_upright'] = {n: SETS['rifle'][n] for n in ('stand', 'look_about', 'helmet', 'raise', 'lower', 'hurt')}
+for name in ('moves_four', 'moves_gla_rebels', 'moves_gla_trades', 'moves_china_more', 'moves_usa_more'): MORE = __import__(name); SETS = MORE.mended(SETS); LIKE |= MORE.AS          # each maker's own, in a file of his own
 FALLS = 'die_', 'crash'
 MOVES = {f'{c}/{n}': (lambda f=f, c=c, lies=lies_low if n.startswith(FALLS) else lambda m: m: lies(f(LIKE.get(c, c)))) for c, fs in SETS.items() for n, f in fs.items()}

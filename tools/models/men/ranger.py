@@ -3,6 +3,7 @@ from body import *
 from weapons import carbine
 import finds
 import rank_finds
+import usa_ideas
 from rank_finds import from_
 
 REPLACES, CARRIES = 'airngr_skn, airngr_f_skn', 'shoulder'
@@ -10,8 +11,10 @@ SHADED = 'rifle'          # his shade is traced with the rifle before him: he ru
 TRAITS = {
     'c': finds.Trait(12, 'ace', 'the ace of spades taped to his helmet', finds.ace, 'i:1'), 'd': finds.Trait(14, 'photograph', 'a photograph under the band of his helmet', finds.photograph, 'i:1'), 'e': finds.Trait(13, 'shades', 'sunglasses pushed up at the back of his helmet', finds.pushed_up, 'i:1'),
     'f': (finds.Trait(12, 'belt', 'a tin mug', finds.mug), finds.Trait(10, 'belt', "a pitcher's old glove", finds.glove)), 'g': finds.Trait(10, 'sleeves', 'one pushed up to the shoulder, one let down below the elbow', finds.unlike_sleeves), 'h': finds.Trait(11, 'book', 'a paperback in the pocket on his thigh', finds.paperback),
-    'i': finds.Trait(25, 'head', 'a soft hat', finds.soft_hat), 'j': finds.Trait(30, 'bear', 'a small stuffed bear strapped to his pack', finds.bear), 'k': finds.Trait(3, 'goggles', 'dark goggles before his eyes', lambda m: m.goggles()), 'm': finds.Trait(25, 'socks', 'two socks that are not a pair, hung at his belt to dry', finds.socks)}
-BRINGS = {'f:2': 'shoulder_pitch'}          # who has the glove throws like a pitcher
+    'i': finds.Trait(25, 'head', 'a soft hat', finds.soft_hat), 'j': finds.Trait(30, 'bear', 'a small stuffed bear strapped to his pack', finds.bear), 'k': finds.Trait(3, 'goggles', 'dark goggles before his eyes', lambda m: m.goggles()), 'm': finds.Trait(25, 'socks', 'two socks that are not a pair, hung at his belt to dry', finds.socks),
+    'n': finds.Trait(9, 'footbag', 'a small ball that he keeps in the air with boot and knee while he waits', usa_ideas.little_ball), 'o': finds.Trait(8, 'notices', 'a watch on his wrist; he notices who looks at him from near by', usa_ideas.watch)}
+if usa_ideas.told('housed'): TRAITS['j'] = (TRAITS['j'], finds.Trait(5, 'bear', 'a pie for the road', usa_ideas.pie))          # both lie on his pack
+BRINGS = {'f:2': 'shoulder_pitch', 'n:1': 'shoulder_ball', 'o:1': 'shoulder_notice'}          # who has the glove throws like a pitcher
 BY_NIGHT = {'l:1': 'shoulder_night', 'l:3': 'shoulder_night'}          # who has tubes on his helmet folds them down (moves_night.py): models/traits.json5 says so, and who goes without
 EARNED = {
     'x:1': from_('veteran', 'neckerchief', 'a cream cloth knotted behind his neck', rank_finds.neckerchief),
@@ -19,7 +22,7 @@ EARNED = {
     'u:1': from_('elite', 'heart', 'a red heart sewn on each sleeve', rank_finds.hearts),
     'r:1': from_('heroic', 'heroic', 'a long broad scarf', rank_finds.silk, 1 / 2),
     'r:2': from_('heroic', 'heroic', 'a sunflower', rank_finds.sunflower, 1 / 2)}
-CHOICES = rank_finds.words(EARNED, finds.words(TRAITS, {'a': ('face', 'fair, a shadow of a beard', 'older, a broad chin', 'black', 'brown, a moustache', 'young, red hair'), 'b': ('gear', 'a radio on his back', 'a small bag for water'), 'g': ('sleeves', 'rolled up to the elbow'), 'i': ('head', 'a helmet'), 'l': ('night vision', 'two tubes', 'the bracket alone', 'one tube')}))
+CHOICES = rank_finds.words(EARNED, {**rank_finds.HEALED, **(finds.words(TRAITS, {'a': ('face', 'fair, a shadow of a beard', 'older, a broad chin', 'black', 'brown, a moustache', 'young, red hair'), 'b': ('gear', 'a radio on his back', 'a small bag for water'), 'g': ('sleeves', 'rolled up to the elbow'), 'i': ('head', 'a helmet'), 'l': ('night vision', 'two tubes', 'the bracket alone', 'one tube')}))})
 
 # skin, hair, and the numbers of his head; every thing of his sits right on each
 FACES = ((rgb(212, 160, 122), rgb(92, 72, 52), dict(beard=.4)), (rgb(206, 150, 112), rgb(112, 100, 88), dict(beard=.3, jaw=1.08, mood=-.3)), (rgb(128, 86, 62), rgb(40, 34, 32), dict(beard=.15, jaw=1.02)), (rgb(184, 126, 86), rgb(44, 36, 34), dict(beard=.3, jaw=.97, mood=.2, lip=True)), (rgb(218, 164, 130), rgb(168, 92, 48), dict(beard=.05, jaw=.93, mood=.35)))
@@ -50,5 +53,5 @@ def make():
     def flat(c): c.lay(c.all, CLEAR, .9, team=True); c.open = .6; drape(c, .03, 1.1, (1, 1, .6), 12); seam(c, edge_of(c) - .14, .03, .03, .12)          # what lies on his back is of the vest's cloth: no dark patch in it
     m.only = 'b:1'; B = solid('pack'); m.add('radio', pillow((-1.2, 0, 10.5), (0, -1, 0), (0, 0, 1), (-1, 0, 0), 1.1, 1.3, .6, .12, wall=.7), B, flat, loop=False, flat=2.5); m.add('aerial', pipe([(-1.5, .42, 11.0), (-1.55, .44, 12.2), (-1.7, .46, 13.4)], [.05, .035, .025], 4), B, plain(L['gun'] * .8, .7), fine=.4)
     m.only = 'b:2'; m.add('water', pillow((-1.2, 0, 10.55), (0, -1, 0), (0, 0, 1), (-1, 0, 0), 1.1, 1.9, .42, .2, rows=2, bulge=.1, wall=.5), B, flat, loop=False, flat=1.6)
-    m.only = None; carbine(m); finds.wear(m, TRAITS); rank_finds.wear(m, EARNED); return m
+    m.only = None; carbine(m); finds.wear(m, TRAITS); rank_finds.wear(m, EARNED); rank_finds.healed(m, arm='forearm1', arm_at=(4.65, 5.3), head=dict(front=(.70, 13.50), tall=.22)); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('helmet', 1, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

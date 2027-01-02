@@ -2,6 +2,7 @@
 from gla_rockets_parts import *
 import gla_finds as gla
 from gla_finds import with_
+import rank_finds
 
 REPLACES, CARRIES = 'uismsd_skn', 'stinger'
 
@@ -21,7 +22,7 @@ WEARS = dict([('s', ('waistcoat', [(1, 'a waistcoat of steel blue', with_(waistc
     ('h', ('hat', [(1, 'a cloth wound round his head', wound), (2, 'a dark cloth over his face', with_(wound, True)), (3, 'a cloth tied behind', on_neck(gla.tied_behind)), (4, 'a woollen hat', on_neck(gla.woollen_hat)), (5, 'a checked cloth tied behind', lambda m: (gla.checked_cloth(m, scarf=False), gla.small_scarf(m, m.look['scarf'])))          # no cap: its peak lies in the sight when he shoots
         ])),
     ('p', ('trousers', [(1, 'black trousers', with_(legs, DARK)), (2, 'jeans', with_(legs, gla.JEANS)), (3, 'olive ones', with_(legs, gla.OLIVE)), (4, 'grey ones', with_(legs, gla.GREYISH))]))])
-CHOICES = gla.words(WEARS)
+CHOICES = {**rank_finds.HEALED, **(gla.words(WEARS))}
 
 def make():
     m = Man(cloth=(rgb(28, 28, 36), rgb(38, 38, 48), rgb(22, 22, 29)), web=rgb(82, 66, 49), vest=rgb(104, 126, 162), canvas=rgb(92, 62, 40), leather=rgb(186, 168, 134), lace=rgb(90, 72, 54), sole=rgb(50, 46, 42), skin=rgb(182, 130, 92), hair=rgb(74, 58, 46), iron=rgb(58, 59, 62), glove=ARMY, palm=ARMY * .84, scarf=(rgb(40, 40, 49), rgb(52, 52, 62), rgb(32, 32, 39)), tube=rgb(118, 124, 132))
@@ -33,5 +34,5 @@ def make():
         p.paint = army
     quiver(m, L['canvas'] * .85); m.pouch('side', (-.05, 2, 8.75), .8, .9, .34, colour=L['web'], both=True)
     m.sleeves(until=4.95, army=False, loose=1.04); bands(m.forearms(4.3))
-    missile_launcher(m); gla.dress(m, {k: w for k, w in WEARS.items() if k != 's'}); gla.lighter(m, CARRIES, 4900); return m
+    missile_launcher(m); gla.dress(m, {k: w for k, w in WEARS.items() if k != 's'}); gla.lighter(m, CARRIES, 4900); rank_finds.healed(m, arm=None, head=None, leg=[p.name for p in m.parts if p.name.startswith('trouser')]); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('reload', .6, 30), ('reload', 1.0, 60)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

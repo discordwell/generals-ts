@@ -1,7 +1,8 @@
 # A soldier who dies of the common poison, which is green.
-from dying_parts import HEADS, gas_man
+from dying_parts import HEADS, gas_man, SHINES as SHINING
 
 REPLACES, CARRIES = 'citoxdth_skn', 'gas'
+SHINES = SHINING['green']
 CHOICES = HEADS
 
 def make(): return gas_man('green')

@@ -1,7 +1,8 @@
 # A soldier who dies of the violet poison of General Thrax.
-from dying_parts import HEADS, gas_man
+from dying_parts import HEADS, gas_man, SHINES as SHINING
 
 REPLACES, CARRIES = 'citoxdth_sknp', 'gas'
+SHINES = SHINING['violet']
 CHOICES = HEADS
 
 def make(): return gas_man('violet')

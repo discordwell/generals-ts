@@ -20,10 +20,12 @@ EARNED = {
     't:1': from_('elite', 'pins', 'the rings of his grenades on a chain round his neck', rank_finds.pins),
     'u:1': from_('elite', 'arm-rounds', 'cartridges round both arms', rank_finds.arm_rounds),
     'r:1': from_('heroic', 'heroic', 'a helmet of the other side and a hub cap as guards on his shoulders', rank_finds.guards)}
-CHOICES = rank_finds.words(EARNED, gla.words(WEARS))
+CHOICES = rank_finds.words(EARNED, {**rank_finds.HEALED, **(gla.words(WEARS))})
+
+BRINGS = {f"f:{str(n).split('/')[0]}": 'rifle_upright' for n, *_ in WEARS['f'][1]}          # whatever he has on his feet, he stands upright
 
 # The owner, 2027-01-01: the army's colour a little stronger from the usual camera than on the game's man.
 def make():
     m = Man(cloth=(rgb(34, 33, 38), rgb(48, 46, 50), rgb(26, 25, 30)), skin=rgb(186, 130, 88), hair=rgb(66, 52, 42), wood=rgb(112, 122, 130), gun=rgb(136, 150, 162), scarf=(rgb(178, 168, 142), rgb(200, 192, 168), rgb(96, 88, 78)))
-    gla.bare_hands(m); kalashnikov(m); longer(m, 1.7, 2.); gla.dress(m, WEARS); gla.straps(m); gla.sash(m); m.pouch('side', (-.05, 2, 9.0), .8, .9, .34, colour=rgb(140, 120, 84)); gla.lighter(m, CARRIES, 3380); rank_finds.wear(m, EARNED); return m
+    gla.bare_hands(m); kalashnikov(m); longer(m, 1.7, 2.); gla.dress(m, WEARS); gla.straps(m); gla.sash(m); m.pouch('side', (-.05, 2, 9.0), .8, .9, .34, colour=rgb(140, 120, 84)); gla.lighter(m, CARRIES, 3380); rank_finds.wear(m, EARNED); rank_finds.healed(m, arm='palm', arm_at=(6.25, 6.8), arm_bones=solid('hand_l'), leg=[p.name for p in m.parts if p.name.startswith('trouser')]); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('look_about', 1, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

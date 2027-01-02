@@ -120,6 +120,7 @@ def find_cloth(pieces):
         k, p = max(((over(p), p) for p in pieces if not p.stiff and not p.cloth), key=lambda x: x[0], default=(0, None))
         if k < .5: break
         p.cloth = True
+def lined(p, q): return p.part.name.removesuffix('-lining') == q.part.name.removesuffix('-lining')          # a cloth and its own lining, which hangs on the legs
 def clashing(p, q): return bool(p.only and q.only and p.only != q.only and p.only[:2] == q.only[:2])          # two choices of one thing
 
 def brings_of(who):
@@ -253,6 +254,7 @@ def clashes(man, moves, name):
             _, i, v, (p, s_, k, d) = best; out.append(Fault(name, i, (q[-1] - q[0] + 1) / RATE, d, words(p, s_), X[i, k], [man.pieces[j] for j in (p, s_) if j is not None], v, moves.all[name]['round'], pair))
     for S, (F, N, d, w) in man.depths(R, T, X):
         e = d - man.rest[S][N]; a = man.piece[N]; index = [man.pieces.index(p) for p in S.pieces]
+        own = np.array([[lined(man.pieces[i], p) for p in S.pieces] for i in range(len(man.pieces))]); own = own[a, w]; e, N, F, w, a = e[~own], N[~own], F[~own], w[~own], a[~own]
         for i in np.unique(a):
             p = man.pieces[i]; on = np.nonzero(a == i)[0]
             for b in {p.limb, S.limb} & set(gone): on = on[~gone[b][F[on]]]

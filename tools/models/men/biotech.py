@@ -1,10 +1,11 @@
 # The American who cleans poison away: a closed orange suit with a hood and a large clear pane, trouser legs over pale yellow rubber boots, rubber gloves, a tank on his back with the danger sign on it, and from it a hose to the long silver lance that he sprays with.
 from usa_crew_parts import *
 import finds
+import rank_finds
 
 REPLACES, CARRIES = 'aitech_skn', carries('spray', 'hip')
 TRAITS = {'c': finds.Trait(11, 'tape', 'silver tape over two tears in his suit', finds.taped), 'd': finds.Trait(25, 'duck', 'a small rubber duck on his harness', finds.duck)}
-CHOICES = finds.words(TRAITS, {'a': ('head', 'a man', 'another, unshaven, with a broad chin', 'a woman, black')})
+CHOICES = {**rank_finds.HEALED, **(finds.words(TRAITS, {'a': ('head', 'a man', 'another, unshaven, with a broad chin', 'a woman, black')}))}
 
 def make():
     m = Man(cloth=(rgb(222, 122, 30), rgb(232, 138, 44), rgb(204, 106, 24)), web=rgb(198, 106, 30), pad=rgb(222, 122, 32), leather=rgb(64, 68, 68), sole=rgb(44, 46, 46), glove=rgb(62, 68, 68), palm=rgb(50, 55, 55), rubber=rgb(58, 62, 62), strap=rgb(70, 74, 74))
@@ -18,5 +19,5 @@ def make():
     m.only = 'a:1'; pane(m, 'pane1', beard=.2)
     m.only = 'a:2'; pane(m, 'pane2', beard=.4, jaw=1.06)
     m.only = 'a:3'; pane(m, 'pane3', beard=0., jaw=.90, skin=rgb(140, 96, 70))
-    finds.wear(m, TRAITS); return m
+    finds.wear(m, TRAITS); rank_finds.healed(m, **rank_finds.HAND, head=None); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', 1.1, 30), ('fire', 3.3, 30), ('look_about', 3.6, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

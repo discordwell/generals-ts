@@ -79,10 +79,11 @@ def torn(m):
     N = m.part('trunk').net; low = int(N[..., 2].mean(1).argmin()); N[low, ::2, 2] -= .22; N[low, 1::2, 2] += .12
 
 # ---------------------------------------------------------------- poison
-# Each poison has its own colour, as in the game: green, blue, violet. It is a sign that one reads from afar: get out of there. So it is clear and brighter than sand or asphalt, about half way from the game's own, which shines like a lamp, to a wet coat; and by night it
-# is no lamp either.
+# Each poison has its own colour, as in the game: green, blue, violet. It is a sign that one reads from afar: get out of there. So it is as bright as the game's own, by night more than by day (the owner's film, 2027-01-02: half way there
+# nobody found them): SHINES says how much of his own colour shines by night, and how much of that by day. Mouth, eyes and folds stay dark in it, so one still sees a man in his clothes.
+SHINES = dict(green=(.20, .25), blue=(.35, .25), violet=(.35, .25))
 #             in the folds        the coat itself     where light falls    where it lies thick
-POISON = dict(green=(rgb(17, 60, 4), rgb(46, 118, 12), rgb(74, 150, 24), rgb(132, 176, 66)), blue=(rgb(4, 42, 66), rgb(18, 92, 122), rgb(40, 124, 152), rgb(106, 162, 176)), violet=(rgb(74, 10, 92), rgb(140, 38, 152), rgb(168, 66, 174), rgb(190, 128, 188)))
+POISON = dict(green=(rgb(14, 66, 0), rgb(56, 142, 6), rgb(88, 184, 12), rgb(172, 222, 48)), blue=(rgb(6, 34, 140), rgb(12, 116, 208), rgb(38, 176, 246), rgb(132, 220, 252)), violet=(rgb(80, 0, 108), rgb(150, 14, 178), rgb(188, 30, 214), rgb(224, 108, 236)))
 FORM, LIGHT = dict(green=.6, blue=.6, violet=.6), .5          # FORM: how much darker than the rest are his legs and what is turned away from the light. LIGHT: how much of its own colour it keeps in the shade
 PACK = ('pack', 'pack-back', 'wall', 'loop', 'box')
 def poisoned(m, colour):
@@ -93,7 +94,7 @@ def poisoned(m, colour):
         v = np.clip(c.col @ V(.3, .59, .11), 0, 1); up = (c.z - 13.2) / 1.2 if head else c.N[..., 2] * (.5 if arm else 1); high = step(6.5, 13.5, c.z); Q = c.P[..., [0, 2, 1]] if arm else c.P          # what runs down runs along a sleeve
         pool = step(.47 - .09 * high, .64 - .09 * high, cloud(c.P * V(1, 1, .42), .62, 41, 2) + .10 * up); crown = step(13.2, 14.3, c.z) * head; n = .62 * noise(Q * V(1, 1, .16), 1.55, 77) + .38 * noise(Q * V(1, 1, .22), 3.1, 78); light_, dark_ = step(.52, .66, n), step(.46, .30, n)          # it has run down over everything in streaks, over hem, trousers and boots: so nobody takes it for the colour of his clothes
         away = {'trouser': .7 * step(-.1, -.9, c.N[..., 1]), 'sleeve': .55 + .8 * step(.1, -.8, c.N[..., 2]) + .4 * step(3.4, 5.4, c.y), 'trunk': .25 + step(.55, .95, np.abs(c.N[..., 1])) * band(7.6, 11.5, c.z, .5), 'neck': .8}.get(name, 0.)
-        k = (.06 + .74 * v if head else .20 + .44 * v) + .16 * pool + (.30 * light_ - .24 * dark_) * (.35 if head else 1) + .12 * step(-.1, .9, up) + (.16 + .03 * form) * crown + .08 * form * step(11.3, 12.1, c.z) * step(.3, .8, c.N[..., 2]) * (name in ('trunk', 'sleeve')) - .13 * form * away
+        k = (.06 + .74 * v if head else .20 + .44 * v) + .16 * pool + (.34 * light_ - .36 * dark_) * (.35 if head else 1) + .12 * step(-.1, .9, up) + (.16 + .03 * form) * crown + .08 * form * step(11.3, 12.1, c.z) * step(.3, .8, c.N[..., 2]) * (name in ('trunk', 'sleeve')) - .13 * form * away
         if name == 'trouser': k = k + .11 + .07 * step(5.2, 3.4, c.z) + .14 * light_          # as light as the jacket above, for it is one coat
         if name == 'trunk': k = k - .10 * dark_ * step(10.5, 8, c.z)
         if hair_: k = .24 + 1.15 * v

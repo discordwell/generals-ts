@@ -3,6 +3,7 @@ from body import *
 from weapons import Javelin
 import finds
 import rank_finds
+import usa_ideas
 from rank_finds import from_
 
 REPLACES, CARRIES = 'nithnt_skn', 'tube'          # the game's model in whose place he stands; which movements are his
@@ -13,15 +14,16 @@ def sat_on(m):
 
 TRAITS = {
     'c': finds.Trait(10, 'cushion', 'a sofa cushion on his shoulder, for the tube', finds.cushion), 'd': finds.Trait(13, 'toothbrush', 'a toothbrush under the band of his helmet', finds.toothbrush, 'i:1'), 'i': finds.Trait(30, 'head', 'a soft hat', finds.soft_hat),
-    'k': finds.Trait(2, 'goggles', 'dark goggles before his eyes', lambda m: m.goggles()), 'n': finds.Trait(8, 'sits', 'sits down on his helmet when nothing happens', sat_on, 'i:1')}
-BRINGS = {'n:1': 'tube_seat'}
+    'k': finds.Trait(2, 'goggles', 'dark goggles before his eyes', lambda m: m.goggles()), 'n': finds.Trait(8, 'sits', 'sits down on his helmet when nothing happens', sat_on, 'i:1'), 'o': finds.Trait(5, 'notices', 'a watch on his wrist; he notices who looks at him from near by', usa_ideas.watch)}
+if usa_ideas.told('housed'): TRAITS['j'] = finds.Trait(5, 'pie', 'a pie for the road', usa_ideas.pie)
+BRINGS = {'n:1': 'tube_seat', 'o:1': 'tube_notice'}
 BY_NIGHT = {'l:1': 'tube_night', 'l:3': 'tube_night'}          # as a Ranger
 EARNED = {
-    'x:1': from_('veteran', 'blossom', 'a white blossom on each shoulder', lambda m: rank_finds.lei(m, rank_finds.TWO)),
+    'x:1': from_('veteran', 'blossom', 'a white blossom on his left shoulder; on the right one his launcher lies', lambda m: rank_finds.lei(m, (9,))),
     't:1': from_('elite', 'blossom', 'three more, none where his launcher lies', lambda m: rank_finds.lei(m, (1, 7, 11))),
     'u:1': from_('elite', 'heart', 'a red heart sewn on each sleeve', rank_finds.hearts),
-    'r:1': from_('heroic', 'heroic', 'a garland of white blossoms', rank_finds.lei)}
-CHOICES = rank_finds.words(EARNED, finds.words(TRAITS, {'a': ('face', 'fair, unshaven', 'black, a grey moustache', 'brown, a broad chin'), 'i': ('head', 'a helmet'), 'l': ('night vision', 'two tubes', 'the bracket alone', 'one tube')}))
+    'r:1': from_('heroic', 'heroic', 'a garland of white blossoms, but for the place where his launcher lies', lambda m: rank_finds.lei(m, (0, 6, 8, 10)))}
+CHOICES = rank_finds.words(EARNED, {**rank_finds.HEALED, **(finds.words(TRAITS, {'a': ('face', 'fair, unshaven', 'black, a grey moustache', 'brown, a broad chin'), 'i': ('head', 'a helmet'), 'l': ('night vision', 'two tubes', 'the bracket alone', 'one tube')}))})
 # skin, hair, and the numbers of his head; every thing of his sits right on each
 FACES = ((rgb(212, 160, 122), rgb(112, 82, 54), dict(beard=.6, jaw=.94, skull=True)), (rgb(112, 74, 54), rgb(104, 98, 92), dict(beard=.1, jaw=1.06, mood=.35, lip=True, skull=True)), (rgb(192, 136, 96), rgb(52, 42, 38), dict(beard=.35, jaw=1.08, mood=-.3, skull=True)))
 
@@ -37,6 +39,6 @@ def make():
     m.needs = {'l': 'i:1'}; m.only = None; Javelin(m); finds.wear(m, TRAITS)
     for p in m.parts:          # the helmet and what is on it can be taken off
         if p.only and p.only[:2] in ('i:', 'l:', 'd:') and p.only != 'i:2/30' and 'nv' not in p.bones(np.zeros((1, 3))): p.bones = solid('hat')
-    rank_finds.wear(m, EARNED); return m
+    rank_finds.wear(m, EARNED); rank_finds.healed(m, head=dict(front=(.70, 13.50), tall=.22)); return m
 
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.5, 30), ('load', 3, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

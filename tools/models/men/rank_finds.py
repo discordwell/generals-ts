@@ -180,7 +180,7 @@ def rosette(c0, n, r, high=2.1, k=18):
     n = unit(V(*n)); x = unit(np.cross(V(0, 0, 1), n)); y = np.cross(n, x); a = np.arange(k) * 2 * np.pi / k; R = []
     for i, (q, o, w) in enumerate([(.30, -.06, 0), (1., -.02, .16), (.92, .16, .12), (.62, .12, .10), (.74, .30, .14), (.46, .28, .10), (.50, .42, .12), (.22, .40, .05), (0, .44, 0)]): d = q * r * (1 + w * np.cos(a * 6 + i * 1.6)); R.append(V(*c0) + np.outer(np.cos(a) * d, x) + np.outer(np.sin(a) * d, y) + n * (o * r * high + .05 * r * np.sin(a * 6 + i))[:, None])
     return np.array(R), x, y, n
-def red_flower(m, name='flower', at=(-.18, 2.16, 12.58), r=1.62, ribbons=1.30, low=6.5):
+def red_flower(m, name='flower', at=(-.24, 2.44, 12.52), r=1.56, ribbons=1.30, low=6.5):
     """The large flower of red silk that a hero of China gets. He wears it on his left shoulder, where his head hides it from no side. From it a ribbon falls down his breast and two long ones down his back, in the army's colour with broad golden edges. The tips of its petals and its heart are gold, so that one sees it in a red army as well."""
     c0 = V(*at); net, x, y, n = rosette(c0, V(-.06, .46, .88), r, high=1.35); B = solid('pack')
     def silk_(c):
@@ -299,10 +299,12 @@ def round_head(m, name='healed-head', front=(.69, 13.63), back=(1.0, 12.92), wid
     for t, o in ((-.5, -.10), (-.47, .0), (0, .03), (.47, .0), (.5, -.10)): P = ring((-.02, 0, 0), front[0] + o, back[0] + o, wide + o, wide + o, 2.2, a); P[:, 2] = mid + t * tall; R.append(P)
     m.add(name, np.array(R), HEAD, lambda c: gauze(c, (c.u - .5) * tall + .16 * c.v, .17), fine=1.)
 HAND = dict(arm='palm', arm_at=(6.25, 6.8), arm_bones=solid('hand_l'))          # for whose sleeves are not alike, or show the army's colour: round the hand
+GAUZE = True          # False leaves it out of every man, for a game that does not know `healed` in models/traits.json5: its check refuses a thing that nobody ever wears
 def healed(m, arm='sleeve', arm_at=(4.6, 5.25), arm_bones=W_ARM, leg='trouser', leg_at=(5.55, 6.15), head={}):
     """Who was badly hurt and is well again: gauze on head, left arm or right leg, one of them by his number. The table says `healed` of the letter w and no rank, and it is for all men. Never on the army's colour. None: not there, as the head of who wears a mask."""
+    if not GAUZE: return
     was = m.only; n = 0
     for what in (head is not None and (lambda: round_head(m, **head)), arm and (lambda: round_limb(m, arm, 1, *arm_at, 'healed-arm', finds.left, arm_bones)), leg and (lambda: round_limb(m, leg, 2, *leg_at, 'healed-leg', finds.right, W_LEG))):
         if what: n += 1; m.only = f'w:{n}/99'; what()
     m.only = was
-HEALED = {'w': ('healed', 'gauze round his head', 'gauze round his left arm', 'gauze round his right thigh')}          # for his CHOICES
+HEALED = {'w': ('healed', 'gauze round his head', 'gauze round his left arm', 'gauze round his right thigh')} if GAUZE else {}          # for his CHOICES

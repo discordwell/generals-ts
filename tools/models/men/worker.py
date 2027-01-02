@@ -2,6 +2,7 @@
 from gla_street_parts import *
 import gla_finds as gla
 from gla_finds import with_
+import rank_finds
 
 REPLACES, CARRIES = 'uiwrkr_skn', 'worker'
 SHIRT = (rgb(244, 220, 150), rgb(250, 232, 178), rgb(218, 190, 118))          # as the sun on white cloth: white itself is lost on snow, and deeper yellow is orange in a desert's evening, so that one takes a blue army's worker for a red one
@@ -13,9 +14,9 @@ WEARS = {
     'p': ('trousers', [(1, 'wide trousers', gla.wide_trousers), ('2/6', 'short shorts and long socks', gla.short_shorts), (3, 'one leg rolled up', gla.one_leg_up)]),
     'f': ('feet', [(1, 'bare feet', gla.bare), (2, 'sandals', gla.sandals), (3, 'slippers', gla.slippers), ('4/25', 'one sandal', gla.one_shoe)]),
 }
-CHOICES = gla.words(WEARS)
+CHOICES = {**rank_finds.HEALED, **(gla.words(WEARS))}
 
 def make():
     m = Man(skin=rgb(228, 142, 70), hair=rgb(48, 38, 34)); bare_hands(m); sledge(m); supplies(m); 'load' in movements()['worker/stand'] and mine_detector(m)          # one of the three is seen at a time, and none while he walks with empty hands: the movements say which
-    gla.dress(m, WEARS); gla.lighter(m, CARRIES, 4300); return m
+    gla.dress(m, WEARS); gla.lighter(m, CARRIES, 4300); rank_finds.healed(m, **rank_finds.HAND, leg=None); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('hammer', 0, 30), ('hammer', .45, 60), ('aim', .6, 30), ('carry', .3, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

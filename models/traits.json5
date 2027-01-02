@@ -15,11 +15,14 @@
     "officer": "aiofcr_skn",
     "biohazard": "aitech_skn", // who cleans poison away
     "secret service": "aissrv_skn",
+    "CIA": "aiciaoff_skn",
+    "colonel burton": "aihero_skn",
     "red guard": "nicnsc_skn",
     "tank hunter": "nimsst_skn",
     "minigunner": "nicnsci_skn",
     "hacker": "nihckr_skn",
     "commissar": "niofcr_skn", // China's officer
+    "black lotus": "nihero_skn",
     "rebel": "uirgrd_skn",
     "toxin rebel": "uirgrdtox_skn",
     "tunnel defender": "uitunf_skn, uitunftox_skn",
@@ -28,6 +31,14 @@
     "worker": "uiwrkr_skn",
     "hijacker": "uihjck_skn",
     "saboteur": "uisabotr_skn",
+    "jarmen kell": "uihero_skn",
+    "angry mob's old man": "uimob01_skn",
+    "angry mob's woman": "uimob02_skn",
+    "angry mob's shouter": "uimob03_skn",
+    "angry mob's stout one": "uimob04_skn",
+    "angry mob's boy": "uimob05_skn",
+    "the angry mob": "angry mob's old man, angry mob's woman, angry mob's shouter, angry mob's stout one, angry mob's boy",
+    "everybody in an army": "ranger, missile defender, pathfinder, pilot, officer, biohazard, secret service, CIA, colonel burton, red guard, tank hunter, minigunner, hacker, commissar, black lotus, rebel, toxin rebel, tunnel defender, stinger soldier, terrorist, worker, hijacker, saboteur, jarmen kell, the angry mob",
     // Whole and damaged together: a vehicle has the same things when it is hit.
     "crusader": "avleopard, avleopard_d",
     "humvee": "avhummer, avhummer_d",
@@ -109,6 +120,7 @@
   //   moves: "hat"           he does things in a way of his own: who carries a rifle by the movements rifle_hat/run, rifle_hat/stand and so on, and what is not there as usual. Of two such things the upper one goes first.
   //                          "night" is his only by night: shoulder_night. Who has above it a thing that moves: "shoulder", as he usually does, does all as by day.
   traits: {
+    "everybody in an army": { gauze: { mesh: "w", often: "in turns", when: "healed" } }, // on head, hand or leg, once he was badly hurt and is well again
     "America's soldiers": { face: { mesh: "a", often: "in turns" } },
     "China's soldiers": {
       face: { mesh: "a", often: "in turns" },
@@ -142,9 +154,12 @@
       helmet: { mesh: "i:1", often: "in turns" },
       "soft hat": { mesh: "i:2", often: "1 in 25" },
       bear: { mesh: "j:1", often: "1 in 30" },
+      pie: { mesh: "j:2", often: "1 in 5", when: "housed" }, // from the people in whose house he was; it lies where the bear would
       goggles: { mesh: "k:1", often: "1 in 3", moves: "shoulder" }, // dark ones before his eyes: he leaves his night vision turned up
       "bracket for night vision": { mesh: "l:2", often: "in turns", needs: "helmet" },
       "night vision": { mesh: "l", often: "in turns", needs: "helmet", moves: "night" }, // by night he folds it down when he goes, aims or looks far
+      "little ball": { mesh: "n:1", often: "1 in 9", moves: "ball" }, // in the quiet he keeps it in the air with boot and knee. Who has goggles or the glove does not, so one sees it of one in 15
+      "notices you": { mesh: "o:1", often: "1 in 8", when: "near", moves: "notice" }, // he has a watch, puts his hand above his eyes and waves: one in 13
       socks: { mesh: "m:1", often: "1 in 25" },
       neckerchief: { mesh: "x:1", often: { veteran: "all" } }, // from here on what he has earned
       "strokes on his vest": { mesh: "t:1", often: { elite: "all" } },
@@ -155,12 +170,14 @@
     "missile defender": {
       cushion: { mesh: "c:1", often: "1 in 10" },
       toothbrush: { mesh: "d:1", often: "1 in 13", needs: "helmet" },
+      pie: { mesh: "j:1", often: "1 in 5", when: "housed" },
       helmet: { mesh: "i:1", often: "in turns" },
       "soft hat": { mesh: "i:2", often: "1 in 30" },
       "sits on his helmet": { mesh: "n:1", often: "1 in 8", needs: "helmet", moves: "seat" },
       goggles: { mesh: "k:1", often: "1 in 2", moves: "tube" }, // as a Ranger's
       "bracket for night vision": { mesh: "l:2", often: "in turns", needs: "helmet" },
       "night vision": { mesh: "l", often: "in turns", needs: "helmet", moves: "night" },
+      "notices you": { mesh: "o:1", often: "1 in 5", when: "near", moves: "notice" }, // one in 11, since every other one has goggles
       blossoms: { mesh: "x:1", often: { veteran: "all" } },
       "more blossoms": { mesh: "t:1", often: { elite: "all" } },
       hearts: { mesh: "u:1", often: { elite: "all" } },
@@ -170,6 +187,7 @@
       veil: { mesh: "b:1", often: "1 in 3" },
       feather: { mesh: "c:1", often: "1 in 11" },
       daisies: { mesh: "d:1", often: "1 in 13" },
+      bird: { mesh: "e:1", often: "1 in 5", moves: "bird" }, // now and then it comes down on his hood while he waits, and at his first step it is gone
       "owl feathers": { mesh: "x:1", often: { veteran: "all" } },
       "more feathers": { mesh: "t:1", often: { elite: "all" } },
       "collar of feathers": { mesh: "r:1", often: { heroic: "all" } },
@@ -198,6 +216,7 @@
       shark: { mesh: "c:1", often: "1 in 10" },
       silk: { mesh: "d:1", often: "1 in 12" },
       wheel: { mesh: "e:1", often: "1 in 2", moves: "wheel" }, // one in four, see above
+      "notices you": { mesh: "o:1", often: "1 in 9", when: "near", moves: "notice" }, // one in 12: who has the wheel holds it in both hands
       visor: { mesh: "v", often: "in turns" },
       strokes: { mesh: "x:1", often: { veteran: "all" } },
       "more strokes": { mesh: "t:1", often: { elite: "all" } },
@@ -272,6 +291,40 @@
       insulators: { mesh: "x:1", often: { veteran: "all" } },
       "more insulators": { mesh: "t:1", often: { elite: "all" } },
       "chain of insulators": { mesh: "r:1", often: { heroic: "all" } },
+    },
+
+    // Ten of them never hold the same person twice if it can be helped: each letter is drawn for itself, and every mixture sits right and has the army's colour.
+    "the angry mob": {
+      shirt: { mesh: "s", often: "in turns" },
+      hat: { mesh: "h", often: "in turns" },
+      shoes: { mesh: "f", often: "in turns" },
+    },
+    "angry mob's old man": {
+      face: { mesh: "a:1", often: "in turns" }, "grey beard": { mesh: "a:2", often: "in turns" }, bald: { mesh: "a:3", often: "in turns" }, stubble: { mesh: "a:4", often: "in turns" },
+      "half shaved": { mesh: "a:5", often: "1 in 30" },
+      trousers: { mesh: "p:1", often: "in turns" }, "black trousers": { mesh: "p:2", often: "in turns" }, pyjamas: { mesh: "p:3", often: "1 in 30" },
+      broom: { mesh: "g:1", often: "1 in 5", moves: "aloft" }, fish: { mesh: "g:2", often: "1 in 25", moves: "aloft" },
+    },
+    "angry mob's woman": {
+      face: { mesh: "a", often: "in turns" }, skirt: { mesh: "p", often: "in turns" },
+      stone: { mesh: "b:1", kind: "Rock" }, bottle: { mesh: "b:2", kind: "Molotov" }, // what flies is what she has in her hand
+      pan: { mesh: "g:1", often: "1 in 4", moves: "aloft" }, broom: { mesh: "g:2", often: "1 in 8", moves: "aloft" }, oranges: { mesh: "g:3", often: "1 in 25", moves: "aloft" },
+    },
+    "angry mob's shouter": {
+      face: { mesh: "a", often: "in turns" },
+      trousers: { mesh: "p:1", often: "in turns" }, "black trousers": { mesh: "p:2", often: "in turns" }, "flowered trousers": { mesh: "p:3", often: "1 in 9" },
+      loudhailer: { mesh: "g:1", often: "1 in 6", moves: "loud" }, placard: { mesh: "g:2", often: "1 in 10", moves: "aloft" },
+      "goalkeeper's gloves": { mesh: "k:1", often: "1 in 14", moves: "keeper" },
+    },
+    "angry mob's stout one": {
+      face: { mesh: "a", often: "in turns" }, throws: { mesh: "b", often: "in turns" },
+      trousers: { mesh: "p:1", often: "in turns" }, "dark trousers": { mesh: "p:2", often: "in turns" }, "flowered trousers": { mesh: "p:3", often: "1 in 12" }, pyjamas: { mesh: "p:4", often: "1 in 30" },
+      pan: { mesh: "g:1", often: "1 in 4", moves: "aloft" }, oranges: { mesh: "g:2", often: "1 in 25", moves: "aloft" },
+    },
+    "angry mob's boy": {
+      face: { mesh: "a", often: "in turns" },
+      trousers: { mesh: "p:1", often: "in turns" }, "striped trousers": { mesh: "p:2", often: "in turns" }, "flowered trousers": { mesh: "p:3", often: "1 in 9" },
+      placard: { mesh: "g:1", often: "1 in 5", moves: "aloft" }, "goalkeeper's gloves": { mesh: "k:1", often: "1 in 14", moves: "keeper" },
     },
 
     // Vehicles. Each letter is one place: nobody has two things of one letter, and what stands in different letters fits beside each other. v, w and h come with the rank, on all of them.

@@ -1,7 +1,8 @@
 # A soldier who dies of the blue poison of a better anthrax.
-from dying_parts import HEADS, gas_man
+from dying_parts import HEADS, gas_man, SHINES as SHINING
 
 REPLACES, CARRIES = 'citoxdth_sknb', 'gas'
+SHINES = SHINING['blue']
 CHOICES = HEADS
 
 def make(): return gas_man('blue')

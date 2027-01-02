@@ -1,7 +1,8 @@
 # The terrorist who dies of the blue poison.
-from dying_parts import HEADS, gas_man
+from dying_parts import HEADS, gas_man, SHINES as SHINING
 
 REPLACES, CARRIES = 'uitrst_sknb', 'gas'
+SHINES = SHINING['blue']
 CHOICES = HEADS
 
 def make(): return gas_man('blue', pack=True)

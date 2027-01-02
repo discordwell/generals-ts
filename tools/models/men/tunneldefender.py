@@ -41,7 +41,7 @@ EARNED = {
     't:1': from_('elite', 'belt', 'a second belt of cartridges, polished', lambda m: rank_finds.bright_belt(m, before=.74, behind=.40)),
     'u:1': from_('elite', 'arm-rounds', 'cartridges round both arms', rank_finds.arm_rounds),
     'r:1': from_('heroic', 'heroic', 'a helmet of the other side and a hub cap as guards on his shoulders', lambda m: rank_finds.guards(m, True, at=(-.10, -2.34, 11.78), r=1.25))}
-CHOICES = rank_finds.words(EARNED, gla.words(WEARS))
+CHOICES = rank_finds.words(EARNED, {**rank_finds.HEALED, **(gla.words(WEARS))})
 
 def make(back=rocket_pack):
     m = Man(cloth=(YELLOW, rgb(244, 206, 60), BROWN), web=rgb(70, 52, 37), vest=rgb(90, 66, 44), canvas=rgb(106, 78, 52), leather=rgb(150, 150, 146), lace=rgb(90, 72, 54), sole=rgb(50, 46, 44), skin=rgb(186, 134, 94), hair=rgb(60, 48, 40), wood=rgb(104, 70, 44), scarf=PALE, tube=rgb(28, 45, 24), rocket=rgb(206, 48, 38))
@@ -53,5 +53,5 @@ def make(back=rocket_pack):
     back(m, 'army') if back is rocket_pack else back(m); rocket_launcher(m); gla.dress(m, {k: w for k, w in WEARS.items() if k != 's'})
     for p in m.parts:
         if p.name.startswith('scarf') and 'face' not in p.name: p.__init__(p.name, p.net[:-2], p.bones, p.paint, fine=p.fine, only=p.only)
-    gla.lighter(m, CARRIES, 4700); rank_finds.wear(m, EARNED); return m
+    gla.lighter(m, CARRIES, 4700); rank_finds.wear(m, EARNED); rank_finds.healed(m, **rank_finds.HAND, leg=[p.name for p in m.parts if p.name.startswith('trouser')]); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('load', 1.7, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

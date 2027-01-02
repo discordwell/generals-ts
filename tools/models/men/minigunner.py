@@ -11,7 +11,7 @@ EARNED = {
     't:1': from_('elite', 'medals', 'two more on his breast', lambda m: rank_finds.medals(m, [(.86, 10.92), (-.86, 10.92)])),
     'u:1': from_('elite', 'ring', 'a golden ring round each sleeve', rank_finds.gold_rings),
     'r:1': from_('heroic', 'heroic', 'golden shoulder boards and the red flower of a hero', rank_finds.honours)}
-CHOICES = rank_finds.words(EARNED, {'a': ('head', 'a broad face with heavy brows', 'a young one', 'an older one, going grey'), **china_finds.WHAT_HELMET})
+CHOICES = rank_finds.words(EARNED, {**rank_finds.HEALED, **({'a': ('head', 'a broad face with heavy brows', 'a young one', 'an older one, going grey'), **china_finds.WHAT_HELMET})})
 BRINGS = china_finds.brings(CARRIES, hat_=False)
 BROWN, DARK = (rgb(194, 126, 18), rgb(212, 142, 32), rgb(160, 101, 11)), (rgb(26, 30, 24), rgb(34, 38, 32), rgb(20, 24, 20))
 
@@ -25,5 +25,5 @@ def make():
     china_finds.faces(m, 'minigunner')
     if swings(CARRIES): belt_that_falls(m)
     else: belt_of_rounds(m, CARRIES, ('pack', (-.55, -1.05, -1.1), (0, -1, -.4), (1, 0, 0)), ('weapon', (1.4, -.80, -.55), (-.3, -.35, -1), (1, 0, 0)))
-    rank_finds.wear(m, EARNED); return m
+    rank_finds.wear(m, EARNED); rank_finds.healed(m, arm_at=(4.4, 5.05)); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('aim', 0, -60), ('fire', .1, -140), ('look_about', 1, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

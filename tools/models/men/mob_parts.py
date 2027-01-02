@@ -2,12 +2,20 @@
 import copy
 from gla_street_parts import *
 from weapons import kalashnikov
-from women_parts import hung, goes_with, SEEN, FOLLOWS
+from women_parts import goes_with, SEEN, FOLLOWS
+import women_parts
 from suits_parts import face as no_ridge
 import stage
 
 # what shirts and skirt are fitted to: all that everybody does, and the wide stance, the crouch and the step of who throws (moves_mob.py)
 RAGING = SEEN + [*(('stand', t, 1) for t in (.64, 1.34, 3.)), *(('stand_2', t, 1) for t in (.5, 3.5)), *(('stand_3', t, 1) for t in (1.5, 4.3)), ('aim', 0, 3), *(('ready', t, 1) for t in (.3, .55, .8)), *(('strike', t, 1) for t in (.1, .3, .5, .8, 1.1, 1.5))]
+
+HUNG = {}
+def hung(net, *a, **k):
+    """women_parts.hung, which takes long: the same cloth hangs the same a second time, to the last bit, so that two paints of it are one shape in the file."""
+    key = net.tobytes(), repr((a, sorted(k.items())))
+    if key not in HUNG: HUNG[key] = women_parts.hung(net, *a, **k)
+    return HUNG[key].copy()
 
 # ---------------------------------------------------------------- fewer triangles
 def fewer(p, rows, cols):

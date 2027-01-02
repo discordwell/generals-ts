@@ -367,5 +367,5 @@ class Man:
         """A bag on his right hip."""
         C = m.look['canvas'] if colour is None else colour
         def paint(c): c.lay(c.all, C); drape(c, .02, 1.2, (1, 1, .6), 8); s = .5; c.lay(step(1 - s - .01, 1 - s + .01, c.u), C * 1.05, rise=.045); c.col = c.col * (1 - .2 * band(1 - s - .06, 1 - s, c.u, .015)[..., None]); [c.lay(band(q - .08, q + .08, c.x, .015) * step(7.0, 7.1, c.z), m.look['web'], rise=.03) for q in (-.45, .35)]
-        m.back('bag-back', (-.08, -1.44, 7.45), (1, 0, 0), (0, 0, 1), 1.6, 1.65, C, solid('bag'))
-        m.add('bag', pillow((-.08, -1.42, 7.45), (1, 0, 0), (0, 0, 1), (0, -1, 0), 1.7, 1.75, .85, .2, rows=2, cols=2, sink=0, bulge=.08, wall=.7), solid('bag'), paint, loop=False, flat=1.6)
+        m.back('bag-back', (-.15, -1.82, 7.55), (1, 0, 0), (0, 0, 1), 1.6, 1.65, C, solid('bag'))
+        m.add('bag', pillow((-.15, -1.80, 7.55), (1, 0, 0), (0, 0, 1), (0, -1, 0), 1.7, 1.75, .85, .2, rows=2, cols=2, sink=0, bulge=.08, wall=.7), solid('bag'), paint, loop=False, flat=1.6)

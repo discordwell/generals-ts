@@ -107,7 +107,7 @@ test('who falls on his back comes to lie in three ways: of hands, feet and head 
 
 test('who is shot is not thrown: for half a second he keeps himself up, then he goes down, and at the end he lies flat, half in the ground', () => {
   // Two strangers saw dead men where the original still shows one on his feet, and others long after his were under the ground.
-  const falls = men.movements.filter(({ name }) => /\/die_(back|front|spin)(_low)?(_[23])?(_empty)?$/.test(name) && !/^(burning|lotus|pilot|pilot_wheel|spray)\//.test(name))          // these have deaths of their own
+  const falls = men.movements.filter(({ name }) => /\/die_(back|front|spin)(_low)?(_[23])?(_empty)?$/.test(name) && !/^(burning|lotus|pilot|pilot_silk|pilot_wheel|spray)\//.test(name))          // these have deaths of their own
   assert.ok(falls.length > 120)
   const high = (movement: Movement, second: number, ...bones: string[]): number => Math.max(...bones.map(bone => pose(movement, numberOf(bone), second).place[2]!))
   for (const movement of falls) {
@@ -176,7 +176,7 @@ test('the tank hunter has a rocket in the mouth of his launcher, but for three p
 
 test('who aims and is hit ducks where he stands, and is back in his aim within a third of a second', () => {
   const hurt = men.movements.filter(({ name }) => /\/hurt_(aim|brace)$/.test(name))
-  assert.deepEqual(hurt.map(({ name }) => name).sort(), ['angry/hurt_aim', 'angry_aloft/hurt_aim', 'angry_loud/hurt_aim', 'angry_rifle/hurt_aim', 'bayonet/hurt_aim', 'commando/hurt_aim', 'hip/hurt_aim', 'long/hurt_aim', 'pistol/hurt_aim', 'rifle/hurt_aim', 'rpg/hurt_aim', 'rpg/hurt_brace', 'sentry/hurt_aim', 'shoulder/hurt_aim', 'shoulder_night/hurt_aim', 'sniper/hurt_aim', 'spray/hurt_aim', 'stinger/hurt_aim', 'tube/hurt_aim', 'tube/hurt_brace', 'tube_night/hurt_aim', 'tube_night/hurt_brace'])
+  assert.deepEqual(hurt.map(({ name }) => name).sort(), ['angry/hurt_aim', 'angry_aloft/hurt_aim', 'angry_loud/hurt_aim', 'angry_rifle/hurt_aim', 'bayonet/hurt_aim', 'commando/hurt_aim', 'hip/hurt_aim', 'long/hurt_aim', 'pistol/hurt_aim', 'pistol_leads/hurt_aim', 'rifle/hurt_aim', 'rpg/hurt_aim', 'rpg/hurt_brace', 'sentry/hurt_aim', 'shoulder/hurt_aim', 'shoulder_night/hurt_aim', 'sniper/hurt_aim', 'spray/hurt_aim', 'stinger/hurt_aim', 'tube/hurt_aim', 'tube/hurt_brace', 'tube_night/hurt_aim', 'tube_night/hurt_brace'])
   for (const movement of hurt) {
     const stance = at(movement.name.replace('hurt_', '')), far = (bone: string, second: number): number => apart(pose(movement, numberOf(bone), second).place, pose(stance, numberOf(bone), 0).place)
     assert.ok(movement.seconds < 0.34, movement.name)

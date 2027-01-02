@@ -38,7 +38,7 @@ def turban(m, colour, name='turban', seed=3, size=1.):
         P = ring((-.10, 0, 0), .88 * k * size, 1.08 * k * size, .95 * k * size, .95 * k * size, 2.1, m.DOME); P[:, 2] = z + t * sn + f * cs - .07 * np.clip(-cs, 0, 1) * (z < 13.9); R.append(P)
     def paint(c):
         t = c.v * 2 * np.pi; c.lay(c.all, colour[0], .95); c.col = mix(c.col, colour[1], .6 * cloud(c.P * V(1, 1, 2), 1.0, seed, 2)); i = np.interp(c.u, c.p.ku, np.arange(len(c.p.ku)))
-        for k in range(7): w = .10 * np.sin(t * (1 if k % 2 else -1) + k); d = (i - 1.6 - k * .98 - w * 4) * .15; c.H += .030 * (np.exp(-((d - .05) / .055) ** 2) - .8 * np.exp(-((d + .02) / .035) ** 2)); c.col = c.col * (1 - .10 * np.exp(-((d + .02) / .03) ** 2))[..., None]
+        for k in range(7): w = .10 * np.sin(t * (1 if k % 2 else -1) + k); d = (i - 1.6 - k * .98 - w * 4) * .15; c.H += .030 * (np.exp(-((d - .05) / .055) ** 2) - .8 * np.exp(-((d + .02) / .035) ** 2)); c.col = c.col * (1 + .30 * np.exp(-((d - .07) / .06) ** 2) - .34 * np.exp(-((d + .02) / .04) ** 2))[..., None]          # the edge of each turn catches the light, and below it lies shade: so it is wound cloth and no cap
         for q in (4, 8): c.col = c.col * (1 - .38 * np.exp(-((i - q) / .5) ** 2))[..., None]
     return m.add(name, np.array(R), HEAD, paint, fine=1.3)
 def nape(m, colour, name='nape', front=52, seed=4):
@@ -101,11 +101,12 @@ def cloak(m, colour, to=6.0, name='cloak', seed=12, below=(.26, .17, .10, .03), 
             [(-.08, .58, 12.32), (-.06, 1.15, 12.40), (-.06, 1.85, 12.36), (-.06, 2.85, 12.20)],
             [(-.30, .54, 12.32), (-.54, 1.08, 12.20), (-.76, 1.72, 11.96), (-.92, 2.60, 11.60)],
             [(-.44, .46, 12.32), (-.86, .96, 12.06), (-1.18, 1.50, 11.50), (-1.20, 1.98, 10.70), (-1.10, 2.08, 9.70)],
-            [(-.49, .39, 12.32), (-.95, .84, 12.03), (-1.26, 1.33, 11.40), (-1.27, 1.88, 10.2), (-1.19, 2.05, 8.9), (-1.16, 2.10, to + 1.9)],
-            [(-.53, .30, 12.32), (-1.05, .62, 11.99), (-1.33, 1.02, 11.28), (-1.37, 1.54, 9.9), (-1.38, 1.78, 8.2), (-1.38, 1.84, to + .7)],
-            [(-.55, .21, 12.32), (-1.10, .44, 11.97), (-1.37, .72, 11.22), (-1.41, 1.06, 9.7), (-1.47, 1.26, 7.9), (-1.52, 1.34, to + .05)],
-            [(-.57, .11, 12.32), (-1.14, .22, 11.95), (-1.39, .36, 11.18), (-1.43, .54, 9.6), (-1.49, .62, 7.8), (-1.56, .74, to + .25)],
+            [(-.49, .39, 12.32), (-.95, .84, 12.03), (-1.26, 1.33, 11.40), (-1.27, 1.88, 10.2), (-1.19, 2.05, 8.9), (-1.16, 2.10, 7.9)],
+            [(-.53, .30, 12.32), (-1.05, .62, 11.99), (-1.33, 1.02, 11.28), (-1.37, 1.54, 9.9), (-1.38, 1.78, 8.2), (-1.38, 1.84, 6.7)],
+            [(-.55, .21, 12.32), (-1.10, .44, 11.97), (-1.37, .72, 11.22), (-1.41, 1.06, 9.7), (-1.47, 1.26, 7.9), (-1.52, 1.34, 6.05)],
+            [(-.57, .11, 12.32), (-1.14, .22, 11.95), (-1.39, .36, 11.18), (-1.43, .54, 9.6), (-1.49, .62, 7.8), (-1.56, .74, 6.25)],
             [(-.58, .0, 12.32), (-1.16, 0, 11.94), (-1.40, 0, 11.15), (-1.44, 0, 9.6), (-1.50, 0, split)]]
+    half = [[(x, y, z if z > 10.7 else 10.7 - (10.7 - z) * (10.7 - to) / 4.7) for x, y, z in p] for p in half]          # drawn for a hem at 6.0: a shorter one is drawn together below the shoulder blades
     s = [.85, .95, 1.05, .95, .85, .75, .68, .66, .66, .68]; n = len(half); N = sheet_of(half + [[(x, -y, z) for x, y, z in p] for p in half[-2::-1]], 8, s + s[-2::-1]); u = np.linspace(0, 1, 8)[:, None]; q = len(below); way = np.r_[np.zeros((1, N.shape[1])), np.cumsum(np.linalg.norm(np.diff(N, axis=0), axis=-1), 0)]; deep = .20 * step(1.15, .55, way) * step(1.0, 1.4, np.abs(N[..., 1])); deep[:q] = np.maximum(deep[:q], V(*below)[:, None]); N -= outward(N, (-.1, 0, 10.5), False) * deep[..., None]
     fold = np.array([0, 0, 0, 0, .05, -.03, .25, -.04, .22, .0]); fold = np.r_[fold, [0, .20, .02, .27, -.04, .08, 0, 0, 0]]; deep = fold * step(.22, .95, u); out = outward(N, (-.1, 0, 10.5), False); out[..., 2] = 0; N += unit(out) * deep[..., None]          # ridges stand off from him, valleys stay where his back is
     def paint(c):

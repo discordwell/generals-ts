@@ -33,7 +33,7 @@ EARNED = {
     't:1': from_('elite', 'pins', 'the rings of his grenades on a chain round his neck', rank_finds.pins),
     'u:1': from_('elite', 'arm-rounds', 'cartridges round both arms', rank_finds.arm_rounds),
     'r:1': from_('heroic', 'heroic', 'a helmet of the other side and a hub cap as guards on his shoulders', lambda m: rank_finds.guards(m, True))}
-CHOICES = rank_finds.words(EARNED, gla.words(WEARS))
+CHOICES = rank_finds.words(EARNED, {**rank_finds.HEALED, **(gla.words(WEARS))})
 
 def make():
     m = Man(cloth=(rgb(38, 38, 44), rgb(54, 54, 61), rgb(29, 29, 35)), web=RUBBER * .8, vest=rgb(60, 58, 54), leather=rgb(184, 166, 94), sole=rgb(72, 64, 46), skin=RUBBER, hair=RUBBER, gun=rgb(66, 92, 114))
@@ -42,5 +42,5 @@ def make():
     for k, y in (('strap', 1), ('strap2', -1)): m.over_chest(k, [(y * 1.10, 8.62), (y * 1.12, 9.0), (y * 1.10, 9.45), (y * 1.06, 9.95), (y * 1.0, 10.5), (y * .95, 11.1), (y * .86, 11.9)], .46, strap)          # round the belt below
     m.scarf(army=True); gas_mask(m)
     canisters(m); gla.dress(m, WEARS); arm = m.part('sleeve-s1'); arm.name = 'sleeve'; arm_hose(m); arm.name = 'sleeve-s1'; poison_gun(m);          # the hose lies on his sleeve, which has one form in every cloth
-    gla.lighter(m, CARRIES, 4900); rank_finds.wear(m, EARNED); return m
+    gla.lighter(m, CARRIES, 4900); rank_finds.wear(m, EARNED); rank_finds.healed(m, arm_at=(4.2, 4.85), head=None, leg=[p.name for p in m.parts if p.name.startswith('trouser')], arm=[p.name for p in m.parts if p.name.startswith('sleeve')]); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', 1.1, -40), ('fire', 3.3, 30), ('walk_fire', .3, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]
