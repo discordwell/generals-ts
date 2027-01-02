@@ -33,7 +33,7 @@ import {
   WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, ROWS, RTS, partScale, sizeOfPart,
   isPowerForbidden, isNoEnemy,
   type SpecialPowerModuleInterface,
-  truceLeft, Large,
+  truceLeft, Large, drawSpoken, forgetSpoken,
   ManyTimers,
 } from './all.ts'
 import { readable } from './manycolours.ts'
@@ -782,6 +782,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     this.m_showNamedTimers = true
 
     this.removeMilitarySubtitle()
+    forgetSpoken()
     this.clearPopupMessageData()
     this.m_superweaponLastFlashFrame = 0
     this.m_superweaponUsedFlashColor = true // so next one is false
@@ -2039,6 +2040,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
         G.TheDisplay!.drawFillRect(subtitle.blockPos.x, subtitle.blockPos.y, sizeX, sizeY, subtitle.color)
       }
     }
+
+    drawSpoken()
 
     // draw superweapon timers
     // Also responsible for Eva saying "Superweapon is ready for launch"

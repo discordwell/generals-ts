@@ -53,7 +53,7 @@ There are two engines, and a browser that cannot take the newer one plays with t
 
 - When two fingers do nothing your system has that switched off. On Windows: Settings, Bluetooth & devices, Touchpad, Taps. On a Mac: System Settings, Trackpad, Secondary click.
 - Some browsers, such as Vivaldi and Opera, can have mouse gestures, which take the right button for themselves. Switch them off if the browser goes back a page while you scroll.
-- Ctrl with + and − changes the speed of the game, and no longer the size of the page. F10 and F12 may need the fn key on a laptop.
+- Ctrl with + and − changes the speed of the game, also in the scenes of a mission, and no longer the size of the page. F10 and F12 may need the fn key on a laptop.
 - On a Mac ⌘ does what Ctrl does elsewhere, and Control does so too. Make groups with Control and a number: in a window ⌘ and a number lead to another tab.
 - In a window some keys stay the browser's: Ctrl W closes the tab, though it asks first. In full screen Chrome, Edge and Opera leave these to the game too. Safari and Firefox end full screen at Escape, and the click that shuts the game's menu brings it back.
 
@@ -66,6 +66,8 @@ What a player of today may miss in the original: a wider view, more pictures a s
 While you play, the settings are in the corner as long as the game's Escape menu is open.
 
 "Simple player colors" shows your own units in blue, your allies' in turquoise and all enemies in red, on the map and on the radar; whoever has just hit you is orange for a quarter of a minute. Only your own screen changes. It helps when many play, and whoever sees red and green alike.
+
+"Subtitles" shows in the missions and the Challenge of Zero Hour what is spoken, while it is spoken, in the words of your own copy of the game. The films between the missions have none, and neither has Generals: its files hold no such texts.
 
 ## Rules and maps
 

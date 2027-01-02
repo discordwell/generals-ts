@@ -54,6 +54,8 @@ export const Comfort = {
   m_noMissions: '',
   /** Faults of the original that are only heard are gone. docs/holes.md lists them. */
   m_repairSounds: false,
+  /** What is spoken in a mission is shown as text: spoken.ts. */
+  m_showSpoken: false,
   /** The keys of ComfortTranslator. */
   m_moreKeys: false,
   m_translator: null as ComfortTranslator | null,

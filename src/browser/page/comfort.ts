@@ -22,6 +22,8 @@ export interface ComfortSettings {
   soundBehind: boolean
   /** Oneself, allies and enemies in one colour each: src/engine/simplecolours.ts */
   simpleColors: boolean
+  /** What is spoken in a mission of Zero Hour stands below the picture too: src/engine/spoken.ts */
+  subtitles: boolean
 }
 
 /** 2027-01-01: the owner's side asks for a size that one can choose, and a smaller one by itself from 1440 lines on. */
@@ -37,13 +39,14 @@ export function applyLayout({ text, windows, bar }: Layout): void {
 }
 
 /** When the engine is ready, and again when the player has chosen otherwise or has changed to full screen. */
-export function applyComfort({ camera, wheel, edge, moreKeys, simpleColors }: ComfortSettings, isFull: boolean): void {
+export function applyComfort({ camera, wheel, edge, moreKeys, simpleColors, subtitles }: ComfortSettings, isFull: boolean): void {
   Comfort.m_fitWideScreens = camera !== 'original'
   Comfort.m_cameraHeight = camera === 'far' ? 1.5 : 1
   Comfort.m_wheelSteps = wheel === 'quick' ? 6 : 0
   Comfort.m_edgeScroll = edge === 'always' || (edge === 'full' && isFull)
   Comfort.m_moreKeys = moreKeys
   setSimpleColors(simpleColors)
+  Comfort.m_showSpoken = subtitles
   Comfort.m_repairSounds = true
   Comfort.m_noMissions = 'No maps yet. Add some under “Saves” on the start page.'
   if (Comfort.m_translator === null) G.TheMessageStream?.attachTranslator(new ComfortTranslator(), 15) // before the game's own keys
