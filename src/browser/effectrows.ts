@@ -13,7 +13,7 @@ const NEVER = 0xffffffff
 const { ADDITIVE, ALPHA, ALPHA_TEST, MULTIPLY } = ParticleSystemInfo_ParticleShaderType
 const HEAT = 5
 // Marks of a Puff
-const FLAT = 1, DEEP = 2
+const FLAT = 1, DEEP = 2, SIGN = 8
 /** Mark of a Born that is a point of a band */
 const BAND = 4
 // Marks of a Joint
@@ -33,6 +33,9 @@ const FIRST_ROOM = 1 << 14
 
 const channel = (value: number): number => (value > 0 ? (value < 1 ? value * 255 : 255) : 0)
 const colourOf = (red: number, green: number, blue: number, alpha: number): number => channel(red) | (channel(green) << 8) | (channel(blue) << 16) | (channel(alpha) << 24)
+
+/** What the game never leaves out, however much burns, is a sign for the player: the glint of a mine, above all. */
+const signOf = (system: ParticleSystem): number => (system.getPriority() === ParticlePriorityType.ALWAYS_RENDER ? SIGN : 0)
 
 /** A list of rows of so many words each. */
 class Rows {
@@ -162,7 +165,7 @@ export class EffectRows {
       const way = isHot ? HEAT : system.getShaderType() || ADDITIVE
       const picture = isHot ? 0 : this.picture(name, null)
       if (!isHot && system.canSendAway()) {
-        const marks = (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0) | (system.isUsingStreak() ? BAND : 0)
+        const marks = signOf(system) | (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0) | (system.isUsingStreak() ? BAND : 0)
         this.sendAway(system, (picture | (way << 16) | (marks << 24)) >>> 0)
         continue
       }
@@ -170,7 +173,7 @@ export class EffectRows {
         this.streak(system, picture | (way << 16), box)
         continue
       }
-      const marks = isHot ? 0 : (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0)
+      const marks = isHot ? 0 : signOf(system) | (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0)
       this.system(system, (picture | (way << 16) | (marks << 24)) >>> 0, box)
     }
     return { all: this.puffs.count + G.TheParticleSystemManager!.m_awayCount, field }
