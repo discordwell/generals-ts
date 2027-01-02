@@ -120,6 +120,13 @@ fn likes(kind: Option<Kind>, laid: u32) -> [f32; 4] {
     }
 }
 
+/// How much a ground says that snow lies there, and how much that none does
+#[derive(Clone, Copy)]
+pub struct Evidence {
+    pub snow: f32,
+    pub none: f32,
+}
+
 /// One of the map's tiles, as the page has seen it
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -127,7 +134,7 @@ struct Class {
     /// Where it lies in the texture with all of them, and how large it is
     place: [u32; 2],
     size: u32,
-    /// `Kind` by its number, or more than there are: we have none like it. `LAID` if men have laid it. In the second eight bits how much of the player's own picture stays, of 255, in the third ones how many rows of plants or
+    /// `Kind` by its number, or more than there are: we have none like it. `LAID` if men have laid it. In the second eight bits how much of the player's own picture stays, of 255, and for `SNOWED` how much of it is snow, in the third ones how many rows of plants or
     /// stones are on it, or `PATCHED`
     kind: u32,
     middle: [f32; 3],
@@ -251,6 +258,13 @@ pub struct Own {
 }
 
 impl Own {
+    /// A class of each of these kinds
+    #[cfg(test)]
+    pub fn of(kinds: &[Kind]) -> Own {
+        let class = |&kind: &Kind| Class { place: [4, 4], size: 128, kind: kind as u32, middle: [0.8, 0.7, 0.5], ..Class::default() };
+        Own { classes: kinds.iter().map(class).collect(), ..Own::default() }
+    }
+
     /// Another map: the pictures stay.
     pub fn next(self) -> Own {
         Own { whose: Vec::new(), classes: Vec::new(), ..self }
@@ -323,6 +337,22 @@ impl Own {
     /// Whether the class has snow on it
     pub fn is_snow(&self, number: u32) -> bool {
         self.class(number).is_some_and(|class| class.is(SNOWED) || class.kind() == Some(Kind::Snow))
+    }
+
+    /// What a cell with it says of whether snow lies on what stands there
+    pub fn evidence(&self, number: u32) -> Evidence {
+        let Some(class) = self.class(number) else { return Evidence { snow: 0.0, none: 0.0 } };
+        let snow = match class.kind() {
+            Some(Kind::Snow) => 1.0,
+            _ if class.is(SNOWED) => (class.kind >> 8 & 255) as f32 / 255.0,
+            _ => 0.0,
+        };
+        // What grows would not be seen below snow. Paving, rock and earth are swept, steep or trodden, and say little.
+        let none = match class.kind() {
+            Some(Kind::Grass | Kind::Litter) => 1.0,
+            _ => 0.25,
+        };
+        Evidence { snow, none: none * (1.0 - snow) }
     }
 
     /// Sand or bare earth, which the wind carries away and heaps up

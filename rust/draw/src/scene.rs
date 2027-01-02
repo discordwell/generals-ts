@@ -10,7 +10,7 @@ use crate::enhance_curves::Bent;
 use crate::enhance_desert;
 use crate::enhance_green::{Green, Hour};
 use crate::enhance_holes::Hole;
-use crate::enhance_lain::{self, Lying};
+use crate::enhance_lain;
 use crate::enhance_light::{self, Light};
 use crate::enhance_matter;
 use crate::enhance_men::{LEFT_SLOT, Men, Plays};
@@ -556,12 +556,12 @@ impl Scene {
             frame.units = &settled;
         }
         let clock = frame.head.clock;
-        self.frames.lain.what = self.ground.as_ref().filter(|_| self.enhance.has(0, Without::Snow)).map_or(Lying::Nothing, Ground::lying);
         let left = self.plays.left(self.men.as_ref());
-        let ground = self.ground.as_ref();
+        let ground = self.ground.as_ref().filter(|ground| self.enhance.has(0, Without::Snow) && ground.has_lying());
+        let at = ground.map(|ground| |place, stands| ground.here(place, stands, clock as f32));
         let planes = &self.planes;
         let is_seen = |place: Vector| planes.iter().all(|plane| dot([plane[0], plane[1], plane[2]], place) + plane[3] > -NEAR_RIM);
-        self.frames.take(&frame, &left, &self.models, &self.weather.suns, |place| ground.is_some_and(|ground| ground.comes_to(place)), is_seen);
+        self.frames.take(&frame, &left, &self.models, &self.weather.suns, at, is_seen);
         self.play(clock, frame.units);
         self.look_at_houses();
         self.throw_powder(&frame);
@@ -698,7 +698,11 @@ impl Scene {
                 let head = model.seen.iter().filter_map(|&bone| model.poses.get(bone as usize)).fold(0.0f32, |most, pose| most.max(pose.place[2]));
                 // Near enough for one to see it
                 let is_near = |place: Vector| (0..3).map(|k| (place[k] - self.view.eye[k]).powi(2)).sum::<f32>() < NEAR_BY * NEAR_BY;
-                for unit in group.all().map(|at| self.frames.unit(at)).filter(|unit| is_near(unit.place) && unit.opacity == u16::MAX) {
+                for unit in group
+                    .all()
+                    .map(|at| self.frames.unit(at))
+                    .filter(|unit| is_near(unit.place) && unit.opacity == u16::MAX && ground.snow_at(unit.place) > 0.0)
+                {
                     let way = rotate(unit.turn.map(|k| k as f32 / 32767.0), [1.0, 0.0, 0.0]);
                     breaths.push(Breath { place: [unit.place[0], unit.place[1], unit.place[2] + (head + MOUTH) * unit.scale], way: [way[0], way[1]] });
                 }
@@ -1044,13 +1048,8 @@ impl Scene {
     /// Over the water that is drawn and marked: `Light::mirror`
     pub fn mirror(&mut self, view: &View) {
         let Weather { suns, shroud, .. } = self.weather;
-        let ice = match &self.ground {
-            Some(ground) if self.is_cold() => {
-                let [r, g, b] = ground.winter.clear(ground.light());
-                [r, g, b, 1.0]
-            }
-            _ => [0.0; 4],
-        };
+        let has_ice = |ground: &&Ground| self.enhance.has(0, Without::Snow) && ground.own.is_on(self.enhance) && ground.cold.texture != 0;
+        let ice = self.ground.as_ref().filter(has_ice).map(|ground| (ground.winter.clear(ground.light()), &ground.cold));
         self.light.mirror(view, [suns[0], suns[3], shroud], ice, self.skins[&SHROUD].texture);
     }
 
@@ -1599,7 +1598,7 @@ impl Scene {
             sun_place: self.sun_place(),
             shroud,
             ground: self.ground.as_ref().map_or([0.0; 4], |ground| [ground.head.border as f32, ground.head.cell, ground.head.step, 0.0]),
-            lying: enhance_lain::colour(self.frames.lain.what, self.ground.as_ref().and_then(|ground| ground.sand)),
+            lying: enhance_lain::colour(self.ground.as_ref().and_then(|ground| ground.sand)),
         };
         for (light, to) in lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
             // DX8Wrapper::Set_Light_Environment

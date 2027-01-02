@@ -1,6 +1,6 @@
 //! A frame of the logic, made ready for the pictures between it and the one before: who was where before, whose bones stand how, and all in the order in which it is drawn.
 
-use crate::enhance_lain::Lain;
+use crate::enhance_lain::{Here, Lain};
 use crate::format::{CASTS, Frame, GLOWS_ONLY, HIDE_MESH, HIDES, LIT, Light, SHINES_THROUGH, STANDS, Unit};
 use crate::gl;
 use crate::model::Model;
@@ -223,14 +223,14 @@ impl Frames {
         self.places[self.now].names[self.order[at] as usize]
     }
 
-    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `comes_here` as `Lain::go_on` has it. `is_seen`: this place is in the picture.
+    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `at`: what the ground says of a place, and whether a house stands there (`Ground::here`), none where nothing lies on a whole map. `is_seen`: this place is in the picture.
     pub fn take(
         &mut self,
         frame: &Frame,
         left: &[Unit],
         models: &[Model],
         suns: &[[f32; 4]; SETS * SET_SIZE],
-        comes_here: impl Fn([f32; 3]) -> bool,
+        at: Option<impl Fn(Vector, bool) -> Here>,
         is_seen: impl Fn(Vector) -> bool,
     ) {
         let old = self.now;
@@ -257,7 +257,16 @@ impl Frames {
         self.dress(old, new, models, is_seen);
         let mut units = std::mem::take(&mut self.places[new].units);
         let (was, is) = (&self.places[old], &self.places[new]);
-        self.lain.go_on(frame.head.logic.wrapping_mul(33), (&mut units, &is.names), (&was.units, &was.names), &self.before, comes_here);
+        let at = at.map(|at| {
+            move |unit: &Unit| {
+                // In the films of the missions an aeroplane stands somewhere on the ground as a house does, and its movement takes it through the air.
+                let is_carried =
+                    models.get(unit.look as usize).and_then(|model| model.animations.get(unit.animation as usize)).is_some_and(|animation| animation.carries);
+                let here = at(unit.place, unit.marks & STANDS != 0);
+                Here { flies: here.flies || is_carried, ..here }
+            }
+        });
+        self.lain.go_on(frame.head.logic.wrapping_mul(33), (&mut units, &is.names), (&was.units, &was.names), &self.before, at);
         self.places[new].units = units;
         self.shine(new, models, suns);
         self.sort(new, models);

@@ -115,7 +115,7 @@ pub struct Picture {
     pub shroud: [f32; 4],
     /// Of the ground: its border in cells, how large a cell, how high a step
     pub ground: [f32; 4],
-    /// The colour of what lies on things, and 1 if that is sand: enhance_lain.rs
+    /// The colour of the sand that lies on things: enhance_lain.rs
     pub lying: [f32; 4],
 }
 
@@ -503,7 +503,7 @@ void main() {
   c = vec4(shownAs(matter, c.rgb, light, even, mirrored), c.a * colour.a);
 #elif defined(FINE)
   vec3 mirrored, even = normalize(turned), light = min(colour.rgb + paint * lampsAt(even, mirrored), 1.);
-  float cover = coverAt(even, HIS);
+  float cover = coverAt(even, HIS, -1.);
   mirrored *= glossOf(c.rgb) * (1. - cover);
   c = vec4(mix(c.rgb * light, snowIn(light), cover), c.a * colour.a);
 #else

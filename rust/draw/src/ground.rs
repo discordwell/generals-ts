@@ -30,13 +30,13 @@ use std::rc::Rc;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_desert;
 use crate::enhance_green::{self, Land};
-use crate::enhance_ground::{self, Dust, Own};
+use crate::enhance_ground::{self, Dust, Evidence, Own};
 use crate::enhance_holes::{self, Hole, Holes};
-use crate::enhance_lain::Lying;
+use crate::enhance_lain::Here;
 use crate::enhance_light::{self, FINE};
 use crate::enhance_roads::Roads;
 use crate::enhance_shore;
-use crate::enhance_snow::{self, Winter};
+use crate::enhance_snow::{self, Cold, Winter};
 use crate::enhance_tracks::Pressed;
 use crate::format::{Light, Plain, words};
 use crate::gl;
@@ -277,6 +277,12 @@ pub struct Ground {
     pub desert: f32,
     /// `sand_around`
     sandy: Rc<[u8]>,
+    /// For each corner how much snow lies on what stands there, of 255: `snow_around`. Empty if there is none on this map.
+    snowy: Vec<u8>,
+    /// The same on the card
+    pub cold: Cold,
+    /// For each corner until when it is bare since something has burnt there, in milliseconds of the game's clock. Empty until then.
+    bare: Vec<f32>,
     pub holes: Holes,
     pub roads: Roads,
     /// The picture of those in sight
@@ -315,6 +321,7 @@ impl Ground {
                     let (count, is_new) = (from.word()? as usize, from.word()?);
                     for &hole in from.rows::<Hole>(count)? {
                         ground.holes.add(hole);
+                        ground.lay_bare(&hole);
                         if is_new != 0 {
                             ground.blasts.push(hole);
                         }
@@ -358,6 +365,7 @@ impl Ground {
         let (arrays, [list_buffer, thirds_buffer], programs, own, winter, holes, roads) = match old {
             Some(mut old) => {
                 old.holes.clear();
+                old.cold.free();
                 for texture in [old.corners, old.cells, old.stretched.texture, old.shore] {
                     gl::delete_texture(texture);
                 }
@@ -403,6 +411,9 @@ impl Ground {
             sand: None,
             desert: 0.0,
             sandy: Rc::default(),
+            snowy: Vec::new(),
+            cold: Cold::default(),
+            bare: Vec::new(),
             holes,
             roads,
             hollow: Pressed::default(),
@@ -565,6 +576,11 @@ impl Ground {
             self.sand = self.own.sand(|class| counts[class as usize]).filter(|_| dry > snow);
             self.desert = self.sand.map_or(0.0, |_| enhance_desert::desert(sand));
             self.sandy = self.sand_around(enhance_desert::BESIDE).into();
+            self.snowy = if snow > 0.0 { self.snow_around() } else { Vec::new() };
+            self.cold.free();
+            if snow > 0.0 {
+                self.cold = Cold::of(&self.snowy, &self.head);
+            }
             self.winter.begin(&self.head, &self.heights, self.sand.map(|_| enhance_desert::Form::new(self.sandy.clone(), self.desert)), snow);
             self.roads.look_again();
         }
@@ -579,28 +595,59 @@ impl Ground {
         (between(row) * (1.0 - up) + between(row + 1) * up) * step
     }
 
-    /// For each corner how many of the cells around it, so many each way, have sand: of 255
-    pub fn sand_around(&self, beside: u32) -> Vec<u8> {
+    /// For each corner what the cells around it have together, so many each way, and how many they are. Of each class it is as much as `much` says.
+    fn around_corners(&self, beside: u32, much: impl Fn(u32) -> u32) -> impl Iterator<Item = (u32, u32)> {
         let Head { columns, rows, .. } = self.head;
         let wide = columns as usize;
-        // How many of them lie below and left of each corner: so a square is counted at once.
+        let of_class: [u32; 256] = std::array::from_fn(|class| much(class as u32));
+        // What lies below and left of each corner: so a square is counted at once.
         let mut sums = vec![0u32; wide * rows as usize];
         for row in 1..rows as usize {
             let mut line = 0;
             for column in 1..wide {
-                line += self.own.is_sand(upper_class(&self.own_cells[(row - 1) * (wide - 1) + column - 1])) as u32;
+                line += of_class[upper_class(&self.own_cells[(row - 1) * (wide - 1) + column - 1]) as usize];
                 sums[row * wide + column] = sums[(row - 1) * wide + column] + line;
             }
         }
-        let range = |at: u32, most: u32| [at.saturating_sub(beside) as usize, (at + beside).min(most - 1) as usize];
-        (0..columns * rows)
-            .map(|at| {
-                let ([left, right], [low, top]) = (range(at % columns, columns), range(at / columns, rows));
-                let sum = |column: usize, row: usize| sums[row * wide + column];
-                let many = sum(right, top) + sum(left, low) - sum(left, top) - sum(right, low);
-                (many * 255 / (4 * beside * beside)) as u8
-            })
+        let range = move |at: u32, most: u32| [at.saturating_sub(beside) as usize, (at + beside).min(most - 1) as usize];
+        (0..columns * rows).map(move |at| {
+            let ([left, right], [low, top]) = (range(at % columns, columns), range(at / columns, rows));
+            let sum = |column: usize, row: usize| sums[row * wide + column];
+            (sum(right, top) + sum(left, low) - sum(left, top) - sum(right, low), ((right - left) * (top - low)) as u32)
+        })
+    }
+
+    /// For each corner how many of the cells around it, so many each way, have sand: of 255
+    pub fn sand_around(&self, beside: u32) -> Vec<u8> {
+        self.around_corners(beside, |class| self.own.is_sand(class) as u32).map(|(sandy, _)| (sandy * 255 / (4 * beside * beside)) as u8).collect()
+    }
+
+    /// `snowy`
+    fn snow_around(&self) -> Vec<u8> {
+        let of = |which: fn(Evidence) -> f32| self.around_corners(enhance_snow::BESIDE, move |class| (256.0 * which(self.own.evidence(class))) as u32);
+        of(|evidence| evidence.snow)
+            .zip(of(|evidence| evidence.none))
+            .map(|((snow, _), (none, _))| (255.0 * enhance_snow::lies(snow as f32, none as f32)) as u8)
             .collect()
+    }
+
+    /// Something has burnt here.
+    fn lay_bare(&mut self, hole: &Hole) {
+        let Head { columns, rows, border, cell, .. } = self.head;
+        let until = hole.time + enhance_holes::BARE;
+        if until <= 0.0 {
+            return; // Nobody knows when it was: a saved game has it.
+        }
+        self.bare.resize((columns * rows) as usize, 0.0);
+        let [x, y] = [hole.place[0], hole.place[1]].map(|k| k / cell + border as f32);
+        let reach = hole.size / cell + 0.7;
+        let range = |middle: f32, most: u32| (middle - reach).ceil().max(0.0) as u32..((middle + reach).floor() + 1.0).clamp(0.0, most as f32) as u32;
+        for row in range(y, rows) {
+            for column in range(x, columns).filter(|&column| (column as f32 - x).hypot(row as f32 - y) <= reach) {
+                let bare = &mut self.bare[(row * columns + column) as usize];
+                *bare = bare.max(until);
+            }
+        }
     }
 
     /// What hangs in the air for a while where somebody drives or shoots: None if nothing does, and in it None for snow, or the colour of dust and how much there is of it
@@ -633,27 +680,36 @@ impl Ground {
         upper_class(&self.own_cells[(y as u32 * (columns - 1) + x as u32) as usize])
     }
 
-    /// What lies on things here
-    pub fn lying(&self) -> Lying {
-        if self.winter.is_cold() {
-            Lying::Snow
-        } else if self.sand.is_some() {
-            Lying::Sand
-        } else {
-            Lying::Nothing
-        }
+    /// Whether snow or sand lies on things anywhere on this map
+    pub fn has_lying(&self) -> bool {
+        !self.snowy.is_empty() || self.sand.is_some()
     }
 
-    /// Whether that comes to this place
-    pub fn comes_to(&self, place: Vector) -> bool {
-        if self.winter.is_cold() {
-            return true;
-        }
+    /// The corner that is nearest to a place, by its number
+    fn corner_at(&self, [x, y, _]: Vector) -> usize {
         let Head { columns, rows, border, cell, .. } = self.head;
-        let [column, row] = [(place[0], columns), (place[1], rows)].map(|(k, most)| (k / cell + border as f32).clamp(0.0, (most - 1) as f32) as u32);
-        let at = (row * columns + column) as usize;
+        let [column, row] = [(x, columns), (y, rows)].map(|(k, most)| (k / cell + border as f32).round().clamp(0.0, (most - 1) as f32) as u32);
+        (row * columns + column) as usize
+    }
+
+    /// How much of the snow on the ground lies on things at this place too, from 0 to 1
+    pub fn snow_at(&self, place: Vector) -> f32 {
+        self.snowy.get(self.corner_at(place)).map_or(0.0, |&snow| snow as f32 / 255.0)
+    }
+
+    /// What lies on a thing at this place, and whether it is in the air. `stands`: it is a house, which may stand in deep water on its piles. `now` is the game's clock.
+    pub fn here(&self, place: Vector, stands: bool, now: f32) -> Here {
+        /// Who drives over a bridge is as high as this too, and there the wind takes all of it.
+        const HANGS: f32 = 6.0;
+        let at = self.corner_at(place);
         let is_wet = self.wet.get(at).is_some_and(|&wet| wet != 0);
-        !is_wet && enhance_desert::comes_to(self.own.kind_of(self.class_here([place[0], place[1]])), self.sandy.get(at).copied().unwrap_or(0))
+        let has_sand = || enhance_desert::comes_to(self.own.kind_of(self.class_here([place[0], place[1]])), self.sandy.get(at).copied().unwrap_or(0));
+        Here {
+            snow: self.snow_at(place),
+            sand: (self.sand.is_some() && !is_wet && has_sand()) as u32 as f32,
+            flies: !stands && place[2] - self.height_at(place[0], place[1]) > HANGS,
+            is_burnt: self.bare.get(at).is_some_and(|&until| now < until),
+        }
     }
 
     /// The light on level ground
@@ -1014,7 +1070,19 @@ impl Ground {
             }
             if program.places[8] >= 0 {
                 let [across, up, [x, y, z, _]] = self.hollow.way;
-                gl::uniform4fv(program.places[8], &[across, up, [x, y, z, (self.hollow.texture != 0) as u32 as f32]]);
+                gl::uniform4fv(
+                    program.places[8],
+                    &[
+                        across,
+                        up,
+                        [
+                            x,
+                            y,
+                            z,
+                            if self.hollow.texture == 0 { 0.0 } else { 1.0 + (self.winter.is_clear() || self.land.on_roads() != [0.0; 3]) as u32 as f32 },
+                        ],
+                    ],
+                );
             }
             if program.places[9] >= 0 {
                 let [across, up, [x, y, z, _]] = self.grown.way;
@@ -1461,6 +1529,8 @@ OURS
 
 #[cfg(test)]
 mod tests {
+    use paint::ground::Kind;
+
     use super::*;
 
     #[test]
@@ -1468,5 +1538,38 @@ mod tests {
         let mut units: Vec<u32> = OURS.into_iter().chain(Own::UNITS).map(|(_, unit)| unit).collect();
         units.sort_unstable();
         assert!(units[0] > 3 && units.windows(2).all(|two| two[0] < two[1]), "{units:?}");
+    }
+
+    /// Eighty cells by forty, level, so many from the left of the first kind and the others of the second
+    fn two(kinds: [Kind; 2], first: u32) -> Ground {
+        let head = Head { columns: 81, rows: 41, cell: 10.0, step: 0.625, ..Head::default() };
+        let mut ground = Ground::new(head, None).unwrap();
+        ground.own = Own::of(&kinds);
+        ground.own_cells = (0..80 * 40).map(|at| [0, 0, 0, 1 | if at % 80 < first { 1 } else { 2 } << 8]).collect();
+        ground.look_at_kinds();
+        ground
+    }
+    const HOUSE: bool = true;
+
+    /// Where more than 15 of 100 cells had snow it lay on all roofs of the map, also in a village among trees in autumn.
+    #[test]
+    fn what_lies_on_a_house_lies_on_the_ground_around_it() {
+        let valley = two([Kind::Grass, Kind::Snow], 40);
+        let snow = |x: f32| valley.here([x, 200.0, 0.0], HOUSE, 0.0).snow;
+        assert_eq!((snow(200.0), snow(310.0), snow(600.0)), (0.0, 0.0, 1.0));
+        assert!(snow(400.0) > 0.5 && snow(360.0) < 0.5);
+        // A base stands on concrete and trodden earth in the middle of the snow.
+        assert!(two([Kind::Concrete, Kind::Snow], 40).snow_at([350.0, 200.0, 0.0]) > 0.5);
+        assert_eq!(two([Kind::Grass, Kind::Sand], 40).here([200.0, 200.0, 0.0], HOUSE, 0.0), Here::default());
+    }
+
+    #[test]
+    fn nothing_comes_to_rest_where_it_has_just_burnt_nor_in_the_air() {
+        let mut field = two([Kind::Snow, Kind::Snow], 40);
+        field.lay_bare(&Hole { place: [300.0, 200.0, 0.0], size: 30.0, time: 1000.0 });
+        let is_burnt = |x: f32, now: f32| field.here([x, 200.0, 0.0], HOUSE, now).is_burnt;
+        assert!(is_burnt(325.0, 2000.0) && !is_burnt(350.0, 2000.0) && !is_burnt(300.0, 2000.0 + enhance_holes::BARE));
+        let flies = |high: f32, stands: bool| field.here([100.0, 100.0, high], stands, 0.0).flies;
+        assert!(flies(40.0, !HOUSE) && !flies(1.0, !HOUSE) && !flies(40.0, HOUSE));
     }
 }

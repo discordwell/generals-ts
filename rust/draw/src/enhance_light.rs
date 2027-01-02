@@ -9,7 +9,7 @@
 use std::cell::{Cell, OnceCell};
 
 use crate::enhance::{Enhance, Without};
-use crate::enhance_snow;
+use crate::enhance_snow::{self, Cold};
 use crate::format::Light as Lamp;
 use crate::gl;
 use crate::pose::{Vector, cross};
@@ -495,8 +495,8 @@ impl Light {
     }
 
     /// Over water that is drawn, with its depth, and that has left something in the stencil buffer. `sky` is the way to the first sun, its colour, and where the shroud lies.
-    /// `ice` is the light on level ground, and 1 if it is so cold that there is ice at the shores.
-    pub fn mirror(&self, view: &View, [way, colour, veil]: [[f32; 4]; 3], ice: [f32; 4], shroud: u32) {
+    /// `ice`: the light on level ground, and the texture of `Cold`, where there is ice at some shores.
+    pub fn mirror(&self, view: &View, [way, colour, veil]: [[f32; 4]; 3], ice: Option<(Vector, &Cold)>, shroud: u32) {
         let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
         gl::active_texture(gl::TEXTURE0);
         let deep = if plate.is_sampled { &plate.deep } else { plate.under.get_or_init(|| Sheet::deep(plate.size)) };
@@ -513,7 +513,7 @@ impl Light {
         gl::enable(gl::BLEND);
         gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
         see([plate.soft.texture, deep.texture]);
-        for (unit, texture) in [(2, plate.facts.texture), (3, shroud)] {
+        for (unit, texture) in [(2, plate.facts.texture), (3, shroud), (4, ice.map_or(0, |(_, cold)| cold.texture))] {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(gl::TEXTURE_2D, texture);
         }
@@ -535,7 +535,8 @@ impl Light {
                 veil,
                 [left, low, wide, high],
                 [0.0, 0.0, 0.0, view.place[3]],
-                ice,
+                ice.map_or([0.0; 4], |(light, _)| four(light, 1.0)),
+                ice.map_or([0.0; 4], |(_, cold)| cold.place),
             ],
         );
         run(&passes.mirror, eye.depth, [if self.enhance.light > MIRROR { 1.0 } else { self.strength }, 0.0, 0.0, 0.0]);
@@ -824,7 +825,8 @@ void main() {
 
 /// Water: the picture, its depth with the water, how far away all was without it, and the shroud
 const MIRRORED: &str = "
-uniform vec4 said[12];
+uniform vec4 said[13];
+uniform sampler2D cold; // enhance_snow.rs
 ICE
 vec2 onPicture(vec3 place, out float distance) {
   vec4 o = vec4(place, 1.);
@@ -897,7 +899,7 @@ fn passes() -> Passes {
             &format!("{HEAD}{}", parts.concat().replace("* TILE", &format!("* {TILE}.")).replace("TILE", &TILE.to_string())),
         );
         gl::use_program(program);
-        for (unit, name) in ["first", "second", "third", "fourth"].into_iter().enumerate() {
+        for (unit, name) in ["first", "second", "third", "fourth", "cold"].into_iter().enumerate() {
             let place = gl::uniform(program, name);
             if place >= 0 {
                 gl::uniform1i(place, unit as i32);

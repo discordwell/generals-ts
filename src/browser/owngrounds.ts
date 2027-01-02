@@ -51,11 +51,11 @@ const STEP = 3
 
 /** Where it is as white as this there is snow, and if so much of it is white ours lies there. */
 const WHITE = 0.66, SNOWY = 0.06
-function isSnowed({ name }: TXTextureClass, points: Float64Array): boolean {
-  if (!/snow/i.test(name + terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0])) return false
-  let count = 0
-  for (let at = 0; at < points.length; at += 3) if (Math.min(points[at]!, points[at + 1]!, points[at + 2]!) > WHITE) count++
-  return 3 * count > SNOWY * points.length
+/** SNOWED, and how much of it is snow, of 255. THEIRS if that is next to nothing. */
+function snowed({ name }: TXTextureClass, points: Float64Array): number {
+  if (!/snow/i.test(name + terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0])) return THEIRS
+  const much = shareOf(points, (r, g, b) => Math.min(r, g, b) > WHITE)
+  return much > SNOWY ? SNOWED | Math.round(255 * much) << 8 : THEIRS
 }
 
 /** All colours of a tile, at 64 or fewer points on a side. As lists of numbers those of a map were 75 MB. */
@@ -166,7 +166,7 @@ function isCracked(map: WorldHeightMap, { firstTile, width }: TXTextureClass): b
 }
 
 /**
- * What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. The fourth is the kind, in its second eight bits how much of the player's own picture stays, of 255, and in the third ones how many rows stand on it.
+ * What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. The fourth is the kind, in its second eight bits how much of the player's own picture stays, of 255, or how much of it is snow where ours lies on theirs, and in the third ones how many rows stand on it.
  */
 export function ownGrounds(map: WorldHeightMap): Uint32Array {
   const classes = map.m_textureClasses.slice(0, map.m_numTextureClasses), words = new Uint32Array(12 * classes.length), numbers = new Float32Array(words.buffer)
@@ -178,14 +178,14 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
       return
     }
     if (KINDS[kind] === 'sand' && isCracked(map, tile)) kind = KINDS.indexOf('earth')
-    if (kind === THEIRS && isSnowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP))) kind = SNOWED
+    if (kind === THEIRS) kind = snowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP))
     words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind >= KINDS.length ? kind : /concrete|asphalt/.test(KINDS[kind]!) ? LAID : THEIRS], at)
     if (kind >= KINDS.length) return
     // What is smaller than a unit of the map is grain, what is larger spots: rust/paint/src/ground.rs tells the same two apart.
     const other = OTHER[KINDS[kind]!] ?? [-1, 0, 1]
     const points = coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), [middle, all, , motley] = lookAt(points, other), [, broad, tone] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP2, 1), other)
     if (KINDS[kind] === 'snow' && all > PATCHY) {
-      if (isSnowed(tile, points)) words[at + 3] = SNOWED
+      words[at + 3] = snowed(tile, points)
       return
     }
     const isGrass = KINDS[kind] === 'grass'
@@ -214,4 +214,4 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
 }
 
 /** Whether there is snow, sand or bare earth among them */
-export const isLoose = (grounds: Uint32Array): boolean => grounds.some((kind, i) => i % 12 === 3 && (kind === SNOWED || /snow|sand|dunes|earth/.test(KINDS[kind & 255] ?? '')))
+export const isLoose = (grounds: Uint32Array): boolean => grounds.some((kind, i) => i % 12 === 3 && ((kind & 255) === SNOWED || /snow|sand|dunes|earth/.test(KINDS[kind & 255] ?? '')))

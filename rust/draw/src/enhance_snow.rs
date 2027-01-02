@@ -34,6 +34,8 @@ pub const LOW: f32 = 0.8;
 pub const DEEPER: &str = "pixel.rgb = pow(vec3(min(dot(pixel.rgb, vec3(.3, .59, .11)) / .96, 1.)), vec3(1.9, 1.58, 1.3));";
 /// Maps with less snow than this, of all cells, have no winter.
 const LEAST: f32 = 0.15;
+/// Whether it lies on a thing say the cells around it, so many each way: a base stands on paving and trodden earth, and the snow begins beside it.
+pub const BESIDE: u32 = 8;
 
 /// Behind those of enhance_ground.rs
 pub const LIES: u32 = 13;
@@ -57,6 +59,58 @@ pub fn row(layer: u32, number: usize, white: Vector, is_on: bool) -> [[f32; 4]; 
 
 fn bright([r, g, b]: Vector) -> f32 {
     0.3 * r + 0.59 * g + 0.11 * b
+}
+
+/// How much of the snow on the ground lies on things too where so much around them says that there is some, and so much that there is none
+pub fn lies(snow: f32, none: f32) -> f32 {
+    if snow > 0.0 { smooth(0.12, 0.5, snow / (snow + none)) } else { 0.0 }
+}
+
+/// Where snow lies on things, for the water of enhance_light.rs: a texel for each `STEP` by `STEP` corners of the map
+#[derive(Default)]
+pub struct Cold {
+    pub texture: u32,
+    /// What a place of the map is multiplied by, and what is added to that, for where it lies in the texture
+    pub place: [f32; 4],
+}
+impl Cold {
+    /// `snowy`: of each corner, of 255
+    pub fn of(snowy: &[u8], &Head { columns, rows, border, cell, .. }: &Head) -> Cold {
+        const STEP: usize = 4;
+        let size = [columns, rows].map(|count| (count as usize).div_ceil(STEP));
+        let points: Vec<[u8; 4]> = (0..size[0] * size[1]).map(|at| [snowy[STEP * (at / size[0]) * columns as usize + STEP * (at % size[0])]; 4]).collect();
+        let texture = gl::create_texture();
+        gl::bind_texture(gl::TEXTURE_2D, texture);
+        gl::tex_storage_2d(gl::TEXTURE_2D, 1, gl::RGBA8, size[0] as u32, size[1] as u32);
+        gl::fill_texture(
+            gl::TEXTURE_2D,
+            0,
+            0,
+            0,
+            0,
+            size[0] as u32,
+            size[1] as u32,
+            gl::RGBA,
+            gl::UNSIGNED_BYTE,
+            points.as_ptr().cast(),
+            size_of_val(&points[..]),
+        );
+        for (name, value) in [
+            (gl::TEXTURE_MIN_FILTER, gl::LINEAR),
+            (gl::TEXTURE_MAG_FILTER, gl::LINEAR),
+            (gl::TEXTURE_WRAP_S, gl::CLAMP_TO_EDGE),
+            (gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE),
+        ] {
+            gl::tex_parameteri(gl::TEXTURE_2D, name, value);
+        }
+        // The first corner lies in the middle of the first texel.
+        let [wide, high] = size.map(|size| 1.0 / (STEP * size) as f32);
+        let first = border as f32 + 0.5 * STEP as f32;
+        Cold { texture, place: [wide / cell, high / cell, first * wide, first * high] }
+    }
+    pub fn free(&mut self) {
+        gl::delete_texture(std::mem::take(&mut self.texture));
+    }
 }
 
 /// A light, as bright as it was, in clear air
@@ -159,7 +213,7 @@ impl Winter {
         self.lies.is_some()
     }
 
-    /// So much snow that it lies on things too
+    /// So much snow that it is winter on the whole map
     pub fn is_cold(&self) -> bool {
         self.much > LEAST
     }
@@ -544,7 +598,7 @@ vec3 snowLit(vec3 c, vec3 lean) {
 }
 ";
 
-/// For the water of enhance_light.rs: ice at the shores, white and thick at the land, clear farther out, in plates with cracks between them, and ending in floes
+/// For the water of enhance_light.rs: ice at shores on which snow lies, white and thick at the land, clear farther out, in plates with cracks between them, and ending in floes
 pub const ICE: &str = "
 vec2 random2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 float soft2(vec2 p) {
@@ -553,7 +607,7 @@ float soft2(vec2 p) {
   return mix(mix(random2(whole).x, random2(whole + vec2(1., 0.)).x, part.x), mix(random2(whole + vec2(0., 1.)).x, random2(whole + 1.).x, part.x), part.y);
 }
 vec4 iceOver(vec4 water, vec3 place, float deep, vec3 glint) {
-  float reach = 2.2 + 3.4 * soft2(place.xy * .035) + 1.2 * soft2(place.xy * .13);
+  float reach = smoothstep(.5, .9, texture(cold, place.xy * said[12].xy + said[12].zw).r) * (2.2 + 3.4 * soft2(place.xy * .035) + 1.2 * soft2(place.xy * .13));
   if (deep > reach) return water;
   // To which plate it belongs, and how far the next one is
   vec2 at = place.xy * .085 + .5 * vec2(soft2(place.xy * .11), soft2(place.yx * .11 + 7.)), whole = floor(at);

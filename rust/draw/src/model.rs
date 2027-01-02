@@ -194,6 +194,8 @@ pub struct Model {
     pub skeleton: Skeleton,
     /// The bones that something hangs on. A vertex counts among these.
     pub seen: Vec<u16>,
+    /// What hangs on each of them
+    hung: Vec<Hung>,
     /// All bones of each frame of each animation, one behind the other
     pub poses: Vec<Pose>,
     pub animations: Vec<Animation>,
@@ -237,10 +239,46 @@ pub struct Animation {
     pub is_whole: bool,
     /// In the pose texture, counted in poses of a bone
     pub base: u32,
+    /// Most of the model is not where its unit is: it is taken far away, or hangs in the air.
+    pub carries: bool,
     /// In `Model::light_poses`
     lights: usize,
     /// In `Model::away`, if it has anything there
     away: Option<usize>,
+}
+
+/// What hangs on a bone: how many vertices, and from where to where they reach above the place of the unit when the model is at rest
+#[derive(Clone, Copy)]
+struct Hung {
+    many: u32,
+    low: f32,
+    high: f32,
+}
+
+/// `Animation::carries`. `rest` is where the bones are without a movement, and `seen` are those on which something hangs. What shall not be seen for a while is often thrown far away, but that is never half of a thing.
+fn carries(rest: &[Pose], poses: &[Pose], seen: &[u16], hung: &[Hung]) -> bool {
+    /// In steps of the world. Doors, cranes and pumps stay below it.
+    const FAR: f32 = 100.0;
+    /// So much air is between a thing and what it stands on at most, and between two of its parts.
+    const GAP: f32 = 30.0;
+    let all: u32 = hung.iter().map(|hung| hung.many).sum();
+    let mut parts: Vec<(f32, f32, u32)> = Vec::with_capacity(seen.len());
+    poses.chunks_exact(rest.len()).any(|frame| {
+        parts.clear();
+        parts.extend(seen.iter().zip(hung).filter(|(_, hung)| hung.many > 0).filter_map(|(&bone, hung)| {
+            let [x, y, z]: Vector = std::array::from_fn(|k| frame[bone as usize].place[k] - rest[bone as usize].place[k]);
+            (x.hypot(y) < FAR).then_some((hung.low + z, hung.high + z, hung.many))
+        }));
+        // From the ground up, as long as one stands on the other
+        parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut reach, mut stand) = (0.0, 0);
+        for &(low, high, many) in &parts {
+            if low < reach + GAP {
+                (reach, stand) = (f32::max(reach, high), stand + many);
+            }
+        }
+        2 * stand < all
+    })
 }
 
 /// `ShaderClass`: the bits of its word
@@ -548,6 +586,7 @@ impl Model {
         let mut model = Model {
             skeleton: Skeleton { parents: parts.parents.clone() },
             seen: Vec::new(),
+            hung: Vec::new(),
             poses: Vec::new(),
             animations: Vec::new(),
             batches: Vec::new(),
@@ -616,7 +655,8 @@ impl Model {
         let away: Vec<u64> = Some(away.collect()).filter(|away: &Vec<u64>| away.iter().any(|&bones| bones != 0)).unwrap_or_default();
         let from = (!away.is_empty()).then_some(self.away.len());
         self.away.extend(away);
-        self.animations.push(Animation { first, frames, is_whole: false, base, lights: self.light_poses.len(), away: from });
+        let carries = carries(self.poses.get(..bones).unwrap_or(&poses[..bones]), poses, &self.seen, &self.hung);
+        self.animations.push(Animation { first, frames, is_whole: false, base, carries, lights: self.light_poses.len(), away: from });
         self.light_poses.reserve_exact(frames as usize * self.lights.len());
         self.light_poses.extend(poses.chunks_exact(bones).flat_map(|frame| self.lights.iter().map(|&bone| frame[self.seen[bone as usize] as usize])));
         // How it stands at first is asked for again when it becomes round.
@@ -663,6 +703,7 @@ impl Model {
             Some(at) => at as u16,
             None => {
                 self.seen.push(bone);
+                self.hung.push(Hung { many: 0, low: f32::MAX, high: f32::MIN });
                 self.seen.len() as u16 - 1
             }
         }
@@ -711,6 +752,8 @@ impl Model {
                 let hung = rest[self.seen[bone as usize] as usize];
                 let place = add(hung.place, rotate(hung.turn, vertex.place));
                 resting.push(place);
+                let Hung { many, low, high } = &mut self.hung[bone as usize];
+                (*many, *low, *high) = (*many + 1, low.min(place[2]), high.max(place[2]));
                 self.radius = [self.radius, dot(place, place).sqrt() * 1.1].into_iter().fold(0.0, |a, b| if b > a { b } else { a });
                 geometry.vertices.push(vertex);
             }
@@ -817,5 +860,19 @@ mod tests {
             vertex.marks & HOUSE != 0
         };
         assert_eq!([material(true, [0; 3]), material(true, [1, 1, 0]), material(false, [0; 3])].map(is_house), [true, false, false]);
+    }
+
+    /// The bombers of a film stand on the ground as houses do, and had snow on them above the clouds.
+    #[test]
+    fn a_movement_through_the_air_carries_and_that_of_a_door_does_not() {
+        let at = |x: f32| Pose { place: [x, 0.0, 10.0], ..Pose::default() };
+        let part = |many: u32, low: f32, high: f32| Hung { many, low, high };
+        let (small, large) = (part(10, 0.0, 20.0), part(90, 0.0, 20.0));
+        let moves = |far: f32, hung: [Hung; 2]| carries(&[at(0.0), at(5.0)], &[at(0.0), at(5.0), at(0.0), at(5.0 + far)], &[0, 1], &hung);
+        assert!(moves(3000.0, [small, large]) && !moves(30.0, [small, large]));
+        // A part that is hidden far away for a while
+        assert!(!moves(3000.0, [large, small]));
+        // One of them hangs still, above clouds that pass. A cabin on its mast does not.
+        assert!(moves(0.0, [small, part(90, 180.0, 200.0)]) && !moves(0.0, [part(10, 0.0, 170.0), part(90, 180.0, 200.0)]));
     }
 }
