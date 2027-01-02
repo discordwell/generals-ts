@@ -197,20 +197,20 @@ def snowman(v, M, hurt=False):
     T = M @ put((0, .05, 2.82 if not hurt else 1.8), turned(('x', -9 if not hurt else 14))); v.round([(0, .62), (.5, .56), (.5, 0)], T @ put(turn=UP), rgb(64, 68, 64), 9, w=.05); v.tube([(-.05, .5, .24), (-.1, 1.1, .2)], .08, rgb(64, 68, 64), 4, at=T)
 
 def house_door(v, M, hurt=False):
-    """A white door of a house with two sunk panels, its hinges and its round knob, tied down flat with two cords. Hit: split down its length."""
+    """A dark wooden door of a house with two sunk panels, its hinges and its round knob, tied down flat with two cords. Hit: split down its length."""
     def skin(c):
-        c.lay(c.all, rgb(236, 234, 224)); top = step(.5, .8, c.LN[:, 2])
+        c.lay(c.all, rgb(126, 62, 34)); top = step(.5, .8, c.LN[:, 2])
         for x0, x1 in ((-2.8, -.35), (.25, 2.8)): d = np.maximum(np.abs(c.a - (x0 + x1) / 2) - (x1 - x0) / 2, np.abs(c.b) - .95); c.col = c.col * (1 - top * (.34 * np.exp(-(d / .09) ** 2) + .07 * step(0, -.05, d)))[:, None]
         c.lay(top * step(.05, -.05, np.maximum(np.abs(np.abs(c.a) - 2) - .3, np.abs(c.b - 1.33) - .1)), rgb(150, 132, 92)); hurt and c.lay(step(.13, .05, np.abs(c.b + .2 - .25 * np.sin(c.a * 2.3))), DARK)
     v.add(slab((-3.25, 3.25), (-1.45, 1.45), (0, .22), .05), skin, M, fine=1.2); v.add(ball(.2, .2, .2, 2, 6, (-.05, -1.15, .38)), rgb(198, 164, 84), M, fine=1.3); lash(v, M, (-1.55, 1.5), 1.5, .32)
 
 def bumper(v, M, hurt=False, long=5.2):
     """The bumper of a car that it has crushed: dented chrome with two horns, one amber lamp, and where the other one was a hole. It hangs along Y, its front along X."""
-    y = np.linspace(-long / 2, long / 2, 7); bend = np.array([-.26, .04, .08, .02, -.2, .05, -.2]); sag = np.array([0, .02, .03, .0, -.07, .02, .0])
+    y = np.array([-.5, -.3, .04, .3, .5]) * long; bend = np.array([-.26, .07, -.2, .05, -.2]); sag = np.array([0, .03, -.07, .02, .0])
     def chrome(c): up = c.LN[:, 2]; c.lay(c.all, mix(np.broadcast_to(rgb(74, 78, 84), c.col.shape), rgb(232, 236, 240), step(-.35, .5, up + .25 * np.sin(c.b * 2.4)))); c.lay(.5 * step(.6, .7, cloud(c.P, 1.1, 61, 2)), RUST); c.rough[:] = .3; c.lies -= 1
-    net = np.stack([np.stack([x + .42 * np.cos(t) * np.where(np.cos(t) > 0, 1, .3), 0 * t + q, z + .46 * np.sin(t)], -1) for q, x, z in zip(y, bend, sag) for t in [np.arange(6) * np.pi / 3]])
-    v.add(soft(net, True), chrome, M); v.add(slab((-.05, .62), (-.17, .17), (-.6, .5), .08, .05), chrome, [M @ AWAY(0, q, 0) for q in (long * .17, -long * .2)], fine=.8)
-    for q, tone in ((long * .36, rgb(255, 168, 44) * 1.5), (-long * .36, DARK * .4)): v.add(slab((.3, .52), (q - .42, q + .42), (-.2, .2), .04), lambda c, tone=tone: (c.lay(c.all, tone), np.subtract(c.lies, 1, out=c.lies), c.lay(step(.08, .04, c.edge), rgb(120, 120, 122))), M, fine=1.3)
+    net = np.stack([np.stack([x + .42 * np.cos(t) * np.where(np.cos(t) > 0, 1, .3), 0 * t + q, z + .46 * np.sin(t)], -1) for q, x, z in zip(y, bend, sag) for t in [np.arange(5) * np.pi / 2.5]])
+    v.add(soft(net, True), chrome, M); v.add(slab((-.05, .62), (-.17, .17), (-.6, .5), 0, .05), chrome, [M @ AWAY(0, q, 0) for q in (long * .17, -long * .2)], fine=.8)
+    for q, tone in ((long * .36, rgb(255, 168, 44) * 1.5), (-long * .36, DARK * .4)): v.add(slab((.3, .52), (q - .42, q + .42), (-.2, .2), 0), lambda c, tone=tone: (c.lay(c.all, tone), np.subtract(c.lies, 1, out=c.lies), c.lay(step(.08, .04, c.edge), rgb(120, 120, 122))), M, fine=1.3)
 
 def cat(v, M, hurt=False):
     """A ginger cat rolled up asleep, its nose on its tail. Nothing happens to it: no soot either."""
@@ -260,7 +260,7 @@ def resting(v, *parts):
     return Skin(one)
 
 # ---------------------------------------------------------------- who has what
-READS = {'parked', 'stood', 'snow'}          # the words about the match itself that models/traits.json5 knows
+READS = {'parked', 'stood', 'snow', 'crushed', 'built', 'healed', 'hijacked'}          # the words about the match itself that models/traits.json5 knows
 def told(word):
     """What waits for such a word (a car that was crushed, a house that was built) is made when the table knows it, or everybody would have it from the start. MATCH=1 in the environment makes all of it, to look at."""
     return word in READS or bool(os.environ.get('MATCH'))
@@ -278,13 +278,13 @@ def crusader(v, hurt):
     with choice(v, 'c:3/24'): bear(v, put((11.3, -7.0, 5.62)), hurt)
     if told('snow'):
         on('TURRET', 'turret')
-        with choice(v, 'b:3/10'): snowman(v, put((-9.55, .5, 7.6), turned(('z', 155))), hurt)          # snow
+        with choice(v, 'b:3/10'): snowman(v, put((-9.75, .5, 7.6), turned(('z', 155))) @ np.diag([1.32, 1.32, 1.36, 1]), hurt)          # snow. So large that his head and hat stand up behind the turret and one sees him from before as well
     if told('stood'):
         on('CHASSIS', 'hull')
-        with choice(v, 'c:4/12'): cat(v, put((-12.6, 1.9, 7.58), turned(('z', 40))), hurt)          # stood: 60
+        with choice(v, 'c:4/12'): cat(v, put((-12.75, 1.9, 7.58), turned(('z', 40))) @ np.diag([1.3, 1.3, 1.2, 1]), hurt)          # stood: 60
     if told('crushed'):
         on('CHASSIS', 'hull')
-        with choice(v, 'c:5/3'): bumper(v, put((14, 6.05, 4.05), turned(('x', -13), ('z', 4))), hurt)          # crushed
+        with choice(v, 'c:5/3'): bumper(v, put((14.3, 5.2, 4.8), turned(('x', -21), ('z', 7))) @ np.diag([1.5, 1.45, 1.6, 1]), hurt)          # crushed
     return dealt(v)
 
 def paladin(v, hurt):
@@ -307,7 +307,7 @@ def paladin(v, hurt):
         with choice(v, 'c:4/12'): cat(v, put((-12.4, 3.05, 12), turned(('z', 40))), hurt)          # stood: 60
     if told('crushed'):
         on('CHASSIS', 'hull')
-        with choice(v, 'c:5/3'): bumper(v, put((15.55, 6.2, 3.7), turned(('x', -13), ('z', 4))), hurt)          # crushed
+        with choice(v, 'c:5/3'): bumper(v, put((15.9, 5.3, 4.5), turned(('x', -21), ('z', 7))) @ np.diag([1.5, 1.45, 1.6, 1]), hurt)          # crushed
     return dealt(v)
 
 def ambulance(v, hurt):
@@ -392,7 +392,7 @@ def dozer(v, hurt):
     with choice(v, 'd:1/6'): hat(v, s.on('z', -11.35, -.65, (.4, .4), 115), hurt)
     with choice(v, 'd:2/24'): bear(v, s.on('z', .75, 2.5, (.4, .4)), hurt)
     if told('built'):
-        with choice(v, 'c:3/4'): house_door(v, s.on('z', -2, 0, (2.9, 1.3), 90), hurt)          # built
+        with choice(v, 'c:3/4'): house_door(v, s.on('z', -2, 0, (2.9, 1.3), 76) @ np.diag([1.3, 1.3, 1.25, 1]), hurt)          # built
     return dealt(v)
 
 def chinook(v, hurt, air=False):
@@ -419,7 +419,7 @@ def sentry(v, hurt):
 
 def sentry_wreck(v):
     """Of the one that wore a collar the ball is left, beside it on the ground."""
-    v.on('CHASSIS')
+    v.on('CHASSIS02')
     with choice(v, 'b:1/5'): toy(v, put((8.6, 4.4, 0)))
     return dealt(v)
 

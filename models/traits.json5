@@ -38,6 +38,7 @@
     "ambulance": "avambulance, avambulance_d",
     "tomahawk": "avtomahawk, avtomahawk_d",
     "avenger": "avavnger, avavnger_d",
+    "avenger's lasers": "avavnger_g, avavnger_gd", // a thing of its own in the game, which has shot what the Avenger has shot
     "microwave tank": "avthundrblt, avthundrblt_d",
     "America's dozer": "avconstdoz_a, avconstdoz_ad",
     "chinook": "avchinook, avchinook_d, avchinookag, avchinookag_d",
@@ -45,7 +46,7 @@
     "raptor": "avraptor, avraptor_d, avraptorag, avraptorag_d",
     "aurora": "avaurora, avaurora_d",
     "stealth fighter": "avstealth, avstealth_d",
-    "sentry drone": "avsentry, avsentry_d",
+    "sentry drone": "avsentry, avsentry_d, avsentry_d1",
     "quad cannon": "uvquadcann, uvquadcann_d",
     "marauder": "uvmarauder, uvmarauder_d",
     "rocket buggy": "uvrockbug, uvrockbug_d",
@@ -73,7 +74,7 @@
     "China's soldiers": "red guard, tank hunter, minigunner, hacker, commissar",
     "China's rows": "red guard, tank hunter, minigunner",
     "the GLA's soldiers": "rebel, tunnel defender, stinger soldier, terrorist, worker",
-    "vehicles that rise": "crusader, humvee, battlemaster, scorpion, technical, paladin, laser tank, tomahawk, avenger, microwave tank, comanche, raptor, aurora, stealth fighter, sentry drone, quad cannon, marauder, rocket buggy, toxin tractor, scud launcher, battle bus, combat bike, gattling tank, dragon tank, overlord, emperor, inferno cannon, nuke cannon, mig, helix",
+    "vehicles that rise": "crusader, humvee, battlemaster, scorpion, technical, paladin, laser tank, tomahawk, avenger, avenger's lasers, microwave tank, comanche, raptor, aurora, stealth fighter, sentry drone, quad cannon, marauder, rocket buggy, toxin tractor, scud launcher, battle bus, combat bike, gattling tank, dragon tank, overlord, emperor, inferno cannon, nuke cannon, mig, helix",
   },
 
   // For each word of above, or for a file, what its things may have. Who is in several gets the lines of all; of two lines for the same mesh the upper one counts.
@@ -277,6 +278,7 @@
     "vehicles that rise": {
       "from veteran on": { mesh: "v:1", often: { veteran: "all" } },
       "from elite on": { mesh: "w:1", often: { elite: "all" } },
+      "marks": { mesh: "m", shot: "1, 3, 6" }, // round the barrel, on a whip aerial or across the back
     },
     "crusader": {
       "folding chair": { mesh: "b:1", often: "1 in 5" }, // at the back of the turret
@@ -286,6 +288,9 @@
       "bear": { mesh: "c:3", often: "1 in 24" },
       "cool box": { mesh: "d:1", often: "1 in 6" }, // behind
       "plate of another": { mesh: "d:2", often: "1 in 6" },
+      "snowman": { mesh: "b:3", often: "1 in 10", when: "snow", stood: 60 },
+      "cat": { mesh: "c:4", often: "1 in 12", stood: 60 },
+      "bumper": { mesh: "c:5", often: "1 in 3", when: "crushed" }, // of the car it drove over, at its left front
       "parasol": { mesh: "h:1", often: { heroic: "1 in 3" } },
       "horns": { mesh: "h:2", often: { heroic: "1 in 3" } },
       "armchair": { mesh: "h:3", often: { heroic: "1 in 3" } },
@@ -308,6 +313,7 @@
       "fender in primer": { mesh: "a:2", often: "1 in 8" },
       "spare links": { mesh: "b:1", often: "1 in 9" },
       "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+      "bath over the engine": { mesh: "i:1", often: "1 in 25" }, // not on the one with the reactor: his pipes are there
     },
     "scorpion": {
       "mended bow": { mesh: "a", often: "in turns" }, // a plate, a grey mudguard, corrugated iron
@@ -340,6 +346,7 @@
       "plate of another": { mesh: "d:2", often: "1 in 6" },
       "snowman": { mesh: "b:3", often: "1 in 10", when: "snow", stood: 60 },
       "cat": { mesh: "c:4", often: "1 in 12", stood: 60 },
+      "bumper": { mesh: "c:5", often: "1 in 3", when: "crushed" }, // of the car it drove over, at its left front
       "parasol": { mesh: "h:1", often: { heroic: "1 in 3" } },
       "horns": { mesh: "h:2", often: { heroic: "1 in 3" } },
       "armchair": { mesh: "h:3", often: { heroic: "1 in 3" } },
@@ -393,6 +400,7 @@
       "cones": { mesh: "b:2", often: "1 in 5" },
       "bag": { mesh: "c:1", often: "1 in 6" },
       "folding chair": { mesh: "c:2", often: "1 in 6" },
+      "door left over": { mesh: "c:3", often: "1 in 4", when: "built" }, // on the roof of its cabin
       "yellow helmet": { mesh: "d:1", often: "1 in 6" },
       "bear": { mesh: "d:2", often: "1 in 24" },
     },
@@ -492,6 +500,7 @@
       "fender in primer": { mesh: "a:2", often: "1 in 8" },
       "spare links": { mesh: "b:1", often: "1 in 9" },
       "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+      "bumper from the car park": { mesh: "j:1", often: "1 in 2", when: "crushed" }, // of a car that it has rolled flat
     },
     "emperor": {
       "silk flower": { mesh: "h:1", often: { heroic: "all" } },
@@ -500,6 +509,7 @@
       "own fender": { mesh: "a:1", often: "in turns" },
       "fender in primer": { mesh: "a:2", often: "1 in 8" },
       "spare links": { mesh: "b:1", often: "1 in 9" },
+      "long johns on the gun": { mesh: "i:1", often: "1 in 10" },
       "silk flower": { mesh: "h:1", often: { heroic: "all" } },
     },
     "nuke cannon": {
@@ -509,6 +519,7 @@
     },
     "mig": {
       "red nose": { mesh: "h:1", often: { heroic: "all" } },
+      "the daughter drew a fish": { mesh: "i:1", often: "1 in 10" }, // on the wing, over the silk of a heroic one too
     },
     "helix": {
       "silk flower": { mesh: "h:1", often: { heroic: "all" } },
@@ -519,6 +530,7 @@
     },
     "troop crawler": {
       "plate in primer": { mesh: "a:1", often: "1 in 8" },
+      "feet out of the hatch": { mesh: "i:1", often: "1 in 12" }, // one seat too few
     },
     "China's dozer": {
       "plate in primer": { mesh: "a:1", often: "1 in 8" },

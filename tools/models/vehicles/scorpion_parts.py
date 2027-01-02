@@ -48,8 +48,9 @@ kit.drop_hidden = lambda v, sky: drop_hidden(v) if isinstance(v, Sets) else Drop
 def bars(h, v):
     """The strip of a track of dark links, each with one narrow bright bar across that ends before the edge: one counts them from where one plays, and the dark sets off the hull. In place of `kit.links` for a vehicle with `bar` in its look, the colour of the bars."""
     y, x = np.meshgrid((np.arange(h) + .5) / h, (np.arange(kit.SIZE) + .5) / kit.SIZE * v.look['links'], indexing='ij'); out, side = y < kit.OUTSIDE[1], y < kit.BESIDE[1]; t = np.abs(x % 1 - .5) * 2; d = np.abs(y / kit.OUTSIDE[1] - .5) * 2
+    edge = v.look.get('edge'); side_bar = .3 * step(.4, .24, t) if edge is None else step(.5, .34, t)          # edge: the colour of its side, on which the lugs are pale, so that one sees the belt below the wheels
     bar = step(.34, .2, t) * step(.9, .74, d); link = step(.99, .86, t); k = np.where(out, .35 + .65 * link, np.where(side, .4 + .6 * step(.9, .75, t), .4 + .4 * step(.9, .6, t)))
-    return mix(np.array(v.look['track'])[None, None] * k[..., None], np.array(v.look['bar']), np.where(out, bar, np.where(side, .3 * step(.4, .24, t), 0))), np.where(out, .7 * (1 - bar), .4)
+    return mix(np.where((side & ~out)[..., None], np.array(v.look['track'] if edge is None else edge)[None, None], np.array(v.look['track'])[None, None]) * k[..., None], np.where((side & ~out)[..., None], (1 if edge is None else 1.5) * np.array(v.look['bar']), np.array(v.look['bar'])), np.where(out, bar, np.where(side, side_bar, 0))), np.where(out, .7 * (1 - bar), .4)
 Links = kit.links
 kit.links = lambda h, v: bars(h, v) if 'bar' in v.look else Links(h, v)
 

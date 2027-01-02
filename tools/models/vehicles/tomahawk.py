@@ -59,7 +59,7 @@ def make(hurt=False):
     v.hull([(4.2, 7.1), *arc, (-9.2, 12.6), (-9.2, 12.2), *inner[::-1], (3.55, 7.1)], (-1, .08), edge, w=.08)
     v.hull([(-7.8, 6.4), (.5, 6.4), (.5, 7.3), (-7.8, 7.3)], (-3.3, .3), dark)                                        # the arm that bears the rail
     for s in (1, -1): v.box((-8.1, -6.2), (KNEE[1] - .25 + s * 1.35, KNEE[1] + .25 + s * 1.35), (6.6, 8.1), dark)
-    v.tube([(-7.9, 7.1, 10), (-7.9, 7.1, 11.4), (-8.3, 7.1, 14.3)], [.12, .07, .045], DARK, 4)
+    with v.aerial(): v.tube([(-7.9, 7.1, 10), (-7.95, 7.1, 11.4), (-8.1, 7.1, 12.9), (-8.3, 7.1, 14.3)], [.13, .1, .07, .05], DARK, 3)
     v.on('HOUSECOLOR02', turns=True, lean=hinged((-1.5, 8, 9.7), ('x', 6), ('y', 6)) if hurt else None)
     def pod(c): army(c); out = step(.6, .9, c.N[:, 1]); [c.lay(out * step(.05, -.05, rounded(c.x, c.z, (-4, -1.9, z, z + .3), .12)), DARK) for z in (7.75, 8.3, 8.85)]; seam(c, step(.6, .9, c.N[:, 2]), c.y - 8.15, .1, .7)
     v.box((-4.5, -1.4), (7.6, 9.05), (7.2, 9.7), pod, w=.2)

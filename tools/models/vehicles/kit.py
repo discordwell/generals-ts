@@ -2,7 +2,7 @@
 #
 # X is ahead, Y to the left, Z up, one unit is one of the game's. A vehicle is a list of calls on `Vehicle`. Every shape is cut into pieces of surface that lie flat in the picture (`Sheet`); paint is a function of the place in
 # space, so nothing has to be fitted. Hard things have all edges cut off narrowly, and each corner looks where the large face beside it does: faces stay flat and only the edge is round.
-import ctypes, json, math, os, struct
+import contextlib, ctypes, json, math, os, struct
 import numpy as np
 import kit as men           # tools/models/men/kit.py: make.py sees to it that `kit` is that one
 import stage
@@ -109,6 +109,10 @@ class Vehicle:
     def on(v, part, turns=False, lean=None):
         """What follows belongs to this part of the game's model. turns: it goes with the turret. lean: all of it is moved so, a matrix."""
         v.part, v.turns, v.lean = part, turns, np.eye(4) if lean is None else lean
+    @contextlib.contextmanager
+    def aerial(v):
+        """What is made here is the aerial of this part, or hangs on it, and bends as the vehicle starts, stops, turns and shoots (docs/own-models.md)."""
+        part, v.part = v.part, v.part + '_aerial'; yield; v.part = part
     def painter(v, paint): return paint if callable(paint) else v.coat if paint is None else men.plain(paint)
     def add(v, sheets, paint=None, at=None, both=False, fine=1.):
         """paint: f(Canvas), a colour, or None for the coat. at: where it stands, a matrix (`put`, `along`), or several that share one piece of the picture. both: also on the other side. fine: points of the picture for a length."""

@@ -25,7 +25,7 @@ def tube(c):
     turn = np.arctan2(c.y, c.z - np.interp(c.x, (34, 40.5, 47), (4.7, 4.5, 3.9))); ahead = step(14, 46, c.x) ** 1.3; polish(c, turn, c.x, GILT, bands=BANDS, lift=.2 * ahead * step(1.9, .8, np.abs(turn))); pale = mix(mix(np.broadcast_to(STRAW * 1.1, c.col.shape), STRAW * .82, step(.45, 1.2, np.abs(turn))), mix(GILT[1], GILT[2] * 1.3, step(1.7, 2.4, np.abs(turn))), step(1.2, 2., np.abs(turn))); c.lay((.45 + .5 * step(39, 43.5, c.x)) * step(27, 45.5, c.x + 9 * (cloud(np.c_[c.x * .1, turn * 2.2, 0 * turn], 1, 8, 3) - .5)), pale); c.rough = c.all * SHEEN; return turn
 
 def make(hurt=False, wreck=False):
-    v = Flown(metal, under=.5); v.look['side'] = .66; v.without = ['HOUSECOLOR01', 'DOOR01', 'DOOR02']
+    v = Flown(metal, under=.5); v.look['side'] = .66; v.look['bright'] = 1.05 if wreck else 1.36 if hurt else 1.2; v.without = ['HOUSECOLOR01', 'DOOR01', 'DOOR02']
 
     # The tube. One deep joint goes round it behind the wing, with a small step on each flank; its other plates are only guessed
     def skin(c):
@@ -50,10 +50,11 @@ def make(hurt=False, wreck=False):
     return v
 
 def cockpit(c):
-    """Two long dark windows that slant back from a thin post in the middle, close under a pale brow: a stern look. A thin bar parts each of them, nearly as dark as they are; panes that stand apart would be the eyes of a doll."""
-    tube(c); y = np.abs(c.y); q = c.x + .24 * y; d = np.where(c.z > 5.2, np.maximum(np.abs(q - 41.5) - .5 - .06 * (y - 2), np.abs(y - 1.95) - 1.78), 9.)
-    c.lay(.75 * band(39.7, 40.75, q, .3) * step(4.6, 3.8, y) * (d > 0), STRAW * 1.2); c.col = c.col * (1 - .55 * np.exp(-((d - .1) / .2) ** 2))[:, None]; glass = step(.06, -.06, d)
-    c.lay(glass, mix(rgb(17, 17, 19), rgb(66, 68, 66), step(41.5, 42.3, q + 1.1 * (cloud(c.P, .6, 4, 2) - .5)))); c.lay(.5 * glass * step(.14, .06, np.abs(y - 2.2)), UMBER); c.bare = np.maximum(c.bare, glass); c.rough = np.where(glass > .5, .3, c.rough)
+    """A row of panes all round its brow, two ahead and two on each flank, parted by pale bars that one counts from ahead and below, as a film shows it. Two long windows alone are a face with two eyes."""
+    tube(c); way = np.degrees(np.arctan2(np.abs(c.y), c.x - 36.4)); far = np.hypot(c.y, c.x - 36.4); low = 7.12 - .3 * step(20, 70, way); d = np.maximum(np.maximum(low - c.z, c.z - low - 1.12), np.radians(way - 79) * far)
+    c.col = c.col * (1 - .5 * np.exp(-((d - .12) / .2) ** 2))[:, None]; c.lay(.7 * band(.25, .6, d, .1) * (c.z > low + .5), STRAW * 1.2); glass = step(.05, -.05, d)
+    c.lay(glass, mix(rgb(16, 17, 20), rgb(70, 74, 74), step(.35, 1.1, c.z - low + .5 * (cloud(c.P, .6, 4, 2) - .5)))); bars = np.max([step(.17, .1, np.abs(np.radians(way - at)) * far) for at in (0, 25, 52)], 0) * glass
+    c.lay(bars, STRAW); c.bare = np.maximum(c.bare, glass); c.rough = np.where(glass * (1 - bars) > .5, .3, c.rough)
 
 def wings(v, hurt, wreck):
     wing, tail, stands = calm(Wing(WING)), calm(Wing(TAIL)), calm(Wing(FIN))

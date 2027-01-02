@@ -44,7 +44,7 @@ def make(hurt=False, tones=(CREAM, SAND, OLIVE, COOL)):
     for y in (-1.9, 1.9): v.box((2.7, 3.9), (y - .6, y + .6), (10.85, 11.07), lambda c: (c.lay(c.all, IVORY), c.lay(step(.2, .28, c.edge) * step(.9, .97, c.N[:, 2]), DARK)), w=.1, fine=.7)
     v.box((-10.2, -9.6), (5.8, 6.3), (7.9, 8.8), dark, w=.1, fine=.6)
     v.tube([(6.12, .9, 8.75), (5.86, 2.6, 9.7)], .07, DARK, 4); v.tube([(6.12, -4.6, 8.75), (5.86, -2.9, 9.7)], .07, DARK, 4)      # wipers
-    v.tube([(-9.9, 6.05, 8.6), (-9.95, 6.05, 10), (-10.3, 6.05, 13.6)] if not hurt else [(-9.9, 6.05, 8.6), (-10, 6, 9.9), (-10.9, 5.2, 10.6)], [.12, .07, .045], DARK, 4)
+    with v.aerial(): v.tube([(-9.9, 6.05, 8.6), (-9.95, 6.05, 10.3), (-10.1, 6.05, 12), (-10.3, 6.05, 13.6)] if not hurt else [(-9.9, 6.05, 8.6), (-10, 6, 9.9), (-10.9, 5.2, 10.6)], [.12, .07, .045] if hurt else [.13, .1, .07, .05], DARK, 4 if hurt else 3)
 
     if hurt:                                                           # the door, which hangs on its hinges
         def open_(c): side(c); worn(c); on = step(.6, .9, np.abs(c.LN[:, 1])); door(c, on, -4.9, 0, 4.4, 8.4, c.a); pane(c, on, rounded(c.a, c.c, (-4.5, -.5, 8.45, 10.15), .4), (c.c - 8.4) / 1.9)

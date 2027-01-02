@@ -82,15 +82,18 @@ def hinge(at, *turns):
 
 
 # ---------------------------------------------------------------- wheels
-def lorry_tyre(r, wide, dish=IRON, lugs=15, rim=.6, seed=3, bars=1.):
-    """A wheel of a lorry about its X: (its outline, its paint). Broad bars on the rubber that one counts from behind, a pale ring, a dark dish with holes, a hub. Closed on the inner side as well. bars: how pale the rubber is."""
+def lorry_tyre(r, wide, dish=IRON, lugs=15, rim=.6, seed=3, bars=1., white=None):
+    """A wheel of a lorry about its X: (its outline, its paint). Broad bars on the rubber that one counts from behind, a pale ring, a dark dish with holes, a hub. Closed on the inner side as well. bars: how pale the rubber is. white: its ring and its hub, broad and in this colour, on a dish that is nearly black."""
     h, inner = wide / 2, r * rim
     def skin(c):
         q = np.hypot(c.b, c.c); way = np.arctan2(c.c, c.b) / (2 * np.pi); front = step(0, .1, c.a); c.lay(c.all, RUBBER * (.55 + .7 * bars), .95)
         beside = np.abs((way * lugs + .5 * (c.a < 0) + .16 * np.abs(c.a) / h) % 1 - .5); c.lay(step(.34, .24, beside + .1 * step(r * .86, r * .78, q)) * step(r * .78, r * .84, q) * step(.03, .12, np.abs(c.a) / h), LUG * bars, .95)
         c.lay(.5 * front * band(inner + .12, inner + .3, q, .05), RUBBER * 2.3); c.lay(front * step(inner + .03, inner - .03, q), dish * .7, .6); c.lay(front * band(inner * .84, inner * .98, q, .05), dish * 2.3, .5)
         c.lay(front * step(r * .1, r * .07, np.hypot(q - inner * .6, ((way * 8) % 1 - .5) * 2 * np.pi / 8 * q)), BLACK * .4); c.lay(front * step(inner * .36, inner * .3, q), dish * 2); c.lay(front * step(inner * .15, inner * .1, q), dish * .7)
-        c.lay(front * .4 * step(.5, .68, cloud(c.L, .9, seed, 2)) * step(inner, inner - .05, q), RUST); back = (1 - front) * step(-h + .02, -h - .01, c.a); c.lay(back * step(inner, inner - .06, q), DARK); c.lay(back * step(inner * .36, inner * .3, q), RUBBER); c.lies -= 1
+        if white is not None:
+            c.lay(front * step(inner + .03, inner - .03, q), BLACK * .6, .3); pale = front * np.maximum(band(inner * .72, inner * 1.08, q, .05), step(inner * .42, inner * .36, q)); c.lay(pale, white, .7); c.lay(front * step(r * .07, r * .04, np.hypot(q - inner * .57, ((way * 8) % 1 - .5) * 2 * np.pi / 8 * q)), white * .8)
+            c.lay(front * step(inner * .15, inner * .1, q), dish * .5); c.bare = np.maximum(c.bare, pale)
+        c.lay(front * (.4 if white is None else .22) * step(.5, .68, cloud(c.L, .9, seed, 2)) * step(inner, inner - .05, q), RUST); back = (1 - front) * step(-h + .02, -h - .01, c.a); c.lay(back * step(inner, inner - .06, q), DARK); c.lay(back * step(inner * .36, inner * .3, q), RUBBER); c.lies -= 1
     return [(-h, 0), (-h, r * .87), (-h * .74, r), (h * .74, r), (h, r * .87), (h - .05, inner), (h - .5, inner * .84), (h - .5, inner * .38), (h - .08, inner * .32), (h - .08, 0)], skin
 def tyres(v, at, r, wide, cols=16, skew=(), **k):
     """Wheels that are parts of the game's: each rolls about its axle and, in front, steers: {part: its middle}. skew: {part: degrees} by which one stands askew."""

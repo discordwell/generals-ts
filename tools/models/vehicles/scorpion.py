@@ -35,7 +35,7 @@ def make(hurt=False):
         """The black joint on what the crew's box stands on, along its foot."""
         q = [(*p, 0) for p in BOX]; c.lay(.95 * step(.42, .26, np.min([off(c.P * V(1, 1, 0), a, b) for a, b in zip(q, q[1:] + q[:1])], 0)) * (c.N[:, 2] > .5), JOINT)
     main, old, rusty = aged(SAND, PALE, EARTH, .5), aged(OLD, SAND * .85, EARTH * .8, .4), aged(RUSTY, EARTH, RUSTY * .8, .3)
-    v = Sets(main, RING, SEEN); v.look.update(track=rgb(36, 31, 24), bar=rgb(176, 157, 112) * (.66 if hurt else 1), rim=.25, deep=.2, bright=1.05 if hurt else 1.08)
+    v = Sets(main, RING, SEEN); v.look.update(track=rgb(36, 31, 24), bar=rgb(176, 157, 112) * (.66 if hurt else 1), edge=rgb(126, 121, 112), rim=.25, deep=.2, bright=1.05 if hurt else 1.08)
     turret = hinged((*RING, 9.9), ('x', -2), ('y', .5)) if hurt else None                                    # it sits askew
     v.leans = dict(turret=turret)                                         # for what it has earned
     if hurt:
@@ -79,10 +79,16 @@ def make(hurt=False):
     # Mudguards over the front half of the tracks, and three plates at each side, none like the next
     guard, torn = [(.5, 6.35), (7.9, 6.4), (10.2, 5.55), (10.55, 5.95), (8.1, 6.7), (.5, 6.65)], [(.5, 6.35), (6.6, 6.4), (8.5, 7.05), (8.8, 7.55), (6.6, 6.7), (.5, 6.65)]
     for M, paint, o in ((None, main, torn if hurt else guard), (FLIP, rusty, guard)): sheet = plates(paint, lambda c: [np.where(c.N[:, 2] > .5, np.abs(c.x - 4.7), 9)], [(x, y, 6.65) for x in (1, 4.1) for y in (6.1, 7.9)], [(2.6, 7, 6.65, 1.5)]); v.hull(o, (5.5, 8.38), lambda c, sheet=sheet: (thin(sheet)(c), foot(c)), at=M)          # the right one comes from another wreck
-    skirt = lambda a, b, low, top, paint=None, **k: v.hull([(a, top), (a + .2, low), (b - .25, low + .1), (b, top)], (8.08, 8.38), thin(plates(paint or main, None, [(x, 8.38, z) for x in (a + .6, b - .65) for z in (low + .6, top - .75)])), **k)
+    def flank(base, light, dark):
+        """As pale as the hull above it although it stands upright, or the tank stands on bare wheels. Hit, all of them are sooty and none is black, so that no single one shines beside the others."""
+        paint = aged(base, light, dark, .35)
+        def skin(c): paint(c); clear(c, 3.1 if hurt else 2.1); c.spared = .72 if hurt else 0; hurt and c.lay(.55 * step(.4, .62, cloud(c.P * V(1, 1, .7), .55, 77, 3)), DARK)
+        return skin
+    near, far = (flank(SAND, PALE, EARTH), flank(mix(SAND, RUSTY, .2), SAND, EARTH)) if hurt else (flank(mix(PALE, SAND, .5), PALE, mix(SAND, EARTH, .4)), flank(mix(SAND, RUSTY, .18), PALE, mix(SAND, RUSTY, .4)))
+    skirt = lambda a, b, low, top, paint=None, **k: v.hull([(a, top), (a + .2, low), (b - .25, low + .1), (b, top)], (8.08, 8.38), thin(plates(paint or near, None, [(x, 8.38, z) for x in (a + .6, b - .65) for z in (low + .6, top - .75)])), **k)
     skirt(.5, 4.3, 2.9, 6.3, at=None if hurt else [put(), FLIP]); skirt(-7.2, -3.5, 2.95, 5.95, both=True)          # hit: one is gone, and one hangs by a corner
-    if hurt: skirt(-3.3, .3, 2.7, 6.05, rusty, at=hinged((-3.1, 8.1, 5.8), ('y', 24), ('x', 1))); skirt(-3.3, .3, 2.7, 6.05, rusty, at=FLIP)
-    else: skirt(-3.3, .3, 2.7, 6.05, rusty, both=True)
+    if hurt: skirt(-3.3, .3, 2.7, 6.05, far, at=hinged((-3.1, 8.1, 5.8), ('y', 24), ('x', 1))); skirt(-3.3, .3, 2.7, 6.05, far, at=FLIP)
+    else: skirt(-3.3, .3, 2.7, 6.05, far, both=True)
 
     v.wheel([(x, 7, z) for x, z, r in ROAD], 1.5, 2, wheel, cols=10); v.wheel([(FRONT[0], 7, FRONT[1])], FRONT[2], 2, wheel, tyre=.14, cols=14); v.wheel([(BACK[0], 7, BACK[1])], BACK[2], 2, wheel, cols=10)
     v.track(('TREADSL01', 'TREADSR01'), ROAD + [FRONT, BACK], (5.9, 8.05), pattern='bars')

@@ -5,7 +5,7 @@
 # One hand with the soldiers: America has cloth in the army's colour and things from home, the GLA brass, chains and booty, China red lacquer and gold.
 # Nothing stands where somebody else's finds have their place, and nothing on the hull reaches up to a gun that turns over it. What is higher than the vehicle belongs to its turret.
 from vehicles.finds import *
-from vehicles.crusader_parts import NAKED, against, chevron, star
+from vehicles.crusader_parts import NAKED, against, chevron
 
 VETERAN, ELITE, heroic, shot = 'v:1/1', 'w:1/1', lambda i, n: f'h:{i}/{n}', lambda i: f'm:{i}/3'
 CREAM, IVORY, TIP, BURLAP, LINK = rgb(236, 230, 212), rgb(232, 220, 190), rgb(74, 60, 46), rgb(222, 208, 174), rgb(92, 88, 79)
@@ -145,10 +145,13 @@ def jaws(v, f, x, z, eye, size=.62):
 
 
 # ---------------------------------------------------------------- China: red lacquer and gold
+def flat_rhomb(a, b, r):
+    """China's filled rhomb, clearly wider than high: how far outside it a point lies, over r. Never a star in a disc or a ring here: that is a real air force's."""
+    return np.abs(a) / r + np.abs(b) / (r * .6) - 1
 def medals(v, places, r=.72):
-    """A gold disc with a red star on a red ribbon: X of each place to the right, Y up, Z off the wall."""
+    """A gold disc with a red rhomb on a red ribbon: X of each place to the right, Y up, Z off the wall."""
     def skin(c):
-        q = np.hypot(c.a, c.b + .35); ribbon_ = c.b > .25; c.lay(c.all, GOLD); c.lay(ribbon_ * step(.42, .36, np.abs(c.a)), RED); c.lay(ribbon_ * step(.14, .09, np.abs(c.a)), GOLD); c.lay(~ribbon_ * step(.06, -.04, star(c.a, c.b + .35, r * .62)), RED); c.col = c.col * (1 - .35 * np.exp(-((q - r * .8) / .06) ** 2) * ~ribbon_)[:, None]; c.lies -= 1; c.bare, c.spared = c.all, c.all
+        q = np.hypot(c.a, c.b + .35); ribbon_ = c.b > .25; c.lay(c.all, GOLD); c.lay(ribbon_ * step(.42, .36, np.abs(c.a)), RED); c.lay(ribbon_ * step(.14, .09, np.abs(c.a)), GOLD); c.lay(~ribbon_ * step(.1, -.06, flat_rhomb(c.a, c.b + .35, r * .68)), RED); c.col = c.col * (1 - .35 * np.exp(-((q - r * .8) / .06) ** 2) * ~ribbon_)[:, None]; c.lies -= 1; c.bare, c.spared = c.all, c.all
     t = np.radians(np.arange(10) * 36 + 108); v.add(solid([[(r * math.cos(a), r * math.sin(a) - .35, z) for a in t] for z in (0, .15)], 0), skin, places, fine=1.6); v.add(solid([[(x, y, z) for x, y in ((.45, 1.2), (-.45, 1.2), (-.3, .2), (.3, .2))] for z in (0, .1)], 0), skin, places, fine=1.6)
 def gold_ring(v, M, r, wide=.3, high=.14):
     """A rim of gold round something whose axis is the X of M."""
@@ -340,7 +343,7 @@ def scorpion(v, hurt):
 
 def humvee(v, hurt):
     G = ('TURRET', 'TURRETUP01'); gun = ((1.6, 0, 12.85), (8.7, 0, 12.85)); v.on('CHASSIS'); f = Feel(v, 'CHASSIS', 'HOUSECOLOR01'); rest = lambda x, y, turn: put(f.at((x, y, 0), (0, 0, 1))[0] + V(0, 0, .42), turned(('z', turn), ('y', 4)))
-    with choice(v, VETERAN): tied(v, (-10.75, 5.4, 10.4) if hurt else (-10.2, 6.05, 12.6), 1.7)
+    with choice(v, VETERAN), v.aerial(): tied(v, (-10.75, 5.4, 10.4) if hurt else (-10.2, 6.05, 12.6), 1.7)
     with choice(v, ELITE): bags(v, [rest(12.3, y, 90 + t) for y, t in ((2.6, 5), (.75, -4), (-1.1, 3), (-2.95, -6))] + [rest(x, y, t) for x, y, t in ((11.9, 5.3, 8), (9.9, 5.35, -5), (11.9, -5.3, -7), (9.9, -5.35, 4))])
     with choice(v, heroic(1, 2)): horns(v, (13.5, 0, 7.9), 6.4, hurt)
     with choice(v, heroic(2, 2)): surfboard(v, put((-.4, 6.5, 10.75), turned(('x', -38), ('y', -2))))
@@ -389,7 +392,7 @@ def bed(v, hurt, x, y, z, wall, wheels, pole=None, high=3.9, long=2.9, few=False
     with choice(v, heroic(1, 2)): fins(v, put((tail + 1.6, 0, z - .35)), False, high, y, 20, (1,) if hurt else (1, -1))
     with choice(v, heroic(2, 2)): shell_rows(v, [((tail + .6, s * (out + .25), z - 1.8), (cab - .4, s * (out + .25), z - 1.8)) for s in ((1,) if hurt else (1, -1))], long, .9 if few else .58, few)
     for i, n in enumerate((1, 3, 6), 1):
-        with choice(v, shot(i)): rag_pole(v, pole or (tail + .35, y, z), 6.5, n)
+        with choice(v, shot(i)), v.aerial(): rag_pole(v, pole or (tail + .35, y, z), 6.5, n)
     return v
 
 def quadcannon(v, hurt): return bed(v, hurt, (-16.9, 4.6), 6.6, 6.3, 7.2, (4.05, 7.6), (17., 6.9, 5.9), 4.6, 3.8, True)          # its guns reach over the bed, and no aerial may stand in their way
@@ -432,9 +435,9 @@ def nukecannon(v, hurt):
     return v
 def mig(v, hurt, k=1.):
     parts = ('CHASSIS', 'HOUSECOLOR01'); f = Feel(v, *parts); v.on('CHASSIS'); gold = lambda c: (white(c, GOLD)); wing = lambda y: (silk, y)
-    def star_(c): white(c, RED); c.lay(step(.02, -.05, star(c.a, c.b, .62)), GOLD * 1.5)
+    def sign(c): white(c, RED); c.lay(step(.06, -.06, flat_rhomb(c.a, c.b, .62)), GOLD * 1.5)
     def place(x, s): return f.on((x, 0, 2.9), (0, s, .55), .05)
-    t = np.radians(np.arange(10) * 36); disc = lambda xs: v.add([face(np.array([(.72 * math.cos(a), .72 * math.sin(a), 0) for a in t]), V(0, 0, 1))], star_, [place(x, s) for x in xs for s in (1, -1)], fine=1.5)
+    t = np.radians(np.arange(10) * 36); disc = lambda xs: v.add([face(np.array([(.72 * math.cos(a), .72 * math.sin(a), 0) for a in t]), V(0, 0, 1))], sign, [place(x, s) for x in xs for s in (1, -1)], fine=1.5)
     with choice(v, VETERAN): disc([8.6])
     with choice(v, ELITE): disc([7., 5.4]); wrapped(v, f, (11.1, 11.7), (0, 2.6), gold, .05)
     with choice(v, heroic(1, 1)):
@@ -475,7 +478,7 @@ def rocketbuggy(v, hurt):
     with choice(v, heroic(1, 2)): horns(v, (9.7, 0, 6.9), 4.9, hurt)
     with choice(v, heroic(2, 2)): shell_rows(v, [((-2.6, s * 4.5, 5.2), (4., s * 4.3, 5.2)) for s in ((1,) if hurt else (1, -1))], 3.)
     for i, n in enumerate((1, 3, 6), 1):
-        with choice(v, shot(i)): rag_pole(v, (8.2, 3.3, 5.4), 6.2, n, blow=75)
+        with choice(v, shot(i)), v.aerial(): rag_pole(v, (8.2, 3.3, 5.4), 6.2, n, blow=75)
     return v
 def scudlauncher(v, hurt): return bed(v, hurt, (-25.2, -6.6), 6.9, 8.3, 7.7, None, (20.6, 7.1, 11.6), 4.6, 3.4, True)
 def toxintractor(v, hurt):
@@ -485,7 +488,7 @@ def toxintractor(v, hurt):
     with choice(v, heroic(1, 2)): horns(v, (12.2, 0, 10.4), 5.6, hurt)
     with choice(v, heroic(2, 2)): fins(v, put((-6.4, 0, 11.)), False, 5., 5.2, 24, (1,) if hurt else (1, -1))
     for i, n in enumerate((1, 3, 6), 1):
-        with choice(v, shot(i)): rag_pole(v, (11., 2.1, 9.4), 6.4, n, blow=75)
+        with choice(v, shot(i)), v.aerial(): rag_pole(v, (11., 2.1, 9.4), 6.4, n, blow=75)
     return v
 def battlebus(v, hurt):
     v.on('CHASSIS'); z = Feel(v, 'CHASSIS').at((-17, 4.9, 0), (0, 0, 1))[0][2]
@@ -494,7 +497,7 @@ def battlebus(v, hurt):
     with choice(v, heroic(1, 2)): fins(v, put((-16.4, 0, z - .3)), False, 4.6, 5.6, 20, (1,) if hurt else (1, -1))
     with choice(v, heroic(2, 2)): horns(v, (15.2, 0, 11.4), 6.9, hurt)
     for i, n in enumerate((1, 3, 6), 1):
-        with choice(v, shot(i)): rag_pole(v, (13.4, 6.3, 10.6), 7., n)
+        with choice(v, shot(i)), v.aerial(): rag_pole(v, (13.4, 6.3, 10.6), 7., n)
     return v
 
 
@@ -523,9 +526,11 @@ def avenger(v, hurt):
     v.on(body(v))
     with choice(v, VETERAN): tied(v, (-10.2, 6.05, 9.2), 3.)
     with choice(v, heroic(1, 1)): horns(v, (13.5, 0, 7.9), 6.4, hurt)
-    gun = ((2.2, .13, 12.2), (9.6, .13, 12.2)); v.on('BARREL02', turns=True)
-    for i, (a, b, at, w) in enumerate(((1., 3.4, [2.2], .8), (.6, 4.8, [1.3, 2.7, 4.1], .55), (.5, 4.5, [.85, 1.5, 2.15, 2.8, 3.45, 4.1], .3)), 1):
-        with choice(v, shot(i)): sleeve(v, gun, a, b, (.42, .42), at, w, cols=9)
+    return v
+def avenger_gun(v, arms):
+    """What it has shot, its turret has shot: the game counts it there. arms: where each of its two lasers lies, X along it."""
+    for i, (a, b, at, w) in enumerate(((1.9, 3.9, [2.9], 1.), (.95, 4.85, [1.9, 2.95, 4.], .6), (.95, 4.85, [1.35, 1.97, 2.59, 3.21, 3.83, 4.45], .33)), 1):
+        with choice(v, shot(i)): [sleeve(v, [(M @ (x, 0, 0, 1))[:3] for x in (0, 9)], a, b, (.98, .88), at, w, cols=9) for M in arms]
     return v
 def sentry(v, hurt):
     t = Feel(v, 'TURRET01'); v.on('TURRET01', turns=True); q = t.at((-1.6, 0, 0), (0, 0, 1))[0]
@@ -580,5 +585,5 @@ def bike(v, hurt):
     with choice(v, VETERAN): tied(v, (-7.9, -.4, 9.6), 2.6)
     with choice(v, heroic(1, 1)): fins(v, put((-6.6, -.4, 9.5)), hurt, 3.6, .7, 34)          # behind its seat; on the handlebar they would need the bone that steers
     for i, n in enumerate((1, 3, 6), 1):
-        with choice(v, shot(i)): rag_pole(v, (-8.3, -.4, 9.2), 6., n)
+        with choice(v, shot(i)), v.aerial(): rag_pole(v, (-8.3, -.4, 9.2), 6., n)
     return v

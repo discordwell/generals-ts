@@ -4,7 +4,7 @@
 # A program's `make(hurt)` is the plain vehicle. `various(hurt)`, which make.py takes if there is one, adds the rest: `of(v, pick, 'a:1')` gives pieces that are there to a choice, `with choice(v, 'a:2')` makes what belongs to another one, and
 # `dealt(v)` at the end sees to it that each choice is shaded, and loses the faces that nobody sees, as if those beside it in its letter were not there. It goes on top of whatever toolbox the program uses.
 # `Skin` feels where a surface is, so that what is added lies on it, also where a hit has bent it. `plate`, `patch`, `sign`, `cans`, `canvas` go onto any vehicle.
-import contextlib, copy, os, sys
+import contextlib, copy, sys
 import numpy as np
 from vehicles import kit
 was = {k: getattr(kit, k) for k in ('Sky', 'drop_hidden', 'extras', 'meshes', 'links')} if 'vehicles.quad_parts' not in sys.modules else {}
@@ -44,8 +44,7 @@ def repaint(v, pick, colour, here, *there, part='CHASSIS'):
         q.paint = skin
 
 def dealt(v):
-    """To be said last. The marks for what a machine has shot (letter m) stay out until the table in models/traits.json5 reads `shot`; with MARKS in the environment they are there, to look at them."""
-    if not os.environ.get('MARKS'): v.pieces = [p for p in v.pieces if not any(k[0] == 'm' for k in tags(p))]
+    """To be said last."""
     drop, sky, meshes = kit.drop_hidden, kit.Sky, kit.meshes; all_ = list(dict.fromkeys(k for p in v.pieces for k in tags(p))); first = {}
     for k in all_: '/' in k or first.setdefault(k[0], k)
     other = [None, *(k for k in all_ if k not in first.values())]; group = lambda p: None if not tags(p) or set(tags(p)) & set(first.values()) else tags(p)[0]

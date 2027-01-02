@@ -135,4 +135,4 @@ def make(hurt=False):
     v.gun(a, b, way((12.4, 1.1), (12.6, 1.52), (20.85, 1.52), (21.1, .9)), jacket, bore=0, cols=18)
     return v
 
-def various(hurt=False): from vehicles import finds, china_mended, rank_finds; v = rank_finds.inferno(make(hurt), hurt); china_mended.inferno(v); return finds.dealt(v)
+def various(hurt=False): from vehicles import finds, china_mended, ideas_china, rank_finds; v = rank_finds.inferno(make(hurt), hurt); china_mended.inferno(v); ideas_china.inferno(v, hurt); return finds.dealt(v)

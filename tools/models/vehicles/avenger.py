@@ -56,6 +56,7 @@ def laser(v, parts, seat, pitch, hurt, k=1.):
         for a in (6.3, 7.5): c.lay(side * step(.04, -.04, rounded(c.a, ((way + .5) % 1 - .5) * np.pi / 2 * q, (a - .36, a + .36, -.24, .24), .12)), DARK)
         end = step(8.2, 8.3, c.a) + step(.5, .4, q); c.lay(end * step(.52, .46, q), DARK); c.lay(step(.4, .3, q), TEAL * 1.3, .15); c.lies -= 1
     v.round([(5.2, .5), (5.2, .9), (5.5, .97), (7.7, .84), (8.9, .68), (8.9, .5), (8.45, .42), (8.45, 0)], both(-.6), eye, n(16), w=.08, fine=k)
+    v.on(barrel, turns=True, lean=look, poses=up); return both(-.6)          # where its two lasers lie, for what else belongs onto them
 
 def make(hurt=False):
     main, dark, side, top = coat(CREAM, CREAM * 1.08, SAND), coat(OLIVE, SAND * .9, OLIVE * .85), coat(SAND * .92, SAND, OLIVE), coat(COOL * .68, COOL * .78, COOL * .56)
@@ -85,7 +86,7 @@ def make(hurt=False):
     v.box((-1.7, -.35), (4.3, 5.8), (FLOOR, BED + .5), dark, both=True, fine=.8)
     v.round([(0, .34), (.14, .3), (.14, 0)], [put((TAIL - .03, s * 6.25, 7.9), about('z', 180)) for s in (1, -1)], rgb(150, 50, 36), cols=8 - 2 * hurt, w=0)
     if not hurt: v.tube([(6.12, .9, 8.75), (5.86, 2.6, 9.7)], .07, DARK, 4); v.tube([(6.12, -4.6, 8.75), (5.86, -2.9, 9.7)], .07, DARK, 4)
-    v.tube([(-.5, 6.05, 8.4), (-.5, 6.05, 9.8), (-.9, 6.05, 13.6)], [.12, .07, .045], DARK, 4)
+    with v.aerial(): v.tube([(-.5, 6.05, 8.4), (-.55, 6.05, 10.1), (-.7, 6.05, 11.9), (-.9, 6.05, 13.6)], [.13, .1, .07, .05], DARK, 3)
 
     # In the army's colour: bumpers, steps, plates at its tail, and the foot of the lamp that marks the target
     v.on('HOUSECOLOR01')

@@ -66,4 +66,4 @@ def make(hurt=False):
     guns(v, ('BARREL02', 'BARREL01'), ('HOUSECOLOR04', 'HOUSECOLOR01'), hang=(.1, .9) if hurt else (0, 0), band_=.7 if hurt else 1.4)
     return v
 
-def various(hurt=False): from vehicles import finds, china_mended, rank_finds; v = rank_finds.overlord(make(hurt), hurt); china_mended.overlord(v); return finds.dealt(v)
+def various(hurt=False): from vehicles import finds, china_mended, ideas_china, rank_finds; v = rank_finds.overlord(make(hurt), hurt); china_mended.overlord(v); ideas_china.overlord(v, hurt); return finds.dealt(v)

@@ -85,4 +85,4 @@ def sink(v):
 
 def make(hurt=False): return build('hurt' if hurt else 'whole')
 
-def various(hurt=False): from vehicles import finds, rank_finds; return finds.dealt(rank_finds.emperor(make(hurt), hurt))
+def various(hurt=False): from vehicles import finds, ideas_china, rank_finds; v = rank_finds.emperor(make(hurt), hurt); ideas_china.emperor(v, hurt); return finds.dealt(v)

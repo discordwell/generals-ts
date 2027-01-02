@@ -2,6 +2,10 @@
 #
 # Scrap brings it a better missile. The game shows one of three, each with its cradle: TURRET, TURRETEL and WEAPONA01 | TURRETUP01, .. | TURRETUP02, .. It hides the missile once it has flown, so the cradle has to be whole below it ('empty').
 from vehicles.convoy_parts import *
+from vehicles import convoy_parts
+
+WALL, CABIN = rgb(240, 216, 156), rgb(208, 180, 116)          # its walls are seen from as near as a wheel in two films: pale sand with little dirt, or all of it is brown; those of its cabs, which stand in the light, are of a deeper ochre
+def weathered(top, wall, stain=.6, seed=1): return convoy_parts.weathered(top, wall, stain * .85, seed, soil=rgb(140, 112, 74))
 
 REPLACES, DAMAGED = ['uvscudlchr', 'uvscudlchrhd'], 'uvscudlchr_d'
 AXIS, AXLE = 11.83, (-23.2, 9.15)          # how high the middle of the missile lies; what the cradle turns about
@@ -10,7 +14,7 @@ STATES = 's0', 's1', 's2'
 
 
 def make(hurt=False):
-    v = Vehicle(weathered(SAND, WALL)); v.on('CHASSIS'); dark = lambda c: c.lay(c.all, DARK, .95); CAB, MID, TAIL = (weathered(top, WALL, .7, s) for top, s in ((SAND, 3), (SAND, 9), (PALE, 15)))
+    v = Vehicle(weathered(SAND, WALL)); v.look.update(side=.68, bright=.87 if hurt else .93); v.on('CHASSIS'); dark = lambda c: c.lay(c.all, DARK, .95); CAB, MID, TAIL = (weathered(top, wall, .7, s) for top, wall, s in ((SAND, CABIN, 3), (SAND, WALL, 9), (PALE, WALL, 15)))
     if hurt: v.fires, v.singed = [(-22, 5.8, 10.9, 3.7), (3.3, -5.4, 9.6, 4.8), (21, -5, 12.7, 3.6), (-3.6, 6.6, 9.4, 2.9)], .44
 
     # Below: one dark body behind the wheels, and over them a sill from end to end
@@ -46,7 +50,7 @@ def make(hurt=False):
         TAIL(c); back = step(.4, .7, -c.N[:, 0]); d = rounded(c.y, c.z, (-2.55, 2.55, 3.3, 8.2), .2); c.col = c.col * (1 + .7 * back)[:, None]; c.lay(back * step(.06, -.06, d), BLACK * .5); c.lay(back * step(-.1, -.2, d) * band(.3, .7, (c.z / .82) % 1, .1), IRON * .75)
     v.hull([(-25.9, 8.75), (-24.3, 2.75), (-20, 2.75), (-19, 6.6), (-17.8, 6.6), (-17.8, 8.75)], 3.3, rear); lid(v, (-25.7, -17.9), (-3.2, 3.2), 8.68, PALE, 81, .2, stain=.9)
     nose(v, MID); stack(v, hurt)
-    at = {f'TIRE0{i + 1 + (4 if s < 0 else 0)}': (x, s * 5.9, 3.05) for s in (1, -1) for i, x in enumerate((17.67, 7.7, -7.56, -17.53))}; tyres(v, at, 3.22, 2.4, skew={'TIRE01': -7, 'TIRE05': -4} if hurt else {})
+    at = {f'TIRE0{i + 1 + (4 if s < 0 else 0)}': (x, s * 5.9, 3.05) for s in (1, -1) for i, x in enumerate((17.67, 7.7, -7.56, -17.53))}; tyres(v, at, 3.22, 2.4, skew={'TIRE01': -7, 'TIRE05': -4} if hurt else {}, white=rgb(238, 234, 222) * (1.4 if hurt else 3))
     missiles(v, hurt); return v
 
 

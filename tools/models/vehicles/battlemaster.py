@@ -114,7 +114,8 @@ def make(hurt=False, nuclear=False):
     v.gun((2.7, -3.3, 12.95), (5.6, -3.3, 13.1), [(0, .6), (.45, .58), (.5, .4), (.74, .4), (.78, .6), (1, .68)], IRON * 1.15, cols=8)
     v.box((-.1, 2), (-5.05, -3.9), (12.2, 14.2), DEEP * .6, top=.1); v.box((1.5, 1.8), (-3.5, -3.1), (13.5, 14.1), IRON); v.handle((-.8, -3.7, 13), (-.8, -2.9, 13), (-.7, 0, .2), IRON, .12)
     v.on('TURRET01', turns=True, lean=turret)
-    if not nuclear: v.tube([(-3.4, 2.2, 9), (-3.5, 2.2, 11.6), (-4.4, 2, 13.2), (-5.9, 1.7, 13.6)] if hurt else [(-3.4, 2.2, 9), (-3.6, 2.2, 14.4)], [.1, .09, .07, .05] if hurt else [.1, .05], IRON, 4)
+    if not nuclear:
+        with v.aerial(): v.tube([(-3.4, 2.2, 9), (-3.5, 2.2, 11.6), (-4.4, 2, 13.2), (-5.9, 1.7, 13.6)] if hurt else [(-3.4, 2.2, 9), (-3.45, 2.2, 11.4), (-3.6, 2.2, 14.4)], [.1, .09, .07, .05] if hurt else [.1, .08, .05], IRON, 4 if hurt else 3)
 
     v.on('HOUSECOLOR03', turns=True, lean=turret)
     def locker(c): army(c); gaps(c, np.where(c.N[:, 2] > .8, 9, c.z - 9.05)); straps(c, np.abs(c.x) - 1.15); c.lay((np.abs(c.x) < .4) * (np.abs(c.N[:, 1]) > .7) * band(8.6, 9.3, c.z, .06), STEEL)
@@ -144,4 +145,8 @@ def make(hurt=False, nuclear=False):
     v.gun((13.9, 0, 9), (18.8, 0, 9), [(0, .7), (0.02, 1.13), (.98, 1.13), (1, .7)], sleeve, bore=0, cols=16)
     return v
 
-def various(hurt=False, nuclear=False): from vehicles import china_mended, finds, rank_finds; v = rank_finds.battlemaster(make(hurt, nuclear), hurt, nuclear); china_mended.battlemaster(v); v.without += [] if hurt or nuclear else ['TREADSL01', 'TREADSL02', 'TREADSR01', 'TREADSR02']; return finds.dealt(v)
+def various(hurt=False, nuclear=False):
+    from vehicles import china_mended, finds, ideas_china, rank_finds
+    v = rank_finds.battlemaster(make(hurt, nuclear), hurt, nuclear); china_mended.battlemaster(v); nuclear or ideas_china.battlemaster(v, hurt)
+    v.without += [] if hurt or nuclear else ['TREADSL01', 'TREADSL02', 'TREADSR01', 'TREADSR02']
+    return finds.dealt(v)
