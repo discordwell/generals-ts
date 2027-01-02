@@ -15,9 +15,9 @@ class Shot:
     def body(s, part, profile, paint, cols=10, w=.05):
         if not s.casts: x, r = np.array(profile).T; s.casts = lathe([(x.min(), 0), (x.min(), .8 * r.max()), (x.max() - 1.6 * r.max(), .8 * r.max()), (x.max(), 0)], 6, 0.)
         s.bodies.add(part); s.calls.append((part, lathe(profile, cols, w), paint, [np.eye(4)], 1.))
-    def fins(s, part, root, tip, r, paint, n=4, turn=45, thick=.1, fine=1.):
-        """n plates that stand out from the body. root, tip: from where to where along X. r: how far out they begin and end."""
-        P = np.array([(root[1], 0, r[0]), (tip[1], 0, r[1]), (tip[0], 0, r[1]), (root[0], 0, r[0])], float); t = np.array([.25, .2, .6, 1.])[:, None] * V(0, thick / 2, 0); sheets = solid([P - t, P + t], 0.)
+    def fins(s, part, root, tip, r, paint, n=4, turn=45, thick=.1, fine=1., foot=0.):
+        """n plates that stand out from the body. root, tip: from where to where along X. r: how far out they begin and end. thick: of the plate, and foot: where it stands on the body, if more. One of four always looks at the camera with its edge, and is a line: thinner than .2 it is a row of dots."""
+        P = np.array([(root[1], 0, r[0]), (tip[1], 0, r[1]), (tip[0], 0, r[1]), (root[0], 0, r[0])], float); t = np.array([foot / thick, 1, 1, foot / thick] if foot else [.25, .2, .6, 1.])[:, None] * V(0, thick / 2, 0); sheets = solid([P - t, P + t], 0.)
         for sh in sheets:          # its foot stands in the body
             T = sh.at[sh.tri]; g = unit(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])); sh.tri = sh.tri[~((g[:, 2] < -.9) & (T[..., 2].max(1) < r[0] + .01))]
         at = [put((0, 0, 0), turned(('x', turn + 360 / n * i))) for i in range(n)]; s.calls.append((part, sheets, paint, at, fine)); flat = V(0, .07, 0)
@@ -27,11 +27,12 @@ class Shot:
 def rings(c, colour, *at, much=1.):
     """Bands round the body, from where to where along it."""
     for a, b in at: c.lay(much * band(a, b, c.a, .05), colour)
-def skin(base, dark=.0, x=0., *bands, hot=None):
-    """One calm colour, lighter along its back, darker behind x by `dark`; then bands: (colour, from, to). hot: what lies behind it is the black mouth of the engine."""
+def skin(base, dark=.0, x=0., *bands, hot=None, back=0.):
+    """One calm colour, lighter along its back, darker behind x by `dark`; then bands: (colour, from, to). hot: what lies behind it is the black mouth of the engine. back: how bright a line of light lies along its back: what is black has no form without one."""
     def paint(c):
         c.lay(c.all, base * (1 + .1 * step(-.2, .9, c.LN[:, 2]) - dark * step(x + .5, x - .5, c.a))[:, None]); c.rough[:] = .5
         for colour, a, b in bands: rings(c, colour, (a, b))
+        if back: c.lay(back * step(.14, .05, np.abs(c.b)) * (c.LN[:, 2] > 0), PALE * .8)
         if hot is not None: c.lay(step(hot + .03, hot, c.a) * step(.2, -.2, c.LN[:, 0] + .5), COAL * .6)
     return paint
 def flag():
@@ -44,13 +45,14 @@ def mouth(x, r, deep=.45): return [(x + deep, 0), (x + deep, r * .5), (x, r * .7
 def shell():
     s = Shot(8.); s.body('AVTANKSHEL', [(-2.1, 0), (-2.1, .6), (-1.9, .7), (.55, .7), (1.2, .57), (2., .34), (2.7, .13), (3.2, 0)], skin(DARK_STEEL, .2, -.4, (DARK_STEEL * .7, -1.62, -1.46), (DARK_STEEL * 1.3, .9, 2.2), (DARK_STEEL * 1.55, 2.2, 3.3)), 12); return s
 def defender():
-    s = Shot(7.); s.body('MISSILE01', mouth(-1.8, .55) + [(-1.8, .5), (-1.5, .6), (1.3, .64), (2.3, .5), (3.2, .22), (3.8, 0)], skin(PALE * .92, .1, -.4, (LEAF * .65, -.55, -.42), (LEAF * .65, .95, 1.1), (COAL, 2.3, 2.55), (WHITE, 2.55, 3.9), hot=-1.8)); s.fins('HOUSECOLOR01', (-1.3, .9), (-1.15, .1), (.5, 1.1), flag()); return s
+    s = Shot(7.); s.body('MISSILE01', mouth(-1.8, .55) + [(-1.8, .5), (-1.5, .6), (1.3, .64), (2.3, .5), (3.2, .22), (3.8, 0)], skin(PALE * .92, .1, -.4, (LEAF * .65, -.55, -.42), (LEAF * .65, .95, 1.1), (COAL, 2.3, 2.55), (WHITE, 2.55, 3.9), hot=-1.8)); s.fins('HOUSECOLOR01', (-1.3, .9), (-1.15, .1), (.5, 1.1), flag(), thick=.13, foot=.25); return s
 def patriot():
     s = Shot(7.); s.body('AVRAPTOR_M', mouth(-3.2, .4) + [(-3.2, .38), (-3., .42), (1.7, .42)], skin(LEAF * .68, .12, -1.6, (PALE * .9, -1.5, -1.05), (LEAF * .45, .1, .2), hot=-3.2), w=.0); s.body('HOUSECOLOR01', [(1.7, .42), (2.3, .33), (2.9, .17), (3.4, 0)], flag(), w=0.)
     s.fins('AVRAPTOR_M', (-3.15, -1.5), (-3.05, -2.3), (.36, .98), skin(LEAF * .75), turn=0); return s
 def hunter():
-    s = Shot(7.5); s.body('BOX04', [(-1.5, 0), (-1.5, .22), (-1.25, .28), (2.1, .28), (2.4, .32), (4.5, .32), (5.05, .2), (5.35, .09), (5.5, 0)], skin(COAL * .95, .0, 0, (PALE * .72, 1.45, 1.8), (SKY_BLUE * .36, 2.35, 4.), (RED * .42, 4.25, 5.2), (STEEL * .8, 5.25, 5.6)))
-    s.fins('BOX04', (2.65, 3.4), (2.75, 3.3), (.28, .46), skin(COAL), turn=0, thick=.16, fine=.8); s.fins('BOX04', (-1.7, -.9), (-1.7, -1.3), (.2, .5), skin(STEEL * 1.2), turn=0); return s
+    """A rod as thick in front as behind. Its two crosses are what one knows it by, and stand as an X, so that two plates of each are seen from above on both sides of it: a black one close behind the nose, a pale one that spreads at its tail."""
+    s = Shot(7.5); s.body('BOX04', [(-1.5, 0), (-1.5, .22), (-1.3, .27), (4.5, .28), (5.05, .2), (5.35, .09), (5.5, 0)], skin(COAL * .95, .0, 0, (PALE * .72, 1.9, 2.2), (SKY_BLUE * .4, 2.75, 4.), (RED * .45, 4.3, 5.2), (STEEL * .8, 5.25, 5.6), back=.5))
+    s.fins('BOX04', (3.2, 3.98), (3.25, 3.8), (.22, .62), skin(COAL * .35), thick=.14, foot=.2, fine=.8); s.fins('BOX04', (-1.7, -.75), (-1.7, -1.35), (.2, .64), skin(STEEL * .98), thick=.12, foot=.2); return s
 def scorpion():
     s = Shot(4.6); s.body('MISSILE', mouth(-6.4, .64, .8) + [(-6.4, .6), (-5.9, .71), (4.2, .71), (5.3, .6), (6., .34), (6.2, 0)], skin(WHITE, .1, -3.2, (STEEL * .75, -3.3, -3.05), (SKY_BLUE * 1.1, 3.55, 4.1), hot=-6.4), w=.08)
     s.fins('HOUSECOLOR02', (-6.5, -2.9), (-6.8, -5.1), (.62, 1.5), flag(), thick=.08); s.fins('HOUSECOLOR02', (1.9, 3.8), (1.5, 1.95), (.63, 1.5), flag(), thick=.08); return s

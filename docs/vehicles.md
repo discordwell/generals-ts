@@ -155,6 +155,18 @@ The name of the file says which. `Wreck('battlemaster', ...)` runs `battlemaster
 - **`caved` and `bend`** push plates in after painting. `chain` is a track that has run off, `splayed` are wheels whose axles have given way, `wheel_` is one that lies by itself. These stand where they lie now, with the ground at 0.
 - **`shift`** is for the three whose wreck the game sets beside the place where the living one stood.
 
+## What flies off
+
+A dying vehicle throws two to seven pieces, which turn over in the air for two seconds and lie for a while. `debris_parts.py` has a line for each, 20 to 400 triangles and 4 to 28 KB:
+
+    python3 tools/models/vehicles/make.py debris_parts OUT/uvmarauder_d4.glb
+
+- **`off(program, pick, torn)`** takes the pieces of the living one that `pick` names, burns them where they were torn off (`torn`) and leaves old paint on the rest. `cut` breaks them across, `at` is where their middle lies from the axis about which the game turns them, `scale` keeps them within the game's size, `floor` is the ring below a turret. **`from_`** takes one over from `wrecks_gla.py` or `wrecks_air.py`.
+- **`wheel`, `sheet_`, `pipe`, `drum` and `loose(..)`** build what the living one has only painted on it: a door, a mudguard, half a bonnet.
+- **`names`** lets one file stand for several models, such as the sixteen twin wheels of the lorry and the tanker.
+- **Which vehicle throws which is in the rules of the game and not in the names:** the Scorpion throws what is called `avpowtruck_d2` to `_d4`, and nobody else does, so in ours its own turret flies. Technicals throw the pieces of the Rocket buggy, trains those of the tanker.
+- One sees them against fire and sand and only for a moment: an outline that one knows and as much light as the game's had count, and nothing else. What is half black looks like a hole in the picture.
+
 ## Small things of the maps
 
 Crates, drums, fences, sandbags, rocks, garden walls, tents and wrecks stand on a map by the hundred, and the oil derrick in nearly each match. They come from `tools/models/things/`, one program for each family, on top of this toolbox:
