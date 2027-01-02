@@ -1,6 +1,8 @@
 # The American pilot: a white flying helmet with a dark visor and a mask, a blue suit with shoulders in the army's colour, and on his back the pack of his parachute. His pistol stays in its holster; with the radio from his belt he calls for help.
 from usa_crew_parts import *
 import finds
+import rank_finds
+from rank_finds import from_
 
 REPLACES, CARRIES = 'airplt_skn', carries('pilot', 'bare')
 def shark(m):
@@ -22,7 +24,12 @@ def wheel(m, rim=1.9, thick=.2, black=rgb(34, 35, 38)):
 
 TRAITS = {'c': finds.Trait(10, 'shark', "a shark's grin painted on his visor", shark), 'd': finds.Trait(12, 'silk', 'a silk scarf', finds.silk), 'e': finds.Trait(4, 'wheel', 'the steering wheel of his wreck', wheel)}
 BRINGS = {'e:1': 'pilot_wheel'}          # he steers on with it
-CHOICES = finds.words(TRAITS, {'a': ('head', 'fair', 'a broad chin, unshaven', 'black'), 'b': ('leg', 'a pad for notes on the thigh', 'a pocket'), 'v': ('visor', 'dark', 'dark', 'amber')})
+EARNED = {
+    'x:1': from_('veteran', 'marks', 'broad strokes on his helmet, before and behind', rank_finds.tally_marks),
+    't:1': from_('elite', 'marks', 'as many on both sides', lambda m: rank_finds.tally_marks(m, ((128, 13.62), (-128, 13.62)), 'more-marks')),
+    'u:1': from_('elite', 'heart', 'a red heart sewn on each sleeve', rank_finds.hearts),
+    'r:1': from_('heroic', 'heroic', 'golden wings at his helmet', rank_finds.winged)}
+CHOICES = rank_finds.words(EARNED, finds.words(TRAITS, {'a': ('head', 'fair', 'a broad chin, unshaven', 'black'), 'b': ('leg', 'a pad for notes on the thigh', 'a pocket'), 'v': ('visor', 'dark', 'dark', 'amber')}))
 
 def make():
     m = Man(cloth=(rgb(54, 104, 126), rgb(68, 120, 140), rgb(44, 90, 112)), web=rgb(164, 166, 154), leather=rgb(72, 74, 78), lace=rgb(98, 100, 102), sole=rgb(46, 46, 48), glove=rgb(78, 84, 88), palm=rgb(62, 66, 70), strap=rgb(74, 80, 82), rubber=rgb(60, 64, 66), gun=rgb(74, 76, 78))
@@ -40,5 +47,5 @@ def make():
     m.part('visor2').like = 'visor1'
     m.only = 'b:1'; board(m)
     m.only = 'b:2'; pocket(m)
-    finds.wear(m, TRAITS); smaller(m, .92); return m
+    finds.wear(m, TRAITS); rank_finds.wear(m, EARNED); smaller(m, .92); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('look_about', 3, 30), ('look_about', 4.6, 60), ('look_about', 5.9, 30), ('shift_weight', 1.3, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

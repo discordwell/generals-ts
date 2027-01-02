@@ -2,6 +2,8 @@
 from gla_street_parts import *
 import gla_finds as gla
 from gla_finds import with_
+import rank_finds
+from rank_finds import from_
 
 REPLACES, CARRIES = 'uisabotr_skn', carries('sneak')
 
@@ -17,7 +19,11 @@ WEARS = dict([('a', ('head', [(1, 'a slit for the eyes', lambda m: balaclava(m, 
     ('h', ('brow', [(1, 'goggles on his brow', lambda m: goggles_up(m, next(p for p in m.parts if p.name == 'mask-a1'), army=True)), (2, 'a cloth round his brow', gla.headband), (3, 'a woollen hat over the hood', with_(gla.woollen_hat, scarf=False))])),
     ('p', ('trousers', [(1, 'grey trousers', with_(legs, GREY)), (2, 'those of a tracksuit', with_(legs, gla.BLACK, rgb(196, 192, 180))), (3, 'dark green ones', with_(legs, gla.GREEN)), (4, 'jeans', with_(legs, tuple(c * .8 for c in gla.JEANS)))])),
     ('k', ('pack', [(1, 'a yellow pack', with_(pack, rgb(216, 152, 46))), (2, 'an olive one', with_(pack, rgb(112, 124, 72))), (3, 'a pale grey one', with_(pack, rgb(170, 176, 176)))]))])
-CHOICES = gla.words(WEARS)
+EARNED = {
+    'x:1': from_('veteran', 'insulator', 'a white insulator on each shoulder', lambda m: rank_finds.insulators(m, rank_finds.TWO)),
+    't:1': from_('elite', 'insulator', 'four more', lambda m: rank_finds.insulators(m, rank_finds.SIX)),
+    'r:1': from_('heroic', 'heroic', 'a string of white insulators round his neck', rank_finds.insulators)}
+CHOICES = rank_finds.words(EARNED, gla.words(WEARS))
 
 def make():
     grey = GREY; dark = (rgb(36, 45, 38), rgb(46, 56, 47), rgb(28, 35, 31)); ochre = rgb(196, 148, 56); black = BLACK
@@ -31,5 +37,5 @@ def make():
     strap_ends(m, lambda c: (c.lay(c.all, ARMY * .9, .8, team=True), seam(c, edge_of(c) - .05, .03)), [m.body], [[(-1.7, .68 * s, 11.0), (-1.35, .76 * s, 11.5), (-1., .86 * s, 11.75), (-.7, .93 * s, 11.9)] for s in (1, -1)] + [[(-1.8, .8 * s, 9.46), (-1.5, 1.5 * s, 9.42), (-.9, 2.3 * s, 9.4)] for s in (1, -1)], .30)
     m.pouch('hip2', (-.35, 2, 8.2), .75, .95, .34, colour=m.look['vest']); m.pouch('behind', (-2, 0, 8.72), .9, .7, .34, colour=m.look['vest'])
     rope(m)
-    gla.dress(m, WEARS); gla.lighter(m, CARRIES, 4700); return m
+    gla.dress(m, WEARS); gla.lighter(m, CARRIES, 4700); rank_finds.wear(m, EARNED); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('look_about', 1, 200), ('cheer', 1, 30), ('wounded', 1, 60), ('hurt', .2, 40)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

@@ -1,11 +1,17 @@
 # The American pathfinder: a sniper in a suit of rags from his hood to his calves, and a very long rifle with a scope, cloth in the army's colour wound round it.
 from usa_field_parts import *
 import finds
+import rank_finds
+from rank_finds import from_
 
 REPLACES, CARRIES = 'aipfdr_skn', 'sniper'
 TRAITS = {
     'b': finds.Trait(3, 'veil', 'a cloth over mouth and nose', lambda m: veil(m, 'veil', rgb(118, 116, 72))), 'c': finds.Trait(11, 'feather', 'the feather of a hawk in his hood', finds.feather), 'd': finds.Trait(13, 'daisies', 'two daisies in his hood', finds.daisies)}
-CHOICES = finds.words(TRAITS, {'a': ('face', 'patches of green and brown on it', 'brown, unshaven', 'black, two strokes of green on each cheek')})
+EARNED = {
+    'x:1': from_('veteran', 'feather', 'a white feather of an owl on each shoulder', lambda m: rank_finds.owl_feathers(m, rank_finds.TWO)),
+    't:1': from_('elite', 'feather', 'four more', lambda m: rank_finds.owl_feathers(m, rank_finds.SIX)),
+    'r:1': from_('heroic', 'heroic', 'a collar of white feathers', rank_finds.owl_feathers)}
+CHOICES = rank_finds.words(EARNED, finds.words(TRAITS, {'a': ('face', 'patches of green and brown on it', 'brown, unshaven', 'black, two strokes of green on each cheek')}))
 
 def make():
     m = Man(cloth=(rgb(92, 102, 60), rgb(108, 116, 70), rgb(76, 88, 52)), leather=rgb(66, 58, 38), lace=rgb(92, 84, 54), sole=rgb(44, 40, 34), iron=rgb(42, 45, 38), web=rgb(92, 88, 62)); L = m.look
@@ -19,5 +25,5 @@ def make():
         y, z = np.abs(c.y), c.z; [c.lay(.8 * band(-.035, .035, (y - q) + (z - 13.05) * .35, .012) * band(12.86, 13.22, z, .03) * (c.x > .1), rgb(86, 116, 58), .9) for q in (.36, .50)]
     m.only = 'a:3'; finds.face(m, 'head3', rgb(118, 80, 58), rgb(40, 34, 32), beard=.25, jaw=.97, mood=.1); over(m, 'head3', strokes)
     for i, skin in ((1, None), (2, rgb(190, 134, 94)), (3, rgb(118, 80, 58))): m.only = f'a:{i}'; finds.neck(m, f'neck{i}', skin)
-    m.only = None; sniper(m); finds.wear(m, TRAITS); return m
+    m.only = None; sniper(m); finds.wear(m, TRAITS); rank_finds.wear(m, EARNED); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('look_about', 1, 200), ('shift_weight', 3.3, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

@@ -1,10 +1,17 @@
 # The American officer in his dress uniform: a white cap with a dark peak, a dark blue tunic with a thin red line and red boards on its shoulders, grey blue trousers, white belt and gloves, a pistol.
 from suits_parts import *
 import finds
+import rank_finds
+from rank_finds import from_
 
 REPLACES, CARRIES = 'aiofcr_skn', 'pistol'
 TRAITS = {'c': finds.Trait(9, 'spectacles', 'round spectacles of gold wire', finds.spectacles), 'd': finds.Trait(11, 'chart', 'a rolled map under his belt', finds.chart)}
-CHOICES = finds.words(TRAITS, {'a': ('head', 'an older one', 'a younger one, black')})
+EARNED = {
+    'x:1': from_('veteran', 'neckerchief', 'a cream cloth knotted behind his neck', rank_finds.neckerchief),
+    't:1': from_('elite', 'ribbons', 'three rows of ribbons on his breast', lambda m: rank_finds.ribbons(m, 3)),
+    'u:1': from_('elite', 'heart', 'a red heart sewn on each sleeve', rank_finds.hearts),
+    'r:1': from_('heroic', 'heroic', 'a long broad scarf', rank_finds.silk)}
+CHOICES = rank_finds.words(EARNED, finds.words(TRAITS, {'a': ('head', 'an older one', 'a younger one, black')}))
 
 def make():
     m = Man(**{**SUIT, **dict(cloth=(rgb(3, 9, 40), rgb(5, 12, 46), rgb(2, 7, 33)), gleam=rgb(40, 50, 102), slacks=(rgb(40, 51, 122), rgb(44, 55, 130), rgb(36, 46, 114)), shine=rgb(134, 148, 214), glove=rgb(214, 214, 212), palm=rgb(200, 200, 198), web=rgb(219, 219, 214), hair=rgb(84, 64, 48))}); L = m.look; white, red = rgb(240, 240, 234), rgb(206, 40, 36); dark = rgb(150, 98, 66)
@@ -19,5 +26,5 @@ def make():
     arms(m, L['cloth'][1], cuffs); shoulder_boards(m, red, L['cloth'][0]); slacks(m, light=.8, wide=30); shoes(m); hands(m, glove=True); dress_cap(m)
     m.only = 'a:1'; neck(m); face(m, 'head1', skull=True, bald=True, shaven=.25, jaw=1.06, mood=.2); under_cap(m, 'hair1'); low_ears(m, 'ear1')
     m.only = 'a:2'; neck(m, 'neck2', dark); face(m, 'head2', rgb(46, 40, 38), skull=True, bald=True, shaven=.12, jaw=.96, mood=.3, skin=dark); under_cap(m, 'hair2', rgb(52, 46, 44)); low_ears(m, 'ear2', dark)
-    m.only = None; pistol(m); finds.wear(m, TRAITS); return m
+    m.only = None; pistol(m); finds.wear(m, TRAITS); rank_finds.wear(m, EARNED); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('reload', .8, 30), ('look_about', 1, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

@@ -19,6 +19,7 @@
     "tank hunter": "nimsst_skn",
     "minigunner": "nicnsci_skn",
     "hacker": "nihckr_skn",
+    "commissar": "niofcr_skn", // China's officer
     "rebel": "uirgrd_skn",
     "toxin rebel": "uirgrdtox_skn",
     "tunnel defender": "uitunf_skn, uitunftox_skn",
@@ -35,7 +36,7 @@
     "technical": "uvtechtrck, uvtechtrck_d, uvtechjeep, uvtechjeep_d, uvtechvan, uvtechvan_d",
 
     "America's soldiers": "ranger, missile defender, pathfinder, pilot, officer, biohazard, secret service",
-    "China's soldiers": "red guard, tank hunter, minigunner, hacker",
+    "China's soldiers": "red guard, tank hunter, minigunner, hacker, commissar",
     "the GLA's soldiers": "rebel, tunnel defender, stinger soldier, terrorist, worker",
     "vehicles that rise": "crusader, humvee, battlemaster, scorpion, technical",
   },
@@ -62,7 +63,13 @@
   //   moves: "hat"           he does things in a way of his own: who carries a rifle by the movements rifle_hat/run, rifle_hat/stand and so on, and what is not there as usual. Of two such things the upper one goes first.
   traits: {
     "America's soldiers": { face: { mesh: "a", often: "in turns" } },
-    "China's soldiers": { face: { mesh: "a", often: "in turns" } },
+    "China's soldiers": {
+      face: { mesh: "a", often: "in turns" },
+      medal: { mesh: "x:1", often: { veteran: "all" } }, // earned: what comes with a rank, and stays
+      "two more medals": { mesh: "t:1", often: { elite: "all" } },
+      "gold on sleeve or cap": { mesh: "u:1", often: { elite: "all" } },
+      "boards and flower": { mesh: "r:1", often: { heroic: "all" } },
+    },
     // With the GLA no two are alike: hat, shirt, trousers and shoes are drawn each for itself, and every mixture of them sits right.
     "the GLA's soldiers": { face: { mesh: "a", often: "in turns" } },
     "toxin rebel": { mask: { mesh: "a", often: "in turns" } },
@@ -91,11 +98,18 @@
       goggles: { mesh: "k:1", often: "1 in 2" },
       "night vision": { mesh: "l", often: "in turns", needs: "helmet" },
       "sits on his helmet": { mesh: "n:1", often: "1 in 8", needs: "helmet", moves: "seat" },
+      blossoms: { mesh: "x:1", often: { veteran: "all" } },
+      "more blossoms": { mesh: "t:1", often: { elite: "all" } },
+      hearts: { mesh: "u:1", often: { elite: "all" } },
+      garland: { mesh: "r:1", often: { heroic: "all" } },
     },
     "pathfinder": {
       veil: { mesh: "b:1", often: "1 in 3" },
       feather: { mesh: "c:1", often: "1 in 11" },
       daisies: { mesh: "d:1", often: "1 in 13" },
+      "owl feathers": { mesh: "x:1", often: { veteran: "all" } },
+      "more feathers": { mesh: "t:1", often: { elite: "all" } },
+      "collar of feathers": { mesh: "r:1", often: { heroic: "all" } },
     },
     // China is nearly alike, so that one laughs when one finds the exception.
     "red guard": {
@@ -115,10 +129,18 @@
       silk: { mesh: "d:1", often: "1 in 12" },
       wheel: { mesh: "e:1", often: "1 in 4", moves: "wheel" },
       visor: { mesh: "v", often: "in turns" },
+      strokes: { mesh: "x:1", often: { veteran: "all" } },
+      "more strokes": { mesh: "t:1", often: { elite: "all" } },
+      hearts: { mesh: "u:1", often: { elite: "all" } },
+      wings: { mesh: "r:1", often: { heroic: "all" } },
     },
     "officer": {
       spectacles: { mesh: "c:1", often: "1 in 9" },
       map: { mesh: "d:1", often: "1 in 11" },
+      neckerchief: { mesh: "x:1", often: { veteran: "all" } },
+      ribbons: { mesh: "t:1", often: { elite: "all" } },
+      hearts: { mesh: "u:1", often: { elite: "all" } },
+      "long scarf": { mesh: "r:1", often: { heroic: "all" } },
     },
     "biohazard": {
       tape: { mesh: "c:1", often: "1 in 11" },
@@ -133,11 +155,37 @@
       hat: { mesh: "h", often: "in turns" },
       shirt: { mesh: "s", often: "in turns" },
     },
-    "tunnel defender": { jacket: { mesh: "s", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" } },
+    "tunnel defender": {
+      jacket: { mesh: "s", often: "in turns" },
+      hat: { mesh: "h", often: "in turns" },
+      trousers: { mesh: "p", often: "in turns" },
+      "rings of grenades": { mesh: "x:1", often: { veteran: "all" } },
+      "bright belt": { mesh: "t:1", often: { elite: "all" } },
+      "cartridges round his arms": { mesh: "u:1", often: { elite: "all" } },
+      "guards on his shoulders": { mesh: "r:1", often: { heroic: "all" } },
+    },
     "stinger soldier": { waistcoat: { mesh: "s", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" } },
     "terrorist": { shirt: { mesh: "s", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" } },
-    "hijacker": { face: { mesh: "a", often: "in turns" }, coat: { mesh: "c", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" }, shoes: { mesh: "f", often: "in turns" } },
-    "saboteur": { hood: { mesh: "a", often: "in turns" }, "on his brow": { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" }, pack: { mesh: "k", often: "in turns" } },
+    "hijacker": {
+      face: { mesh: "a", often: "in turns" },
+      coat: { mesh: "c", often: "in turns" },
+      hat: { mesh: "h", often: "in turns" },
+      trousers: { mesh: "p", often: "in turns" },
+      shoes: { mesh: "f", often: "in turns" },
+      "wheel caps": { mesh: "x:1", often: { veteran: "all" } },
+      "more wheel caps": { mesh: "t:1", often: { elite: "all" } },
+      "hub cap on his bag": { mesh: "u:1", often: { elite: "all" } },
+      "chain of wheel caps": { mesh: "r:1", often: { heroic: "all" } },
+    },
+    "saboteur": {
+      hood: { mesh: "a", often: "in turns" },
+      "on his brow": { mesh: "h", often: "in turns" },
+      trousers: { mesh: "p", often: "in turns" },
+      pack: { mesh: "k", often: "in turns" },
+      insulators: { mesh: "x:1", often: { veteran: "all" } },
+      "more insulators": { mesh: "t:1", often: { elite: "all" } },
+      "chain of insulators": { mesh: "r:1", often: { heroic: "all" } },
+    },
 
     // Vehicles. Each letter is one place: nobody has two things of one letter, and what stands in different letters fits beside each other. v, w and h come with the rank, on all of them.
     "vehicles that rise": {

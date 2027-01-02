@@ -124,6 +124,16 @@ What a man must have:
 - **Differences between men of one kind:** what is made while `man.only` is `'a:1'` is one choice of the letter a, `'a:2'` the next. Each man has one of each letter, and with `'b:1/12'` one in twelve has it and the others nothing: [own-models.md](own-models.md#no-two-quite-alike). Outline and size stay the same.
 - **Some 6,500 triangles at most** with one choice of each. From farther away the game takes fewer by itself.
 
+## Who has lived long looks like it
+
+What a man has earned is seen on him, so that one finds the heroic ones in a crowd without reading chevrons. `rank_finds.py` has all of it, and a man's page says in its table `EARNED` what is his: for each piece how many of the recruits, veterans, elite and heroic ones have it. These shares never fall, and no piece takes the place of what somebody may have had before.
+
+- **Veteran:** one small thing. **Elite:** one or two more. Both are told apart from half the distance from which one plays. **Heroic:** one thing that is seen from the whole of it.
+- **Each army in its own way:** America has cloth in the army's colour and things from home (a scarf, a sunflower, blossoms, feathers, wings at the helmet), China medals, gold and a red flower, the GLA what it has taken from others (a helmet, hub caps, insulators).
+- **A heroic thing lies on both shoulders, round the neck or on the head,** light, large and closed. What he has on his back alone is not found when he faces one, a narrow or dark thing never. It was tried with twenty recruits and one, by somebody who did not know what to look for: what he found only after a search was made larger or left out.
+- **It gives back the army's colour that it covers:** in stripes, a field or a band of its own.
+- The letters `x`, `t`, `u` and `r` are kept for this. In the file such a mesh is called `r:1/99`: the table says how often, and where nobody reads it hardly a recruit wears what he has not earned.
+
 ## No two quite alike
 
 Whoever looks closely finds people: one Ranger in twelve has an ace of spades taped to his helmet, another a photograph of somebody at home. From where one plays it is at most a pale fleck.

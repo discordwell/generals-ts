@@ -2,6 +2,8 @@
 from gla_rockets_parts import *
 import gla_finds as gla
 from gla_finds import with_
+import rank_finds
+from rank_finds import from_
 
 REPLACES, CARRIES, WITHOUT = 'uitunf_skn', 'rpg', 'warhead'          # the game's own rocket goes: this man has one
 PALE = (rgb(200, 206, 204), rgb(214, 219, 216), rgb(150, 156, 156)); BROWN = rgb(44, 33, 27); YELLOW = rgb(236, 192, 30)
@@ -34,7 +36,12 @@ def wound_cloth(m, face=False):
 WEARS = dict([gla.faces(), ('h', ('hat', [(1, 'a pale cloth wound round his head', wound_cloth), (2, 'the same over mouth and nose', with_(wound_cloth, True)), (3, 'a pale cloth tied behind', with_(gla.tied_behind, PALE)), (4, 'an old cap', with_(gla.old_cap, PALE, close=.87)), (5, 'a woollen hat', with_(gla.woollen_hat, PALE))])),
     ('s', ('jacket', [(1, 'yellow with dark spots', with_(jacket, YELLOW)), (2, 'sand with dark spots', with_(jacket, rgb(222, 200, 140))), (3, 'washed blue with dark spots', with_(jacket, rgb(150, 176, 200)))])),
     ('p', ('trousers', [(1, 'dark trousers with yellow spots', with_(legs, spotted(rgb(46, 52, 64), YELLOW * .96, .34, 7))), (2, 'jeans', with_(legs, lambda c: c.lay(c.all, camo(c, *gla.JEANS, seed=7), .9))), (3, 'those of a tracksuit', with_(legs, lambda c: c.lay(c.all, gla.BLACK[0], .9), rgb(222, 216, 200))), (4, 'green ones', with_(legs, lambda c: c.lay(c.all, camo(c, *gla.GREEN, seed=7), .9)))]))])
-CHOICES = gla.words(WEARS)
+EARNED = {
+    'x:1': from_('veteran', 'pins', 'the rings of his grenades on a chain round his neck', lambda m: rank_finds.pins(m, low=1.0, k=.72, o=.34, off=.46)),
+    't:1': from_('elite', 'belt', 'a second belt of cartridges, polished', lambda m: rank_finds.bright_belt(m, before=.74, behind=.40)),
+    'u:1': from_('elite', 'arm-rounds', 'cartridges round both arms', rank_finds.arm_rounds),
+    'r:1': from_('heroic', 'heroic', 'a helmet of the other side and a hub cap as guards on his shoulders', lambda m: rank_finds.guards(m, True, at=(-.10, -2.34, 11.78), r=1.25))}
+CHOICES = rank_finds.words(EARNED, gla.words(WEARS))
 
 def make(back=rocket_pack):
     m = Man(cloth=(YELLOW, rgb(244, 206, 60), BROWN), web=rgb(70, 52, 37), vest=rgb(90, 66, 44), canvas=rgb(106, 78, 52), leather=rgb(150, 150, 146), lace=rgb(90, 72, 54), sole=rgb(50, 46, 44), skin=rgb(186, 134, 94), hair=rgb(60, 48, 40), wood=rgb(104, 70, 44), scarf=PALE, tube=rgb(28, 45, 24), rocket=rgb(206, 48, 38))
@@ -46,5 +53,5 @@ def make(back=rocket_pack):
     back(m, 'army') if back is rocket_pack else back(m); rocket_launcher(m); gla.dress(m, {k: w for k, w in WEARS.items() if k != 's'})
     for p in m.parts:
         if p.name.startswith('scarf') and 'face' not in p.name: p.__init__(p.name, p.net[:-2], p.bones, p.paint, fine=p.fine, only=p.only)
-    gla.lighter(m, CARRIES, 4700); return m
+    gla.lighter(m, CARRIES, 4700); rank_finds.wear(m, EARNED); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('load', 1.7, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]
