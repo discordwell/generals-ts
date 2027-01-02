@@ -101,6 +101,7 @@ pub fn startNewGame(
     let mission = game.m_mission.clone();
 
     let mut sides = SidesList::ofMap(&ground, &bytes, names).map_err(broken)?;
+    drop(bytes); // Of the largest map 39 MB, which the cells for the ways can have: a memory of WebAssembly never gets smaller.
     let scripts = |name: &str| files.readFile(&[b"Data\\Scripts\\", name.as_bytes()].concat()).and_then(files::decompressData);
     if mission.is_none() {
         sides
