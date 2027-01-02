@@ -43,7 +43,7 @@ A tape has 0.6 MB with a base in the picture and 2 to 6 MB in a battle. Most of 
 
 | | |
 |---|---|
-| Words and pieces of a tape | The engine's worker makes them and gives them away. They come back when two newer tapes are there, and are used again |
+| Words and pieces of a tape | The engine's worker makes them and gives them away. They come back when two newer tapes are there, and are used again. A tape of up to 256 KB goes as large as it is, and the memory in which it was written stays: browsers copy what goes from one worker to another, Firefox by way of another process, and a game at rest has 50 KB where 2 MB went each way |
 | What the engine may lock again: static buffers, textures | The engine's worker has the bytes, as Direct3D's managed pool has them. Only what has changed goes over |
 | Dynamic buffers | Nobody keeps them. What the engine locks lies in the tape already, so it is not copied |
 | All that is on the card | The worker that draws |
@@ -93,7 +93,7 @@ Where little happens little is done, and nobody waits for anything longer. `src/
 - **Water and waves that are out of sight are not worked out.** They go on in a pause, as in the original, and no picture would be the same on a map with a shore.
 - **The browser works for each picture that a page asks for,** also when nothing is drawn. So the worker that draws says in how many turns of the screen it wants the next tick (`wants` in `picture.ts`), and sends a letter when it wants one sooner.
 
-`node tools/quiet.ts FOLDER` says what each thread takes, from the start page to a fight, and what the card is given. `--restless` is the same without all this.
+`node tools/quiet.ts FOLDER` says what each thread takes, from the start page to a fight, and what the card is given. `--turns 3` measures each scene with all this and without it, by turns.
 
 ## What nobody sees
 

@@ -27,6 +27,8 @@ const AWAY = 4, MOST_SPARE = 24
 const WAITS = 60
 /** More than this waits for no Present: a map loads. Then the other worker takes it in while this one goes on, and it does not lie here as a whole. */
 const MOST = 16 << 20
+/** Up to so many bytes a tape goes as large as it is, and the memory in which it was written stays here. Browsers copy what goes from one worker to another, Firefox by way of another process, and a game at rest fills a thirtieth of it. */
+const SMALL = 1 << 18
 const NOWHERE = 1 << 30
 
 const viewsOf = (memory: ArrayBuffer): D3DPOINTER => {
@@ -91,6 +93,13 @@ export class Recorder {
     return at < 0 ? new ArrayBuffer(bytes) : this.freeLarge.splice(at, 1)[0]!.memory
   }
   take(time: PictureTime | null): Tape {
+    const { w, count, pieces, bytes } = this
+    if (4 * count + bytes <= SMALL && pieces.length <= 1) {
+      this.tapes++
+      const small = { words: w.slice(0, count).buffer, count, pieces: pieces.map(({ u8 }) => u8.slice(0, this.used).buffer as ArrayBuffer), bytes, time, sent: performance.now() }
+      this.again()
+      return small
+    }
     const tape = { words: this.w.buffer as ArrayBuffer, count: this.count, pieces: this.pieces.map(({ u8 }) => u8.buffer as ArrayBuffer), bytes: this.bytes, time, sent: performance.now() }
     if (time) this.usual = Math.max(this.pieces.length, this.usual * 0.993)
     const words = this.freeWords.pop() ?? new ArrayBuffer(tape.words.byteLength)
@@ -176,6 +185,7 @@ export class Recorder {
   done(): void { this.op(OP.DONE, 1) }
   /** The other worker needs it no more. */
   back({ words, pieces }: ToEngine['returned']): void {
+    if (words.byteLength <= SMALL) return // See SMALL: nobody can write another one into that.
     if (this.freeWords.length < 4) this.freeWords.push(words)
     else giveBack(words)
     for (const piece of pieces) {

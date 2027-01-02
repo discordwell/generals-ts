@@ -27,18 +27,15 @@ function write(tape: Recorder, number: number, { clouds = 0, camera = 0, clock =
   tape.w.set([9, 0, 16, tape.piece, tape.at, 0, who, who && 16], tape.op(OP.WRITEDYNAMIC, 9))
 }
 
-/** What is said of so many tapes, 33 milliseconds from one to the next. Those that are sent come back with something else in them. */
+/** What is said of so many tapes, 33 milliseconds from one to the next. The memory in which the next one is written has something else in it. */
 function run(scene: (i: number) => Scene, count: number, touched = 0, tape = new Recorder(), from = 0): News[] {
   tape.rest.touch(touched)
   return Array.from({ length: count }, (_, i) => {
     write(tape, from + i, scene(i))
     const news = tape.rest.look(tape, from + i * 33)
     if (news === 'none') tape.again()
-    else {
-      const { words, pieces } = tape.take(null)
-      for (const piece of pieces) new Uint8Array(piece).fill(i + 1)
-      tape.back({ words, pieces })
-    }
+    else tape.back(tape.take(null))
+    for (const piece of (tape as unknown as { freePieces: ArrayBuffer[] }).freePieces) new Uint8Array(piece).fill(i + 1)
     return news
   })
 }
@@ -84,4 +81,16 @@ test('with a hand on the mouse nobody looks at a tape', () => {
   write(tape, 101, {})
   assert.equal(tape.rest.look(tape, 3310), 'much')
   assert.equal(tape.rest.isStill, false)
+})
+test('a small tape goes as large as it is, and a large one in the memory in which it was written', () => {
+  const tape = new Recorder()
+  write(tape, 1, { units: [{ x: 7, pose: 0 }] })
+  const own = tape.w.buffer, small = tape.take(null)
+  assert.equal(small.words.byteLength, 4 * small.count)
+  assert.ok(small.pieces.length === 1 && small.pieces[0]!.byteLength < 2000 && new Float32Array(small.pieces[0]!)[HEAD_WORDS] === 7)
+  assert.equal(tape.w.buffer, own)
+  assert.deepEqual([tape.count, tape.bytes, tape.pieces.length], [0, 0, 0])
+  write(tape, 2, {})
+  tape.space(400_000)
+  assert.equal(tape.take(null).words, own)
 })

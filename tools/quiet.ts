@@ -4,18 +4,19 @@
 //
 //   start     the start page, with the folder chosen             menu     the menu with its map behind it        lobby    the settings of a skirmish, which has that map behind it too
 //   rest      a skirmish of two, whose player does nothing        tanks    the same with ten tanks that stand     paused   the same behind Escape
-//   left      the menu, a minute after somebody has touched something
+//   left      the menu, a minute after somebody has touched something last. In all others that is twelve seconds ago
 //   fight     two armies of --army 60 in the middle of the map, in sight
 //   covered   the game behind another window, where the browser asks for no pictures but says nothing     hidden   in a tab that is not in front
 //
-//   --untouched 12    so many seconds nobody has touched anything before each scene
-//   --restless        each tape is drawn, as if somebody played: what the rest brings is the difference
+//   --turns 3         each scene so many times with the rest and without it by turns, and of each the middle: what the rest brings is the difference, also where others are at work on this machine
+//   --restless        only without it: each tape is drawn, as if somebody played
 //   --threads 4       of the engine in Rust. 0: the one in TypeScript. Without it the usual one, as a player has it
 //   --card            the graphics card of this machine draws. Without it nothing does: then it says what our own code costs, and counts what the card would get
 //   --window          with a window, on the screen of this machine, or of xvfb-run
 //   --map NAME  --size 1440x900  --ratio 1  --hertz 120   --note FILE   a line with tabs for each scene, for whoever compares two commits in turns (--name says which)
 //   --profile         which functions of the engine's worker and of the one that draws take the most of it
 //
+// A processor of a rented machine does more in one second and less in the next. So behind the milliseconds stands what they would be on a quiet one (laptop/speed.ts).
 // Linux says it for each thread. macOS only for each process, and there the card's own word is beside it: how busy it was, in percent.
 
 import { execFileSync } from 'node:child_process'
@@ -29,6 +30,7 @@ import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
 import { middleOfMap, placeArmies } from './armies.ts'
 import type { PictureCounts } from './idlecard.ts'
 import { below, threadsOf } from './laptop/processes.ts'
+import { speedNow } from './laptop/speed.ts'
 import { describeProfile, type Game, openGame } from './play.ts'
 import { serve } from './page.ts'
 
@@ -37,7 +39,7 @@ type EngineType = typeof import('../src/engine/all.ts')
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
   only: { type: 'string', default: 'start,menu,lobby,rest,tanks,paused,fight' }, graphics: { type: 'string', default: 'upscaled,original' }, seconds: { type: 'string', default: '20' }, times: { type: 'string', default: '1' }, threads: { type: 'string' },
   card: { type: 'boolean', default: false }, window: { type: 'boolean', default: false }, map: { type: 'string', default: 'Tournament Desert' }, size: { type: 'string', default: '1440x900' }, ratio: { type: 'string', default: '1' }, hertz: { type: 'string' },
-  army: { type: 'string', default: '60' }, note: { type: 'string' }, name: { type: 'string', default: '' }, profile: { type: 'boolean', default: false }, patience: { type: 'string', default: '150' }, untouched: { type: 'string', default: '12' }, restless: { type: 'boolean', default: false },
+  army: { type: 'string', default: '60' }, note: { type: 'string' }, name: { type: 'string', default: '' }, profile: { type: 'boolean', default: false }, patience: { type: 'string', default: '150' }, turns: { type: 'string', default: '0' }, restless: { type: 'boolean', default: false },
 } })
 if (!folder) throw new Error('usage: node tools/quiet.ts FOLDER [options], see the head of this file')
 const [width, height] = values.size.split('x').map(Number) as [number, number], seconds = Number(values.seconds)
@@ -76,7 +78,7 @@ function namesOfThreads(game: Game): Map<number, string> {
   return new Map(threads.map((thread, i) => [thread, { worker: 'engine', picture: 'draws', helper: 'rules and their threads' }[workers[i]!] ?? workers[i]!]))
 }
 
-interface Found { scene: string; graphics: string; threads: Map<string, number>; pictures: number; card: PictureCounts | null; busy: number | null; frames: number }
+interface Found { way: string; speed: number; scene: string; graphics: string; threads: Map<string, number>; pictures: number; card: PictureCounts | null; busy: number | null; frames: number }
 
 /** What moves in a game at rest still has to be there: ten tanks around the place that the camera looks at. Runs in the worker. */
 function placeTanks(Engine: EngineType, count: number): string {
@@ -113,8 +115,10 @@ async function press(game: Game, name: string): Promise<void> {
 async function ready(game: Game): Promise<void> {
   // Without a card no picture comes to the page, and the line that says that it loads would stand there and move for ever: 60 pictures of the page a second that no player has.
   await game.page.evaluate(() => void (document.querySelector<HTMLElement>('#progress')!.hidden = true))
-  if (values.restless) await game.evaluate('void (globalThis.recorder?.rest && (recorder.rest.look = () => "much"))')
+  await restless(game, values.restless)
 }
+/** Whether each tape is drawn from now on. An older commit has nothing else. */
+const restless = (game: Game, is: boolean): Promise<void> => game.evaluate(`void (globalThis.recorder?.rest && (recorder.rest.isShown = ${is}))`)
 
 /** Larger pictures and rounder models are made in the first minute, and that is not the question. */
 async function settle(game: Game): Promise<void> {
@@ -127,15 +131,16 @@ async function settle(game: Game): Promise<void> {
   if (performance.now() >= end) console.log('  the page still makes larger pictures: what the processors do counts for little')
 }
 
-/** Nobody has touched anything for as long as it takes until there are fewer pictures. */
-const untouched = (): Promise<void> => sleep(1000 * Number(values.untouched))
 const median = (list: number[]): number => list.toSorted((a, b) => a - b)[list.length >> 1] ?? 0
 async function measure(scene: string, graphics: string, game: Game | null, names = new Map<number, string>()): Promise<Found> {
-  if (game) await untouched()
+  // As if nobody had touched anything for so long
+  await game?.evaluate(`void (globalThis.recorder?.rest && (recorder.rest.touched = performance.now() - ${scene === 'left' ? 1e6 : 12_000}))`)
+  if (game) await sleep(3000)
+  const quick = speedNow()
   const screen = game?.screen() ?? null
   await screen?.evaluate(() => { const { card, times } = self as unknown as { card: { pictures: object[] } | null; times: { draws: number[] } }; if (card) card.pictures.length = 0; Object.assign(self, { drawnBefore: (self as unknown as { asks(is: boolean): number }).asks(true) }); times.draws.length = 0 })
   // Of a tape and the one before: nothing new, only what goes on by itself, or more, and what that was (src/browser/rest.ts).
-  await game?.evaluate('void (() => { const { rest } = globalThis.recorder ?? {}; if (!rest || globalThis.restNews) return; globalThis.restNews = {}; const { look } = rest; rest.look = function (...words) { const news = look.apply(this, words), key = news === "much" && rest.why ? `much: ${rest.why}` : news; restNews[key] = (restNews[key] ?? 0) + 1; rest.why = ""; return news } })()')
+  await game?.evaluate('void (() => { const { rest } = globalThis.recorder ?? {}; if (!rest || globalThis.restNews) return; globalThis.restNews = {}; const { look } = rest; rest.look = function (...words) { if (rest.isShown) return (rest.touched = performance.now(), "much"); const news = look.apply(this, words), key = news === "much" && rest.why ? `much: ${rest.why}` : news; restNews[key] = (restNews[key] ?? 0) + 1; rest.why = ""; return news } })()')
   await game?.evaluate('void (globalThis.restNews && Object.keys(restNews).forEach(key => delete restNews[key]))')
   const before = spent(), frame = game ? await game.frame() : 0, begun = performance.now(), busy: number[] = []
   const profiles = values.profile && game ? await Promise.all([game.profile(seconds - 1), game.profile(seconds - 1, true)]) : null
@@ -152,19 +157,35 @@ async function measure(scene: string, graphics: string, game: Game | null, names
     threads.set(key, (threads.get(key) ?? 0) + (milliseconds - (before.get(id)?.milliseconds ?? 0)) / span)
   }
   const counts = seen?.counts ?? [], keys = Object.keys(counts[0] ?? {}) as (keyof PictureCounts)[]
-  const found: Found = { scene, graphics, threads, pictures: (seen?.pictures ?? 0) / span, card: counts.length > 0 ? Object.fromEntries(keys.map(key => [key, median(counts.map(count => count[key]))])) as unknown as PictureCounts : null, busy: busy.length > 0 ? busy.reduce((sum, one) => sum + one, 0) / busy.length : null, frames: frames / span }
+  const found: Found = { way: values.restless ? 'restless' : '', speed: (quick + speedNow()) / 2, scene, graphics, threads, pictures: (seen?.pictures ?? 0) / span, card: counts.length > 0 ? Object.fromEntries(keys.map(key => [key, median(counts.map(count => count[key]))])) as unknown as PictureCounts : null, busy: busy.length > 0 ? busy.reduce((sum, one) => sum + one, 0) / busy.length : null, frames: frames / span }
   if (news) console.log(`  tapes: ${Object.entries(news).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([what, times]) => `${times} ${what}`).join(', ')}`)
   if (profiles) for (const [i, profile] of profiles.entries()) if (profile) console.log(['THE ENGINE', 'THE ONE THAT DRAWS'][i], describeProfile(profile, seconds - 1, 45))
   return found
 }
 
+/** The same scene so many times, with the rest and without */
+async function look(scene: string, graphics: string, game: Game, names: Map<number, string>): Promise<void> {
+  if (Number(values.turns) === 0) return say(await measure(scene, graphics, game, names))
+  const ways = ['', 'restless'].map(way => ({ way, found: [] as Found[] }))
+  for (let turn = 0; turn < Number(values.turns); turn++) for (const { way, found } of ways) {
+    await restless(game, way !== '')
+    found.push(await measure(scene, graphics, game, names))
+  }
+  await restless(game, false)
+  for (const { way, found } of ways) {
+    const middle = (of: (found: Found) => number): number => median(found.map(of)), quiet = found.map(({ speed, threads }) => new Map([...threads].map(([name, ms]) => [name, ms * speed]))), speed = middle(({ speed }) => speed)
+    const threads = new Map([...new Set(quiet.flatMap(threads => [...threads.keys()]))].map(name => [name, median(quiet.map(threads => threads.get(name) ?? 0)) / speed]))
+    say({ ...found[0]!, way, speed, threads, pictures: middle(({ pictures }) => pictures), frames: middle(({ frames }) => frames), busy: found[0]!.busy === null ? null : middle(({ busy }) => busy ?? 0) })
+  }
+}
+
 const all = ({ threads }: Found): number => [...threads.values()].reduce((sum, one) => sum + one, 0)
 function say(found: Found): void {
-  const { scene, graphics, threads, pictures, card, busy, frames } = found, most = [...threads].filter(([, ms]) => ms >= 1).sort((a, b) => b[1] - a[1])
-  console.log(`${values.name && `${values.name}, `}${scene}, ${graphics}: ${all(found).toFixed(0)} ms of a processor in a second (${most.map(([name, ms]) => `${name} ${ms.toFixed(0)}`).join(', ')}); ${pictures.toFixed(1)} pictures and ${frames.toFixed(0)} frames a second${card ? `, each ${card.draws} draws, ${card.calls} calls, ${(card.triangles / 1000).toFixed(0)},000 triangles, ${card.kilobytes.toFixed(0)} KB of buffers, ${card.uploadKilobytes.toFixed(0)} of textures` : ''}${busy !== null ? `; the card was busy for ${busy.toFixed(0)} %` : ''}; load ${loadavg()[0]!.toFixed(1)}`)
+  const { way, speed, scene, graphics, threads, pictures, card, busy, frames } = found, name = [values.name, way].filter(Boolean).join(' '), most = [...threads].filter(([, ms]) => ms >= 1).sort((a, b) => b[1] - a[1])
+  console.log(`${name && `${name}, `}${scene}, ${graphics}: ${all(found).toFixed(0)} ms of a processor in a second, ${(all(found) * speed).toFixed(0)} of a quiet one (${most.map(([name, ms]) => `${name} ${ms.toFixed(0)}`).join(', ')}); ${pictures.toFixed(1)} pictures and ${frames.toFixed(0)} frames a second${card ? `, each ${card.draws} draws, ${card.calls} calls, ${(card.triangles / 1000).toFixed(0)},000 triangles, ${card.kilobytes.toFixed(0)} KB of buffers, ${card.uploadKilobytes.toFixed(0)} of textures` : ''}${busy !== null ? `; the card was busy for ${busy.toFixed(0)} %` : ''}; load ${loadavg()[0]!.toFixed(1)}`)
   const of = (name: string): string => (threads.get(name) ?? 0).toFixed(1)
   const rest = all(found) - ['engine', 'draws', 'rules and their threads'].reduce((sum, name) => sum + (threads.get(name) ?? 0), 0)
-  if (values.note) appendFileSync(values.note, [values.name, scene, graphics, all(found).toFixed(1), of('engine'), of('draws'), of('rules and their threads'), rest.toFixed(1), pictures.toFixed(1), frames.toFixed(1), card?.draws, card?.calls, card?.triangles.toFixed(0), card?.kilobytes.toFixed(0), card?.uploadKilobytes.toFixed(0), busy?.toFixed(1), loadavg()[0]!.toFixed(1)].join('\t') + '\n')
+  if (values.note) appendFileSync(values.note, [name, scene, graphics, all(found).toFixed(1), of('engine'), of('draws'), of('rules and their threads'), rest.toFixed(1), pictures.toFixed(1), frames.toFixed(1), card?.draws, card?.calls, card?.triangles.toFixed(0), card?.kilobytes.toFixed(0), card?.uploadKilobytes.toFixed(0), busy?.toFixed(1), loadavg()[0]!.toFixed(1), speed.toFixed(3)].join('\t') + '\n')
 }
 
 const open = (graphics: string, more: Parameters<typeof openGame>[1] = {}): Promise<Game> => openGame(folder, {
@@ -192,15 +213,12 @@ for (let time = 0; time < Number(values.times); time++) for (const graphics of v
       await sleep(3000)
       await settle(game)
       const names = namesOfThreads(game)
-      if (wants('menu')) say(await measure('menu', graphics, game, names))
-      if (wants('left')) {
-        await sleep(50_000)
-        say(await measure('left', graphics, game, names))
-      }
+      if (wants('menu')) await look('menu', graphics, game, names)
+      if (wants('left')) await look('left', graphics, game, names)
       if (wants('lobby')) {
         for (const name of ['MainMenu.wnd:ButtonSinglePlayer', 'MainMenu.wnd:ButtonSkirmish']) await press(game, name)
         await sleep(4000)
-        say(await measure('lobby', graphics, game, names))
+        await look('lobby', graphics, game, names)
       }
       await game.check()
     } finally {
@@ -214,25 +232,25 @@ for (let time = 0; time < Number(values.times); time++) for (const graphics of v
       await ready(game)
       await settle(game)
       const names = namesOfThreads(game)
-      if (wants('rest')) say(await measure('rest', graphics, game, names))
+      if (wants('rest')) await look('rest', graphics, game, names)
       if (wants('tanks', 'paused', 'covered', 'hidden')) {
         console.log(`  ${await game.evaluate<string>(`(${placeTanks})(Engine, 10)`)}`)
         await game.until((await game.frame()) + 90)
         await settle(game)
       }
-      if (wants('tanks')) say(await measure('tanks', graphics, game, names))
+      if (wants('tanks')) await look('tanks', graphics, game, names)
       if (wants('paused')) {
         await game.page.keyboard.press('Escape', { delay: 60 })
         await sleep(2500)
         if (!(await game.evaluate<boolean>('Engine.G.TheGameLogic.isGamePaused()'))) console.log('  the game is not paused')
-        say(await measure('paused', graphics, game, names))
+        await look('paused', graphics, game, names)
         await game.page.keyboard.press('Escape', { delay: 60 })
         await sleep(1500)
       }
       if (wants('fight')) {
         await game.evaluate(`void ((middle => ((${placeArmies})(Engine, ${values.army}, middle), Engine.G.TheTacticalView.lookAt(middle), globalThis.rust?.again()))((${middleOfMap})(Engine)), Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex()))`)
         await sleep(5000)
-        say(await measure('fight', graphics, game, names))
+        await look('fight', graphics, game, names)
       }
       // What a browser does then: it shows the page no more, and says so or not. Nobody asks for pictures from here on.
       for (const scene of ['covered', 'hidden'] as const) if (wants(scene)) {
@@ -242,7 +260,7 @@ for (let time = 0; time < Number(values.times); time++) for (const graphics of v
           Object.defineProperty(document, 'hidden', { get: () => true })
           document.dispatchEvent(new Event('visibilitychange'))
         }, scene === 'hidden')
-        say(await measure(scene, graphics, game, names))
+        await look(scene, graphics, game, names)
       }
       await game.check()
     } finally {
