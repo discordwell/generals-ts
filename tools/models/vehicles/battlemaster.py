@@ -28,6 +28,7 @@ def make(hurt=False, nuclear=False):
         hull, turret = put(turn=turned(('x', -.8))), put((.1, 0, .32), turned(('x', 2), ('y', -1.2)))
         v.smoke = .25; v.hits = [(-7.3, .6, 7, 5.4, (-1, .1, .2), 1.3), (11.7, -5.6, 5.8, 5.2, (-.6, .8, .1), 1.5), (2.4, 8.1, 4.9, 3.5, (-.9, -.15, .3), 1.7)]          # the engine, the mudguard that a mine has torn up, the skirts on its left: each drawn out to where its smoke goes
         v.holes = [(*(turret @ np.r_[on_dome(np.radians([50]), 8.95)[0], 1])[:3], .7)]
+    v.leans = dict(hull=hull, turret=turret)                              # for what it has earned
     each = [{}, dict(at=[FLIP])] if hurt else [dict(both=True)]          # hit, its two sides are unlike, so each has a piece of the picture of its own
 
     # The hull: a tub between the tracks, a slanted front with a board against splashes, the engine's deck behind
@@ -142,3 +143,5 @@ def make(hurt=False, nuclear=False):
     def sleeve(c): army(c); t = np.arctan2(c.b, c.c) * 6 / 2 / np.pi; c.lay(band(.25, .75, (c.a - .8) / 1.5 % 1, .07) * band(.8, 3.8, c.a, .05) * band(.28, .72, (t + .5) % 1, .08), DARK)
     v.gun((13.9, 0, 9), (18.8, 0, 9), [(0, .7), (0.02, 1.13), (.98, 1.13), (1, .7)], sleeve, bore=0, cols=16)
     return v
+
+def various(hurt=False, nuclear=False): from vehicles import china_mended, finds, rank_finds; v = rank_finds.battlemaster(make(hurt, nuclear), hurt, nuclear); china_mended.battlemaster(v); return finds.dealt(v)

@@ -16,6 +16,7 @@ def make(hurt=False):
         v.fires = [(3.2, 3.6, 9.6, 3.4, .95), (4.4, 7, 5.7, 3.1, 0), (-12.8, 1.8, 7.5, 3.8, 0), (11.4, -6.1, 5.5, 1.9, 0)]          # a shell has gone in through the turret's roof and burnt down to the fender, the engine has burnt, and the right front corner is scorched
         hull = put((0, 0, .1), turned(('x', 1.5))); turret = put((.3, 0, .3), turned(('x', -1.2), ('y', -.8))); gun = [(7.6, 0, 8.65), (28.9, 0, 10.1)]
 
+    v.leans = dict(hull=hull, turret=turret, gun=gun)                    # for what its crew brings along
     def wear(c, pale, rub=.6, stain=.45, *more, **k): worn(c, pale, rub, stain * (.3 if hurt else 1), *more, **k)          # brown stains beside soot look like camouflage
 
     # The hull: a tub between the tracks, a ledge before the turret, below it a step with two lids, a raised deck over the engine
@@ -102,3 +103,5 @@ def make(hurt=False):
         army(c); up = c.c / np.hypot(c.b, c.c); c.lay(band(.25, .72, (c.a - 18.35) / 1.15 % 1, .07) * band(18.35, 20.6, c.a) * band(-.5, .9, up, .05), CHAR); c.lay(step(20.85, 21.05, c.a + .5 * (cloud(c.P, 1, 4, 2) - .5)), CHAR)
     v.gun(*gun, [(.82, .62), (.835, .95), (.9, 1), (.962, .8), (1, .74)], brake)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.crusader(rank_finds.crusader(make(hurt), hurt), hurt)

@@ -3,16 +3,22 @@
 from vehicles.quad_parts import *
 
 REPLACES, DAMAGED = 'uvtechtrck', 'uvtechtrck_d'
-OCHRE, PALE, BROWN, RUSTY = rgb(198, 171, 98), rgb(218, 198, 142), rgb(150, 112, 62), rgb(142, 84, 48)
+OCHRE, PALE, BROWN, RUSTY = rgb(208, 173, 84), rgb(222, 202, 140), rgb(150, 112, 62), rgb(142, 84, 48)
 CREAM, GREEN, TIN, BLACK = rgb(214, 196, 146), rgb(118, 122, 86), rgb(158, 154, 146), rgb(58, 56, 52)
 trim = coat(BLACK, BLACK * 1.3, BLACK * .8)
 
+def worn_out(c, sill=2.3, seed=11, much=1.):
+    """What one sees from as near as a film goes: rust that eats its way up from the sill and along the edges, chips down to the metal, and brown water that has run down. Seen from where one plays it is only a warmer tone."""
+    side, keep = step(.3, .6, 1 - np.abs(c.N[:, 2])), 1 - c.team; low = np.exp(-np.maximum(c.z - sill, 0) / .55) * side; rim = np.exp(-(c.edge / .3) ** 2); n, fine = cloud(c.P * V(1, 1, 1.3), 1.1, seed + 31, 3), cloud(c.P, 2.6, seed + 37, 2)
+    c.lay(keep * much * .5 * side * step(.52, .74, cloud(c.P * V(2.6, 2.6, .3), .9, seed + 41, 2)) * step(7, 3, c.z), rgb(128, 78, 42)); eaten = np.maximum(step(.72, .98, low + .62 * (n - .2)), step(.78, .96, .55 * rim + .75 * n)); c.lay(keep * much * .85 * eaten, RUSTY * (.72 + .5 * fine)[:, None])
+    chip = step(.72, .77, fine + .07 * rim + .05 * low) * step(.47, .55, n); c.lay(keep * much * chip, rgb(74, 52, 40)); c.lay(keep * much * .7 * step(.67, .71, fine + .07 * rim + .05 * low) * (1 - chip) * step(.47, .55, n), PALE * 1.05)
+def rusted(paint, sill=2.3, seed=11, much=1.): return lambda c: (paint(c), worn_out(c, sill, seed, much))
 def two_tone(up, down, at, seed=11):
-    """Old paint in two colours with a strip of chrome between them, `at` so high."""
+    """Old paint in two colours with a dull strip of chrome between them, `at` so high."""
     a, b = aged(up, PALE, up * .8, .5, seed, rust=RUSTY), aged(down, down * 1.2, down * .8, .5, seed + 1, rust=RUSTY)
     def paint(c):
-        b(c); low = c.col.copy(); a(c); side = step(.3, .6, 1 - np.abs(c.N[:, 2])); k = side * step(at + .05, at - .05, c.z); c.col = mix(c.col, low, k)
-        c.col = mix(c.col, np.broadcast_to(TIN * 1.35, c.col.shape), side * band(at - .2, at + .2, c.z, .05) * .9); c.lay(side * np.exp(-((c.z - at + .3) / .1) ** 2) * .5, BLACK)
+        b(c); low = c.col.copy(); a(c); side = step(.3, .6, 1 - np.abs(c.N[:, 2])); k = side * step(at + .05, at - .05, c.z); c.col = mix(c.col, low, k); worn_out(c, 2.3, seed)
+        strip, gone = side * band(at - .27, at + .27, c.z, .04), step(.60, .66, cloud(c.P * V(.7, .7, 2), .7, seed + 3, 2)); c.lay(strip * (1 - gone), TIN * (1.0 + .5 * np.exp(-((c.z - at - .1) / .09) ** 2) - .25 * step(-.02, -.2, c.z - at))[:, None], .45); c.lay(strip * gone * .8, rgb(104, 72, 50)); c.lay(side * np.exp(-((c.z - at + .36) / .08) ** 2) * .6, BLACK)
     return paint
 def hinge(at, *turns): return put(at, turned(*turns)) @ put(-V(*at))           # bent about this place
 def arch(x, r, low): return [(x + r * 1.28 * k, max(low, 2.1 + r * 1.06 * h)) for k, h in ((1, -1), (.95, .55), (.55, 1), (-.55, 1), (-.95, .55), (-1, -1))]
@@ -34,14 +40,13 @@ def front(v, x, y, z, hurt, size, wide=3.4, low=3.6, high=6, turn=None):
     def bars_(c): trim(c); c.col = c.col * (1 + 1.1 * band(.25, .75, (c.c / .55) % 1, .1))[:, None]; c.lies -= 1
     v.box((x - .5, x + .12), (-wide, wide), (low, high), bars_, w=.08)
 def wheels(v, at, r, hurt, rim=TIN): tyres(v, at, r, 1.65, aged(rim * 1.2, rim * 1.35, rim, .2, rust=RUSTY), skew=-6 if hurt else 0)
-SCRAWL = [[(.05, 1.02), (0, .25), (.3, 0), (.62, .2), (.6, .62)], [(1.02, .88), (1.5, .98), (1.16, .52), (1.62, .1), (1.1, .02)], [(2.06, 1.08), (2.02, 0)], [(2.04, .5), (2.5, .62), (2.56, .2), (2.05, .04)], [(2.94, .72), (3.62, .6)], [(3.32, 1.12), (3.24, .12), (3.55, -.04)], [(4.02, -.02), (4.3, 1), (4.62, .06)], [(5.04, 1.04), (5.0, .0)], [(4.96, .34), (5.5, .66)], [(5.52, 1), (5.46, -.06)]]
 def daubed(c, on, a, b, wide, high, brush=.2, seed=5, colour=rgb(236, 234, 226) * 1.25):
-    """Writing in white paint, daubed on in a hurry with a broad brush by who drives it: signs of no alphabet, so nobody's word, and no ornament. a, b: along and up from where it begins."""
-    k = brushed(a, b, [[(x * wide, y * high + .1 * np.sin(x * 2.1)) for x, y in line] for line in SCRAWL], brush, seed); c.lay(on * k, colour); return on * k
+    """One broad stripe in white paint, laid on with a brush and worn thin since. a, b: along and up from where it begins. No writing, not even a ghost of it: from afar a row of strokes is one, and so is a stripe with gaps."""
+    k = band(.28 * high, .78 * high, b + .1 * np.sin(a * .9), .08) * band(.1 * wide, 5.4 * wide, a, .1) * (.62 + .38 * step(.3, .6, cloud(np.c_[a * .35, b * 3, a * 0], .9, seed, 2))); c.lay(on * k, colour); return on * k
 def plate(c, on, a, b, wide, high, seed=3):
-    """A pale number plate, where a and b are 0 its middle, with dark signs of no alphabet, half worn off."""
+    """A pale number plate, where a and b are 0 its middle, with nothing on it but dirt."""
     d = rounded(a, b, (-wide, wide, -high, high), .06); c.lay(on * step(.06, -.02, d), rgb(214, 212, 202) * 2.1); c.lay(on * band(-.11, -.05, d, .02) * .5, DARK)
-    k = brushed((a + wide * .78) / (wide * 1.56) * 5.6, (b + high * .48) / (high * .96), SCRAWL, .11, seed); c.lay(on * step(-.1, -.16, d) * k * .7, DARK * 2); c.bare = np.maximum(c.bare, on * step(.06, -.02, d))
+    c.lay(on * step(-.1, -.16, d) * .45 * step(.45, .7, cloud(c.P, .8, seed, 2)), rgb(96, 82, 66)); c.bare = np.maximum(c.bare, on * step(.06, -.02, d))
 def under(paint): return lambda c: (paint(c), c.lay(step(.5, .8, np.abs(c.N[:, 1])), rgb(8, 8, 8), .95))          # what one sees through the arches of the wheels is black
 def chest(v, x, y, z, paint):
     """A box over a rear wheel, by which one sees no floor and no sky through its arch: outside black, and inside the colour of the bed."""
@@ -53,9 +58,9 @@ def spare(v, M, r, wide, rim):
     v.round([(0, r * .9), (wide * .25, r), (wide * .75, r), (wide, r * .86), (wide * .98, r * .62), (wide * .75, r * .52), (wide * .75, 0)], M, skin, 16, w=0)
 
 
-def make(hurt=False):
+def make(hurt=False, coats=None):
     """The pick-up: long, with a lowered tailgate behind and a ram with spikes before it."""
-    main, other = two_tone(OCHRE, BROWN, 4.75), two_tone(GREEN, GREEN * .8, 4.75, 5); v = Vehicle(main); v.on('CHASSIS')
+    main, other = coats or (two_tone(OCHRE, BROWN, 4.75), two_tone(GREEN, GREEN * .8, 4.75, 5)); v = Vehicle(main); v.on('CHASSIS')
     if hurt: v.fires, v.singed = [(12, 2.5, 6.3, 3.9), (-11.4, -4.4, 4.2, 7.2), (-3, -4.6, 5.2, 4.2)], .35          # one behind, where a shell has torn off the corner
     v.hull([(-14.2, 2.7), (-13.8, 1.7), (13, 1.7), (13.7, 2.7)], 4.3, trim, fine=.3)
 
@@ -91,7 +96,7 @@ def make(hurt=False):
         c.lay(up * step(.08, -.08, rounded(c.x, c.y, (10.4, 12, 1.6, 3.4), .15)) * .75, TIN); shots(c, [(7.6, -2.6, 6.9), (9.2, -1.4, 6.8), (10.9, -3, 6.6)] if hurt else [])
     lid = hinge((5.6, 0, 7), ('y', -8), ('z', 3)) if hurt else None
     v.hull([(5.5, 5.6), (13.3, 5.6), (13.3, 6.2), (12.9, 6.5), (5.5, 7.05)], [4.7, 4.5, 4.5, 4.4, 4.7], bonnet, w=.2, at=lid)
-    def cabin(c): main(c); c.lay(c.all * .25, PALE); glass(c, ('x+', 0, 4.45, 6.95, 9.15, 'smashed' if hurt else [(-.5, .5, .36), (-.28, .74, .22), (.52, .42, .3)]), ('x-', 0, 4.45, 6.95, 9.15, [(-.3, .5, .42), (.35, .6, .32)] if hurt else [(.3, .55, .3)]), ('y+', 1.75, 2.3, 7, 9.1, 'smashed' if hurt else []), ('y-', 1.75, 2.3, 7, 9.1, [])); seam(c, step(.5, .7, c.N[:, 0]), c.y, .08, -.5)
+    def cabin(c): main(c); c.lay(c.all * .25, PALE); glass(c, ('x+', 0, 4.45, 6.95, 9.15, 'smashed' if hurt else [(-.5, .5, .36), (-.28, .74, .22), (.52, .42, .3)]), ('x-', 0, 4.45, 6.95, 9.15, [(-.3, .5, .42), (.35, .6, .32)] if hurt else [(.3, .55, .3)]), ('y+', 1.75, 2.3, 7, 9.1, 'smashed' if hurt else [(-.35, .62, .26), (.3, .4, .2), (-.02, .3, .13)]), ('y-', 1.75, 2.3, 7, 9.1, [(.4, .6, .24), (-.25, .42, .18)])); seam(c, step(.5, .7, c.N[:, 0]), c.y, .08, -.5)
     v.hull([(-1.45, 6.3), (5.6, 6.5), (3.9, 9.45), (-.75, 9.45)], [5.6, 5.6, 4.9, 4.9], cabin)
     mirror(v, 4.7, 5.75, 6.4, 6.8, 7.9, hurt)
     front(v, 13.7, 4.8, 4.95, hurt, (.92, .62), 3.7, 3.7, 5.7, (0, -1, .8, .2))
@@ -103,11 +108,15 @@ def make(hurt=False):
     for z in (7.2, 4.6): v.tube([(15.4, -5.2, z), (15.4, 5.2, z)], .24, pipe, 6, at=ram)
     v.box((14.2, 15.4), (-.25, .25), (2.6, 3), pipe, at=[put((0, y, 0)) for y in (2.2, -2.2)], w=0)
     v.round([(0, .32), (3.6, .04)], [ram @ put((15.5, y, z), turned(('z', a), ('y', b))) for y, z, a, b in ((5, 7.2, 6, 4), (-5, 7.2, -6, 4), (5, 2.9, 6, -4), (-5, 2.9, -6, -4), (2.2, 4.6, 0, 0), (-2.2, 4.6, 0, 0))][:5 if hurt else 6], lambda c: c.lay(c.all, TIN * .95), 6, w=0)
-    wheels(v, {'TIRE01': (9.89, 5.55, 1.91), 'TIRE02': (9.89, -5.55, 1.91), 'TIRE03': (-7.39, 5.55, 1.91), 'TIRE04': (-7.39, -5.55, 1.91)}, 1.91, hurt, rgb(188, 186, 180))
+    wheels(v, {'TIRE01': (9.89, 5.55, 1.91), 'TIRE02': (9.89, -5.55, 1.91), 'TIRE03': (-7.39, 5.55, 1.91), 'TIRE04': (-7.39, -5.55, 1.91)}, 1.91, hurt, rgb(206, 196, 180))
 
     v.on('HOUSECOLOR01', lean=put((.1, 0, .12), turned(('x', 2), ('z', 2))) if hurt else None)
     v.stack([(4.2, 4.95), (4.2, -4.95), (4.05, -5.1), (-1.35, -5.1), (-1.35, 5.1), (4.05, 5.1)], [(9.38, 0), (9.8, .05)], roof(-1.35, 4.2, 5.1, .5, (), [(1.2, -2.3, .9), (.2, 2.9, .7)], 2), w=0)
     return v
+
+def various(hurt=False):
+    """Half of them are made out of two cars; the rails of the bed have what comes with the rank."""
+    from vehicles import finds, rank_finds, technical_mixed; return finds.dealt(technical_mixed.pickup(hurt, rank_finds.bed(make(hurt), hurt, (-14.3, -1.5), 5.65, 6.3, 5.97, (-3.3, 4.6))))
 
 
 def van(hurt=False):
@@ -136,23 +145,23 @@ def van(hurt=False):
     v.box((-12.6, -12.3), (3, 4.4), (4.7, 5.2), rgb(150, 50, 36), both=True, w=.05)
 
     # Seats and bonnet
-    def cabin(c): main(c); glass(c, ('x+', 0, 5.1, 7.3, 9.25, 'smashed' if hurt else [(-.72, .7, .32), (.38, .74, .25), (.66, .36, .36)]), ('y+', 4, 2.2, 7.2, 9.1, [(.2, .5, .38)] if hurt else []), ('y-', 4, 2.2, 7.2, 9.1, 'smashed' if hurt else [])); c.lay(step(.5, .7, -c.N[:, 0]), BROWN * .8)
+    def cabin(c): main(c); glass(c, ('x+', 0, 5.1, 7.3, 9.25, 'smashed' if hurt else [(-.72, .7, .32), (.38, .74, .25), (.66, .36, .36)]), ('y+', 4, 2.2, 7.2, 9.1, [(.2, .5, .38)] if hurt else [(.3, .55, .24), (-.35, .4, .16)]), ('y-', 4, 2.2, 7.2, 9.1, 'smashed' if hurt else [(-.3, .6, .22)])); c.lay(step(.5, .7, -c.N[:, 0]), BROWN * .8)
     v.hull([(0, 6.7), (8.7, 6.7), (6.1, 9.4), (0, 9.4)], [6.3, 6.3, 5.45, 5.45], cabin)
     def bonnet(c): main(c); up = step(.7, .9, c.N[:, 2]); seam(c, up, c.x - 9.4); seam(c, up, c.y, .1, .3); c.lay(up * step(.05, -.05, rounded(c.x, np.abs(c.y), (8.85, 9.2, 1, 4.6), .1)), DARK); c.lay(up * step(.08, -.08, rounded(c.x, c.y, (10.2, 11.8, 1.6, 4), .15)) * .7, TIN); shots(c, [(9.8, 1.2, 7), (11.4, 3, 6.8)] if hurt else [])
     v.hull([(8.3, 6), (12.6, 6), (12.6, 6.5), (12.2, 6.75), (8.3, 7.2)], [5.3, 5.1, 5.1, 5, 5.3], bonnet, w=.2, at=hinge((8.4, 0, 7.1), ('y', -16), ('z', -2)) if hurt else None)
     front(v, 12.95, 4.95, 5.4, hurt, (.85, .68), 3.9, 4, 6.1, (0, -1.1, .8, .3))
     v.hull([(13, 3.4), (13, 2), (14.05, 2), (14.05, 3.4)], 6.8, checker, w=.08, at=put((.0, 0, -.4), turned(('x', 4))) if hurt else None)
     mirror(v, 7.2, 6.3, 7, 7, 8.2, hurt)
-    wheels(v, {'TIRE01': (10.36, 6.15, 2.12), 'TIRE02': (10.36, -6.15, 2.12), 'TIRE03': (-7.58, 6.15, 2.12), 'TIRE04': (-7.58, -6.15, 2.12)}, 2.12, hurt, rgb(188, 186, 180))
+    wheels(v, {'TIRE01': (10.36, 6.15, 2.12), 'TIRE02': (10.36, -6.15, 2.12), 'TIRE03': (-7.58, 6.15, 2.12), 'TIRE04': (-7.58, -6.15, 2.12)}, 2.12, hurt, rgb(206, 196, 180))
 
     v.on('HOUSECOLOR01', lean=put((.1, 0, .12), turned(('x', -2))) if hurt else None)
     v.stack([(6.35, 5.35), (6.35, -5.35), (6.15, -5.55), (.1, -5.55), (.1, 5.55), (6.15, 5.55)], [(9.35, 0), (9.7, .05)], roof(.1, 6.35, 5.55, 0, (-3.9, -1.95, 0, 1.95, 3.9), [(1.7, 2.9, .8)], 3), w=0)
     return v
 
 
-def jeep(hurt=False):
+def jeep(hurt=False, coats=None):
     """The cross-country car: square and upright, flat mudguards, its spare wheel on the bonnet, the tailgate half let down."""
-    SAND = rgb(186, 164, 118); main, other = aged(SAND, PALE, SAND * .8, .5, 41, rust=RUSTY), aged(GREEN * 1.1, GREEN * 1.3, GREEN * .8, .4, 42, rust=RUSTY); v = Vehicle(main); v.on('CHASSIS')
+    SAND = rgb(186, 164, 118); main, other = coats or (rusted(aged(SAND, PALE, SAND * .8, .5, 41, rust=RUSTY), 2.8, 41), rusted(aged(GREEN * 1.1, GREEN * 1.3, GREEN * .8, .4, 42, rust=RUSTY), 2.8, 42)); v = Vehicle(main); v.on('CHASSIS')
     steel = aged(rgb(96, 98, 102), rgb(126, 126, 128), rgb(66, 68, 72), .35, 9)
     if hurt: v.fires, v.singed = [(10, 3, 7.3, 3.5), (-7.6, -4.4, 4.8, 6.8), (-1.2, -5, 7, 4.8)], .35          # a fire behind, where a shell has torn off the corner, and up to the door
     v.hull([(-9.8, 2.9), (-9.5, 1.9), (11, 1.9), (11.5, 2.9)], 3.9, trim, fine=.3)
@@ -167,7 +176,7 @@ def jeep(hurt=False):
     v.on('CHASSIS'); chest(v, (-9.85, -4), (4.4, 5.27), (2.4, 4.95), main)
     gate = put((-10, 0, 3.4), turned(('y', 20), ('x', 0)) if not hurt else turned(('y', -6), ('x', 6))); off = [(-4.6, -2.4), (-3.9, -2.9), (-4.1, -3.7), (-3, -3.9), (-2.7, -4.7), (-1.9, -4.6), (-1.6, -5.2)]
     def inner(c):
-        """The gate's inside, by which one knows this car: a nearly black field, white writing on it, and over that an edge of bare steel."""
+        """The gate's inside, by which one knows this car: a nearly black field, a broad white stripe on it, and over that an edge of bare steel."""
         main(c); up = step(.6, .9, c.LN[:, 2]); c.col = c.col * (1 - .3 * up)[:, None]; d = rounded(c.a, c.b, (-3.95, -.45, -4.6, 4.6), .15); c.lay(up * step(.05, -.05, d), rgb(20, 19, 18)); c.lay(up * step(.05, -.05, d) * .5 * step(.55, .7, cloud(c.P, .7, 41, 2)), rgb(62, 52, 42)); c.lay(step(-4.1, -4.25, c.a), rgb(206, 204, 196) * 1.15, .5)
         k = daubed(c, up * step(0, -.1, d), c.b + 4.2, -c.a - 1.25, 1.5, 2.1); c.bare = np.maximum(c.bare, up * step(.05, -.05, d)); c.spared = .75 * k
         if hurt: c.u, c.v = c.a, c.b; torn(c, off, 2)
@@ -184,7 +193,7 @@ def jeep(hurt=False):
     def bonnet(c): main(c); up = step(.7, .9, c.N[:, 2]); c.lay(step(.5, .8, np.abs(c.N[:, 1])) * band(.3, .7, (c.x / .8) % 1, .08) * band(5.4, 8.2, c.x, .1), DARK)
     v.hull([(4.3, 6.8), (11.1, 6.8), (11.1, 7.45), (10.8, 7.75), (4.3, 7.95)], [3.8, 3.7, 3.7, 3.6, 3.8], bonnet, w=.2)
     spare(v, put((7.5, 0, 7.75), turned(('y', -90), ('x', 8)) if hurt else UP), 2.5, 1.25, aged(TIN, TIN * 1.2, TIN * .8, rust=RUSTY))
-    def cabin(c): main(c); glass(c, ('x+', 2.3, 2, 7.9, 10.1, [(.35, .55, .42)]), ('x+', -2.3, 2, 7.9, 10.1, 'smashed' if hurt else [(.55, .66, .28), (-.5, .45, .48)]), ('x-', 2.3, 2, 7.9, 10.1, 'smashed' if hurt else [(.2, .5, .36)]), ('x-', -2.3, 2, 7.9, 10.1, [(-.3, .6, .42)]), ('y+', .6, 1.9, 7.9, 10, 'smashed' if hurt else []), ('y-', .6, 1.9, 7.9, 10, [])); seam(c, step(.5, .7, np.abs(c.N[:, 1])), c.x - .9, .1, -.5)
+    def cabin(c): main(c); glass(c, ('x+', 2.3, 2, 7.9, 10.1, [(.35, .55, .42)]), ('x+', -2.3, 2, 7.9, 10.1, 'smashed' if hurt else [(.55, .66, .28), (-.5, .45, .48)]), ('x-', 2.3, 2, 7.9, 10.1, 'smashed' if hurt else [(.2, .5, .36)]), ('x-', -2.3, 2, 7.9, 10.1, [(-.3, .6, .42)]), ('y+', .6, 1.9, 7.9, 10, 'smashed' if hurt else [(-.3, .5, .24), (.35, .66, .16)]), ('y-', .6, 1.9, 7.9, 10, [(.25, .5, .22)])); seam(c, step(.5, .7, np.abs(c.N[:, 1])), c.x - .9, .1, -.5)
     v.hull([(-1.8, 7.3), (4.3, 7.3), (3.2, 10.5), (-1.7, 10.5)], [5.5, 5.5, 4.85, 4.85], cabin)
     # Its face: lamps sunk into the front, a small one beside each, between them the grille, and a bumper of bent steel with a number plate
     for s in (1, -1):

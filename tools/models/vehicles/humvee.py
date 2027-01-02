@@ -76,3 +76,5 @@ def make(hurt=False):
     v.box((-2.2, .6), (-3.55, -1.65), (15.3, 17.1), tube, top=.1); v.round([(0, .5), (3.2, .5), (3.25, .38), (3, 0)], put((-1.6, -2.6, 16.5)), tube, 12)
     v.on('HOUSECOLOR03', turns=True, extra=True); v.gun(*muzzle, cols=12); v.gun((4.2, -2.6, 14.75), (7.1, -2.6, 14.75), [(0, .95), (.04, 1.1), (1, 1.05)], pierced((.9, 2), .32, .24, 6), bore=.8)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.humvee(rank_finds.humvee(make(hurt), hurt), hurt)

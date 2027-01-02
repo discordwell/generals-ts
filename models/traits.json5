@@ -28,11 +28,16 @@
     "hijacker": "uihjck_skn",
     "saboteur": "uisabotr_skn",
     // Whole and damaged together: a vehicle has the same things when it is hit.
+    "crusader": "avleopard, avleopard_d",
+    "humvee": "avhummer, avhummer_d",
+    "scorpion": "uvlitetank, uvlitetank_d",
+    "battlemaster": "nvbtmstr, nvbtmstr_d, nvbtmstrng, nvbtmstrng_d",
     "technical": "uvtechtrck, uvtechtrck_d, uvtechjeep, uvtechjeep_d, uvtechvan, uvtechvan_d",
 
     "America's soldiers": "ranger, missile defender, pathfinder, pilot, officer, biohazard, secret service",
     "China's soldiers": "red guard, tank hunter, minigunner, hacker",
     "the GLA's soldiers": "rebel, tunnel defender, stinger soldier, terrorist, worker",
+    "vehicles that rise": "crusader, humvee, battlemaster, scorpion, technical",
   },
 
   // For each word of above, or for a file, what its things may have. Who is in several gets the lines of all; of two lines for the same mesh the upper one counts.
@@ -133,5 +138,63 @@
     "terrorist": { shirt: { mesh: "s", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" } },
     "hijacker": { face: { mesh: "a", often: "in turns" }, coat: { mesh: "c", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" }, shoes: { mesh: "f", often: "in turns" } },
     "saboteur": { hood: { mesh: "a", often: "in turns" }, "on his brow": { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" }, pack: { mesh: "k", often: "in turns" } },
+
+    // Vehicles. Each letter is one place: nobody has two things of one letter, and what stands in different letters fits beside each other. v, w and h come with the rank, on all of them.
+    "vehicles that rise": {
+      "from veteran on": { mesh: "v:1", often: { veteran: "all" } },
+      "from elite on": { mesh: "w:1", often: { elite: "all" } },
+    },
+    "crusader": {
+      "folding chair": { mesh: "b:1", often: "1 in 5" }, // at the back of the turret
+      "camouflage net": { mesh: "b:2", often: "1 in 6" },
+      "bag": { mesh: "c:1", often: "1 in 6" }, // in front on the fenders
+      "petrol cans": { mesh: "c:2", often: "1 in 7" },
+      "bear": { mesh: "c:3", often: "1 in 24" },
+      "cool box": { mesh: "d:1", often: "1 in 6" }, // behind
+      "plate of another": { mesh: "d:2", often: "1 in 6" },
+      "parasol": { mesh: "h:1", often: { heroic: "1 in 3" } },
+      "horns": { mesh: "h:2", often: { heroic: "1 in 3" } },
+      "armchair": { mesh: "h:3", often: { heroic: "1 in 3" } },
+    },
+    "humvee": {
+      "folding chair": { mesh: "b:1", often: "1 in 5" }, // on the roof
+      "camouflage net": { mesh: "b:2", often: "1 in 6" },
+      "cool box": { mesh: "c:1", often: "1 in 6" },
+      "bag": { mesh: "c:2", often: "1 in 6" },
+      "petrol can": { mesh: "c:3", often: "1 in 7" },
+      "wheel of another": { mesh: "d:1", often: "1 in 6" },
+      "dog": { mesh: "d:4", often: "1 in 15" }, // looks out of the window
+      "bear": { mesh: "d:2", often: "1 in 24" },
+      "rubber duck": { mesh: "d:3", often: "1 in 24" },
+      "horns": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "surfboard": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
+    "battlemaster": {
+      "own fender": { mesh: "a:1", often: "in turns" },
+      "fender in primer": { mesh: "a:2", often: "1 in 8" },
+      "spare links": { mesh: "b:1", often: "1 in 9" },
+      "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "scorpion": {
+      "mended bow": { mesh: "a", often: "in turns" }, // a plate, a grey mudguard, corrugated iron
+      "workshop": { mesh: "b", often: "in turns" }, // road signs as skirts, a tarpaulin, two cans
+      "hen": { mesh: "f:1", often: "1 in 25" },
+      "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "garland of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
+    // Each of the three bodies has the front of one of the other two or of a lorry, under these same numbers.
+    "technical": {
+      "own front": { mesh: "a:1", often: "in turns" },
+      "other bonnet": { mesh: "a:2", often: "in turns" },
+      "car front": { mesh: "a:3", often: "in turns" },
+      "lorry front": { mesh: "a:4", often: "in turns" },
+      "other door": { mesh: "b", often: "in turns" },
+      "other wheel": { mesh: "c", often: "in turns" },
+      "sheet over a hole": { mesh: "d", often: "in turns" },
+      "carpet": { mesh: "e:1", often: "1 in 25", excludes: "car front, lorry front" }, // on the bonnet
+      "hen": { mesh: "f:1", often: "1 in 25" },
+      "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
   },
 }

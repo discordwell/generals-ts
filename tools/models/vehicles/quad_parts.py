@@ -16,7 +16,7 @@ class Vehicle(kit.Vehicle):
     def add(v, sheets, paint=None, at=None, both=False, fine=1., of=None):
         """of: for each place the part it belongs to. both: what stands on the right leans with all the rest (the kit mirrors after it has leaned), and has a picture of its own where a fire has burnt one side more than the other."""
         if both and v.fires and uneven(sheets, [np.eye(4)] if at is None else [at] if np.shape(at) == (4, 4) else at, v.fires): v.add([copy.copy(sh) for sh in sheets], paint, at, False, fine); return v.add(sheets, paint, [FLIP @ M for M in ([np.eye(4)] if at is None else [at] if np.shape(at) == (4, 4) else at)], False, fine)
-        at = [np.eye(4)] if at is None else [at] if np.shape(at) == (4, 4) else list(at); super().add(sheets, paint, at + [FLIP @ M for M in at if both], False, fine); p = v.pieces[-1]; names = (v.part,) if isinstance(v.part, str) else v.part; vars(p).update(v.more); coat = p.paint
+        at = [np.eye(4)] if at is None else [at] if np.shape(at) == (4, 4) else list(at); super().add(sheets, paint, at + [FLIP @ M for M in at if both], False, fine); p = v.pieces[-1]; names = (v.part,) if isinstance(v.part, str) else v.part; vars(p).update(v.more); p.coat = coat = p.paint
         p.of, p.places = of or [k for k in names for _ in p.places], p.places * (1 if of else len(names))
         def paint_(c):
             coat(c); burn(c, v.fires, max(v.singed, v.smoke) if p.sets else v.singed); v.painted.append((p, len(c.P)))
@@ -97,8 +97,8 @@ kit.meshes = lambda v: meshes(v) if isinstance(v, Vehicle) else plain_meshes(v)
 
 
 # ---------------------------------------------------------------- wheels
-def tyres(v, at, r, wide, rim, cols=16, holes=6, skew=0):
-    """Wheels with tyres, each a part of the game's that rolls about its axle and, in front, steers: {part: its middle}. rim: the colour of the dish. skew: degrees by which the first stands askew."""
+def tyres(v, at, r, wide, rim, cols=16, holes=6, skew=0, over=None):
+    """Wheels with tyres, each a part of the game's that rolls about its axle and, in front, steers: {part: its middle}. rim: the colour of the dish. skew: degrees by which the first stands askew. over: what is painted on top of all that."""
     v.on(tuple(at), rolls=True); h = wide / 2; coat_ = v.painter(rim); v.rubber += [(x, y, wide, r) for x, y, _ in at.values() if y > 0]
     def skin(c):
         q = np.hypot(c.b, c.c); way = np.arctan2(c.c, c.b) / (2 * np.pi); coat_(c); front = c.a > 0
@@ -106,6 +106,7 @@ def tyres(v, at, r, wide, rim, cols=16, holes=6, skew=0):
         c.col = c.col * (1 + .3 * band(r * .53, r * .62, q, .03) - .35 * np.exp(-((q - r * .5) / (r * .035)) ** 2) - .3 * np.exp(-((q - r * .25) / (r * .04)) ** 2))[:, None]
         rubber = np.maximum(step(r * .62, r * .645, q), 1. * ~front); c.lay(rubber, RUBBER * 1.1, .95)
         tread = step(r * .9, r * .95, q); lug = (way * 24 + np.sign(c.a) * .25 + np.abs(c.a) * .5 / h) % 1; c.col = c.col * (1 - .42 * tread * band(.0, .42, lug, .08) - .3 * tread * np.exp(-(c.a / .13) ** 2) + .22 * band(r * .7, r * .76, q, .03) * front)[:, None]; c.lies -= 1
+        if over: over(c)
     v.round([(-h, 0), (-h, r * .84), (-h * .66, r), (h * .66, r), (h, r * .84), (h - .05, r * .63), (h - .42, r * .5), (h - .42, r * .27), (h - .06, 0)],
             [put(p, about('z', (90 if p[1] > 0 else -90) + (skew if i == 0 else 0))) for i, p in enumerate(at.values())], skin, cols, w=0, of=list(at))
 

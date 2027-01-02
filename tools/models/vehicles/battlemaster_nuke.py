@@ -3,3 +3,4 @@ from vehicles import battlemaster
 
 REPLACES, DAMAGED = 'nvbtmstrng', 'nvbtmstrng_d'
 def make(hurt=False): return battlemaster.make(hurt, nuclear=True)
+def various(hurt=False): return battlemaster.various(hurt, nuclear=True)

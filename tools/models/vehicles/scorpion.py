@@ -37,6 +37,7 @@ def make(hurt=False):
     main, old, rusty = aged(SAND, PALE, EARTH, .5), aged(OLD, SAND * .85, EARTH * .8, .4), aged(RUSTY, EARTH, RUSTY * .8, .3)
     v = Sets(main, RING, SEEN); v.look.update(track=rgb(36, 31, 24), bar=rgb(176, 157, 112) * (.66 if hurt else 1), rim=.25, deep=.2, bright=1.05 if hurt else 1.08)
     turret = hinged((*RING, 9.9), ('x', -2), ('y', .5)) if hurt else None                                    # it sits askew
+    v.leans = dict(turret=turret)                                         # for what it has earned
     if hurt:
         v.singed = .62; T = lambda plan, i, walls, *q: spot(turret, *on(plan, i, walls, q)[0])
         # one great fire went up its left side, turret, box and skirts, and a smaller one behind at the right; bow and turret's front have the holes, where one sees them
@@ -175,3 +176,5 @@ def make(hurt=False):
         v.on(f'HOUSECOLOR0{2 if n == '01' else 3}', turns=True, lean=turret, set=sets)
         v.hull([(-4.15, .55), (-2.2, .55), (-3.3, 1.25), (-4.25, 1.25)], .07, mine, at=[M @ put(turn=turned(('x', a))) for a in (45, 135, 225, 315)], w=0); v.round([(.3, .5), (.3, .77), (1.7, .77), (1.7, .5)], M, mine, 10, w=.04)
     return v
+
+def various(hurt=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.scorpion(make(hurt), hurt); gla_mended.scorpion(v); return finds.dealt(v)
