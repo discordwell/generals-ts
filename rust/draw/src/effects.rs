@@ -20,7 +20,7 @@ use crate::shader::{self, GLOWS, OWN, Program, Traits};
 use crate::store::Skin;
 
 /// "burn", and the number of this format.
-pub const MAGIC: u32 = 0x6275_7201;
+pub const MAGIC: u32 = 0x6275_7202;
 
 /// The rows follow it: first the pictures that are new, then the puffs, the joints, the snow, the particles that are born (`Particle`), and numbers of those that are gone before their time.
 #[repr(C)]
@@ -81,6 +81,8 @@ pub struct Puff {
     pub marks: u8,
     /// Of `HEAT`: how far away it takes what it shows, as a part of its size, another number in each frame of the logic. Of the others the particle's number, or 0: by it one is told from the other.
     pub tremble: f32,
+    /// The colour in the frame before
+    pub was: [u8; 4],
 }
 impl Plain for Puff {}
 
@@ -100,7 +102,9 @@ pub struct Joint {
     pub way: u8,
     /// `BEGINS`, `BOX`
     pub marks: u8,
-    pub spare: u32,
+    /// The colour in the frame before, and how much broader it has become since
+    pub was: [u8; 4],
+    pub growth: f32,
 }
 impl Plain for Joint {}
 
@@ -566,7 +570,16 @@ impl Effects {
                 continue;
             }
             let [r, g, b] = dust.colour.map(|k| (k * 170.0) as u8);
-            let puff = Puff { place, size, colour: [r, g, b, 235], picture: LUMP, way: ALPHA, tremble: (number & 0xffff) as f32, ..Puff::default() };
+            let puff = Puff {
+                place,
+                size,
+                colour: [r, g, b, 235],
+                was: [r, g, b, 235],
+                picture: LUMP,
+                way: ALPHA,
+                tremble: (number & 0xffff) as f32,
+                ..Puff::default()
+            };
             picture(&mut sight, &puff, &self.turns);
         }
         for band in self.joints.chunk_by(|_, next| next.marks & BEGINS == 0).filter(|band| band.len() > 1) {
@@ -802,9 +815,23 @@ fn keep_behind(texture: &mut u32, size: &mut [i32; 2], view: &View) {
     gl::copy_tex_sub_image_2d(gl::TEXTURE_2D, 0, x, y, x, y, width, height);
 }
 
+/// A colour on its way from what it was in the frame before. `left`: so much of the way is left, below 0. Beyond the last frame it stays.
+fn on_its_way(was: [u8; 4], now: [u8; 4], left: f32) -> [u8; 4] {
+    if left >= 0.0 || was == now {
+        return now;
+    }
+    std::array::from_fn(|k| (now[k] as f32 + (now[k] as f32 - was[k] as f32) * left + 0.5) as u8)
+}
+
 /// `PointGroupClass::Update_Arrays`
 fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     let left = sight.view.phase - 1.0;
+    let colour = on_its_way(puff.was, puff.colour, left);
+    // What has just come or is as good as gone
+    if puff.was != puff.colour && if puff.way == ADD { colour[..3] == [0; 3] } else { colour[3] == 0 } {
+        return;
+    }
+    let puff = &Puff { colour, ..*puff };
     let size = puff.size + puff.growth * left;
     let place = add(puff.place, times(puff.step, left));
     let is_flat = puff.marks & FLAT != 0;
@@ -877,7 +904,7 @@ fn heat(sight: &mut Sight, puff: &Puff) {
     // Not where it would show what is to the left or the right of the picture. Both ways take the same number, as in the original, and so what is above or below counts for nothing.
     let tremble = if x.abs() + wide.abs() > 1.0 { 0.0 } else { puff.tremble };
     let along = [tremble * wide * viewport[2] as f32, -tremble * high * viewport[3] as f32];
-    let colour = [0xff, 0xee, 0xdd, puff.colour[3]];
+    let colour = [0xff, 0xee, 0xdd, on_its_way(puff.was, puff.colour, left)[3]];
     sight.push(Way::Heat, depth, Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along, colours: [colour; 2], look: 0 });
 }
 
@@ -889,7 +916,7 @@ fn strip(sight: &mut Sight, band: &[Joint], points: &mut Vec<Point>, bands: &mut
     points.clear();
     points.extend(band.iter().map(|joint| Point {
         place: minus(add(joint.place, times(joint.step, left)), eye),
-        radius: 0.5 * joint.width,
+        radius: 0.5 * (joint.width + joint.growth * left),
         along: joint.along + joint.flow * left,
     }));
     if let ([from, to], true) = (&mut points[..], is_box) {
@@ -902,7 +929,7 @@ fn strip(sight: &mut Sight, band: &[Joint], points: &mut Vec<Point>, bands: &mut
         let middle = times(add(from, to), 0.5);
         let reach = [minus(to, from), from_half, to_half].map(|way| dot(way, way).sqrt());
         if sight.has(middle, 0.5 * reach[0] + reach[1] + reach[2]) {
-            let colours = colours.map(|number| band[number].colour);
+            let colours = colours.map(|number| on_its_way(band[number].was, band[number].colour, left));
             // Boxes have a level of their own (`Set_Sort_Level`), and come before all that is sorted.
             let depth = if is_box { f32::INFINITY } else { sight.depth(middle) };
             sight.push(way, depth, Quad { from, to, from_half, to_half, along, colours, look });

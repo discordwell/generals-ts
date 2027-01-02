@@ -239,25 +239,29 @@ layout(location=7) in uint ambientMesh;   // above a colour: the number of the m
 layout(location=9) in uint emissiveMarks; // above a colour: HOUSE and the like
 uniform vec4 scroll;
 int signed16(uint word) { return int(word << 16) >> 16; }
+vec3 tintOf(uvec4 row2) { return vec3(ivec3(signed16(row2.x), int(row2.x) >> 16, signed16(row2.y))) / 8192.; }
+vec3 everywhere(uint word) { return vec3(uvec3(word, word >> 10, word >> 20) & 1023u) / 1023.; }
 
 void main() {
   vec3 spot = place, n = normal;
   if (!find(bone, ambientMesh >> 24, spot, n)) { gl_Position = NOWHERE; return; }
   gl_Position = seen(spot);
-  uvec4 now2 = row(unit.x, 2u);
+  uint before = unit.y & 0x7fffffffu;
+  uvec4 now2 = row(unit.x, 2u), old2 = row(before, 2u);
+  float way = min(eye.w, 1.);
   uint marks = emissiveMarks >> 24;
   // The original does not bring a normal back to its length when a unit has another size: a small one is brighter, but what hangs on several bones is darker.
   float size = uintBitsToFloat(row(unit.x, 3u).w);
   float sized = (marks & 128u) != 0u ? size : 1. / size;
   n *= sized;
-  vec3 tint = vec3(ivec3(signed16(now2.x), int(now2.x) >> 16, signed16(now2.y))) / 8192.;
+  vec3 tint = mix(tintOf(old2), tintOf(now2), way);
   int set = int((now2.w >> 8) & 255u) * 7;
   uint house = now2.w & 255u;
   bool isHouse = (marks & 1u) != 0u && house != 0u; // The first one is nobody's.
 #ifdef WHOLE
   float opacity = 1.;
 #else
-  float opacity = float(now2.y >> 16) / 65535.;
+  float opacity = mix(float(old2.y >> 16), float(now2.y >> 16), way) / 65535.;
 #endif
   bool isVeiled = opacity < 1.;
   vec4 base = isVeiled && (marks & 16u) != 0u ? vec4(diffuse.rgb, opacity) : diffuse;
@@ -269,7 +273,7 @@ void main() {
     float most = max(max(his.r, his.g), max(his.b, .01));
     wash = mix(wash, (.4 + .6 * his / most) * (.6 + .4 * most), houses[0].a);
   }
-  vec3 shine = clamp(suns[set + 6].rgb + tint + vec3(uvec3(now4.w, now4.w >> 10, now4.w >> 20) & 1023u) / 1023., 0., 1.), light = vec3(0.);
+  vec3 shine = clamp(suns[set + 6].rgb + tint + mix(everywhere(row(before, 4u).w), everywhere(now4.w), way), 0., 1.), light = vec3(0.);
 #ifdef EACH_POINT
   colour = vec4(isHouse ? houses[house].rgb : base.rgb * wash, base.a);
   under = (isHouse ? houses[house].rgb : ambient * wash) * shine;
@@ -326,7 +330,7 @@ LAIN#endif
   dims = houses[house].a;
 #endif
   least = floor(96. * opacity);
-  glow = heat(now2.w, light) * float((marks >> 6) & 1u);
+  glow = heat(old2.w, now2.w, light) * float((marks >> 6) & 1u);
 #ifdef BRIGHT
   isShrouded = 0u;
 #else
@@ -337,7 +341,7 @@ LAIN#endif
   if (set != 14) coordinate += scroll; // What a player only remembers stands still.
   if ((marks & 6u) != 0u) {
     uint shift = (marks & 2u) != 0u ? 0u : 16u;
-    float was = float((row(unit.y & 0x7fffffffu, 2u).z >> shift) & 65535u) / 65536., is = float((now2.z >> shift) & 65535u) / 65536.;
+    float was = float((old2.z >> shift) & 65535u) / 65536., is = float((now2.z >> shift) & 65535u) / 65536.;
     coordinate.x += was + (is - was - round(is - was)) * eye.w;
   }
 #ifdef DRIVES
@@ -353,8 +357,8 @@ DRIVEN
 
 /// m_heatVisionMaterialPass of the scene: what the heat of a unit adds to its colour
 const HEAT: &str = "
-vec3 heat(uint marks, vec3 light) {
-  float glow = float((marks >> 16) & 255u) / 255.;
+vec3 heat(uint before, uint now, vec3 light) {
+  float glow = mix(float((before >> 16) & 255u), float((now >> 16) & 255u), min(eye.w, 1.)) / 255.;
   return glow == 0. ? vec3(0.) : clamp(vec3(.5, .2, 0.) * glow + vec3(.02, .01, 0.) * light, 0., 1.);
 }
 ";
@@ -377,7 +381,7 @@ void main() {
 #else
   vec3 light = vec3(0.);
   for (int i = 0; i < 3; i++) light += suns[3 + i].rgb * max(dot(n, suns[i].xyz), 0.);
-  colour = vec4(heat(marks, light), 0.);
+  colour = vec4(heat(row(unit.y & 0x7fffffffu, 2u).w, marks, light), 0.);
 #endif
 }
 ";

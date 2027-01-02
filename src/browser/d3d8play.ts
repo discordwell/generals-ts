@@ -520,8 +520,10 @@ export class Player {
     const [camera, first] = isCameraMoving ? [this.camera, 0] as const : [f, now!.view] as const
     m3.fill(0)
     m3[0] = m3[5] = m3[10] = m3[15] = 1
-    m3[12] = at(camera, first, 0) - right
-    m3[13] = at(camera, first, 1) - up
+    // The engine puts it on a whole point of the screen, and so it goes from point to point here. With parts of one it would tremble beside the thing with each tape.
+    const { width, height } = this.device as Device, across = (x: number): number => Math.floor((1 + x) / 2 * width), down = (y: number): number => Math.floor((1 - y) / 2 * height)
+    m3[12] = (across(at(camera, first, 0)) - across(right)) * 2 / width
+    m3[13] = (down(up) - down(at(camera, first, 1))) * 2 / height
     return m3[12] !== 0 || m3[13] !== 0
   }
 

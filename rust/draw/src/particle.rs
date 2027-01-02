@@ -23,7 +23,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::effects::{ADD, BAND, BEGINS, HEAT, Joint, Puff};
+use crate::effects::{ADD, BAND, BEGINS, HEAT, Joint, MULTIPLY, Puff};
 use crate::format::Plain;
 use crate::pose::Vector;
 
@@ -54,7 +54,9 @@ pub struct Particle {
     pub is_turned_to_emitter: u32,
     /// Its system has so many that not all are shown: `MOST`.
     pub is_in_crowd: u32,
-    pub spare: [u32; 2],
+    /// Its colour in the last frame that was shown
+    pub shown_colour: [u8; 4],
+    pub spare: u32,
 
     pub velocity: Vector,
     pub place: Vector,
@@ -177,6 +179,21 @@ impl Particle {
     fn colour_bytes(&self) -> [u8; 4] {
         [byte(self.colour[0]), byte(self.colour[1]), byte(self.colour[2]), byte(self.alpha)]
     }
+    /// Its colour when nobody sees it: in the frame before its first and in that behind its last one. Between those and it, it comes and goes evenly.
+    fn unseen(&self, colour: [u8; 4]) -> [u8; 4] {
+        let [r, g, b, alpha] = colour;
+        match self.way() {
+            ADD => [0, 0, 0, alpha],
+            MULTIPLY => colour, // White would still show its picture.
+            _ => [r, g, b, 0],
+        }
+    }
+    fn step_by(&mut self, steps: u32) {
+        (self.shown, self.shown_size, self.shown_colour) = (self.place, self.size, self.colour_bytes());
+        for _ in 0..steps {
+            self.step();
+        }
+    }
     fn way_gone(&self) -> Vector {
         [0, 1, 2].map(|k| self.place[k] - self.shown[k])
     }
@@ -190,6 +207,7 @@ impl Particle {
             step: self.way_gone(),
             growth: self.size - self.shown_size,
             colour: self.colour_bytes(),
+            was: self.shown_colour,
             turn: (if turn < 0.0 { turn + STEP } else { turn }) as i32 as u16,
             turned: turned as i32 as i16,
             picture: self.look as u16,
@@ -229,6 +247,8 @@ pub struct Particles {
     crowds: BTreeMap<u32, (bool, usize)>,
     /// Of those in bands: system and place in the list
     bands: Vec<(u32, u32)>,
+    /// Those that are gone in this frame, and were there in the one before
+    dying: Vec<Particle>,
 }
 
 impl Particles {
@@ -242,21 +262,27 @@ impl Particles {
     /// So many frames of the logic have gone by since the last time. `gone` are numbers of those that went before their time, in their order.
     pub fn go_on(&mut self, steps: u32, gone: &[u32], born: &[Particle]) {
         let mut gone = gone.iter().peekable();
+        let dying = &mut self.dying;
+        dying.clear();
         self.list.retain_mut(|particle| {
             while gone.next_if(|&&number| number < particle.number).is_some() {}
             if gone.peek() == Some(&&particle.number) || particle.left <= steps {
+                if steps > 0 && particle.is_in_crowd == 0 && !particle.is_of_band() && particle.way() != MULTIPLY {
+                    particle.step_by(steps);
+                    dying.push(*particle);
+                }
                 return false;
             }
             if particle.left != NEVER {
                 particle.left -= steps;
             }
-            (particle.shown, particle.shown_size) = (particle.place, particle.size);
-            for _ in 0..steps {
-                particle.step();
-            }
+            particle.step_by(steps);
             true
         });
-        self.list.extend_from_slice(born);
+        self.list.extend(born.iter().map(|particle| {
+            let colour = particle.colour_bytes();
+            Particle { shown_colour: if particle.age <= steps { particle.unseen(colour) } else { colour }, ..*particle }
+        }));
         self.crowds.extend(born.iter().filter(|particle| particle.is_in_crowd != 0).map(|particle| (particle.system, (true, 0))));
     }
 
@@ -283,6 +309,10 @@ impl Particles {
                 self.bands.push((particle.system, at as u32));
             }
         }
+        puffs.extend(self.dying.iter().map(|particle| {
+            let puff = particle.puff(steps);
+            Puff { colour: particle.unseen(puff.was), ..puff }
+        }));
         self.bands.sort_unstable();
         // `StreakRendererClass::RenderStreak`: as broad as they are, and the picture lies on it there and back.
         for band in self.bands.chunk_by(|a, b| a.0 == b.0) {
@@ -303,7 +333,8 @@ impl Particles {
                     picture: particle.look as u16,
                     way: particle.way(),
                     marks: if number == 0 { BEGINS } else { 0 },
-                    spare: 0,
+                    was: particle.shown_colour,
+                    growth: 2.0 * (particle.size - particle.shown_size),
                 });
             }
         }
@@ -335,6 +366,21 @@ mod tests {
         all.show(2, [[0.0; 3]; 2], &mut puffs, &mut joints);
         assert_eq!((puffs[0].place, puffs[0].step, puffs[0].size, puffs[0].growth), ([0.75, 0.0, -2.5], [0.75, 0.0, -2.5], 3.0, 2.0));
         assert!(joints.is_empty());
+    }
+
+    // Smoke and fire came and went by the frame of the logic, 30 times a second, on a screen with 120 pictures.
+    #[test]
+    fn what_is_born_comes_evenly_and_what_dies_goes_evenly() {
+        let one = Particle { number: 1, left: 2, look: 2 << 16, alpha: 1.0, alpha_rate: -0.25, alpha_frame: 9.0, colour: [1.0; 3], ..Particle::default() };
+        let (mut all, mut joints) = (Particles::default(), Vec::new());
+        let mut look = |steps: u32, born: &[Particle]| {
+            let mut puffs = Vec::new();
+            all.go_on(steps, &[], born);
+            all.show(steps, [[0.0; 3], [9.0; 3]], &mut puffs, &mut joints);
+            puffs.iter().map(|puff| (puff.was[3], puff.colour[3])).collect::<Vec<_>>()
+        };
+        // Each frame begins with what the one before has ended with.
+        assert_eq!([look(1, &[one]), look(1, &[]), look(1, &[]), look(1, &[])], [vec![(0, 255)], vec![(255, 191)], vec![(191, 0)], vec![]]);
     }
 
     #[test]

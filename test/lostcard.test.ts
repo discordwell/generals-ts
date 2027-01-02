@@ -47,7 +47,7 @@ test('a card that was lost gets smaller pictures afterwards, and on the next vis
 
 test('the time of a picture is known again when a lost card is back', () => {
   const { gl, lose, giveBack } = card(), heard: number[] = [], graphics = new Graphics(gl, name, () => {}, () => true, () => {}, milliseconds => heard.push(milliseconds))
-  const draw = (pictures: number): void => { for (let i = 0; i < pictures; i++) graphics.draw(() => {}, 1000 / 60) }
+  const draw = (pictures: number): void => { for (let i = 0; i < pictures; i++) graphics.draw(() => {}, 1000 / 60, false) }
   draw(3)
   lose()
   draw(3)

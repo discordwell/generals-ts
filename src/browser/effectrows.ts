@@ -5,9 +5,9 @@ import {
   ShaderClass_SrcBlendFuncType, type SnowManager, SurfaceClass_SurfaceDescription, type ShaderClass, type TextureClass, TextureLoader, Vector3, W3DDisplay, WW3D,
 } from '../engine/all.ts'
 
-const MAGIC = 0x62757201
+const MAGIC = 0x62757202
 /** Words of a Puff and of a Joint, and of a Born with its row of ParticleRows */
-const ROW = 12, BORN_HEAD = 16
+const ROW = 13, BORN_HEAD = 16
 const BORN = BORN_HEAD + ParticleRows.ROW
 const NEVER = 0xffffffff
 const { ADDITIVE, ALPHA, ALPHA_TEST, MULTIPLY } = ParticleSystemInfo_ParticleShaderType
@@ -32,7 +32,15 @@ const NOTHING = new Float32Array(0)
 const FIRST_ROOM = 1 << 14
 
 const channel = (value: number): number => (value > 0 ? (value < 1 ? value * 255 : 255) : 0)
-const colourOf = (red: number, green: number, blue: number, alpha: number): number => channel(red) | (channel(green) << 8) | (channel(blue) << 16) | (channel(alpha) << 24)
+const colourOf = (red: number, green: number, blue: number, alpha: number): number => (channel(red) | (channel(green) << 8) | (channel(blue) << 16) | (channel(alpha) << 24)) >>> 0
+/** The colour of a particle now, and what it was when it was handed over last */
+function coloursOf(p: Particle, way: number, to: Uint32Array, now: number, before: number): void {
+  const { f32, ALPHA, COLOR } = ParticleRows, row = p.m_row
+  to[now] = colourOf(f32[row + COLOR]!, f32[row + COLOR + 1]!, f32[row + COLOR + 2]!, f32[row + ALPHA]!)
+  // As `Particle::unseen` of particle.rs has it
+  to[before] = p.m_shownColor >= 0 ? p.m_shownColor : p.m_shownColor === ParticleRows.MOVED_ELSEWHERE || way === MULTIPLY ? to[now] : way === ADDITIVE ? to[now] & 0xff000000 : to[now] & 0xffffff
+  p.m_shownColor = to[now]
+}
 
 /** A list of rows of so many words each. */
 class Rows {
@@ -95,7 +103,7 @@ export class EffectRows {
   private newPictures: number[] = []
   /** Puts a texture among the crate's skins, as a flat one. */
   private readonly addSkin: (number: number, texture: TextureClass) => void
-  private readonly before = new WeakMap<RenderObjClass, { serial: number; places: Float32Array }>()
+  private readonly before = new WeakMap<RenderObjClass, { serial: number; places: Float32Array; width: number; colour: number }>()
   /** How often all was handed over, the frame of the logic in the last one, and so many ran since the one before */
   private serial = 0
   private frame = 0
@@ -200,9 +208,9 @@ export class EffectRows {
   }
 
   private system(system: ParticleSystem, look: number, box: AABoxClass): void {
-    const isHot = ((look >>> 16) & 255) === HEAT, count = system.getParticleCount(), isCrowd = !isHot && count > MOST_PARTICLES
+    const way = (look >>> 16) & 255, isHot = way === HEAT, count = system.getParticleCount(), isCrowd = !isHot && count > MOST_PARTICLES
     let to = this.puffs.room(count)
-    const { f32: from, POS, SIZE, SHOWN, ANGLE_Z, ANGULAR_RATE_Z, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.puffs, turns = this.frames * TURN
+    const { f32: from, POS, SIZE, SHOWN, ANGLE_Z, ANGULAR_RATE_Z } = ParticleRows, { f32, u32 } = this.puffs, turns = this.frames * TURN
     // Of a crowd no more than so many are shown, and only who is in sight counts.
     for (let p = system.getFirstParticle(), left = isCrowd ? MOST_PARTICLES : count; p; p = p.m_systemNext) {
       const row = p.m_row
@@ -223,7 +231,7 @@ export class EffectRows {
       from[row + SHOWN + 2] = from[row + POS + 2]!
       f32[to + 7] = from[row + SIZE]! - from[row + SHOWN + 3]!
       from[row + SHOWN + 3] = from[row + SIZE]!
-      u32[to + 8] = colourOf(from[row + COLOR]!, from[row + COLOR + 1]!, from[row + COLOR + 2]!, from[row + ALPHA]!)
+      coloursOf(p, way, u32, to + 8, to + 12)
       u32[to + 9] = (turnOf(from[row + ANGLE_Z]!) & 0xffff) | (p.m_particleUpTowardsEmitter ? 0 : (from[row + ANGULAR_RATE_Z]! * turns) << 16)
       u32[to + 10] = look
       f32[to + 11] = isHot && isIn(box, row, 0) ? tremble() : 0
@@ -238,7 +246,7 @@ export class EffectRows {
     if (points.length === 1) this.system(system, (look | ((system.shouldBillboard() ? 0 : FLAT) << 24)) >>> 0, box) // One alone is a point like others.
     if (points.length < 2) return
     let to = this.joints.room(points.length)
-    const { f32: from, POS, SIZE, SHOWN, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.joints
+    const { f32: from, POS, SIZE, SHOWN } = ParticleRows, { f32, u32 } = this.joints
     for (let i = 0; i < points.length; i++, to += ROW) {
       const row = points[i]!.m_row
       f32[to] = from[row + POS]!
@@ -248,12 +256,13 @@ export class EffectRows {
       f32[to + 4] = from[row + POS]! - from[row + SHOWN]!
       f32[to + 5] = from[row + POS + 1]! - from[row + SHOWN + 1]!
       f32[to + 6] = from[row + POS + 2]! - from[row + SHOWN + 2]!
+      f32[to + 12] = f32[to + 3]! - 2 * from[row + SHOWN + 3]!
       for (let k = 0; k < 3; k++) from[row + SHOWN + k] = from[row + POS + k]!
+      from[row + SHOWN + 3] = from[row + SIZE]!
       f32[to + 7] = i > 0 && i < points.length - 1 ? points[i + 1]!.getPersonality() & 1 : 0
-      u32[to + 8] = colourOf(from[row + COLOR]!, from[row + COLOR + 1]!, from[row + COLOR + 2]!, from[row + ALPHA]!)
+      coloursOf(points[i]!, (look >>> 16) & 255, u32, to + 8, to + 11)
       f32[to + 9] = 0
       u32[to + 10] = look | (i === 0 ? BEGINS << 24 : 0)
-      u32[to + 11] = 0
     }
   }
 
@@ -290,9 +299,9 @@ export class EffectRows {
   private band(line: RenderObjClass, points: Float32Array, count: number, width: number, colour: number, look: number, tile: number, start: number, flow: number): void {
     let known = this.before.get(line)
     const isKnown = known !== undefined && known.places.length === 3 * count && known.serial === this.serial - 1
-    if (known === undefined || known.places.length !== 3 * count) this.before.set(line, (known = { serial: 0, places: new Float32Array(3 * count) }))
-    known.serial = this.serial
-    const { places } = known
+    if (known === undefined || known.places.length !== 3 * count) this.before.set(line, (known = { serial: 0, places: new Float32Array(3 * count), width, colour }))
+    const { places } = known, growth = isKnown ? width - known.width : 0, was = isKnown ? known.colour : colour
+    Object.assign(known, { serial: this.serial, width, colour })
     let to = this.joints.room(count)
     const { f32, u32 } = this.joints
     for (let i = 0, at = 0; i < count; i++, at += 3, to += ROW) {
@@ -311,7 +320,8 @@ export class EffectRows {
       u32[to + 8] = colour
       f32[to + 9] = flow
       u32[to + 10] = look | (i === 0 ? BEGINS << 24 : 0)
-      u32[to + 11] = 0
+      u32[to + 11] = was
+      f32[to + 12] = growth
     }
   }
 }

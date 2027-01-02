@@ -13,6 +13,7 @@ export interface Spared {
 /** From what one misses least to what one misses most. 20 pictures come before anything that is to be seen goes, and nothing goes below them. */
 export const LEVELS: readonly Spared[] = [
   { pictures: Infinity, graphics: 'all', rounds: 0, isFew: false },
+  { pictures: 60, graphics: 'all', rounds: 0, isFew: false },
   { pictures: 45, graphics: 'all', rounds: 0, isFew: false },
   { pictures: 30, graphics: 'all', rounds: 0, isFew: false },
   { pictures: 20, graphics: 'all', rounds: 50, isFew: false },
@@ -22,10 +23,10 @@ export const LEVELS: readonly Spared[] = [
   { pictures: 20, graphics: 'least', rounds: 100, isFew: true },
 ]
 /**
- * Where there is a processor for each thread fewer pictures would give the rules no more time. But what they tell the page they tell on their own thread, and with thousands of units that is a tenth of it: so it hears of every second frame, and what moves is shown on its way
+ * Where there is a processor for each thread fewer pictures than 60 would give the rules no more time. But what they tell the page they tell on their own thread, and with thousands of units that is a tenth of it: so it hears of every second frame, and what moves is shown on its way
  * as ever.
  */
-export const TELLS: readonly Spared[] = [LEVELS[0]!, { ...LEVELS[0]!, rounds: 50 }]
+export const TELLS: readonly Spared[] = [LEVELS[0]!, LEVELS[1]!, { ...LEVELS[1]!, rounds: 50 }]
 /** So many milliseconds behind its time a frame of the rules may begin. */
 const LATE = 50
 /** When that is so for this long, and it does not come nearer, one thing more goes, and that has as long to show what it brings. */
@@ -36,6 +37,8 @@ const ROOM = 0.7, PATIENCE = 8_000, MOST_PATIENCE = 240_000, STAYED = 60_000
 
 export class Sparing {
   level = 0
+  /** So many pictures a second the player wants and the screen has. A level that leaves as many as there are is passed over. */
+  shown = 60
   private readonly levels: readonly Spared[]
   private changed = -Infinity
   /** Since when frames have been late, and since when there is room */
@@ -71,16 +74,22 @@ export class Sparing {
       }
       if (now - this.cameBack < STAYED) this.patience = Math.min(2 * this.patience, MOST_PATIENCE)
       this.cameBack = -Infinity
-      return this.turnTo(this.level + 1, now)
+      return this.turnTo(1, now)
     }
     if (this.roomy < 0 || this.level === 0 || now - Math.max(this.roomy, this.changed) < this.patience) return false
     this.cameBack = now
-    return this.turnTo(this.level - 1, now)
+    return this.turnTo(-1, now)
   }
-  private turnTo(level: number, now: number): boolean {
-    this.level = level
+  private turnTo(way: 1 | -1, now: number): boolean {
+    const before = this.now
+    do this.level += way
+    while (this.level > 0 && !this.isSpent && this.isSame(this.now, before))
+    while (this.level > 0 && this.isSame(this.now, this.levels[this.level - 1]!)) this.level--
     this.changed = now
     return true
+  }
+  private isSame(a: Spared, b: Spared): boolean {
+    return Math.min(a.pictures, this.shown) === Math.min(b.pictures, this.shown) && a.graphics === b.graphics && a.rounds === b.rounds && a.isFew === b.isFew
   }
 }
 
@@ -94,44 +103,74 @@ export const everyOf = (step: number, pictures: number, spared: number): number 
 export const isUnseen = (isHidden: boolean, unasked: number): boolean => isHidden || unasked > COVERED
 const COVERED = 3000
 
-/** The worker that draws needs so much of the time between two pictures for one. More, and some would come after one turn of the screen and some after two: then each comes after two. */
-const FULL = 0.9
-/** So many milliseconds that has to be so, and so long there has to be room before they come sooner again: twice as long each time that it was not for half a minute. */
-const FULL_FOR = 1000, ROOMY_FOR = 4000, MOST_ROOMY = 120_000, KEPT_FOR = 30_000
-/** With the pictures that come sooner it may need this part of the time. */
-const ROOMY = 0.7
+/** So many turns of a screen a picture stands where some 60 come in a second. What is more than that goes before anything of the graphics does. */
+export const sixtyOf = (step: number): number => everyOf(step, 60, Infinity)
+
+/** The worker that draws, or the card, needs so much of the time between two pictures for one. More, and some would come after one turn of the screen and some after two: then each comes after two. */
+const FULL = 0.9, CARD_FULL = 0.8
+/** They come so many times later than they should, whatever those two say: the browser has something to do for each of them too. */
+const LATE_ON_SCREEN = 1.15
+/** So many milliseconds that has to be so, but where more than some 60 come hardly anybody sees that some go; and so long there has to be room before they come sooner again: twice as long each time that it was not for half a minute. */
+const FULL_FOR = 1000, QUICK_FULL_FOR = 300, ROOMY_FOR = 4000, MOST_ROOMY = 120_000, KEPT_FOR = 30_000
+/** With the pictures that come sooner they may need this part of the time. */
+const ROOMY = 0.7, CARD_ROOMY = 0.65
+/** A card that has less to do goes slower, and says more than it would need. So when it could just do it, it is tried, but seldom: after so many times as long. */
+const TRY = 8
 /** No fewer than 20 pictures a second */
 const LONGEST = 50
 
-/** How many turns of the screen a picture stands, by what it costs the processor: so that they come evenly, and not as they happen to be ready. */
+/** What a picture cost, in milliseconds */
+export interface Cost {
+  /** The worker that draws, with the tapes since the one before */
+  worker: number
+  card: number
+  /** How many times as long as it should be it was since the one before, or null when there was nothing to show */
+  late: number | null
+}
+
+/** How many turns of the screen a picture stands, by what it costs: so that they come evenly, and not as they happen to be ready. What the card costs counts only as long as more than some 60 come: from there on the graphics give way (stepdown.ts). */
 export class Even {
   turns = 1
-  private mean = 0
+  private step = 0
+  private worker = 0
+  private card = 0
+  private late = 1
   private full = -1
   private roomy = -1
   private cameBack = -Infinity
   private patience = ROOMY_FOR
 
-  /** So many milliseconds the worker had to do for a picture, the tapes since the last one included. `step`: from one turn of the screen to the next. */
-  took(milliseconds: number, step: number, now: number): void {
+  /** `step`: from one turn of the screen to the next. */
+  took({ worker, card, late }: Cost, step: number, now: number): void {
+    // On another screen they come as often as before, until there has been room for more for a while.
+    if (this.step > 0 && Math.abs(step / this.step - 1) > 0.1) this.turnTo(Math.max(1, Math.round(this.turns * this.step / step)))
+    this.step = step
     // Something that is seen for the first time takes long once.
-    this.mean += (Math.min(milliseconds, 4 * LONGEST) - this.mean) / 20
-    if (this.mean > FULL * this.turns * step) {
+    this.worker += (Math.min(worker, 4 * LONGEST) - this.worker) / 20
+    this.card += (Math.min(card, 4 * LONGEST) - this.card) / 20
+    if (late !== null) this.late += (Math.min(late, 4) - this.late) / 20
+    const sixty = sixtyOf(step), isFull = (turns: number): boolean => this.worker > FULL * turns * step || (turns < sixty && this.card > CARD_FULL * turns * step)
+    if (isFull(this.turns) || (this.turns < sixty && this.late > LATE_ON_SCREEN)) {
       this.roomy = -1
       if (this.full < 0) this.full = now
-      if (now - this.full < FULL_FOR || (this.turns + 1) * step > LONGEST * 1.1) return
+      if (now - this.full < (this.turns < sixty ? QUICK_FULL_FOR : FULL_FOR) || (this.turns + 1) * step > LONGEST * 1.1) return
       if (now - this.cameBack < KEPT_FOR) this.patience = Math.min(2 * this.patience, MOST_ROOMY)
-      this.turns++
-      this.full = -1
-      return
+      let turns = this.turns + 1
+      while (turns < sixty && isFull(turns)) turns++
+      return this.turnTo(turns)
     }
     this.full = -1
-    if (this.turns === 1 || this.mean > ROOMY * (this.turns - 1) * step) this.roomy = -1
+    const fewer = this.turns - 1, isCardAsked = fewer < sixty
+    if (fewer === 0 || this.worker > ROOMY * fewer * step || (isCardAsked && this.card > fewer * step)) this.roomy = -1
     else if (this.roomy < 0) this.roomy = now
-    else if (now - this.roomy > this.patience) {
-      this.turns--
+    else if (now - this.roomy > this.patience * (isCardAsked && this.card > CARD_ROOMY * fewer * step ? TRY : 1)) {
+      this.turnTo(fewer)
       this.cameBack = now
-      this.roomy = -1
     }
+  }
+  private turnTo(turns: number): void {
+    this.turns = turns
+    this.late = 1
+    this.full = this.roomy = -1
   }
 }

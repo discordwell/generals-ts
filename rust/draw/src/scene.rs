@@ -1566,12 +1566,13 @@ impl Scene {
         let view = &self.view;
         let Weather { suns, houses, shade, shroud, .. } = self.weather;
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
+        let lights = self.frames.on_their_way(&self.frames.lights, view.phase);
         let mut picture = Picture {
             camera: view.camera,
             place: [view.place[0], view.place[1], self.enhance.is_original() as u32 as f32, view.place[3]],
             eye: four(view.eye, view.phase),
             right: four(view.right, view.time * 0.001 % 100.0),
-            up: four(view.up, if self.light.has(enhance_light::TOUCH, Without::Lamps) { self.frames.lights.len().min(LIGHTS) as f32 } else { 0.0 }),
+            up: four(view.up, if self.light.has(enhance_light::TOUCH, Without::Lamps) { lights.len().min(LIGHTS) as f32 } else { 0.0 }),
             suns,
             houses,
             lights: [[0.0; 4]; 3 * LIGHTS],
@@ -1581,7 +1582,7 @@ impl Scene {
             ground: self.ground.as_ref().map_or([0.0; 4], |ground| [ground.head.border as f32, ground.head.cell, ground.head.step, 0.0]),
             lying: enhance_lain::colour(self.frames.lain.what, self.ground.as_ref().and_then(|ground| ground.sand)),
         };
-        for (light, to) in self.frames.lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
+        for (light, to) in lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
             // DX8Wrapper::Set_Light_Environment
             let linear = if (light.inner - light.outer).abs() < 1e-5 { 0.0 } else { 0.1 / light.inner };
             to.copy_from_slice(&[four(light.place, light.outer), four(light.diffuse, linear), four(light.ambient, light.inner)]);

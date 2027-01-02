@@ -10,7 +10,7 @@ import type { Card, Look, Tape, ToEngine, ToPainter } from '../d3d8tape.ts'
 import { type Order, paintHere } from '../ownpaint.ts'
 import { linkTo } from '../link.ts'
 import { Camera, Turns } from '../pictureclock.ts'
-import { Even, everyOf, LEVELS, type Spared } from '../sparing.ts'
+import { Even, everyOf, LEVELS, sixtyOf, type Spared } from '../sparing.ts'
 import { type Chosen, Graphics, hasLittleMemory, isWeak } from './graphics.ts'
 import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
@@ -163,7 +163,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     }
     const what = player.tape?.time
     // Every picture of the screen, or every second, third, so that all stand equally long.
-    const every = Math.max(even.turns, everyOf(step, pictures, spared.pictures)), { enhance, strength } = graphics.next(tried ?? chosen, now)
+    const every = Math.max(even.turns, everyOf(step, pictures, spared.pictures)), sixty = sixtyOf(step), { enhance, strength } = graphics.next(tried ?? chosen, now)
     const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork)
     if (!isAsked) {
       // The crate has to know who is in sight and how much of the better graphics is on, or no sand lies on what stands, and no powder hangs behind who drives.
@@ -177,7 +177,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     else if (++ticks % every === 0) {
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
-      graphics.draw(() => player.draw(turns.phase, sight), every * step)
+      graphics.draw(() => player.draw(turns.phase, sight), Math.max(every, sixty) * step, every < sixty)
       isSettled = turns.isSettled && camera.isSettled
       const took = performance.now() - now
       nextLoading = now + took + Math.min(LOADING_SHARE * took, LONGEST_LOADING)
@@ -188,12 +188,12 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
       isDrawn = !player.isRehearsing && !what.isAtOnce
     }
     work += performance.now() - now
-    if (isDrawn) even.took(work, step, now)
+    if (isDrawn) even.took({ worker: work, card: graphics.took, late: graphics.waited && graphics.waited / (every * step) }, step, now)
     if (isDrawn || !isDue) work = 0
     isDrawn = false
     link.send('ticked')
   })
-  if (DEVELOPMENT) Object.assign(self, { turns, choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, count, isSettled: () => isAsked ? isSettled : turns.isSettled && camera.isSettled, asks: (is: boolean) => (isAsked = is, drawn), clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })
+  if (DEVELOPMENT) Object.assign(self, { turns, choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, count, isSettled: () => isAsked ? isSettled : turns.isSettled && camera.isSettled, asks: (is: boolean) => (isAsked = is, drawn), clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }), even })
 
   // The engine waits for this letter, and the page's ticks do not.
   void Promise.resolve(crate).then(module => {

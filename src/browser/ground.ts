@@ -3,6 +3,7 @@
 import {
   type BaseHeightMapRenderObjClass, DX8Wrapper, G, GroundPart, type GroundRows, type LightClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, type RTS3DScene, ShaderClass, TEXTURE_WIDTH, Vector3, W3DDisplay, type WorldHeightMap, ref, waterAtCorners, WW3D,
 } from '../engine/all.ts'
+import { numberOfLight } from './cratelook.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
 import { isLoose, ownGrounds } from './owngrounds.ts'
@@ -74,7 +75,7 @@ function light(to: Words, from: LightClass): boolean {
   f32[at + 8] = colour.X
   f32[at + 9] = colour.Y
   f32[at + 10] = colour.Z
-  f32[at + 11] = 0
+  f32[at + 11] = isDirection ? 0 : numberOfLight(from)
   return true
 }
 

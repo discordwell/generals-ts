@@ -51,13 +51,18 @@ export class IdleCard {
   readonly made = { programs: 0, textures: 0 }
   private picture = 0
   readonly gl: WebGL2RenderingContext
+  /** Milliseconds for a picture. It can change. */
+  takes: number
+  /** When it is done with all pictures so far */
+  private free = 0
 
   /**
    * `isWhole`: with all that a good card has and a page asks for: packed pictures, several samples for a point, fences. Then also that is made which else nobody makes where no card is. `name`: the page goes by it when it chooses
    * what a card can bear, and by how many milliseconds a picture takes: `takes`.
    */
   constructor(isWhole = false, name = '', takes = 0) {
-    this.gl = this.context(isWhole, name, takes)
+    this.takes = takes
+    this.gl = this.context(isWhole, name)
   }
 
   /** At the end of each picture. */
@@ -67,7 +72,7 @@ export class IdleCard {
     this.picture++
   }
 
-  private context(isWhole: boolean, name: string, takes: number): WebGL2RenderingContext {
+  private context(isWhole: boolean, name: string): WebGL2RenderingContext {
     let last = 0
     // What is not known is made when it is first asked for: a number for a constant, and a function that only counts.
     const others = new Proxy({}, {
@@ -187,7 +192,7 @@ export class IdleCard {
       compressedTexSubImage2D: (_target: number, _level: number, _x: number, _y: number, width: number, height: number) => upload(width, height, 1),
       getError: wait(0), readPixels: wait(undefined), finish: wait(undefined),
       createQuery: () => ({}),
-      ...(isWhole && { fenceSync: () => ({ ready: performance.now() + takes }), getSyncParameter: ({ ready }: { ready: number }) => (performance.now() < ready ? gl.UNSIGNALED : gl.SIGNALED), getInternalformatParameter: () => Int32Array.of(4) }),
+      ...(isWhole && { fenceSync: () => ({ ready: (this.free = Math.max(performance.now(), this.free) + this.takes) }), getSyncParameter: ({ ready }: { ready: number }) => (performance.now() < ready ? gl.UNSIGNALED : gl.SIGNALED), getInternalformatParameter: () => Int32Array.of(4) }),
     })
     return gl as unknown as WebGL2RenderingContext
   }

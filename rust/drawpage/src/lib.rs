@@ -285,7 +285,9 @@ pub extern "C" fn draw_ground(part: usize) {
         match (part, &mut scene.ground, &mut scene.trees) {
             (0..=2, Some(ground), _) => {
                 let Some((lights, _)) = rows::<Light>(rest, turn.numbers as usize / 12) else { return };
-                ground.draw([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare][part], turn, lights, scene.enhance);
+                // Only the cells are lit by them.
+                let lights = if part == 0 { scene.frames.on_their_way(lights, turn.phase) } else { lights.to_vec() };
+                ground.draw([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare][part], turn, &lights, scene.enhance);
             }
             (3, _, Some(trees)) => {
                 let Some((sways, _)) = rows::<f32>(rest, turn.numbers as usize) else { return };

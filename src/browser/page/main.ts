@@ -9,7 +9,7 @@ import { picturesOf } from '../larger.ts'
 import { attachMiles, channelsOfMachine } from '../miles-page.ts'
 import { CHANNELS, type Layout } from '../speakers.ts'
 import { openStorage, takeOver } from '../storage.ts'
-import { watchClock, watchScreen } from './clock.ts'
+import { sayRate, watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
 import { pointerScale } from '../pointerscale.ts'
 import { canTakeRust, engineWorker, graphicsOf, hasEyes, hasSold, isBlind, pictureWorker, rememberBorne, soldWorker } from './engine.ts'
@@ -242,6 +242,7 @@ function openSettings(): void {
   const channels = channelsOfMachine()
   for (const option of dialog.querySelector<HTMLSelectElement>('[name=speakers]')!.options) option.hidden = option.disabled = CHANNELS[option.value as Layout] > channels
   dialog.showModal()
+  sayRate(dialog, dialog.querySelector<HTMLOptionElement>('[name=pictures] option:last-child')!)
 }
 element('choices').addEventListener('click', openSettings)
 element('change').querySelector('button')!.addEventListener('click', () => {

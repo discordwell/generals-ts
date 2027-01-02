@@ -97,6 +97,8 @@ pub struct Frames {
     /// Beside `instances`: who throws a shadow
     pub casts: Vec<bool>,
     pub lights: Vec<Light>,
+    /// Those of the frame before
+    lights_before: Vec<Light>,
     /// Snow on whoever stands: enhance_lain.rs says it where a unit has its `controls`, before it goes to the card.
     pub lain: Lain,
     order: Vec<u32>,
@@ -120,6 +122,7 @@ impl Default for Frames {
             spheres: Vec::new(),
             casts: Vec::new(),
             lights: Vec::new(),
+            lights_before: Vec::new(),
             lain: Lain::default(),
             order: Vec::new(),
             starts: Vec::new(),
@@ -164,6 +167,31 @@ impl Frames {
         if model.is_controlled { &place.bones[place.bones_of[row] as usize + bone as usize] } else { model.light(bone, unit.animation, unit.frame) }
     }
 
+    /// These lights of this frame, each on its way from what it was in the frame before. What was not there before grows, and behind them stand those that are gone, as much as is left of them.
+    pub fn on_their_way(&self, lights: &[Light], phase: f32) -> Vec<Light> {
+        if phase >= 1.0 {
+            return lights.to_vec();
+        }
+        let mix = |was: f32, is: f32| was + (is - was) * phase;
+        let is_same = |a: &Light, b: &Light| a.number != 0.0 && a.number == b.number && (0..3).all(|k| (a.place[k] - b.place[k]).abs() <= LEAP);
+        let dimmed = |light: &Light, part: f32| Light { diffuse: light.diffuse.map(|k| k * part), ambient: light.ambient.map(|k| k * part), ..*light };
+        let now = lights.iter().map(|light| match self.lights_before.iter().find(|was| is_same(was, light)) {
+            Some(was) => Light {
+                place: std::array::from_fn(|k| mix(was.place[k], light.place[k])),
+                outer: mix(was.outer, light.outer),
+                diffuse: std::array::from_fn(|k| mix(was.diffuse[k], light.diffuse[k])),
+                inner: mix(was.inner, light.inner),
+                ambient: std::array::from_fn(|k| mix(was.ambient[k], light.ambient[k])),
+                number: light.number,
+            },
+            None if light.number != 0.0 => dimmed(light, phase),
+            None => *light,
+        });
+        let gone =
+            self.lights_before.iter().filter(|was| was.number != 0.0 && !lights.iter().any(|light| is_same(was, light))).map(|was| dimmed(was, 1.0 - phase));
+        now.chain(gone).collect()
+    }
+
     /// By what the logic knows it: its place in the list, and which one there
     pub fn name(&self, at: usize) -> (u32, u32) {
         self.places[self.now].names[self.order[at] as usize]
@@ -180,6 +208,7 @@ impl Frames {
         self.places[new].units.extend_from_slice(left);
         self.places[new].names.clear();
         self.places[new].names.extend(frame.units.iter().chain(left).map(|unit| (unit.slot, unit.id)));
+        std::mem::swap(&mut self.lights, &mut self.lights_before);
         self.lights.clear();
         // LightEnvironmentClass::Add_Light does not take those that are almost black.
         self.lights.extend(frame.lights.iter().filter(|light| light.diffuse.iter().any(|&part| part >= 0.05)));
@@ -384,6 +413,29 @@ impl Frames {
                 self.bones.put((place * self.bone_rows) as u32, bones);
                 bones.truncate(count);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The light of explosions and shots changed by the frame of the logic, 30 times a second, on a screen with 120 pictures.
+    #[test]
+    fn a_light_ends_a_frame_as_it_begins_the_next_one() {
+        let light = |number: f32, x: f32, bright: f32| Light { place: [x, 0.0, 0.0], outer: 50.0, diffuse: [bright; 3], number, ..Light::default() };
+        let told = [vec![light(1.0, 0.0, 0.8)], vec![light(1.0, 4.0, 0.4), light(2.0, 9.0, 1.0)], vec![light(2.0, 500.0, 1.0)], vec![]];
+        let (mut frames, mut ended) = (Frames::default(), Vec::new());
+        let bright = |lights: &[Light]| {
+            let mut all: Vec<_> = lights.iter().filter(|light| light.diffuse[0] > 0.0).map(|light| (light.place[0], light.diffuse[0], light.number)).collect();
+            all.sort_by(|a, b| a.2.total_cmp(&b.2));
+            all
+        };
+        for lights in told {
+            (frames.lights_before, frames.lights) = (std::mem::take(&mut frames.lights), lights);
+            assert_eq!(bright(&frames.on_their_way(&frames.lights, 0.0)), ended);
+            ended = bright(&frames.on_their_way(&frames.lights, 1.0));
         }
     }
 }

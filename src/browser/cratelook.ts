@@ -18,7 +18,7 @@ const MAGIC = 0x64726102
 
 /** What Direct3D's lights and the player's view say of it. Its shadow ends so far below it, and the sun stands so high for that at least, as a tangent. */
 export interface Shown { set: number; marks: number; opacity: number; tint: readonly [number, number, number]; glow: number; reach: number; sun: number }
-export interface Shine { place: readonly [number, number, number]; outer: number; diffuse: readonly [number, number, number]; inner: number; ambient: readonly [number, number, number] }
+export interface Shine { place: readonly [number, number, number]; outer: number; diffuse: readonly [number, number, number]; inner: number; ambient: readonly [number, number, number]; number: number }
 
 const none = [0, 0, 0] as const
 /** No snow stays on what one has to find and is small, nor on what flies. Charges that somebody lays are mines too. */
@@ -119,6 +119,15 @@ class List {
   }
 }
 
+const lightNumbers = new WeakMap<LightClass, number>()
+let lightsSeen = 0
+/** By it the crate knows a light again in the next frame, and it grows and fades in each picture. */
+export function numberOfLight(light: LightClass): number {
+  let number = lightNumbers.get(light)
+  if (number === undefined) lightNumbers.set(light, (number = ++lightsSeen))
+  return number
+}
+
 /** Writes one block for each frame. */
 export class RowWriter {
   private readonly models: CrateModels
@@ -188,9 +197,9 @@ export class RowWriter {
     this.controls.f32[at + 1] = amount
   }
 
-  light({ place, outer, diffuse, inner, ambient }: Shine): void {
+  light({ place, outer, diffuse, inner, ambient, number }: Shine): void {
     const at = this.lights.room(LIGHT_WORDS)
-    this.lights.f32.set([...place, outer, ...diffuse, inner, ...ambient, 0], at)
+    this.lights.f32.set([...place, outer, ...diffuse, inner, ...ambient, number], at)
   }
 
   get count(): number { return this.units.length / UNIT_WORDS }

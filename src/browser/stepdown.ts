@@ -36,6 +36,8 @@ const ROOM = 0.6
 const SEEN = 15
 /** Milliseconds from a change until the first picture is known that has it. */
 const KNOWN = 150
+/** So long the card needs, when fewer pictures come, until it is done with those that it still had to draw. */
+const CATCHES_UP = 500
 /** Milliseconds in which light goes and comes, so that nobody sees it jump. */
 const GOES = 500, COMES = 1500
 /** So long there has to be room before something comes back, and twice as long each time that it could not stay for two minutes. */
@@ -119,10 +121,16 @@ export class StepDown {
     this.last.length = this.gaps.length = 0
   }
 
-  /** A picture took the card so many milliseconds, it came `gap` after the one before, and it should be `between`. */
-  took(milliseconds: number, gap: number, between: number, now: number): void {
+  /** When there were more than some 60 pictures a second last */
+  private quick = -Infinity
+  /**
+   * A picture took the card so many milliseconds, it came `gap` after the one before, and it should be `between`. `isQuick`: more than some 60 come in a second. Those go before anything does here (`Even` in sparing.ts), but something may come back.
+   */
+  took(milliseconds: number, gap: number, between: number, now: number, isQuick = false): void {
     const { at, last, gaps, steps, worth, old } = this
-    if (this.leaving || now - this.changed < KNOWN) return
+    if (isQuick) this.quick = now
+    else if (now - this.quick < CATCHES_UP) last.length = gaps.length = 0
+    if (this.leaving || now - this.changed < KNOWN || (!isQuick && now - this.quick < CATCHES_UP)) return
     if (last.push(milliseconds) > SEEN) last.shift()
     if (gaps.push(gap) > SEEN) gaps.shift()
     if (last.length < SEEN) return
@@ -138,7 +146,7 @@ export class StepDown {
     }
     if (at <= this.floor || isLate || now < this.slow[at - 1]! || middle * worth[at - 1]! > ROOM * between) this.crowded = now
     const isLast = at === steps.length - 1
-    if (middle > TOO_LONG * between && !isLast) {
+    if (middle > TOO_LONG * between && !isLast && !isQuick) {
       let to = at
       for (let rest = middle; to < steps.length - 1 && rest > TOO_LONG * between; to++) rest /= worth[to]!
       if (this.isComing && now - this.changed < STAYED) this.patience = Math.min(2 * this.patience, MOST_PATIENCE)

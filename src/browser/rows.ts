@@ -7,7 +7,7 @@ import {
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
-import { lookOf, MARK, RowWriter, type Shown, washNow, weather } from './cratelook.ts'
+import { lookOf, MARK, numberOfLight, RowWriter, type Shown, washNow, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR, type OwnAddress } from './cratemodels.ts'
 import { EffectRows, pictureOf } from './effectrows.ts'
 import type { OwnWish } from './ownmodels.ts'
@@ -147,7 +147,7 @@ export class CrateRows implements Rows {
     const strength = light.Get_Intensity()
     this.writer.light({
       place: [place.X, place.Y, place.Z], outer: outer.value, diffuse: [colour.X * strength, colour.Y * strength, colour.Z * strength], inner: inner.value,
-      ambient: [ambient.X * strength, ambient.Y * strength, ambient.Z * strength],
+      ambient: [ambient.X * strength, ambient.Y * strength, ambient.Z * strength], number: numberOfLight(light),
     })
   }
 

@@ -200,7 +200,7 @@ const COLOR_KEY = ALPHA_KEY + 2 * MAX_KEYFRAMES
 const ROW = COLOR_KEY + 4 * MAX_KEYFRAMES
 
 /** The rows of all particles. Particle.m_row says where one begins. */
-export const ParticleRows = { f32: new Float32Array(1024 * ROW), ROW, POS, ANGLE_Z, ANGULAR_RATE_Z, SIZE, ALPHA, COLOR, SHOWN }
+export const ParticleRows = { f32: new Float32Array(1024 * ROW), ROW, POS, ANGLE_Z, ANGULAR_RATE_Z, SIZE, ALPHA, COLOR, SHOWN, UNSEEN: -1, MOVED_ELSEWHERE: -2 }
 const freeRows: number[] = []
 let usedRows = 0
 function takeRow(): number {
@@ -257,6 +257,8 @@ export class Particle extends Snapshot {
   /** if this is true, then the 0.0 Z rotation should actually correspond to the direction of the emitter. */
   m_particleUpTowardsEmitter: boolean = false
   m_inSystemList: boolean = false
+  /** Not in the C++: its colour when it was handed over for a picture the last time (src/browser/effectrows.ts). ParticleRows.UNSEEN: nobody has seen it yet. MOVED_ELSEWHERE: it was drawn meanwhile, and nobody knows here how */
+  m_shownColor: number = ParticleRows.UNSEEN
   m_inOverallList: boolean = false
   /** the particle system attached to this particle (not the system that created us) */
   m_systemUnderControl: ParticleSystem | null = null
@@ -548,6 +550,7 @@ export class Particle extends Snapshot {
     this.m_createTimestamp = G.TheGameClient!.getFrame() - this.m_awayAge - missed
     putCoord3D(this.m_row + SHOWN, this.getPosition())
     ParticleRows.f32[this.m_row + SHOWN + 3] = ParticleRows.f32[this.m_row + SIZE]!
+    this.m_shownColor = ParticleRows.MOVED_ELSEWHERE
   }
 
   /** Do wind motion as specified by the particle system template, if present */

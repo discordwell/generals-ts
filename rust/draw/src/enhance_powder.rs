@@ -360,7 +360,7 @@ impl Powder {
 
     /// From one picture to the next nothing moves.
     fn stand(&mut self) {
-        self.puffs.iter_mut().for_each(|puff| (puff.step, puff.growth, puff.turned) = ([0.0; 3], 0.0, 0));
+        self.puffs.iter_mut().for_each(|puff| (puff.step, puff.growth, puff.turned, puff.was) = ([0.0; 3], 0.0, 0, puff.colour));
     }
 
     fn show(&mut self, light: Vector) {
@@ -369,15 +369,15 @@ impl Powder {
         let colour: [u8; 3] = std::array::from_fn(|k| ((0.35 * light[k] + 0.65 * bright) * [1.1, 1.14, 1.2][k] * 255.0).min(255.0) as u8);
         self.puffs.clear();
         self.puffs.extend(self.grains.iter().map(|grain| {
-            let young = (grain.age / 3.0).min(1.0);
-            let old = 1.0 - grain.age / grain.life;
+            let alpha = |age: f32| (255.0 * grain.alpha * (age / 3.0).clamp(0.3, 1.0) * (1.0 - age / grain.life)) as u8;
             let colour = grain.dust.map_or(colour, |dust| std::array::from_fn(|k| (dust[k] * light[k] * 1.06 * 255.0).min(255.0) as u8));
             Puff {
                 place: grain.place,
                 size: grain.size,
                 step: if grain.age == 0.0 { [0.0; 3] } else { grain.velocity },
                 growth: if grain.age == 0.0 { 0.0 } else { grain.growth },
-                colour: [colour[0], colour[1], colour[2], (255.0 * grain.alpha * young.max(0.3) * old) as u8],
+                colour: [colour[0], colour[1], colour[2], alpha(grain.age)],
+                was: [colour[0], colour[1], colour[2], alpha((grain.age - 1.0).max(0.0))],
                 turn: grain.turn.rem_euclid(65536.0) as u16,
                 turned: grain.spin as i16,
                 picture: PICTURE,

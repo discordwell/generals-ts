@@ -1061,6 +1061,7 @@ let ahead = Infinity
 link.on<Tick>('tick', ({ time, step }) => {
   if (!isDivided && isUnseen(false, quiet * STEP)) G.TheFramePacer?.forgive()
   quiet = 0
+  sparing.shown = Math.min(settings.pictures, 1000 / step)
   try {
     const begun = performance.now()
     ahead = Math.min(ahead, begun - time)

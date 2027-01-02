@@ -145,7 +145,8 @@ pub struct Light {
     pub diffuse: [f32; 3],
     pub inner: f32,
     pub ambient: [f32; 3],
-    pub spare: f32,
+    /// The same from frame to frame, from 1 on, or 0: nobody knows which one it is.
+    pub number: f32,
 }
 
 /// Made of numbers alone, without gaps, so that any bits are one.
