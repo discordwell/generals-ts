@@ -144,7 +144,9 @@ export function partings({ all }: Evening): { who: string; game: number; from: n
     }
   }
   const last = (game: number): number => Math.max(...[...said.keys()].map(at => at.split(' ').map(Number)).filter(([of]) => of === game).map(([, frame]) => frame!))
-  return [...wrong.values()].map(one => ({ ...one, isHealed: one.until - one.from <= HEALED && last(one.game) > one.until }))
+  // Who shows from some moment on what one machine says has the right game by that, and no sums any more.
+  const isServed = ({ who, game }: { who: string; game: number }): boolean => all.some(came => came.guest.name === who && of(came, 'match').some(match => match.game === game && match.engine === SERVED))
+  return [...wrong.values()].map(one => ({ ...one, isHealed: isServed(one) || (one.until - one.from <= HEALED && last(one.game) > one.until) }))
 }
 
 /** How fast each match went, in percent of its own clock: in the middle, and what nine of ten spans of five seconds reached. Taken from all who were there, so a machine that could not carry the evening shows here. */

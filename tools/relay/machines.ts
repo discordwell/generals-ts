@@ -190,8 +190,8 @@ class Machine {
   }
 }
 
-/** What may stand before the addresses of a pair: for matches beside a large one alone, and for rooms of more than eight alone. */
-const BESIDE = 'beside=', LARGE = 'large='
+/** What may stand before the addresses of a pair: it is for matches beside a large one alone. */
+const BESIDE = 'beside='
 
 /** Programs on two machines that stand by for each other, or one alone. They play one match at a time. */
 class Pair {
@@ -202,21 +202,18 @@ class Pair {
 
   /** For matches beside a large one alone: it has what another machine, which plays or stands by, has left over. */
   readonly isBeside: boolean
-  /** No room of eight gets it, or the large one of an evening would find it taken. */
-  readonly isLarge: boolean
   /** The page of a player has it, and for this match alone. */
   own = ''
   /** Each of its machines has so many programs. Where they are several none of them has room for more than eight players. */
   readonly places: number
 
-  constructor(addresses: readonly (string | MakesWay)[], key: string, tells: (said: Said, pair: Pair) => void, { isBeside = false, isLarge = false, place = 0, places = 1 } = {}) {
+  constructor(addresses: readonly (string | MakesWay)[], key: string, tells: (said: Said, pair: Pair) => void, { isBeside = false, place = 0, places = 1 } = {}) {
     this.isBeside = isBeside
-    this.isLarge = isLarge
     this.places = places
     this.machines = addresses.map(address => new Machine(address, place, key, said => tells(said, this)))
   }
   /** `hasShared`: some machines here have several programs. */
-  isFor({ isBeside, isMany, isLent }: Purpose, hasShared: boolean): boolean { return isLent && this.isBeside === isBeside && (isBeside || (isMany ? this.places === 1 : !this.isLarge && (this.places > 1 || !hasShared))) }
+  isFor({ isBeside, isMany, isLent }: Purpose, hasShared: boolean): boolean { return isLent && this.isBeside === isBeside && (isBeside || (isMany ? this.places === 1 : this.places > 1 || !hasShared)) }
   /** On this computer. */
   get isHere(): boolean { return this.machines.some(({ way }) => way.isHere) }
   get isThere(): boolean { return this.machines.some(({ state }) => state) }
@@ -247,9 +244,9 @@ const codeOf = (match: string): string => match.slice(0, match.lastIndexOf('-'))
 
 /** `ws://A:8100*8`: on A stand eight programs, each STEP ports behind the one before. Those of two machines that stand by for each other do so one by one. */
 function pairsOf(named: string, key: string, tells: (said: Said, pair: Pair) => void): Pair[] {
-  const all = named.replace(BESIDE, '').replace(LARGE, '').split('+').map(word => /^(.*?)(?:\*(\d{1,2}))?$/.exec(word)!).map(([, address = '', places = '1']) => ({ address, places: Number(places) })), { places } = all[0]!
+  const all = named.replace(BESIDE, '').split('+').map(word => /^(.*?)(?:\*(\d{1,2}))?$/.exec(word)!).map(([, address = '', places = '1']) => ({ address, places: Number(places) })), { places } = all[0]!
   if (places < 1 || all.some(other => other.places !== places)) throw new Error(`${named}: machines that stand by for each other have to have as many places`)
-  return Array.from({ length: places }, (_, place) => new Pair(all.map(({ address }) => address), key, tells, { isBeside: named.startsWith(BESIDE), isLarge: named.startsWith(LARGE), place, places }))
+  return Array.from({ length: places }, (_, place) => new Pair(all.map(({ address }) => address), key, tells, { isBeside: named.startsWith(BESIDE), place, places }))
 }
 /** A match that has been given to a pair, until that one has it */
 interface Beginning {
@@ -274,7 +271,7 @@ export class PlayingMachines implements Machines, Streams {
 
   readonly takesPass: Machines['takesPass']
 
-  /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. ws://C*8 has room for eight matches (pairsOf). `beside=ws://B:8102`, `large=ws://A+ws://B`: see Pair. `pass`: the word for which a room has one, and '' where each has. */
+  /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. ws://C*8 has room for eight matches (pairsOf). `beside=ws://B:8102`: see Pair. `pass`: the word for which a room has one, and '' where each has. */
   constructor(addresses: string, key: string, pass = '') {
     const sumOf = (word: string): Buffer => createHash('sha256').update(word).digest()
     if (pass) this.takesPass = word => timingSafeEqual(sumOf(word), sumOf(pass))
@@ -326,11 +323,11 @@ export class PlayingMachines implements Machines, Streams {
   /** So many matches run on the machines of this one. Those that stand by work them out too. */
   private loadOf(pair: Pair): number { return this.pairs.filter(other => other.isThere && !other.isFree && other.sharesWith(pair)).length }
   /**
-   * For a large match one that is kept for such ones before the others, so that these stay free. Else the machine on which the fewest run, and of several like that any: other processes of this relay see the same, and may begin one in the same moment.
+   * The machine on which the fewest run, and of several like that any: other processes of this relay see the same, and may begin one in the same moment.
    * Where some machines are shared the others are kept for large matches.
    */
   private pairFor(purpose: Purpose, tried?: ReadonlySet<Pair>): Pair | undefined {
-    const hasShared = this.pairs.some(({ places, isBeside }) => places > 1 && !isBeside), all = this.pairs.filter(pair => pair.isFor(purpose, hasShared) && pair.isFree && !tried?.has(pair)), large = all.filter(({ isLarge }) => isLarge), free = large.length > 0 ? large : all
+    const hasShared = this.pairs.some(({ places, isBeside }) => places > 1 && !isBeside), free = this.pairs.filter(pair => pair.isFor(purpose, hasShared) && pair.isFree && !tried?.has(pair))
     const loads = free.map(pair => this.loadOf(pair)), best = free.filter((_, i) => loads[i] === Math.min(...loads))
     return best[Math.floor(Math.random() * best.length)]
   }

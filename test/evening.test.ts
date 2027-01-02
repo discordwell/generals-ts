@@ -182,6 +182,9 @@ test('a match that one machine has from some moment on is no fault, and the plan
   assert.equal(PLANTS.over(evening(...all)), false)
   goes(all[0]!)
   assert.deepEqual([PLANTS.over(evening(...all)), faultsOf({ ...evening(...all), engine: 'ts' })], [true, []])
+  // One who was out of step has the right game by it.
+  for (const saying of all[1]!.sayings) if (saying.kind === 'sums') saying.sums = saying.sums.map(([game, frame, sum, of]) => [game, frame, game === 1 && of === 'engine' ? sum + 50 : sum, of])
+  assert.deepEqual([partings(evening(...all)).map(({ who, isHealed }) => [who, isHealed]), faultsOf(evening(...all))], [[['Guest 1', true]], []])
 })
 test('how fast a match went is told from its clock', () => {
   const all = [came(0), came(1)]

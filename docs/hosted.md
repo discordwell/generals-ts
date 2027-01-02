@@ -76,7 +76,7 @@ A small program beside it (`tools/machine/calls.mjs`) keeps a line to each proce
 | With a mod | each page. With Anti-maphack the machine would play without the mod | each page |
 | The host's browser has no engine in Rust | he has eight places until he has chosen Anti-maphack | the same |
 
-One pair of machines plays one match at a time. A relay that has a large evening before it keeps its pair for rooms of more than eight by `--machines=large=ws://A:8100+ws://B:8100`, so that no room of two has taken it first.
+One pair of machines plays one match at a time. A relay that has a large evening before it lends its pair by a word, `--pass=FILE` ([relay.md](relay.md)): then no room of strangers has taken it first.
 
 **Two to eight:** the room of such a relay has the choice **Anti-maphack**, and a line under it: "The host runs the game and sends you only what you can see." Where the program runs on the computer of the host who plays (`MACHINES` names an address of this computer), the line is "The host plays too and could see everything." Where there is no machine nobody sees the choice.
 

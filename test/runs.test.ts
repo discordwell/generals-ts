@@ -4,7 +4,6 @@ import { Company } from '../judge/company.ts'
 import type { Machines, Match, Purpose } from '../src/net/machines.ts'
 import { GAME, LISTED, OTHER_GAME, SLOTS } from '../src/net/protocol.ts'
 import { ONE_RUNS, RUNS, runnerOf, STANDS_BY } from '../src/net/runs.ts'
-import { PlayingMachines } from '../tools/relay/machines.ts'
 
 interface Trial {
   free: ReturnType<Machines['freeFor']>
@@ -169,22 +168,4 @@ test('a map that the machine cannot play is played by each page, and the next on
   company.wait(5)
   set('mapCRC', '2 2 2')
   assert.equal(runs(), SERVER)
-})
-
-test('a machine that is kept for large matches plays no small one, and goes first to a large one', () => {
-  const machines = new PlayingMachines('ws://127.0.0.1:1,large=ws://127.0.0.1:2+ws://127.0.0.1:3,beside=wss://far.example', '0'.repeat(32)), pairs = machines['pairs']
-  const wake = (pair: number, match = ''): void => {
-    for (const machine of pairs[pair]!.machines) machine['last'] = { said: { kind: 'state', match, seconds: 0, here: 0, isOver: false, back: 0 }, at: performance.now() }
-  }
-  const asked = (isBeside: boolean, isMany: boolean): unknown => machines.freeFor('', { isBeside, isMany, isLent: true })
-  assert.deepEqual([asked(false, false), asked(false, true), asked(true, true)], [null, null, null])
-  wake(1)
-  assert.deepEqual([asked(false, false), asked(false, true), asked(true, true)], [null, 'here', null])
-  wake(0)
-  wake(2)
-  assert.deepEqual([asked(false, false), asked(false, true), asked(true, true)], ['here', 'here', 'server'])
-  assert.equal(machines['pairFor']({ isBeside: false, isMany: true, isLent: true }), pairs[1])
-  wake(1, 'other-1')
-  assert.equal(machines['pairFor']({ isBeside: false, isMany: true, isLent: true }), pairs[0])
-  machines.close()
 })
