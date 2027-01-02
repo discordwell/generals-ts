@@ -167,7 +167,7 @@ Look at it while all processors are at work, before the evening: `sh -c 'for i i
 | 23 | 60, then 30 | 101 % | 520 | 91 | 104 | 4.1 |
 | 25 | 60 | 101 % | 552 | 79 | 90 | 4.2 |
 
-So such a machine holds the clock to the end of the war, at times with thirty steps. In the first second after a start from a kept state one step takes 330 to 430 ms, and the match makes up for it. A slower one has less to spare: 8 of 3.55 GHz with 3 to 8 percent taken away held it with thirty steps and 541 to 619 ms for the rules.
+So such a machine holds the clock in all of it, at times with thirty steps. How long depends on how many units there are in the end: a war in which nobody loses grows on and on, and one of them was at full speed on such a machine until minute 118 and at 82 to 90 percent of it from minute 130 on. In the first second after a start from a kept state one step takes 330 to 430 ms, and the match makes up for it. A slower one has less to spare: 8 of 3.55 GHz with 3 to 8 percent taken away held it with thirty steps and 541 to 619 ms for the rules.
 
 **What the program says each minute:** how fast its clock went, in the worst second and the worst ten too, and with how many steps; for what the clock has waited in a step, in the middle and in the worst hundred of the minute; how many processors the threads of each name have had and waited for, and how much of the machine was taken away.
 
@@ -205,6 +205,7 @@ Every number of threads and every machine came to the same state.
 
 Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the program keeps what it has read of the match for so long (`tape.rs`), and nothing of it is worked out a second time. Who watches sees everything, so one reading serves all of them: each looks
 where he likes, comes and goes, and has letters of his own out of it, written by threads that stand behind the match (`late.rs`). A reading holds only what is another than in the one before, and each half a minute one holds everything. Three minutes of sixty-four strong armies are some 160 MB, in memory and not on the disk.
+The match that is played does not notice it: on 8 processors of 4.3 GHz, in minutes 16 to 22, the clock was at full speed in each minute and waited 490 to 560 ms of each second for the rules while some watched three minutes later, two who had come for it and with them all who had lost by then. While nobody did it waited 535 to 580. Their letters took 0.6 of a processor.
 
 What is told beside the letters, who is out and who has won, comes to them as late. When the match is over they see the rest of it twice as fast, and have a minute for the score behind it.
 
