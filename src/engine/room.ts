@@ -718,7 +718,7 @@ export class LANRoom {
   RequestAccept(): void {
     const mine = this.mySeat()
     if (this.AmIHost()) this.tellFact(GAME, 'asked', String(atoi(this.m_room!.values.get('asked') ?? '0') + 1))
-    else if (mine && this.isMany() && this.differenceOf(mine) !== '') this.sayDifference(mine) // All the others would wait for him.
+    else if (mine && this.differenceOf(mine) !== '') this.sayDifference(mine) // All the others would wait for him, and he alone can put it right.
     else this.m_lobby.ready()
   }
 
@@ -1194,6 +1194,8 @@ export class LANRoom {
   private sayDifference(seat: Seat): void {
     const difference = this.differenceOf(seat)
     if (difference === 'browser') this.sayOf('difference', `${seat.name} needs a newer browser for more than ${ROWS} players.${this.AmIHost() ? ` Start without them, or choose ${ROWS} players.` : ''}`)
+    // Which of the two is the older one nobody knows: the host may have left his open since yesterday.
+    else if (difference === 'version' && seat.place === this.m_room!.me) this.sayOf('difference', 'Your page is another version than the one of the host, so the game cannot start. Load it again, and if that does not help the host has to.')
     else if (difference !== '') this.sayOf('difference', difference === 'files' ? `${seat.name} has a mod or an old version. Everybody needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. It has to be loaded again there.`)
   }
   /** With this map the engines of most have stopped, twice. Whether that was said, and nobody can begin. */

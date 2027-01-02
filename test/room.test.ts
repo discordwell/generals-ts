@@ -363,6 +363,20 @@ test('whoever still has the page of an older program is told to load it again, a
   LANRoomFile.reason = ''
 })
 
+test('whoever has another version of the page than the host reads it when he accepts, in a room of eight too, and nobody waits for a match that cannot begin', () => {
+  const { room, told } = roomOf(1, player(0, 'A'), player(1, 'B'))
+  const { seats } = (room as unknown as { m_room: Room }).m_room, said: string[] = []
+  Object.assign(room, { say: (text: string) => void said.push(text) })
+  Object.assign(room.m_lobby, { ready: () => void told.push({ kind: 'ready' } as never) })
+  for (const seat of seats.slice(0, 2)) seat.values.set('program', ownProgram()).set('files', '1 2')
+  room.RequestAccept()
+  assert.deepEqual([said, told.length], [[], 1], 'the same version')
+  seats[0]!.values.set('program', ownProgram().replaceAll('.', '.9'))
+  room.RequestAccept()
+  assert.match(said.join(), /^Your page is another version than the one of the host/)
+  assert.equal(told.length, 1, 'he is not ready')
+})
+
 test('what one of the others does again and again is said once in a while, and not each time', t => {
   const { room } = roomOf(0, player(0, 'A'), player(1, 'B'), player(2, 'C'))
   const inner = room as unknown as { m_room: Room; sayWhoWatches(old: Room | null): void; sayEngines(): void; OnGameState(old: Room | null): void }
