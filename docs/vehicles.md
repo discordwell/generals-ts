@@ -254,6 +254,7 @@ What a file of a tree is, and what it may cost, stands in [own-models.md](own-mo
 All files of a family land with its picture (`trees-fir.webp`, `trees-pine.webp` ..), since a field of it may have moved.
 
 - **Conifers** (`trees_needle.py`, the table `CONIFERS`): fir, spruce, pine and cypress are whorls of boughs, a dome of them or a column, each also under snow. A further kind is a line in the table.
+- **Leaf trees** (`trees_leafy.py`) grow in two ways: `leafy` sets boughs in a spiral round a trunk that one sees all the way up, `dense` hangs tufts of leaves like shingles round a closed crown, and `form` says how broad the crown is at each height. Their pictures are pale, and the corners give each kind its colour. A kind is one line in `LEAF_TREES`; what tells it from its neighbours has to be its outline, its density and its trunk, and not only its colour.
 
 ### Trains
 

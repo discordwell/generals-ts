@@ -6,18 +6,8 @@
 # A family is one picture of 512 points: a function below that paints a Page. A further kind of a family is a line in ALL: its colours, its measures and the number of its crown.
 import time
 from trees_kit import *
+from trees_leafy import LEAF_TREES, broadleaf, crowns, leafy
 from trees_needle import CONIFERS, pines, spruces
-
-def broadleaf():
-    fork = dict(forks=3, size=.062, gap=.036, ragged=.22)
-    return Page().put('a', 0, 0, leafy_bough(3, **fork)).put('b', 256, 0, leafy_bough(8, bare=.28, **fork)).put('c', 0, 256, leafy_bough(12, bare=.24, **{**fork, 'forks': 4})).put('bark', 448, 256, bark(1, 64, 256, (.66, .59, .51)), True)
-
-def leafy(colours, wide=17., high=16.6, middle=(0, 0, 23.8), count=50, **more):
-    """A leaf tree: an airy egg of boughs round a trunk that one sees all the way up. `wide` and `high` are half of its crown's breadth and height."""
-    def make(page, seed, far=None, turn=0):
-        t = Tree(page); k, top = wide / 17, middle[2] + high * .78; shape = {**dict(rise=(-.18, .66), plump=.96), **more, **(dict(plump=far, spin=turn, far_out=.08, ragged=.04, between=0, astray=.2) if far else {})}; boughs(t, seed, round(count * .32) if far else count, middle, wide, high, colours, 'abc', **shape)
-        t.tube([(0, 0, -.5), (.2, 0, top)] if far else [(0, 0, -.5), (.1, 0, 4 * k), (.2, 0, top)], [1.1 * k, .22 * k] if far else [1.25 * k, .85 * k, .22 * k], 'bark', 3 if far else 4, [(.85,) * 3, (.95,) * 3, (.55,) * 3][-2 if far else 0:]); return t
-    return make
 
 def palms():
     """Leaves of two palms, dark green fronds and yellow green fans, of each those in the light above and those in the shade below; dry and burnt ones; two trunks"""
@@ -46,13 +36,13 @@ class Kind:
 
 def tall_palm(seed, covers, size=1., **more): return Kind('trees-palm', seed, covers, lambda page, seed, far=None: palm(page, seed, size, **more), middle=(-3 * size, 0, 32 * size), without=['BRANCHES'])
 
-FAMILIES = {'trees-leaf': broadleaf, 'trees-fir': spruces, 'trees-palm': palms, 'trees-pine': pines}
+FAMILIES = {'trees-leaf': broadleaf, 'trees-crown': crowns, 'trees-fir': spruces, 'trees-palm': palms, 'trees-pine': pines}
 ALL = {
     'ptdogwod03': Kind('trees-leaf', 31, 6170, leafy(GOLD), hue=(.03, .06, .08), loose=.5, afar=2.3),
     'ptpalm01': tall_palm(4, 3700), 'ptpalm02': tall_palm(7, 3700), 'ptpalm04': tall_palm(4, 2250, size=.765, leaves='gold'), 'ptpalm03': tall_palm(7, 2110, size=.73, leaves='gold'),
     'ptpalm01_b': tall_palm(4, 2180, leaves='burnt'), 'ptpalm03_b': tall_palm(4, 1240, size=.755, leaves='burnt'),
 }
-ALL.update({name: Kind(*words, **says) for name, (words, says) in CONIFERS.items()})      # the other conifers: trees_needle.py
+ALL.update({name: Kind(*words, **says) for name, (words, says) in (CONIFERS | LEAF_TREES).items()})      # the conifers: trees_needle.py; the other leaf trees: trees_leafy.py
 
 def say(what, mesh, kind, scale):
     a = looks.covers(mesh, middle=kind.middle, scale=scale, far=looks.FAR * 3.4 / scale); print(f'   {what}: {len(mesh["T"])} triangles; from where one plays it covers {a[:, 0].mean():.0f} points, {a[:, 0].max():.0f} at most, and the card works out {(a[:, 1] / a[:, 0]).mean():.2f} times as many; colour {looks.tone(mesh, middle=kind.middle, light=kind.light).round().astype(int)}')
@@ -66,7 +56,7 @@ def main(words):
         if kind.family not in pages: pages[kind.family] = FAMILIES[kind.family](); save(pages[kind.family], os.path.join(folder, kind.family + '.webp'))
         page = pages[kind.family]; near = kind.make(page, kind.seed); page.fitted = None
         if 'without' not in kind.says: page.fit(near.mesh(), kind.middle, *((16, .12) if kind.is_bare else ()))
-        far = None if 'without' in kind.says else afar(lambda sheet, k: kind.make(page, kind.seed, sheet, k), near, kind.middle, kind.light); path = os.path.join(folder, name + '.glb')
+        far = None if 'without' in kind.says else afar(lambda sheet, k: kind.make(page, kind.seed, sheet, k), near, kind.middle, kind.light, is_matched=name in LEAF_TREES); path = os.path.join(folder, name + '.glb')
         write(path, near.mesh(), far and far.mesh(), page, kind.family + '.webp', **kind.says); print(f'{name}: {os.path.getsize(path)} bytes, {time.time() - begun:.1f} s'); say('near by', near.mesh(), kind, 3.4)
         if far: say('for afar', far.mesh(), kind, 1.5)
 

@@ -61,7 +61,7 @@ def twig(canvas, a, b, thick, colour, thin=.5):
 class Page:
     """The picture of a family. `put` lays a field into it and says where it lies. Wood lies apart from all else (FREE), and a sheet of it keeps inside of its edge (BARK): in the smaller forms of the picture neighbours run into each other, and then a thin
     line of bark stands beside a leaf. No point has less alpha than HOLE: one browser (WebKit) forgets the colour of what has none, and leaves get black edges."""
-    SIDE, FREE, BARK, HOLE = 512, 16, 4, 28
+    SIDE, FREE, BARK, HOLE, QUALITY = 512, 16, 4, 28, 86
     def __init__(self): self.fields, self.at, self.wood, self.fitted, self._points = [], {}, [], None, None
     def put(self, name, x, y, field, is_wood=False):
         h, w = field.shape[:2]; self.fields.append((x, y, field, is_wood)); self._points = None; self.at[name] = (x, y, w, h, self.BARK if is_wood else .75)
@@ -145,48 +145,6 @@ def bark(seed, width, height, colour=(.50, .44, .38), rough=.35, across=False, s
     for k in range(5): f = scale * 1.7 ** k; fx, fy = (f * .35, f * 1.6) if across else (f, f * .22); gx, gy = max(int(fx), 1), max(int(fy * height / width), 1); g = r.normal(0, 1, (gy + 2, gx + 1)); g[:, -1] = g[:, 0]; u, w = x / width * gx, y / height * gy; i, j = u.astype(int) % gx, w.astype(int); u, w = u % 1, w % 1; u, w = u * u * (3 - 2 * u), w * w * (3 - 2 * w); v += ((g[j, i] * (1 - u) + g[j, i + 1] * u) * (1 - w) + (g[j + 1, i] * (1 - u) + g[j + 1, i + 1] * u) * w) * .62 ** k
     v = v / v.std(); tone = 1 + rough * np.tanh(v * .8) * .6; tone *= np.where(v < -1, .72, 1); out = np.ones((height, width, 4)) * 255; out[..., :3] = (np.asarray(colour) * tone[..., None] * 255).clip(0, 255); return out
 
-# ---------------------------------------------------------------- a leaf tree
-RHOMB = .52     # how far out a bough of leaves is widest
-def leafy_bough(seed, points=256, bare=.20, size=.084, wide=.36, twigs=6, gap=.042, odd=.24, ragged=.36, under=.30, stem=.030, forks=0, wood=(.50, .42, .36)):
-    """A bough of a leaf tree from above, its root below and its tip on top, inside of a rhomb: a stem, twigs to both sides and small leaves along them, lighter towards the ends; darker ones lie under them. The stem is bare near the trunk, so one
-    sees through there. `odd`: so many leaves are redder or greener than the others. `forks`: in place of twigs so many small boughs to each side, with twigs of their own, so that one sheet looks like several."""
-    r = np.random.default_rng(seed); c = Canvas(points, points); room = lambda t: (t / RHOMB if t < RHOMB else (1 - t) / (1 - RHOMB)) * .95; bow = r.normal(0, .05); mid = lambda t: np.array([bow * math.sin(math.pi * t), (2 * t - 1) * .97])
-    for a, b in zip(np.linspace(0, .96, 9), np.linspace(.12, 1, 9)): twig(c, (*mid(a), .0), (*mid(b), .0), stem * (1.1 - a), wood, .8)
-    def one(foot, d, z, long, tone):
-        tip = foot + d * long; t = (tip[1] / .97 + 1) / 2
-        if abs(tip[0]) > room(min(max(t, 0), 1)) + .03 or abs(tip[1]) > .985: return
-        k = r.random(); hue = (1.0, .60, .46) if k < odd * .55 else (.74, 1.0, .72) if k < odd else 1 + r.normal(0, .04, 3); leaf(c, (*foot, z), (*d, r.uniform(-.45, .25)), (r.normal(0, .35), .15 + r.normal(0, .35), 1), long, long * wide * r.uniform(.85, 1.15), np.ones(3) * tone * hue, steps=4, blunt=.84, rib=.10)
-    ways = [(mid(bare * .8), mid(1.), 0., 1)]
-    for i in range(forks or twigs):
-        for side in (-1, 1):
-            t = mix(bare, .86 if forks else .93, (i + .5 * (side > 0) + r.uniform(-.2, .2)) / (forks or twigs)); a = mid(t); lean = r.uniform(.55, .95) * mix(.85, 1.2, t); d = np.array([side * math.cos(lean), math.sin(lean)]); far = 0
-            while far < 1.4 and abs((a + d * far)[0]) < room(min((a + d * far)[1] / 1.94 + .5, 1)): far += .02
-            far *= 1 - abs(r.normal(0, ragged)); ways.append((a, a + d * far, r.uniform(-.12, .12), 0)); twig(c, (*a, .0), (*(a + d * far), ways[-1][2]), .011, wood, .5)
-            for j in range(int(far / .16) if forks else 0):
-                u = (j + .8 + r.uniform(-.2, .2)) * .16; w = (-1) ** j * r.uniform(.6, 1.0); e = np.array([d[0] * math.cos(w) - d[1] * math.sin(w), d[0] * math.sin(w) + d[1] * math.cos(w)]); long = .30 * (1 - .55 * u / far) * r.uniform(.7, 1.15); ways.append((a + d * u, a + d * u + e * long, ways[-1 - j][2], 0))
-    for a, b, z, is_stem in ways:
-        d = b - a; l = float(np.hypot(*d)); d = d / max(l, 1e-6); side = np.array([-d[1], d[0]]); n = max(int(l / gap), 2)
-        for j in range(n + 1):
-            t = (j + r.uniform(0, .7)) / (n + .5); p = a + d * l * t
-            for s in ((-1, 1) if j < n else (0,)):
-                way = d * r.uniform(.5, 1.3) + side * s * r.uniform(.5, 1.3); one(p + r.normal(0, .012, 2), way / np.hypot(*way), z * t + r.uniform(.02, .16), size * r.uniform(.75, 1.2), mix(.70, 1.08, t) * r.uniform(.52, 1.24))
-                if r.random() < under: way = d * r.uniform(-.2, 1.2) + side * s * r.uniform(.4, 1.5); one(p + r.normal(0, .03, 2), way / np.hypot(*way), z * t - r.uniform(.15, .40), size * r.uniform(.9, 1.3), r.uniform(.26, .46))
-    return exposed(c.done(), .71)
-
-def boughs(tree, seed, count, middle, wide, high, colours, parts, plump=.88, rise=(-.22, .55), astray=.42, between=3, droop=.16, roll=.30, deep=.46, far_out=.18, hue=.03, lift=.75, low=-.77, ragged=.12, spin=0):
-    """An airy crown in the shape of an egg: boughs in a spiral up the trunk, level or hanging a little below and steep at the top, each two triangles with the stem between them. `wide` and `high` are half of its breadth and height; every fifth bough
-    stands out beyond the others by `far_out`. `astray`: so far they look past the trunk; two of `between` go out from it, and the third is a smaller one that fills the crown between them."""
-    r = np.random.default_rng(seed + 1000 * spin); mid = np.asarray(middle, float); colours = np.atleast_2d(np.asarray(colours, float)); egg = lambda q: wide * max(1 - abs(q + .18) ** 2.2 / (1.18 if q > -.18 else .82) ** 2.2, .02) ** .62
-    def light(p): return unit(unit((p - mid) / (wide, wide, high)) * .8 + (0, 0, lift))
-    for i in range(count):
-        q = mix(low, .97, ((i + .5) / count) ** .88) + r.uniform(-.05, .03); steep = mix(*rise, smooth(-.6, 1, q) ** 1.4) + r.normal(0, .10) + .6 * (i >= count - 2); a = math.pi * (3 - 5 ** .5) * i + r.uniform(-.3, .3); small = between and i % between == between - 1; reach = egg(q) * (1 - abs(r.normal(0, ragged)) + (far_out if i % 5 == 2 else 0)); tip = mid + np.array([math.cos(a), math.sin(a), 0]) * max(reach, 2.5) * (r.uniform(.55, .92) if small else 1) + (0, 0, q * high); a += r.normal(0, astray) * (1.5 if small else 1); out = np.array([math.cos(a), math.sin(a), 0]); side = np.array([-math.sin(a), math.cos(a), 0])
-        long = max(reach / max(math.cos(steep), .30), 7.) * (.62 if small else 1); root = tip - (out * math.cos(steep) + np.array([0, 0, math.sin(steep)])) * long; root[:2] *= min(1, .42 * reach / max(math.hypot(*root[:2]), .1)); root[2] = max(root[2], 6.5); long = float(np.linalg.norm(tip - root)); broad = long * plump * r.uniform(.88, 1.12) * (1.15 if q > .5 else 1); x = r.normal(0, roll); s = side * math.cos(x) + np.array([0, 0, math.sin(x)]); rib = mix(root, tip, RHOMB) + (0, 0, long * .05); sag = np.array([0, 0, -broad * droop])
-        own = colours[i % len(colours)] * (1 + r.normal(0, hue, 3)) * r.uniform(.93, 1.05)
-        def shade(p): o = np.linalg.norm((p - mid) / (wide, wide, high)); return own * mix(deep, 1, smooth(.15, .85, o)) * mix(.80, 1, smooth(-1, .5, (p[2] - mid[2]) / high))
-        P = np.array([root, rib + s * broad / 2 + sag, tip, rib - s * broad / 2 + sag]); flip = r.random() < .5; tree.bough = i % 10
-        tree.add(P, [light(p) for p in P], tree.page.uv(parts[r.integers(len(parts))], (.5, 1 - flip, .5, 0 + flip), (0, RHOMB, 1, RHOMB)), [shade(p) for p in P], [(0, 1, 2), (0, 2, 3)])
-    tree.bough = 255
-
 # ---------------------------------------------------------------- which one is best
 def holes(there, cell=7):
     """How much of its outline is empty: fields of `cell` points that see nothing, between others that do in their row and in their column"""
@@ -225,13 +183,13 @@ def write(path, near, far, page, picture, replaces=None, hue=(0, 0, 0), loose=0,
     text = json.dumps(J, separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4); body = b''.join(parts)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(body)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(body), b'BIN\0') + body)
 
-def save(page, path, quality=86):
+def save(page, path):
     """The picture of a family as WebP; its alpha keeps every step. What has been written is read again: no point may be quite empty."""
-    Image.fromarray(page.points.round().astype('u1')).save(path, quality=quality, alpha_quality=100, method=6, exact=True); least = int(np.asarray(Image.open(path).convert('RGBA'))[..., 3].min())
+    Image.fromarray(page.points.round().astype('u1')).save(path, quality=page.QUALITY, alpha_quality=100, method=6, exact=True); least = int(np.asarray(Image.open(path).convert('RGBA'))[..., 3].min())
     if least < page.HOLE: raise SystemExit(f'{path}: alpha goes down to {least}, and below {page.HOLE} WebKit forgets the colour.')
 
-def afar(make, near, middle, light='green', start=1.1, scale=2.0, tries=32, turns=6):
-    """The simpler form that one cannot tell from the one for near by where it takes its place: as many points covered, and of so many tries the one that looks most like it from all sides. `make(sheet, k)` makes the k-th with sheets of this size."""
+def afar(make, near, middle, light='green', start=1.1, scale=2.0, tries=32, turns=6, is_matched=False):
+    """The simpler form that one cannot tell from the one for near by where it takes its place: as many points covered, and of so many tries the one that looks most like it from all sides. `is_matched`: then it is made as bright as the other one. `make(sheet, k)` makes the k-th with sheets of this size."""
     ambient, suns = looks.LIGHTS[light]; say = dict(middle=middle, scale=scale, far=looks.FAR * 3.4 / scale); want = looks.covers(near.mesh(), **say)[:, 0].mean()
     def seen(t): m = t.mesh(); return np.array([looks.look([(m, (0, 0, 0), 0, 1)], turn=360 * k / turns, size=(80, 100), fine=3, ambient=ambient, suns=suns, **say)[0].reshape(50, 2, 40, 2, 3).mean((1, 3)) for k in range(turns)])
     goal, found = seen(near), []
@@ -239,7 +197,9 @@ def afar(make, near, middle, light='green', start=1.1, scale=2.0, tries=32, turn
         sheet = start
         for _ in range(5): t = make(sheet, k); sheet *= float(np.clip(want / looks.covers(t.mesh(), turns=4, **say)[:, 0].mean(), .8, 1.25)) ** .6
         t = make(sheet, k); found.append((float(np.abs(seen(t) - goal).mean()), k, sheet))
-    return make(min(found)[2], min(found)[1])
+    t = make(min(found)[2], min(found)[1])
+    if is_matched: tone = lambda m: looks.tone(m, turns=turns, light=light, **say); as_bright = tone(near.mesh()) / np.maximum(tone(t.mesh()), 1); t.C = [np.clip(c * as_bright, 0, 1) for c in t.C]
+    return t
 
 # ---------------------------------------------------------------- a palm
 def frond(seed, width=64, height=512, pairs=46, colour=(.62, .74, .36), tip=(.86, .88, .48), rib=(.72, .70, .42), lean=.95, torn=.06, thick=.075, dim=1., loose=.10):
