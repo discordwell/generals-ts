@@ -1003,9 +1003,9 @@ impl Scene {
         }
     }
 
-    /// And what they leave on roads and bridges, which are drawn already. False if the ground is the game's own: then its tracks are too.
-    pub fn draw_tracks(&mut self, view: &View) -> bool {
-        let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return false };
+    /// What lies on roads, which are drawn already: sand from beside them, and the light of windows. The marks of blasts come over it.
+    pub fn lay_on_roads(&mut self, view: &View) {
+        let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return };
         self.light.shed(0);
         if let Some(sand) = ground.sand {
             let mut roads = std::mem::take(&mut ground.roads);
@@ -1018,6 +1018,12 @@ impl Scene {
             roads.light(view, ground, &self.green.lit, &ground.grown);
             ground.roads = roads;
         }
+    }
+
+    /// And what vehicles leave on roads and bridges. False if the ground is the game's own: then its tracks are too.
+    pub fn draw_tracks(&mut self, view: &View) -> bool {
+        let Some(ground) = self.ground.as_ref().filter(|ground| ground.own.is_on(self.enhance)) else { return false };
+        self.light.shed(0);
         self.tracks.lay_dust(view, ground);
         true
     }

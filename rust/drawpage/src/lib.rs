@@ -317,6 +317,16 @@ pub extern "C" fn press_tracks() {
     });
 }
 
+/// The block is a `View`. Roads are drawn, and marks of blasts not yet.
+#[unsafe(no_mangle)]
+pub extern "C" fn lay_on_roads() {
+    with(|scene, block| {
+        if let Some(view) = first::<View>(block) {
+            scene.lay_on_roads(&view);
+        }
+    });
+}
+
 /// The block is a `View`. False: the original's tracks are to be seen.
 #[unsafe(no_mangle)]
 pub extern "C" fn draw_tracks() -> bool {

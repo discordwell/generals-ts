@@ -35,7 +35,7 @@ fn act(words: &[String]) -> Result<(), String> {
         [what, path, ..] => (what, path),
         _ => {
             return Err(
-                "usage: film moments MATCH | film states MATCH FOLDER STEP... | film sum MATCH STEP... | film places MATCH | film orders MATCH FROM TO".into()
+                "usage: film moments MATCH | film states MATCH FOLDER STEP... | film sum MATCH STEP... | film places MATCH | film orders MATCH FROM TO".into(),
             );
         }
     };

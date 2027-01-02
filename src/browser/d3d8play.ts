@@ -45,6 +45,8 @@ export interface CrateHere {
   skip(view: Float32Array, enhance: number, strength: number): void
   /** Before a picture begins: the tracks of vehicles, for the ground to be pressed in there. */
   pressTracks(view: Float32Array, enhance: number, strength: number): void
+  /** What lies on roads: they are drawn, and the marks of blasts, which come over it, are not. */
+  layOnRoads(view: Float32Array, enhance: number): void
   /** What vehicles leave on roads and bridges. False: with these steps the original's tracks are to be seen. */
   drawTracks(view: Float32Array, enhance: number): boolean
   /** The better light has the world drawn into a framebuffer of its own until it is done. Null: with these steps it does not. */
@@ -853,6 +855,7 @@ export class Player {
           break
         case OP.PAINTED: {
           const air = w[at] !== 0 && !(isUnseen && isScreen) ? crate?.air(enhance) : null
+          if (w[at] === 2 && crate && !(isUnseen && isScreen)) card!.lendCard(() => crate.layOnRoads(this.worldView(phase, 0), enhance))
           card!.air = air ? [...air, w[at] === 2 ? SOOT : 1] : null
           break
         }

@@ -50,6 +50,7 @@ interface Exports {
   set_own_puffs(texture: number): void
   add_tracks(count: number): number
   press_tracks(): void
+  lay_on_roads(): void
   draw_tracks(): number
 }
 
@@ -280,7 +281,12 @@ export class Drawing {
     this.put(view)
     this.crate.press_tracks()
   }
-  /** What they leave on roads and bridges. False: the crate has none of its own, and the original's are to be seen. */
+  /** Sand from beside a road and the light of windows, before the marks of blasts are drawn */
+  layOnRoads(view: Float32Array): void {
+    this.put(view)
+    this.crate.lay_on_roads()
+  }
+  /** What vehicles leave on roads and bridges. False: the crate has none of its own, and the original's are to be seen. */
   drawTracks(view: Float32Array): boolean {
     this.put(view)
     return this.crate.draw_tracks() !== 0

@@ -101,6 +101,23 @@ test('over round ground what only says how clear the water is lies a hair nearer
   assert.ok(shore! > 0)
 })
 
+test('the mark of a blast lies over the sand that the wind has carried onto a road, or pieces of a large one are hidden, with straight edges', () => {
+  const canvas = { width: 100, height: 100, getContext: () => new IdleCard().gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  const player = new Player({ canvas, present() {}, lost() {}, desktop: { Width: 100, Height: 100 } }, () => {})
+  const drawn: string[] = []
+  player.crate = { open: () => null, air: () => null, layOnRoads: () => void drawn.push('sand'), drawGround: () => void drawn.push('draw') } as unknown as CrateHere
+  const recorder = new Recorder()
+  const tell = (code: number, ...numbers: number[]): void => recorder.w.set(numbers, recorder.op(code, 1 + numbers.length))
+  tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
+  for (const painted of [1, 2, 1, 0] as const) {
+    recorder.painted(painted)
+    tell(OP.GROUND, 0, 0, 0, 0, 0)
+  }
+  player.take(recorder.take({ frame: 1, at: 1, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
+  player.draw(1)
+  assert.deepEqual(drawn, ['draw', 'sand', 'draw', 'draw', 'draw'])
+})
+
 test('what the crate copies out of a picture, for hot air, comes from the one into which it draws, also when a picture was read back before', () => {
   const { gl } = new IdleCard(), from = new Map<number, unknown>()
   gl.bindFramebuffer = (target, framebuffer) => {
