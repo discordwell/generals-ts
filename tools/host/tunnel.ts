@@ -73,6 +73,10 @@ const ALONE = 600
 /** So many seconds after its last word a guard is there no more. */
 const SILENT = 10
 
+/** The last thing that went wrong in cloudflared's own words. That its settings are empty, as we leave them, it calls an error at every start. */
+export const whyNot = (said: string): string =>
+  [...said.matchAll(/(?:\bERR |^(?=failed ))(.*)$/gm)].map(([, text]) => text!).filter(text => !/^Configuration file .* was empty/.test(text)).at(-1) ?? 'Cloudflare gives no connection. Does a firewall stop cloudflared?'
+
 const seconds = (path: string): number => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0
 const read = (place: string): Said | null => {
   try {
@@ -117,7 +121,7 @@ export function guardTunnel(place: string, program: string, port: number): void 
   }
   const fail = (error?: Error): void => {
     if (address) return end()
-    say('', error?.message ?? /^.*\bERR\b (.*)$/m.exec(said)?.[1] ?? 'cloudflared gives no address.')
+    say('', error?.message ?? whyNot(said))
     process.exit()
   }
   child.once('error', fail).once('exit', () => fail())
