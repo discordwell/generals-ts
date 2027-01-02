@@ -337,7 +337,10 @@ fn a_state_leads_nowhere_but_to_rows_of_the_right_class() {
         }
         other.w.take_state(&mut &bytes[..]).unwrap();
         assert_eq!(f.w.sums(), other.w.sums());
-        assert!(std::panic::catch_unwind(|| it.cast::<Team>()).is_err(), "nor does a rule take a row for one of another class")
+        // As WebAssembly nothing can be caught.
+        if cfg!(not(target_family = "wasm")) {
+            assert!(std::panic::catch_unwind(|| it.cast::<Team>()).is_err(), "nor does a rule take a row for one of another class")
+        }
     }
 }
 
