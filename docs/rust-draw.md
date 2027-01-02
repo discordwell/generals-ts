@@ -29,6 +29,9 @@ come in the shader; the shroud is drawn over it afterwards, since it darkens wha
 or makes room for a building is told again. The dark spots below them are laid on the ground cell by cell without vertices. With the better graphics a kind can have a mesh and a picture of our own ([own-models.md](own-models.md#trees)), near by and for afar, drawn with a program
 of its own; the worker that draws fetches them while the map loads, and until they are there, and for every other kind, all is as it was.
 
+**Props** (`standing.rs`), the lamps, benches, stalls and planters of a map, are no things for the logic when several play. The engine draws them itself (`w3dpropbuffer.ts`), but for those kinds for which there is a model of our own: the crate is told once where
+these stand, and again when one is built over or comes out of the shroud (`src/browser/props.ts`), and they are in each picture as units that do nothing. They throw no shadow, take no light of shots, and the shroud darkens them twice, as in the original.
+
 **Shadows** (`shadow.rs`) are cut out in the stencil buffer, as in the original: each mesh throws a volume, and what lies inside of one gets darker. In the original the processor makes the walls of the volumes anew whenever a unit turns, which no
 processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. Which triangles meet at an edge is settled as there, with the holes that this leaves in some meshes. How far a volume
 reaches down and how high the sun stands for it at least comes with the row of the unit: the engine finds out once for each building what is right on its slope. A soldier has a dark spot on the ground in its place.

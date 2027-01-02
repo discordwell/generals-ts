@@ -64,7 +64,7 @@ pub struct Unit {
 
     /// How far below its place its shadow ends: a little below the feet, and for who flies below the lowest ground.
     pub reach: f32,
-    /// The tangent of the least height of the sun for its shadow, which must not get too long.
+    /// The tangent of the least height of the sun for its shadow, which must not get too long. Below 0 for who throws none and is darkened twice by the shroud, as the props of a map are in the original: once by themselves and once with the ground.
     pub sun: f32,
     /// The crate's own: which lights fall on it, and what they add to the light from everywhere (`Frames::shine`). As it comes, the first one is its outfit, by which it differs from others of its kind (traits.rs), and above that its rank;
     /// and the second one answers what its model asks of the match, a bit for each question (`asksOf` of src/formats/conditions.ts)

@@ -17,10 +17,10 @@
 */
 
 // Translated to TypeScript and changed: W3DPropBuffer.h and W3DPropBuffer.cpp. References to render objects are not counted (see rendobj.ts). Left out: m_anythingChanged, which nobody reads.
-// A repair of the reference: the mirror picture of the water does not cull.
+// A repair of the reference: the mirror picture of the water does not cull. And where the crate draws (crate.ts) it has those for which there is a model of our own.
 
 import {
-  type CameraClass, Coord3D, G, GeometryInfo, GeometryType, LightClass, LightClass_LightType, LightEnvironmentClass, MAX_GLOBAL_LIGHTS, Matrix3D, ObjectShroudStatus, type RenderInfoClass,
+  type CameraClass, Coord3D, Crate, G, GeometryInfo, GeometryType, LightClass, LightClass_LightType, LightEnvironmentClass, MAX_GLOBAL_LIGHTS, Matrix3D, ObjectShroudStatus, type RenderInfoClass,
   type RenderObjClass, ShaderClass, Snapshot, SphereClass, Vector3, W3DShroudMaterialPassClass, WW3DAssetManager, type Xfer, compareNoCase, ref,
 } from './all.ts'
 
@@ -43,6 +43,8 @@ export class TProp {
   ss: ObjectShroudStatus = OBJECTSHROUD_INVALID
   /** Visible flag, updated each frame. */
   visible = false
+  /** For the crate: when it was in sight last the shroud did not hide it. */
+  isShown = false
   /** Bounding sphere for culling to set the visible flag. */
   readonly bounds = new SphereClass()
 }
@@ -76,6 +78,8 @@ export class W3DPropBuffer extends Snapshot {
   readonly m_props: TProp[] = []
   m_initialized = false
   m_doCull = false
+  /** For the crate: goes up when one comes, goes, is hidden or is seen again. */
+  m_version = 0
   /** Info about a kind of prop. */
   readonly m_propTypes: TPropType[] = []
   /** Custom render pass which applies shrouds to objects */
@@ -106,6 +110,7 @@ export class W3DPropBuffer extends Snapshot {
   clearAllProps(): void {
     this.m_props.length = 0
     this.m_propTypes.length = 0
+    this.m_version++
   }
 
   /** Adds a type of prop (model & texture). */
@@ -134,6 +139,7 @@ export class W3DPropBuffer extends Snapshot {
     prop.propType = propType
     this.setPosition(prop, location, angle, scale)
     this.m_props.push(prop)
+    this.m_version++
   }
 
   private setPosition(prop: TProp, location: Coord3D, angle: number, scale: number): void {
@@ -154,6 +160,7 @@ export class W3DPropBuffer extends Snapshot {
     prop.location.set_Real_Real_Real(0, 0, 0)
     prop.propType = -1
     prop.m_robj = null
+    this.m_version++
     // Translate the bounding sphere of the model.
     prop.bounds.Center.Set(0, 0, 0)
     prop.bounds.Radius = 1
@@ -199,12 +206,20 @@ export class W3DPropBuffer extends Snapshot {
 
     rinfo.light_environment = lightEnv
     const shroud = G.TheTerrainRenderObject!.getShroud()
+    // What the water mirrors stays as it is.
+    const crate = ShaderClass.Is_Backface_Culling_Inverted() ? null : Crate.props
     for (const prop of this.m_props) {
       if (!prop.visible) continue
       if (prop.m_robj === null) continue
       if (prop.ss === OBJECTSHROUD_INVALID) {
         const localPlayerIndex = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
         prop.ss = G.ThePartitionManager!.getPropShroudStatusForPlayer(localPlayerIndex, prop.location)
+      }
+      if (crate?.has(this.m_propTypes[prop.propType]!)) {
+        const isShown = prop.ss > OBJECTSHROUD_INVALID && prop.ss < OBJECTSHROUD_SHROUDED
+        if (isShown !== prop.isShown) this.m_version++
+        prop.isShown = isShown
+        continue
       }
       if (prop.ss >= OBJECTSHROUD_SHROUDED) continue
       if (prop.ss <= OBJECTSHROUD_INVALID) continue
@@ -218,6 +233,7 @@ export class W3DPropBuffer extends Snapshot {
       }
     }
     rinfo.light_environment = null
+    crate?.tell(this)
   }
 
   override crc(_xfer: Xfer): void {

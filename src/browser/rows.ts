@@ -15,6 +15,7 @@ import type { OwnFile, OwnWish } from './ownmodels.ts'
 import { ownPuff } from './ownpuffs.ts'
 import { CrateGround } from './ground.ts'
 import { CrateTracks } from './tracks.ts'
+import { CrateProps } from './props.ts'
 import { CrateTrees } from './trees.ts'
 
 /** The number of the shroud among the pictures: SHROUD of scene.rs */
@@ -39,6 +40,8 @@ export class CrateRows implements Rows {
   private scene: RTS3DScene | null = null
   private readonly taken: RenderObjClass[] = []
   private hasRows = false
+  /** So many things stand on the map that the crate has been told of once (props.ts), and go into each picture. */
+  standing = 0
   private single: RowWriter | null = null
   private readonly animations: number[] = []
   private said = new Float32Array(0)
@@ -99,7 +102,7 @@ export class CrateRows implements Rows {
     const { taken, writer, tape, models } = this
     if (isMirror()) return
     const time = WW3D.Get_Sync_Time(), lent = Crate.lender?.draw(time) ?? null, bridges = this.laid.take()
-    this.hasRows = taken.length > 0 || lent !== null || bridges.length > 0
+    this.hasRows = taken.length > 0 || lent !== null || bridges.length > 0 || this.standing > 0
     if (!this.hasRows) return
     taken.sort((a, b) => a.Get_Number() - b.Get_Number())
     const player = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
@@ -219,9 +222,10 @@ const recordedOf = (texture: TextureClass): Recorded | null => texture.Peek_D3D_
 export function installRows(tape: Recorder, ours: ReadonlyMap<string, OwnAddress> = new Map()): void {
   Crate.lender?.endAll()
   Crate.renew = () => installRows(tape, ours)
-  Crate.rows = new CrateRows(tape, ours)
+  const rows = (Crate.rows = new CrateRows(tape, ours))
   Crate.ground = new CrateGround(tape)
   Crate.trees = new CrateTrees(tape, ours)
+  Crate.props = new CrateProps(tape, rows, ours)
   Crate.tracks = new CrateTracks(tape, ours)
   if (G.TheTerrainRenderObject?.getMap()) Crate.ground.tell(G.TheTerrainRenderObject)
 }
@@ -230,7 +234,7 @@ export function installRows(tape: Recorder, ours: ReadonlyMap<string, OwnAddress
 export function removeRows(): void {
   Crate.lender?.endAll()
   Crate.lender = null
-  Crate.rows = Crate.ground = Crate.trees = Crate.tracks = Crate.renew = null
+  Crate.rows = Crate.ground = Crate.trees = Crate.props = Crate.tracks = Crate.renew = null
   const manager = G.TheParticleSystemManager!
   for (const system of manager.getAllParticleSystems()) system.takeBack()
   manager.m_goneAway = []

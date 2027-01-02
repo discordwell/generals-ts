@@ -201,6 +201,8 @@ export class RowWriter {
     f32[at + 15] = 1
     f32[at + 16] = reach
   }
+  /** All that it has written since `begin`. They are good until then. */
+  get rows(): Uint32Array { return this.units.u32.subarray(0, this.units.length) }
   /** What `add` has written last, and its controls */
   get last(): { row: Uint32Array; controls: Uint32Array } {
     const row = this.units.u32.subarray(this.units.length - UNIT_WORDS, this.units.length)

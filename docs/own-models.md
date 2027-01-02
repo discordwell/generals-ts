@@ -46,6 +46,7 @@ Our files lie in the folder `models/`, one `.glb` for each, and the houses of th
 - **No two quite alike:** a letter and a number before the name of a mesh say who of its kind has it, [below](#no-two-quite-alike).
 - **Faces:** up to 6,000 triangles for a soldier, 10,000 for a vehicle, 20,000 for a building. What is far away gets fewer by a program when the model is loaded. Few seams and few hard edges help it. `node tools/models/facing.ts NAME` says how many faces each form has, and how much of it is lit otherwise than the full one.
 - **Size:** no larger than the game's in any direction, and the same outline from where one plays, since players tell units and judge distances by it.
+- **Small things of a map,** such as benches, lamps, stalls and graves, are often no objects but props: with several players always, and alone unless all details are on. A model of ours takes their place as well. As the game's they have no shadow there, and only their first form, since nobody can hit them.
 - **No movements, no pattern, no picture of the game's in it.**
 
 Whoever makes one begins with the skeleton of the game's:

@@ -12,6 +12,7 @@ use draw::model::{ModelParts, Words};
 use draw::pose::Pose;
 use draw::scene::{Part, Scene, View, Weather};
 use draw::shadow::Shadows;
+use draw::standing::Standing;
 use draw::store::{Skin, SkinHead};
 use paint::ground::{KINDS, Picture, paint};
 use paint::puff::{self, puff};
@@ -19,9 +20,16 @@ use paint::puff::{self, puff};
 struct Page {
     scene: Scene,
     block: Vec<u32>,
+    standing: Standing,
 }
 
-thread_local! { static PAGE: RefCell<Page> = RefCell::new(Page { scene: Scene::new(), block: Vec::new() }); }
+impl Page {
+    fn new() -> Page {
+        Page { scene: Scene::new(), block: Vec::new(), standing: Standing::default() }
+    }
+}
+
+thread_local! { static PAGE: RefCell<Page> = RefCell::new(Page::new()); }
 
 /// Room for so many words, until the next call of `room`.
 #[unsafe(no_mangle)]
@@ -35,13 +43,13 @@ pub extern "C" fn room(words: usize) -> *mut u32 {
 /// Another game begins, and nothing of the last one is known any more. Its memory is there for this one: a memory of WebAssembly never gets smaller, and one that nobody has any more stays until the browser looks for garbage.
 #[unsafe(no_mangle)]
 pub extern "C" fn begin_anew() {
-    PAGE.with_borrow_mut(|page| *page = Page { scene: Scene::new(), block: Vec::new() });
+    PAGE.with_borrow_mut(|page| *page = Page::new());
 }
 
 /// For tools/laptop.ts: says what of this memory is taken by what.
 #[unsafe(no_mangle)]
 pub extern "C" fn weigh() {
-    PAGE.with_borrow(|Page { scene, block }| {
+    PAGE.with_borrow(|Page { scene, block, .. }| {
         let megabytes = |bytes: usize| bytes as f64 / 1e6;
         println!("the last letter: {:.1} MB", megabytes(block.capacity() * 4));
         for (name, room, size) in scene.weigh() {
@@ -60,7 +68,7 @@ pub extern "C" fn account() -> usize {
 }
 
 fn with<T>(act: impl FnOnce(&mut Scene, &[u32]) -> T) -> T {
-    PAGE.with_borrow_mut(|Page { scene, block }| act(scene, block))
+    PAGE.with_borrow_mut(|Page { scene, block, .. }| act(scene, block))
 }
 
 fn first<T: Plain>(block: &[u32]) -> Option<T> {
@@ -240,7 +248,7 @@ pub extern "C" fn close_world(to: u32) {
 /// The block is a frame of the logic (format.rs).
 #[unsafe(no_mangle)]
 pub extern "C" fn take_frame() -> bool {
-    with(|scene, block| scene.take_frame(block).is_some())
+    PAGE.with_borrow_mut(|Page { scene, block, standing }| scene.take_frame(standing.among(block)).is_some())
 }
 
 /// The block is what burns, smokes and shines in a frame of the logic (effects.rs).
@@ -291,6 +299,12 @@ pub extern "C" fn set_trees() -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn set_own_tree(kind: usize) -> bool {
     with(|scene, block| scene.trees.as_mut().is_some_and(|trees| trees.take_own(kind, block).is_some()))
+}
+
+/// What `Standing::tell` takes
+#[unsafe(no_mangle)]
+pub extern "C" fn set_props() -> bool {
+    PAGE.with_borrow_mut(|Page { block, standing, .. }| standing.tell(block).is_some())
 }
 
 /// The texture with the pictures of all trees, which somebody else keeps

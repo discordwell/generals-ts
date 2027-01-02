@@ -363,6 +363,7 @@ LAIN#endif
   isShrouded = 0u;
 #else
   isShrouded = (now2.w >> 25) & 1u;
+  if ((now2.w >> 24 & 3u) == 2u && row(unit.x, 4u).y >> 31 != 0u) isShrouded = 2u; // `Unit::sun`
 #endif
 
   coordinate = coordinates;
@@ -572,6 +573,7 @@ void main() {
 #endif
   c.rgb = min(c.rgb + glow, 1.);
   vec3 shrouded = isShrouded != 0u ? shroudAt(world) : vec3(1.);
+  if (isShrouded == 2u) shrouded *= shrouded;
   c.rgb *= shrouded;
 #if defined(OURS) && defined(VEILED)
   // The ground gets its shroud behind the bridges, and below the edge of one of ours it would get none.

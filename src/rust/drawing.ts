@@ -23,6 +23,7 @@ interface Exports {
   set_weather(): number
   set_ground(): number
   set_trees(): number
+  set_props(): number
   set_tree_skin(texture: number): void
   set_own_tree(kind: number): number
   set_shadows(way: number): void
@@ -148,7 +149,7 @@ export class Drawing {
     }
   }
   /** One of the functions of rust/drawpage by its name, with what it takes as bytes. */
-  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees' | 'tell_puff' | 'set_relief' | 'add_tracks', number: number, bytes: Uint8Array): void {
+  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees' | 'tell_puff' | 'set_relief' | 'add_tracks' | 'set_props', number: number, bytes: Uint8Array): void {
     this.put(bytes)
     if (name === 'set_trees') this.areTreesNew = true
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)

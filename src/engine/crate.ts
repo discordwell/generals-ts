@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, W3DBridge, W3DModelDraw, Vector3, W3DTreeBuffer } from './all.ts'
+import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, TPropType, W3DBridge, W3DModelDraw, Vector3, W3DPropBuffer, W3DTreeBuffer } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -120,6 +120,14 @@ export interface TreeRows {
   drawSpots(): void
 }
 
+/** Small things of the map that the logic does not know: with several players, and wherever not all details are on, those are benches, lamps, stalls, planters and a hundred more. */
+export interface PropRows {
+  /** Whether the crate draws those of this kind: there is a model of our own for it. */
+  has(type: TPropType): boolean
+  /** Where they stand, as far as something has changed (`m_version`). */
+  tell(props: W3DPropBuffer): void
+}
+
 /** What vehicles press into the ground with "Graphics: Upscaled". The original's tracks are recorded as ever, and the card says which of both it shows. */
 export interface TrackRows {
   /** `whose` vehicle stands at another place, and somebody sees it. `picture`: that of its tread, by its rules. */
@@ -136,6 +144,7 @@ export const Crate = {
   rows: null as Rows | null,
   ground: null as GroundRows | null,
   trees: null as TreeRows | null,
+  props: null as PropRows | null,
   tracks: null as TrackRows | null,
   lender: null as Lender | null,
   /** Whether the crate draws it in this picture. */
