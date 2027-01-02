@@ -136,10 +136,17 @@ impl Weapon {
     pub fn isWithinAttackRange(w: &W, this: Idx<Weapon>, source: Obj, target: Obj) -> bool {
         // Note - only compare contact weapons with structures. If you do the collision check against vehicles, the attacker may get close enough to the vehicle to get crushed before it fires its weapon.  jba.
         // We're close enough to fire off ranged weapons -- but in the case of contact weapons we want to do a more detailed check to see if we're actually colliding with the target.
-        Self::isInRange(w, this, source, distanceSqrToTarget(w, source, target).0)
+        Self::isInRange(w, this, source, Self::distanceSqrForRange(w, this, source, target))
             && (!Self::isContactWeapon(w, this)
                 || !Object::isKindOf(w, target, KindOfType::KINDOF_STRUCTURE)
                 || PartitionManager_doesCollide(w, source, target))
+    }
+    /// Of the two ends of a bridge the second one counts only where the first one is too far, and not where it is too near.
+    fn distanceSqrForRange(w: &W, this: Idx<Weapon>, source: Obj, target: Obj) -> Real {
+        let points = if Object::isKindOf(w, target, KindOfType::KINDOF_BRIDGE) { TerrainLogic_getBridgeAttackPoints(w, target) } else { None };
+        let Some(points) = points else { return getDistanceSquared(w, source, target, ATTACK_RANGE_CALC_TYPE) };
+        let [one, two] = points.map(|pos| getDistanceSquaredToPos(w, source, &pos, ATTACK_RANGE_CALC_TYPE));
+        if one > sqr(Self::getAttackRange(w, this, source)) { two } else { one }
     }
     /// Is it made for somebody like him?
     pub fn isMadeFor(w: &W, this: Idx<Weapon>, victim: Obj) -> bool {

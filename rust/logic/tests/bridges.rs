@@ -13,6 +13,7 @@ use paths::{CELL_CLEAR, CELL_OBSTACLE, Pathfinder};
 use small::{BridgeBehavior, BridgeTowerBehavior};
 use std::sync::Arc;
 use threads::Threads;
+use weapons::WeaponMembers;
 use world::{Class, Order, World};
 
 const FAST: Order = Order::Fast(1);
@@ -67,6 +68,8 @@ fn fieldWith(order: Order, threads: usize, long: i32) -> Field {
     ];
     let gun = WeaponTemplate { m_primaryDamage: 0.001, m_attackRange: RANGE, m_aimDelta: 0.1, ..Default::default() };
     let gun = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"gun"), gun, false);
+    let mortar = WeaponTemplate { m_attackRange: 200.0, m_minimumAttackRange: 60.0, ..Default::default() };
+    rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"mortar"), mortar, false);
     let keeps = || DieModuleData::default();
     let bridge =
         vec![ofBridge, info(BridgeBehavior::NUMBER, datas.add(BridgeBehaviorModuleData::default())), info(damage::KeepObjectDie::NUMBER, datas.add(keeps()))];
@@ -239,6 +242,28 @@ fn it_breaks() {
         (0..1200).for_each(|_| logic::update(&mut f.w));
         assert!(f.w.find::<Object>(f.w.number(stands)).is_none_or(|it| f.w[it].isEffectivelyDead()), "{order:?}: whoever stood there lives");
         assert!(f.w[comes].getPosition().x < 460.0, "{order:?}: over a broken bridge to {:?}", f.w[comes].getPosition())
+    }
+}
+
+/// One shoots at a bridge at one of its two ends, and the second one counts only where the first one is too far. Whoever stands too close to the second one unfolds there and shoots, and goes no nearer to it.
+#[test]
+fn of_the_ends_of_a_bridge_the_second_one_counts_where_the_first_is_too_far() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let bridge = f.bridge;
+        let ends = f.w.ask(|w| TerrainLogic_getBridgeAttackPoints(w, bridge)).unwrap().map(|it| it.x);
+        // Beside the first end, beside the second one, and so far behind it that the first one is out of range
+        let side = (ends[1] - ends[0]).signum();
+        let isInRange = [ends[0], ends[1], ends[1] + side * 90.0].map(|x| {
+            let tank = f.put(x, 500.0);
+            f.w.now_nobody(|w| {
+                let mortar = rules(w).TheWeaponStore.find(rules(w).TheNameKeyGenerator.findKey(b"mortar").unwrap());
+                let mortar = Weapon::new(w, mortar, WeaponSlotType::PRIMARY_WEAPON);
+                let mortar = w.add(mortar, tank);
+                Weapon::isWithinAttackRange(w, mortar, tank, bridge)
+            })
+        });
+        assert_eq!(isInRange, [false, true, true], "{order:?}: {ends:?}")
     }
 }
 
