@@ -78,7 +78,10 @@ fn uneven(fine: f32) -> f32 {
     (0.25 + 5.0 * fine).min(1.0)
 }
 
-/// What flies up from a ground: its colour; how much dust there is, as a part of what sand gives, or None where enhance_snow.rs says it; and how many lumps, as a part of all
+/// The colour of the earth below a meadow
+const BELOW: Vector = [0.52, 0.41, 0.28];
+
+/// What flies up from a ground: its colour; how much dust there is, as a part of what the rules say, or None where enhance_snow.rs says it; and how many lumps, as a part of all
 pub struct Dust {
     pub colour: Vector,
     pub much: Option<f32>,
@@ -455,14 +458,21 @@ impl Own {
     pub fn dust(&self, number: u32) -> Option<Dust> {
         let class = self.class(number)?;
         let (much, lumps, pale, hangs) = match class.kind()? {
-            Kind::Sand | Kind::Dunes => (1.0, 0.8, 0.3, 1.0),
-            Kind::Earth => (0.75, 1.0, 0.2, 0.75),
-            Kind::Gravel => (0.55, 0.6, 0.3, 0.4),
-            Kind::Grass | Kind::Litter => (0.35, 0.6, 0.15, 0.0),
-            Kind::Concrete | Kind::Asphalt => (0.45, 0.25, 0.4, 0.0),
+            Kind::Sand | Kind::Dunes => (1.2, 0.8, 0.3, 1.0),
+            Kind::Earth => (1.0, 1.0, 0.2, 0.75),
+            Kind::Gravel => (0.8, 0.6, 0.3, 0.4),
+            Kind::Grass | Kind::Litter => (0.85, 0.6, 0.15, 0.0),
+            Kind::Concrete | Kind::Asphalt => (0.6, 0.25, 0.4, 0.0),
             Kind::Snow => return Some(Dust { colour: [0.95; 3], much: None, lumps: 0.9, hangs: 0.0 }),
         };
-        Some(Dust { colour: class.middle.map(|k| k + (1.0 - k) * pale), much: Some(much), lumps, hangs })
+        // What flies up from a meadow is the earth below it: green on green nobody would see who comes there.
+        let [r, g, b] = class.middle;
+        let middle = if matches!(class.kind(), Some(Kind::Grass | Kind::Litter)) {
+            [0.3 * r + 0.7 * BELOW[0], 0.3 * g + 0.7 * BELOW[1], 0.3 * b + 0.7 * BELOW[2]]
+        } else {
+            class.middle
+        };
+        Some(Dust { colour: middle.map(|k| k + (1.0 - k) * pale), much: Some(much), lumps, hangs })
     }
 
     /// The page has said of which kinds the tiles of this map are.
