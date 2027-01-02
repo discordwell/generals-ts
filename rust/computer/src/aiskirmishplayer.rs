@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: AISkirmishPlayer.cpp: the opponent of a skirmish. Its base comes out of the build list of its side, turned to where it starts, and scripts of its side say what it builds first.
 
 use crate::*;
-use economy::{BuildAssistant, isPlaceFull};
+use economy::BuildAssistant;
 use enums::BuildAssistant_LocalLegalToBuildOptions as Options;
 use math::basetype::{PI, RTS, sqr};
 use math::wwmath::WWMath;
@@ -74,11 +74,8 @@ impl AISkirmishPlayer {
             if AIPlayer::isRecentlyLost(w, ai, i) || isThere || isOutOfReach(w, player, curPlan) {
                 continue; // or already built.
             }
-            let info = w[player].m_pBuildList[i].clone();
-            if isPlaceFull(w, player, curPlan, &info.m_location) {
-                continue;
-            }
             // Make sure it is safe to build here.
+            let info = w[player].m_pBuildList[i].clone();
             if !AIPlayer::isLocationSafe(w, ai, &info.m_location, curPlan) {
                 continue;
             }

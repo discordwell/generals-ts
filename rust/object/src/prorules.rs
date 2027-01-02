@@ -40,7 +40,6 @@ rules! {
     truce = 60,
     startingMoney = 999,
     units = 2000,
-    placedDefences = 1,
 }
 use ProRule as R;
 

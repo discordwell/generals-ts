@@ -4,9 +4,8 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
   AICommandParms, AICommandType, AIUpdateInterface, AttackNugget, CommandSourceType, DumbProjectileBehavior, enforceProRules, G, hasEnough, isReplacementOutOfReach, KindOfType, MissileAIUpdate, NeutronBlastBehavior, type Object as GameObject, OCLSpecialPower, OpenContain, type Player, Pro, ProductionType, ProductionUpdate, RebuildHoleBehavior,
-  Relationship, ReplaceObjectUpgrade, SpecialPowerType, type ThingTemplate, type UpgradeTemplate, Coord3D, fullPlace, ICoord3D, PolygonTrigger, readLimit, sayLimit, writeLimit,
+  Relationship, ReplaceObjectUpgrade, SpecialPowerType, type ThingTemplate, type UpgradeTemplate,
 } from '../src/engine/all.ts'
-import { nameOfProRules, withPlaces } from '../src/packs/pro.ts'
 
 afterEach(() => enforceProRules('', 0))
 
@@ -130,32 +129,4 @@ test('the rockets of a storm do not fly by an order to attack either, by the rul
     ai.aiDoCommand(new AICommandParms(AICommandType.AICMD_ATTACK_POSITION, CommandSourceType.CMD_FROM_PLAYER))
     assert.equal(shots, 1, `by '${rules}'`)
   }
-})
-
-test('an area of the map limits what each player builds there, if its name says so', () => {
-  for (const name of ['Limit 2 defences: Hilltop', 'Limit 0 buildings: Way up']) assert.equal(writeLimit(readLimit(name)!), name)
-  for (const name of ['Hilltop', 'Limit', 'Limit 2', 'Limit 100 defences', 'Limit -1 defences', 'Limit 2 tanks: Hilltop', 'limit 2 defences']) assert.equal(readLimit(name), null, name)
-  assert.deepEqual(['Limit 2 defences: Hilltop', 'Limit 1 superweapons', 'Limit 0 defences: Way up'].map(name => sayLimit(readLimit(name)!)), ['No more than 2 defences each here (Hilltop)', 'No more than 1 superweapon each here', 'No defences here (Way up)'])
-
-  const area = new PolygonTrigger(4), at = (x: number, y: number): Coord3D => new Coord3D(x, y, 0)
-  area.setTriggerName('Limit 2 defences: Hilltop')
-  for (const [x, y] of [[0, 0], [100, 0], [100, 100], [0, 100]] as const) {
-    const corner = new ICoord3D()
-    Object.assign(corner, { x, y })
-    area.addPoint(corner)
-  }
-  PolygonTrigger.addPolygonTrigger(area)
-  const gun = template({ isKindOf: (kind: number) => kind === KindOfType.KINDOF_FS_BASE_DEFENSE }), standing = (thing: ThingTemplate, x: number): GameObject => quiet({ getTemplate: () => thing, getPosition: () => at(x, 50) })
-  const two = playerWith(standing(gun, 20), standing(gun, 40), standing(hut, 60)), one = playerWith(standing(gun, 20), standing(gun, 140), standing(hut, 60))
-  assert.equal(fullPlace(two, gun, at(50, 50)), null, 'without the rule')
-  enforceProRules('placedDefences', 0)
-  assert.equal(fullPlace(two, gun, at(50, 50))?.place, 'Hilltop')
-  assert.deepEqual([fullPlace(two, gun, at(150, 50)), fullPlace(two, hut, at(50, 50)), fullPlace(one, gun, at(50, 50))], [null, null, null])
-  PolygonTrigger.deleteTriggers()
-})
-test('the limits of a map go beside each set of rules', () => {
-  const usual = 'noSuperweapons,silos1,oneCannon,noAuroras,noDemoBikes,noDemolitions,noNukeMigs'
-  assert.equal(withPlaces(usual, true), `${usual},placedDefences`)
-  assert.equal(withPlaces(withPlaces(usual, true), false), usual)
-  assert.deepEqual([usual, withPlaces(usual, true), 'placedDefences', ''].map(rules => nameOfProRules(rules, false)), ['Usual', 'Usual', '', ''])
 })

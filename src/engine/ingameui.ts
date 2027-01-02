@@ -33,7 +33,7 @@ import {
   WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, ROWS, RTS, partScale, sizeOfPart,
   isPowerForbidden, isNoEnemy,
   type SpecialPowerModuleInterface,
-  truceLeft, whyFull, Large, drawSpoken, forgetSpoken,
+  truceLeft, Large, drawSpoken, forgetSpoken,
   ManyTimers,
 } from './all.ts'
 import { readable } from './manycolours.ts'
@@ -371,8 +371,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_mouseMode: InGameUI_MouseMode = InGameUI_MouseMode.MOUSEMODE_DEFAULT
   m_mouseModeCursor: number = Mouse_MouseCursor.ARROW
   m_mousedOverDrawableID: DrawableID = DrawableID.INVALID_DRAWABLE_ID
-  /** Not in the C++: why what he wants to build may not stand at the pointer (whyFull), or '' */
-  m_whyNotHere = ''
   m_scrollAmt: Coord2D = new Coord2D()
   m_controlBarWindow: GameWindow | null = null
   m_isQuitMenuVisible: boolean = false
@@ -1019,12 +1017,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   }
 
   /** display message to use as to why they can't build here */
-  displayCantBuildMessage(lbc: LegalBuildCode, builder: Object | null = null, build: ThingTemplate | null = null, world: Coord3D | null = null): void {
+  displayCantBuildMessage(lbc: LegalBuildCode): void {
     switch (lbc) {
-      case LegalBuildCode.LBC_PLACE_IS_FULL:
-        this.message('%s', whyFull(builder, build, world))
-        break
-
       case LegalBuildCode.LBC_RESTRICTED_TERRAIN:
         this.message_AsciiString('GUI:CantBuildRestrictedTerrain')
         break
@@ -1678,7 +1672,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     // mode, get out of it before we start a new one
     //
     if (this.m_pendingPlaceType !== null && build !== null) this.placeBuildAvailable(null, null)
-    this.m_whyNotHere = ''
 
     //
     // keep a record of what we are trying to place, if we are already trying to
@@ -3213,14 +3206,11 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
         )
         if (lbc !== LegalBuildCode.LBC_OK) firstIcon.colorTint(illegalBuildColor)
         else firstIcon.colorTint(null)
-        this.m_whyNotHere = lbc === LegalBuildCode.LBC_PLACE_IS_FULL ? whyFull(builderObject, this.m_pendingPlaceType, world) : ''
 
         // Add the bibs around the structure.
         if (lbc !== LegalBuildCode.LBC_OK) G.TheTerrainVisual!.addFactionBibDrawable(firstIcon, true)
         else G.TheTerrainVisual!.removeFactionBibDrawable(firstIcon)
       }
-      // Not in the C++. The windows take away what stands at the pointer with each look at the mouse.
-      if (this.m_whyNotHere !== '') G.TheMouse!.setCursorTooltip(this.m_whyNotHere, 0)
 
       //
       // we have additional place icons when we're placing down a line of walls or other

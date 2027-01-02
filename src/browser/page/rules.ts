@@ -3,7 +3,7 @@
 
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../../engine/large.ts'
 import { PRO_RULES, type ProRule, readProRules, RULES_OF_GENERALS, writeProRules } from '../../engine/prorules.ts'
-import { proSetsOf, withPlaces } from '../../packs/pro.ts'
+import { proSetsOf } from '../../packs/pro.ts'
 import { hasReach, REACHES, USUAL_REACH } from '../../engine/reach.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
@@ -23,8 +23,6 @@ export interface RulesNow {
   /** In a room: whether they stay as they are for all its games. */
   isFixed: boolean | null
   isGenerals: boolean
-  /** What the places of its map limit, if this game can have that: docs/maps.md */
-  limits: string[]
 }
 
 const LOCK = '<svg viewBox="0 0 12 15"><path d="M2.75 8V4a3.25 3.25 0 0 1 6.5 0v4" fill="none" stroke="currentcolor" stroke-width="1.5"/><rect y="7" width="12" height="8" rx="1.5"/></svg>'
@@ -32,7 +30,7 @@ const LOCK = '<svg viewBox="0 0 12 15"><path d="M2.75 8V4a3.25 3.25 0 0 1 6.5 0v
 const NAMES: Record<ProRule, string> = {
   noSuperweapons: 'No superweapons', silos: 'Silo for upgrades', oneCannon: 'One cannon, Superweapon Gen.', noAuroras: 'No Auroras', noDemoBikes: 'No Terrorists on cycles', noDemolitions: 'No Demolitions upgrade',
   noNukeMigs: 'No nuclear MiGs', noNeutron: 'No neutron weapons', noStealthComanches: 'No stealth Comanches', carpetBombing: 'Air Force carpet bombs', noAircraft: 'No aircraft', truce: 'Truce', startingMoney: 'Starting money',
-  combatChinooks: 'Combat Chinooks', humvees: 'Humvees', battleBuses: 'Battle Buses', nukeCannons: 'Nuke Cannons', hackers: 'Hackers', blackMarkets: 'Black Markets', dropZones: 'Supply Drop Zones', units: 'Soldiers, vehicles, aircraft', placedDefences: 'Limits of this map',
+  combatChinooks: 'Combat Chinooks', humvees: 'Humvees', battleBuses: 'Battle Buses', nukeCannons: 'Nuke Cannons', hackers: 'Hackers', blackMarkets: 'Black Markets', dropZones: 'Supply Drop Zones', units: 'Soldiers, vehicles, aircraft',
 }
 /** Of the rules with a number: what each choice says. The first one is that there is no such rule. */
 const atMost: [number, string][] = [[0, 'Any'], ...[1, 2, 3, 4, 5, 6, 8, 10, 15, 20].map((n): [number, string] => [n, `${n} at most`])]
@@ -49,10 +47,8 @@ const OF_ONE_CHINA: [number, string][] = [[0, 'Nobody'], [1, 'China']]
 /** Of the choice: what is no text of pro rules. The set that is in force, one of his own by its place, and the dialog for another one */
 const THIS = '?', OWN = '?own ', WRITE = '?write'
 
-const hasPlaces = (proRules: string): boolean => readProRules(proRules)!.placedDefences === 1
-
 /** The dialog with each rule by itself. */
-function openRules({ proRules, isGenerals, limits }: RulesNow, canChange: boolean, choose: (proRules: string) => void): HTMLDialogElement {
+function openRules({ proRules, isGenerals }: RulesNow, canChange: boolean, choose: (proRules: string) => void): HTMLDialogElement {
   const rules = readProRules(proRules)!
   const dialog = document.createElement('dialog')
   dialog.className = 'rules'
@@ -67,7 +63,6 @@ function openRules({ proRules, isGenerals, limits }: RulesNow, canChange: boolea
   }
   for (const rule of Object.keys(NAMES) as ProRule[]) {
     if (isGenerals ? !RULES_OF_GENERALS.has(rule) : rule === 'startingMoney') continue // Zero Hour's own menu has it.
-    if (rule === 'placedDefences' && limits.length === 0) continue
     let control: HTMLInputElement | HTMLSelectElement
     if (PRO_RULES[rule] === 1) {
       control = document.createElement('input')
@@ -89,7 +84,6 @@ function openRules({ proRules, isGenerals, limits }: RulesNow, canChange: boolea
     const row = document.createElement('label')
     row.className = 'setting'
     row.append(NAMES[rule], control)
-    if (rule === 'placedDefences') row.title = limits.join('\n')
     rows.append(row)
   }
   show()
@@ -198,8 +192,7 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
   })
   let shown = ''
   const show = (): void => {
-    const isLimited = hasPlaces(now!.proRules)
-    const known = new Map([...proSetsOf(now!.isGenerals)].map(([text, name]) => [withPlaces(text, isLimited), name]))
+    const known = proSetsOf(now!.isGenerals)
     if (!known.has(now!.proRules)) known.set(now!.proRules, 'Own')
     own = canChange() ? ownSets() : []
     const { set } = now!
@@ -217,15 +210,12 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
       if (!canChange()) open()
     }
     shown = set?.sign ?? ''
-    say('pro rules', set ? set.name : withPlaces(now!.proRules, false) === '' ? '' : `Pro rules ${known.get(now!.proRules)}`)
-    say('limits', isLimited ? 'Limits of this map' : '')
+    say('pro rules', set ? set.name : now!.proRules === '' ? '' : `Pro rules ${known.get(now!.proRules)}`)
   }
   link.on<RulesNow | null>('rules', said => {
     // Somebody else has the choice now, or the game has begun.
     if (dialog?.open && (said === null || said.isMine !== now?.isMine || said.isFixed !== now.isFixed || (!said.isMine && said.proRules !== now.proRules))) dialog.close()
     now = said
-    // Without such places the game says nothing of them.
-    if (canChange() && now!.limits.length === 0 && hasPlaces(now!.proRules)) return send(withPlaces(now!.proRules, false))
     told.onChange()
     way.hidden = set.hidden = now === null
     if (now === null) what.hidden = true

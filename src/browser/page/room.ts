@@ -1,6 +1,6 @@
 // What the page has to do with a room at the relay: its link, and who this player is there. The room itself is the engine's (src/engine/room.ts), and its line runs in the worker.
 
-import { proSetsOf, withPlaces } from '../../packs/pro.ts'
+import { proSetsOf } from '../../packs/pro.ts'
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, USUAL_SLOTS, usualWaiting, type Waiting } from '../../net/protocol.ts'
 import { type Runner, standsByWords } from '../../net/runs.ts'
 import { codeIn } from '../../net/words.ts'
@@ -480,8 +480,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   const tournament = document.createElement('label')
   tournament.append(cup, 'Tournament')
   cup.addEventListener('change', () => {
-    const { proRules, limits } = rules.now!
-    rules.choose(cup.checked ? withPlaces(withPlaces(proRules, false) || usualProRules(isGenerals), limits.length > 0) : '')
+    rules.choose(cup.checked ? rules.now!.proRules || usualProRules(isGenerals) : '')
     link.send('wait', cup.checked ? TOURNAMENT : null)
     link.send('watch', cup.checked ? LATE : 0)
     canvas.focus()
@@ -588,14 +587,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     say('waiting', now.isCrew ? '' : cup.checked ? 'Tournament' : now.wait === null || isSameWaiting(now.wait, usualWaiting(now.players)) ? '' : `Wait ${spanOf(now.wait.each)}, then ${THEN_WORDS[now.wait.then]}`)
     say('watching', cup.checked || now.wait === null || now.watch === 0 ? '' : `Watching ${watch.selectedOptions[0]!.text}`)
   }
-  /** Whether the map that was chosen before limits anything */
-  let wasLimited: boolean | null = null
-  rules.onChange = () => {
-    showTournament()
-    const isLimited = rules.now === null ? null : rules.now.limits.length > 0
-    if (isLimited && wasLimited === false && cup.checked && rules.canChange) rules.choose(withPlaces(rules.now!.proRules, true))
-    wasLimited = isLimited
-  }
+  rules.onChange = showTournament
   link.on<InRoom>('room', async said => {
     const { code } = now
     slow.hidden = !said.isSlow

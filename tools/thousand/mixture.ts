@@ -114,8 +114,7 @@ export function awayMatchOf(night: string, number: number): Match {
   return { ...match, number, away, isTypeScript: false, set: null, players: match.players.map((player, i) => (i === away ? { ...player, place, chips: '', threads: place === 'node' || place === 'page' ? 4 : 1, isCalled: place !== 'node' && place !== 'page' } : player)) }
 }
 function proRules(dice: Dice): string {
-  // Their maps have no places with limits, and not all of them play in Rust.
-  const names = (Object.keys(PRO_RULES) as ProRule[]).filter(name => name !== 'truce' && name !== 'placedDefences')
+  const names = (Object.keys(PRO_RULES) as ProRule[]).filter(name => name !== 'truce')
   return writeProRules(Object.fromEntries(dice.some(names, dice.one([1, 2, 4])).map(name => [name, PRO_RULES[name] === 1 ? 1 : 1 + dice.below(Math.min(PRO_RULES[name], 20))])))
 }
 

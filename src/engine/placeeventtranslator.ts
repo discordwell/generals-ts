@@ -176,7 +176,7 @@ export class PlaceEventTranslator extends GameMessageTranslator {
           } // location legal to build at
           else {
             // can't place, display why
-            TheInGameUI.displayCantBuildMessage(lbc, builderObj, build, world)
+            TheInGameUI.displayCantBuildMessage(lbc)
 
             //Cannot build here -- play the voice sound from the dozer
             const sound = builderObj!.getTemplate()!.getPerUnitSound('VoiceNoBuild').clone()

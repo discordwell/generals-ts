@@ -6,7 +6,7 @@ import {
   Clock, Comfort, D3D8, Elsewhere, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MAX_SLOTS, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   GadgetGameMessage, GadgetStaticTextGetText, GadgetStaticTextSetText, type GameWindow, NAMEKEY, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
-  StartPressed, lookAtPlayer, type Spare, timeOfFrame, signOf, PlayedBy, limitsOfMap, sayLimit,
+  StartPressed, lookAtPlayer, type Spare, timeOfFrame, signOf, PlayedBy
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
@@ -790,8 +790,6 @@ function setOf(list: string): SetNow | null {
   }
   return looked.set
 }
-/** Only the engine in Rust keeps the limits of a map's places. */
-const canLimit = (): boolean => !RTS.GENERALS && (G.TheLAN?.isHosted() === true || PlayedBy.engine !== '' && !(G.TheLAN && PlayedBy.leavesRooms && !G.TheLAN.isMany()))
 function showRules(): void {
   const menu = G.TheShell!.isShellActive() ? G.TheShell!.top()?.m_update : null
   const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate && !G.TheLAN?.isCrew() ? G.TheLAN?.GetMyGame() : null // A mission has its own.
@@ -799,7 +797,7 @@ function showRules(): void {
   if (game) chooseMap(game.getMap(), G.TheLAN?.isMany() ? null : game)
   packs.look(game ?? null)
   story.look()
-  const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS, limits: canLimit() ? limitsOfMap(game.getMap()).map(sayLimit) : [] } : null
+  const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now
   titleMenu(menu === LanGameOptionsMenuUpdate ? 'LanGameOptionsMenu' : 'SkirmishGameOptionsMenu', game ? readChanges(game.getBalance()) : null)

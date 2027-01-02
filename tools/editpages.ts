@@ -76,11 +76,6 @@ try {
   const after = await said()
   assert.equal(after.areas, before.areas + 1, 'one area more')
   assert.equal(after.links, before.links + 2, 'two ways more')
-  // At most one defence for each player there
-  await page.locator('.edit .right .field', { hasText: 'Limit' }).locator('select').selectOption('defences')
-  await page.locator('.edit .right .field', { hasText: 'At most' }).locator('input').fill('1')
-  await page.keyboard.press('Tab')
-  await page.waitForFunction(() => [...editor.doc.map.areas.values()].some(({ name }) => /^Limit 1 defences: ./.test(name)), null, { timeout: 5000 })
   await shot('6-way-and-area')
 
   // The ground: a hill, a hole, paint with what is there and with something new

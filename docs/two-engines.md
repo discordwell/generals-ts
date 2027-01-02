@@ -32,7 +32,6 @@ Each page tells its room what it has: the number of its rules in TypeScript, whi
 
 - **All who play have the same engine in Rust:** it plays.
 - **Somebody has it not:** the whole room plays the one in TypeScript, and everybody reads so before the game, with his name. So nobody is left out for his browser.
-- **The pro rule `placedDefences` is on** ([pro-rules.md](pro-rules.md)), or more than eight play: only the engine in Rust has that. Whoever has it not, with the limits of a map also whoever comes with Safari, cannot play there. Everybody reads so with his name, and the host starts without him or switches the limits off. With Anti-maphack he can.
 - **Somebody only watches and has it not:** he cannot see the games of this room, and everybody reads that. The others play on as they are.
 - **With Anti-maphack** a machine plays for all ([hosted.md](hosted.md)), and the pages only show: whoever has the older engine plays like the others.
 - **Two builds of the engine in Rust:** one of them has an old page open. The game does not start until he has loaded it again.

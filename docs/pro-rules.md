@@ -62,7 +62,6 @@ A general is the side of the player, not of the builder: `AmericaSuperWeaponGene
 | `noAircraft` | Nobody builds aircraft. Those that a power sends come all the same | yes |
 | `truce` 1 to 60 | So many minutes players who are no allies cannot harm each other | yes |
 | `units` 1 to 2000 | A player who has as many soldiers, vehicles and aircraft builds no more. Who builds and who gathers does not count and can always be made, nor do drones and the people of a mob. For a host who knows that his machine, or those of his guests, bear no more | yes |
-| `placedDefences` | Places of the map say how many defences each player may build there. Only the engine in Rust keeps it: see below | |
 | `startingMoney` 1 to 999 | Everybody begins with so many thousands, whatever the game or its rules say. Zero Hour has a choice of its own in its menu, so the page offers this one in the first game only | yes |
 
 **Building.** `Player.canBuild` says no to what is forbidden, before it asks anything else, and `Player.canBuildMoreOfType` to one thing too many. So neither a factory nor a builder takes the order, wherever he has it from: a stolen builder
@@ -73,12 +72,6 @@ A plane that would bring nothing else does not come (`DeliverPayloadNugget`), as
 A hole counts as the building that rises from it again, until that one has been begun: from then on the building counts and the hole does not. So nobody has one more by building beside his hole. A fake building does not count, but one that is being
 made real does, from the order on (`replacementOf`, an upgrade with `ReplaceObjectUpgrade`), and when he has enough that upgrade cannot be ordered (`Object.canProduceUpgrade`).
 It is asked when something is ordered and not later. So a capture can make it more than allowed, as with the original's own limits, and a hole gives back what stood there. The one silo and the one cannon are counted in the same way, whichever general's they are.
-
-**Places of the map** (`placedDefences`). An area whose name is `Limit 2 defences: Hilltop` lets each player build two defences there, and one with 0 none. What stands behind the colon is its name for people. In place of `defences` (all that the game's files call a base defence: guns, bunkers, tunnels, towers; `KINDOF_FS_BASE_DEFENSE`) it can say `superweapons` (`KINDOF_FS_SUPERWEAPON`) or `buildings` (`KINDOF_STRUCTURE`).
-The number is 0 to 99. Where places lie over each other each of them holds. An area with any other name means nothing here, and [maps.md](maps.md) says how to make one.
-Where the middle of a building is, there it stands. It counts for whoever owns it, under construction, captured or as a hole, and not for his allies. A hole gives back what stood there. What a power sends, such as a sneak attack, is not built and comes all the same, but counts once it stands.
-`BuildAssistant.isLocationLegalToBuild` says `LBC_PLACE_IS_FULL`, behind its question whether he sees the place and before all others, and `buildObjectNow` builds nothing there, whoever orders it: a person, a script or a computer. A computer leaves such a building out of the list of its base, and for what it builds elsewhere it looks for another place.
-Only the engine in Rust has this rule. So a room with it is not open to a page without that engine, and a page that plays in TypeScript does not offer it. On a map without such places the page takes the rule out of the settings, so a game there is the same byte for byte as without it.
 
 **Firing a superweapon** (`isPowerForbidden`). A power of a superweapon that its owner may not fire is never ready: `isReady` is false, `getPercentReady` 0 and `getReadyFrame` 0xffffffff. All else follows from it: orders, scripts and computer
 players find it not ready, the silo keeps its door shut. The functions that carry out a power refuse as well. This asks for the owner of the moment, so it is the same for a building that was captured, that the map has put there, or
@@ -104,8 +97,6 @@ Who is on the way to capture a neutral building, or at it, gives up when somebod
 A button for something that is forbidden is not there (`ControlBar.getCommandAvailability`), and its place stays empty. A button for something of which he has enough is grey, as in the original, also the one that makes a fake building real. A superweapon that cannot be fired has no countdown on
 anybody's screen, no place among the shortcuts, and is not announced. The voice speaks of an enemy's superweapon as an enemy's during the truce too. The truce has a clock where the timers of a mission stand.
 
-Where the map lets him build no more the building at his pointer is red, and beside it stands why: "No more than 2 defences each here (Hilltop)". A click there says the same. The page works that out by the twins (`fullPlace` in `src/engine/forbidden.ts`), since all that is his has one.
-
 In the menu of a skirmish and in a room the page has a choice of rule sets under "More" beside the game's window, and behind it a dialog with each rule (`src/browser/page/rules.ts`). A set that is chosen stands beside "More". Who is not the host sees the same and cannot change it.
 The ready ones are files in `rules/`, as anybody can write one ([balance.md](balance.md)). What they say of pro rules becomes the text above, so recordings know them by the same names as ever.
 
@@ -114,8 +105,6 @@ The ready ones are files in `rules/`, as anybody can write one ([balance.md](bal
 | Usual | `noSuperweapons,silos1,oneCannon,noAuroras,noDemoBikes,noDemolitions,noNukeMigs` |
 | Free for all | Usual, and `noStealthComanches,combatChinooks2,carpetBombing3` |
 | Teams | Free for all without `oneCannon` and `noDemolitions` |
-
-`placedDefences` belongs to none of them. It stands in the dialog as "Limits of this map" where the map has any, goes beside each set, and "Tournament" in a room ([hosting.md](hosting.md)) switches it on with every map that has such places.
 
 ## Computer players
 
@@ -139,7 +128,7 @@ With `--warden <text>` in place of `--pro` the same people play without the rule
 
 ## In the Rust engine
 
-All of it is there, word for word, and one rule that only this engine has, `placedDefences`: what a thing is, who may have it, what he may fire, and the truce in `rust/object/src/prorules.rs`, and how many he has in `rust/economy/src/countforbidden.rs`. Each rule is asked inside the function that does the deed, so it makes no difference who gives the order or how it comes:
+All of it is there, word for word: what a thing is, who may have it, what he may fire, and the truce in `rust/object/src/prorules.rs`, and how many he has in `rust/economy/src/countforbidden.rs`. Each rule is asked inside the function that does the deed, so it makes no difference who gives the order or how it comes:
 with the mouse, by a shortcut, from a script, from a computer player, or written by hand.
 
 A game begins in `start::startNewGame` with the rules that its settings name (`P<text>:`), the same way on the page, in a room, as a native program, and on a machine that plays the match for all ([hosted.md](hosted.md)). What a page hands over in the middle, a loaded game for instance, has them in the block `CHUNK_ProRules`.
@@ -155,7 +144,6 @@ A game that names a rule or a number that this program does not know does not be
 | `noDemoBikes` | `RiderChangeContain` | `nobody_rides_with_a_bomb` |
 | `carpetBombing` | `Player::isCapableOfPurchasingScience` | `nobody_buys_a_forbidden_upgrade_or_an_early_science` |
 | `truce` | `PlayerList::getRelationship`, `Team::getRelationship`, `WeaponSet`, `Object::attemptDamage`, `ActionManager`, `SpecialAbilityUpdate`, `OpenContain`, `EMPUpdate`, `NeutronBlastBehavior`, both kinds of projectiles | `nobody_is_harmed_in_a_truce`, `nobody_is_killed_or_visited_in_a_truce`, `a_truce_ends` |
-| `placedDefences` | `BuildAssistant::isLocationLegalToBuild`, `BuildAssistant::buildObjectNow`, by `isPlaceFull` in `rust/economy/src/countforbidden.rs` | `a_place_is_full` |
 | `startingMoney` | `startNewGame` | `what_a_room_has_agreed_on_holds` |
 
 The tests are in `rust/cheater/tests`, the last one in `rust/start/tests/everybody.rs`. That one also has everything else that the windows of a room agree on, for 2, 8 and 64 who play: money, the limit for superweapons, teams, and places. Most of them give their order by hand, by the original's rules and by Optimized, with 30 and 60 steps a second.
@@ -167,7 +155,5 @@ Of sixty-four, 48 of them computers of every kind, 277 superweapons fired in the
 
 In a room `node tools/netrobot.ts FOLDER --rust 1,2 --pro RULES --cheat 1:20+40` has robots play by rules while one of them sends what nobody can send: 2,999 frames by Original and as many by Optimized, with a truce and every limit, and all three machines had the same state in each of them. On the page
 `node tools/thin.ts FOLDER --only rules --pro RULES` looks at the buttons, clicks them, and sends the same orders past them.
-
-The places of a map: `node tools/limits.ts FOLDER` has two pages in a room on Ring of Rivers. "Tournament" switches the rule on, a page without the engine in Rust is kept out, one of the two builds his two guns on the hill and tries a third, with the mouse and by an order that no page sends. Both machines have two then, no sums part, and the recordings of both come to the same again. In two games of eight computers, hard and Brutal, with a limit of three over all the ground of that map nobody had a fourth within twelve minutes, where without the rule seven of the sixteen had 12 to 17. Nobody stood still. One of the sixteen fell, and together they earned 1.32 million where it was 1.43 without the rule: two games say no more than that.
 
 Computers do not stand still: eight of them, medium and hard, built 97 to 117 units each in fifteen minutes with each of the ready sets and with nearly all rules at once (ten games, `rust/x run melee ... pro=RULES`), and 72 without rules, where superweapons fell on them.
