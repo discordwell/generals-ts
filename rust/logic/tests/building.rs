@@ -97,7 +97,9 @@ fn baseWhere(order: Order, known: bool) -> Base {
     ];
     let dozer = thing("dozer", &[K::KINDOF_VEHICLE, K::KINDOF_DOZER], 300, 5.0, modules, nothing, &|_| {});
     let structure = [K::KINDOF_STRUCTURE, K::KINDOF_IMMOBILE, K::KINDOF_MP_COUNT_FOR_VICTORY];
-    let plant = thing("plant", &structure, 1200, 10.0, vec![info(ActiveBody::NUMBER, datas.add(body(500.0)))], nothing, &|it| {
+    // Vehicles are repaired there too.
+    let pad = [K::KINDOF_STRUCTURE, K::KINDOF_IMMOBILE, K::KINDOF_MP_COUNT_FOR_VICTORY, K::KINDOF_REPAIR_PAD];
+    let plant = thing("plant", &pad, 1200, 10.0, vec![info(ActiveBody::NUMBER, datas.add(body(500.0)))], nothing, &|it| {
         (it.m_energyProduction, it.m_geometryInfo) = (5, box_.clone())
     });
     let modules = vec![
@@ -594,6 +596,28 @@ fn a_dozer_repairs() {
         b.until(3, |b| !b.isAtWork(dozer));
         b.w[body].m_currentHealth = 490.0;
         b.until(20 * SECOND, |b| b.health(plant) == 500.0);
+    }
+}
+
+/// He builds, and something waits for his repair. Told to be repaired himself he breaks both off, as in the original: that is two orders, and between them he has taken up the other one.
+#[test]
+fn a_dozer_that_is_sent_to_be_repaired_drops_all_his_work() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let (broken, pad) = (b.have(b.plant, 200.0, 0.0), b.have(b.plant, 0.0, 200.0));
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        for it in [broken, dozer] {
+            let body = b.w.down::<_, ActiveBody>(b.w[it].m_body.unwrap()).unwrap();
+            b.w[body].m_currentHealth = 50.0
+        }
+        b.steps(1);
+        b.w.now(dozer, |w| AIGroup_groupRepair(w, &[dozer], broken, CommandSourceType::CMD_FROM_PLAYER));
+        b.steps(1);
+        let site = b.build(dozer, b.barracks, -100.0, 0.0).unwrap();
+        b.until(20 * SECOND, |b| b.w[site].m_constructionPercent > 5.0);
+        b.w.now(dozer, |w| AIGroup_groupGetRepaired(w, &[dozer], pad, CommandSourceType::CMD_FROM_PLAYER));
+        b.steps(3);
+        assert!(!b.isAtWork(dozer), "{order:?}")
     }
 }
 

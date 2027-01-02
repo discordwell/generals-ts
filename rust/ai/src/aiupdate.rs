@@ -1447,13 +1447,14 @@ impl AIUpdateInterface {
             C::AICMD_ENTER => Self::privateEnter(w, this, obj, source),
             // sanity, if we can't get healed or repaired from here get outta here
             C::AICMD_GET_HEALED => {
-                if obj.is_some_and(|at| ActionManager_canGetHealedAt(w, w.me().idx(), at, source)) {
-                    Self::privateEnter(w, this, obj, source)
+                if let Some(at) = obj.filter(|at| ActionManager_canGetHealedAt(w, w.me().idx(), *at, source)) {
+                    Self::aiEnter(w, this, at, source)
                 }
             }
             C::AICMD_GET_REPAIRED => {
-                if obj.is_some_and(|at| ActionManager_canGetRepairedAt(w, w.me().idx(), at, source)) {
-                    Self::privateToObject(w, this, obj, source, AIStateType::AI_DOCK)
+                if let Some(at) = obj.filter(|at| ActionManager_canGetRepairedAt(w, w.me().idx(), *at, source)) {
+                    // An order of its own, as in the original: a dozer has broken off what he was at, has taken up the next thing at once, and breaks that off too.
+                    Self::aiDock(w, this, at, source)
                 }
             }
             C::AICMD_EXIT => Self::privateExit(w, this, obj, source, AIStateType::AI_EXIT),
@@ -1579,6 +1580,9 @@ impl AIUpdateInterface {
     }
     pub fn aiEnter(w: &mut W, this: Ai, obj: Obj, source: CommandSourceType) {
         AIInterface::aiDoCommand(w, this, &AICommandParms { m_obj: Some(obj), ..AICommandParms::new(AICommandType::AICMD_ENTER, source) })
+    }
+    pub fn aiDock(w: &mut W, this: Ai, obj: Obj, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_obj: Some(obj), ..AICommandParms::new(AICommandType::AICMD_DOCK, source) })
     }
     /// Out of what he is in, or out of this one
     pub fn aiExit(w: &mut W, this: Ai, objectToExit: Option<Obj>, source: CommandSourceType) {

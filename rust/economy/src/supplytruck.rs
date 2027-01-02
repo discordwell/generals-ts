@@ -197,9 +197,7 @@ pub fn remember<T: Truck>(w: &mut W, this: Mine<T>, parms: &AICommandParms) {
         (AICommandType::AICMD_IDLE, _) => *w[this].load().isToldToStop = true,
         // There is not a separate Warehouse and Center memory by Design: we lack a UI way to click Warehouse and drag to center to set up a specific path.
         // To a repair depot he is sent as to a dock too, and remembers it.
-        (cmd @ (AICommandType::AICMD_DOCK | AICommandType::AICMD_GET_REPAIRED), Some(dock))
-            if cmd == AICommandType::AICMD_DOCK || ActionManager_canGetRepairedAt(w, w.me().idx(), dock, parms.m_cmdSource) =>
-        {
+        (AICommandType::AICMD_DOCK, Some(dock)) => {
             let dock = w.getID(dock);
             *w[this].load().preferredDock = dock
         }
