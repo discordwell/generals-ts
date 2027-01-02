@@ -362,11 +362,12 @@ impl Watch {
             let (number, seconds) = (self.number(*player), door.seconds);
             let of = |part: f32, all: f32| if all > 0.0 { 100.0 * part / all } else { 0.0 };
             println!(
-                "DOOR {number} for {seconds:.0} s: {:.0} of others at its houses, of 100 {:.0} shoot; {:.0} of its own at hand, of 100 {:.0} shoot",
+                "DOOR {number} for {seconds:.0} s: {:.0} of others at its houses, of 100 {:.0} shoot; {:.0} of its own at hand, of 100 {:.0} shoot; in {:.0} of 100 seconds a gun of its own reaches one",
                 door.others / seconds,
                 of(door.othersShot, door.others),
                 door.own / seconds,
-                of(door.ownShot, door.own)
+                of(door.ownShot, door.own),
+                of(door.guarded, seconds)
             )
         }
         for fight in self.losses.iter().flat_map(|losses| losses.count.fights.all()).filter(|fight| fight.size() >= A_FIGHT) {

@@ -123,7 +123,21 @@ fn rangeOf(w: &W, obj: Obj) -> f32 {
     let weapons = [WeaponSlotType::PRIMARY_WEAPON, WeaponSlotType::SECONDARY_WEAPON, WeaponSlotType::TERTIARY_WEAPON].into_iter();
     let ranges =
         weapons.filter_map(|slot| w[obj].m_weaponSet.getWeaponInWeaponSlot(slot)).map(|weapon| rules(w).TheWeaponStore[w[weapon].m_template].m_attackRange);
-    ranges.fold(0.0, |most: f32, it| if it > most { it } else { most })
+    let own = ranges.fold(0.0, |most: f32, it| if it > most { it } else { most });
+    if own > 0.0 || !Object::isKindOf(w, obj, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
+        return own;
+    }
+    // A site that shoots by the men who stand on it
+    let men = Object::getTemplate(w, obj).m_behaviorModuleInfo.iter().find_map(|module| rules(w).moduleDatas.find::<SpawnBehaviorModuleData>(module.data));
+    let man = men.and_then(|men| rules(w).TheThingFactory.find(rules(w).TheNameKeyGenerator.findKey(men.m_spawnTemplateNameData.first()?)?).into());
+    let weapons = man
+        .filter(|man: &ThingTemplateRef| man.is_some())
+        .into_iter()
+        .flat_map(|man| rules(w).thing(man).m_weaponTemplateSets.iter().flat_map(|set| set.m_template));
+    weapons
+        .filter(|weapon| weapon.is_some())
+        .map(|weapon| rules(w).TheWeaponStore[weapon].m_attackRange)
+        .fold(0.0, |most: f32, it| if it > most { it } else { most })
 }
 /// None: what costs nobody anything, as shells, mines, and those who belong to a building or a mob
 fn kindOf(w: &W, obj: Obj) -> Option<Kind> {

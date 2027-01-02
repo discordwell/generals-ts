@@ -61,6 +61,8 @@ pub struct Door {
     pub othersShot: f32,
     pub own: f32,
     pub ownShot: f32,
+    /// Seconds in which a gun of his, or who sits in a house, reached one of them
+    pub guarded: f32,
 }
 #[derive(Default)]
 pub struct Fights {
@@ -112,7 +114,9 @@ impl Fights {
             door.others += sum(&others, |_| true);
             door.othersShot += sum(&others, |it| it.shoots);
             door.own += sum(&own, |_| true);
-            door.ownShot += sum(&own, |it| it.shoots)
+            door.ownShot += sum(&own, |it| it.shoots);
+            let mut guns = now.values().filter(|it| it.owner == owner && it.kind == Kind::Gun);
+            door.guarded += if guns.any(|gun| others.iter().any(|other| isNear(gun.x, gun.y, other.x, other.y, gun.range))) { 1.0 } else { 0.0 }
         }
     }
     /// Also those that go on

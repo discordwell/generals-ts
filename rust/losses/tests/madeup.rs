@@ -173,7 +173,7 @@ fn a_fight_says_who_was_there_and_who_came() {
     assert_eq!((home.there, home.came, home.lost, home.took, home.isHome), (1000.0, 100.0, 0.0, 1000.0, true));
 }
 
-/// Two tanks at a house and eight men of its owner around it, of whom two shoot, and two more too far away
+/// Two tanks at a house and eight men of its owner around it, of whom two shoot, two more too far away, and a gun that reaches the tanks at the end
 #[test]
 fn while_somebody_stands_at_a_house_it_counts_who_shoots() {
     let mut count = Count::default();
@@ -182,9 +182,11 @@ fn while_somebody_stands_at_a_house_it_counts_who_shoots() {
         let house = [stand(0, 0, Kind::Building, 0.0, 1000.0, false)];
         let tanks = (1..3).map(|id| stand(id, 1, Kind::Soldier, if second < 5 { 2000.0 } else { 300.0 }, 800.0, id == 1));
         let men = (3..13).map(|id| stand(id, 0, Kind::Soldier, if id < 11 { 700.0 } else { -900.0 }, 100.0, id < 5));
-        count.second(second as f32, &[], house.into_iter().chain(tanks).chain(men))
+        // It reaches 150.
+        let gun = [stand(20, 0, Kind::Gun, if second < 8 { 500.0 } else { 440.0 }, 900.0, false)];
+        count.second(second as f32, &[], house.into_iter().chain(tanks).chain(men).chain(gun))
     }
     let door = count.fights.doors[&0];
-    assert_eq!((door.seconds, door.others, door.othersShot, door.own, door.ownShot), (5.0, 8000.0, 4000.0, 4000.0, 1000.0));
+    assert_eq!((door.seconds, door.others, door.othersShot, door.own, door.ownShot, door.guarded), (5.0, 8000.0, 4000.0, 4000.0, 1000.0, 2.0));
     assert!(!count.fights.doors.contains_key(&1))
 }
