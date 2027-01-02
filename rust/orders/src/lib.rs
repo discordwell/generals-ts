@@ -448,13 +448,17 @@ fn carryOut(w: &mut World, msg: &Message, isBesideComputer: bool) {
         | Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => specialPower(w, msg, group),
 
         Type::MSG_SELF_DESTRUCT => w.now_nobody(|w| {
-            // In a mission that several play with an army each what he leaves goes to another one of them.
+            let isForAllies = msg.getArgument(0).boolean();
             let party = scripts::engine(w).m_party.clone();
-            let heir = party.iter().copied().find(|it| *it != player && party.contains(&player) && msg.getArgument(0).boolean());
-            if let Some(heir) = heir {
-                Player_transferAssetsFromThat(w, heir, player)
+            if !isForAllies || !party.contains(&player) {
+                return Player_selfDestruct(w, player, isForAllies);
             }
-            Player_selfDestruct(w, player, heir.is_none() && msg.getArgument(0).boolean())
+            // In a mission that several play with an army each it goes to the first of them who has his still. Where there is none it stands, for whoever comes back.
+            let hasHis = |it: &u8| !w[w.the::<PlayerList>().getNthPlayer(*it)].isPlayerDead();
+            if let Some(heir) = party.into_iter().find(|it| *it != player && hasHis(it)) {
+                scripts::leaveTo(w, heir, player);
+                Player_selfDestruct(w, player, false)
+            }
         }),
         // Somebody has gone, and is back: what the relay writes into a frame.
         scripts::MSG_TAKE_OVER | scripts::MSG_HAND_BACK => {

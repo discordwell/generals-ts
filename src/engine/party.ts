@@ -4,7 +4,7 @@
 import {
   Coord3D, Condition_ConditionType as C, type Condition, Dict, Dict_DataType, G, KEYNAME, NAMEKEY, Parameter_ParameterType, type Player, type Parameter, type ScriptAction, ScriptAction_ScriptActionType as A, GAME_SINGLE_PLAYER, TEAM_THE_PLAYER, THE_PLAYER, LOCAL_PLAYER, Snapshot, type Xfer, XferMode, Region3D, ref,
   TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerName, TheKey_playerNightColor,
-  TheKey_playerStartMoney, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type TeamPrototype, type SupplyWarehouseDockUpdate, type Object, KindOfType, type ThingTemplate, placeBase, placeObjectAtPosition,
+  TheKey_playerStartMoney, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type TeamPrototype, type SupplyWarehouseDockUpdate, type Object, type Team, KindOfType, type ThingTemplate, placeBase, placeObjectAtPosition,
 } from './all.ts'
 
 /** So many can play one mission. */
@@ -280,6 +280,7 @@ const TURNS = new Set<A>([
   A.TEAM_TRANSFER_TO_PLAYER, A.NAMED_TRANSFER_OWNERSHIP_PLAYER, A.CREATE_REINFORCEMENT_TEAM, A.CREATE_OBJECT, A.CREATE_NAMED_ON_TEAM_AT_WAYPOINT, A.CREATE_UNNAMED_ON_TEAM_AT_WAYPOINT, A.UNIT_SPAWN_NAMED_LOCATION_ORIENTATION,
 ])
 const TURNS_TO_HIM = new Set<A>([A.PLAYER_TRANSFER_OWNERSHIP_PLAYER, A.TEAM_MERGE_INTO_TEAM, A.TEAM_ATTACK_TEAM, A.NAMED_ATTACK_TEAM])
+const ATTACKS = new Set<A>([A.TEAM_ATTACK_TEAM, A.NAMED_ATTACK_TEAM])
 // A look at the map that has a name is for all of them by itself, and ends for all.
 const FIRST = new Set<A>([A.MAP_REVEAL_PERMANENTLY_AT_WAYPOINT, A.SKIRMISH_FIRE_SPECIAL_POWER_AT_MOST_COST, A.PLAYER_REPAIR_NAMED_STRUCTURE])
 /** `isOfHim`: it is he whom its first parameter names, or his team: he does something, or it is done with what is his. */
@@ -338,13 +339,15 @@ export class ScriptedParty {
   evaluate(condition: Condition, ask: () => boolean): boolean {
     const whom = named(condition, this.names) < 0 ? 'first' : asks(condition.getConditionType())
     if (whom === 'first' || whom === 'together') return ask()
-    // Each is asked, also when the answer is known: some questions note what they have seen.
+    // Each is asked, also when the answer is known: some questions note what they have seen. Of whoever has left nothing is known: he would have power enough for ever.
+    const asked = living(this.members)
     let count = 0
     const found = this.found.get(condition) ?? this.members.map(() => [0, 0] as [number, number])
     this.found.set(condition, found)
     const ofFirst: [number, number] = [condition.getCustomData(), condition.getCustomFrame()]
     found[0] = ofFirst
     found.forEach((was, member) => {
+      if (!asked.includes(this.members[member]!)) return
       this.member = member
       condition.setCustomData(was[0])
       condition.setCustomFrame(was[1])
@@ -354,7 +357,7 @@ export class ScriptedParty {
     this.member = 0
     condition.setCustomData(found[0]![0])
     condition.setCustomFrame(found[0]![1])
-    return whom === 'all' ? count === this.members.length : count > 0
+    return whom === 'all' ? count === asked.length : count > 0
   }
   act(action: ScriptAction, does: () => void): void {
     const place = named(action, this.names), team = action.getActionType() === A.CREATE_REINFORCEMENT_TEAM ? this.teamForThem(action.getParameter(0)!.getString()) : null
@@ -373,27 +376,34 @@ export class ScriptedParty {
       if (already >= 0) return of(already)
       const near = this.whoseBaseIsNear(action)
       if (near >= 0) return of(near)
+      // Whoever is attacked is another one each time. He is given nothing, so it does not matter what he has.
+      if (ATTACKS.has(action.getActionType())) return of(this.nextOf(living(this.members)))
       const kinds = this.whatComes(action, team), counts: number[] = [], isBuilder = kinds.some(it => it.isKindOf(KindOfType.KINDOF_DOZER))
-      const has = this.members.map(member => {
+      const has = living(this.members).map(member => {
         // Who builds is as good as another who builds, whatever his side: without one he could do nothing with his money.
         if (isBuilder) return peopleOf(member).filter(obj => obj.isKindOf(KindOfType.KINDOF_DOZER) && !obj.isEffectivelyDead()).length
         member.countObjectsByThingTemplate(kinds.length, kinds, true, counts, false)
         return kinds.reduce((sum, _, i) => sum + counts[i]!, 0)
       }), least = Math.min(...has)
       // Where they have as many of it, whoever has less in all. After that by turns, and the second is the first who gets something.
-      const inAll = this.members.map((member, at) => (has[at] === least ? peopleOf(member).filter(obj => !obj.isEffectivelyDead()).length : Infinity)), fewest = Math.min(...inAll)
-      const turn = ++this.gifts, member = this.members.map((_, at) => (turn + at) % this.members.length).find(member => inAll[member] === fewest) ?? 0
+      const poorest = living(this.members).filter((_, at) => has[at] === least), inAll = poorest.map(member => peopleOf(member).filter(obj => !obj.isEffectivelyDead()).length), fewest = Math.min(...inAll)
+      const member = this.nextOf(poorest.filter((_, at) => inAll[at] === fewest))
       team?.setControllingPlayer(this.members[member]!)
       of(member)
     }
   }
+  /** By turns among all, and who is none of these is passed over. */
+  private nextOf(these: readonly Player[]): number {
+    const turn = ++this.gifts
+    return this.members.map((_, at) => (turn + at) % this.members.length).find(member => these.includes(this.members[member]!)) ?? 0
+  }
   private share(): void {
-    const kinds = new Map<ThingTemplate, number>(), extent = new Region3D()
+    const kinds = new Map<ThingTemplate, number>(), extent = new Region3D(), members = living(this.members)
     this.isToShare = false
     G.TheTerrainLogic!.getExtent(extent)
     for (const obj of peopleOf(this.members[0]!)) {
       if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE) || obj.getContainedBy() || !extent.isInRegionNoZ(obj.getPosition()!)) continue
-      const nth = kinds.get(obj.getTemplate()!) ?? 0, his = this.members[nth % this.members.length]!
+      const nth = kinds.get(obj.getTemplate()!) ?? 0, his = members[nth % members.length]!
       kinds.set(obj.getTemplate()!, nth + 1)
       if (his === this.members[0]) continue
       const riders: Object[] = []
@@ -440,6 +450,23 @@ export class ScriptedParty {
     for (let team = kind.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) if (team.hasAnyObjects()) return null
     return kind
   }
+}
+/** Those whose army somebody still leads: what one had who has left for good is another one's (MSG_SELF_DESTRUCT). Where that goes for nobody it is all of them. */
+export function living(members: readonly Player[]): readonly Player[] {
+  const alive = members.filter(it => !it.m_isPlayerDead)
+  return alive.length > 0 ? alive : members
+}
+/** All that he has is another one's from now on. Teams to which the map has given a name stay together and keep it: else a script would take one that has gone over for one that has fallen, and a mission can be lost by that. */
+export function leaveTo(heir: Player, him: Player): void {
+  const own = him.getDefaultTeam(), named = him.getPlayerTeams()!.filter(kind => kind !== own?.getPrototype()), people: [Object, Team][] = []
+  for (const kind of named) {
+    for (let team = kind.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
+      for (let obj = team.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) people.push([obj, team])
+    }
+  }
+  heir.transferAssetsFromThat(him)
+  for (const kind of named) kind.setControllingPlayer(heir)
+  for (const [obj, team] of people) if (obj.getControllingPlayer() === heir) obj.setTeam(team)
 }
 /** All of the party where the first is meant, else him alone */
 export const together = (player: Player): readonly Player[] => G.TheScriptEngine!.m_party?.members[0] === player ? G.TheScriptEngine!.m_party.members : [player]

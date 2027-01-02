@@ -107,6 +107,37 @@ test('with an army each an order goes to the army of whoever gives it, and a thi
   G.TheScriptEngine = null
 })
 
+test('whoever takes the seat of somebody who has left for good leads the army that has got his, with a hand of his own, and so does the page', () => {
+  const second = { ...army, m_currentSelection: new Squad(), m_squads: Array.from({ length: 10 }, () => new Squad()), getPlayerIndex: () => 7 } as unknown as Player, players = [army, second], seen: string[] = []
+  let local = second
+  Object.assign(G, {
+    TheScriptEngine: { m_party: { members: players } }, TheGameLogic: { getFrame: () => 1 }, TheControlBar: { setControlBarSchemeByPlayer: (player: Player) => void seen.push(`bar of ${player.getPlayerIndex()}`) },
+    ThePlayerList: { getLocalPlayer: () => local, getNthPlayer: (at: number) => players.find(it => it.getPlayerIndex() === at), setLocalPlayer: (player: Player) => void (local = player) },
+  })
+  Object.assign(G.TheInGameUI!, { deselectAllDrawables: () => void seen.push('nobody chosen') })
+  Object.assign(army, { findNaturalCommandCenter: () => ({ getPosition: () => new Coord3D() }) })
+  Object.assign(G.TheTacticalView!, { lookAt: () => void seen.push('looks home') })
+  const move = new GameMessage(GameMessage_Type.MSG_DO_MOVETO)
+  move.appendLocationArgument(new Coord3D(1, 2, 3))
+  const order = orderToBytes(move)!, network = begin(1, [[{ slot: 2, bytes: order }], [{ slot: 1, change: 'left' }], [{ slot: 1, change: 'back' }, { slot: 1, bytes: order }, { slot: 0, bytes: order }]], 3, [0, 1]), crew = G.TheCrew!
+  const next = (): number[][] => {
+    G.TheCommandList = new CommandList()
+    network.update()
+    return ordersOf().map(msg => [msg.getType(), msg.getPlayerIndex(), crew.handIn(msg.m_seat)])
+  }
+  next()
+  assert.deepEqual(next(), [[GameMessage_Type.MSG_SELF_DESTRUCT, 7, 0]])
+  assert.equal(crew.armyOf(1), 1)
+  second.m_isPlayerDead = true // As the engine does in that frame.
+  const [his, mine] = next()
+  assert.deepEqual([his!.slice(0, 2), mine], [[GameMessage_Type.MSG_DO_MOVETO, 2], [GameMessage_Type.MSG_DO_MOVETO, 2, 0]])
+  assert.ok(his![2]! > 0, 'and not with the hand of the first one')
+  assert.equal(local, army)
+  assert.deepEqual(seen, ['nobody chosen', 'bar of 2', 'looks home'], 'once')
+  assert.deepEqual([crew.isAlone(1), crew.isAlone(0), crew.armyAmong(2, 1)], [false, false, 1])
+  Object.assign(G, { TheScriptEngine: null, TheGameLogic: before.TheGameLogic, TheControlBar: before.TheControlBar })
+})
+
 test('a way of the camera is over when the first page says so, and a late word does not end the next one', () => {
   const network = begin(0, [[{ slot: 1, bytes: new Uint8Array() }], [], []].map(() => []))
   const crew = G.TheCrew!

@@ -92,6 +92,11 @@ fn comes(w: &mut World, thing: &str) {
 fn counts(w: &mut World, who: &[Idx<Player>]) -> Vec<usize> {
     who.iter().map(|who| has(w, *who).len()).collect()
 }
+/// He goes for good, and nobody leads his army with him.
+fn leaves(w: &mut World, who: Idx<Player>) {
+    let player = w[who].m_playerIndex;
+    orders::dispatch(w, &orders::Message { kind: GameMessage_Type::MSG_SELF_DESTRUCT, player, arguments: vec![orders::Argument([1, 0, 0, 0])] })
+}
 const ORDERS: [Order; 2] = [Order::Exact, Order::Fast(1)];
 
 #[test]
@@ -227,6 +232,10 @@ fn whoever_has_too_little_power_gets_what_the_other_has_to_spare() {
         w.now(plant, |w| Object_kill(w, plant));
         (0..3).for_each(|_| logic::update(&mut w));
         assert_eq!([isOn(&mut w, first), isOn(&mut w, second)], [Some(false), Some(false)], "{order:?}");
+        // Of whoever has left for good nobody asks whether he has power enough, who needs none any more.
+        assert!(script(&mut w, C::PLAYER_HAS_NO_POWER, vec![hero()], vec![]), "{order:?}");
+        leaves(&mut w, second);
+        assert!(script(&mut w, C::PLAYER_HAS_NO_POWER, vec![hero()], vec![]), "{order:?}");
         // Whoever plays alone has what he has.
         let mut alone = beginWith(vec![], &people[..1], order);
         assert_eq!(isOn(&mut alone, first), Some(false), "{order:?}")
@@ -330,5 +339,31 @@ fn a_team_that_comes_goes_whole_to_one_and_the_next_to_the_other() {
             does(&mut w, A::TEAM_TRANSFER_TO_PLAYER, vec![of(P::TEAM, "teamRival"), hero()]);
             assert_eq!(ownerOf(&mut w, "teamRival"), two[0], "{order:?}")
         }
+    }
+}
+
+/// Who had left for good was the one who had least: all that came from then on went to him, and so to nobody. Of three who leave one after the other the last had got nothing of the second's.
+#[test]
+fn what_one_has_who_leaves_for_good_goes_to_one_who_is_there_and_nothing_more_comes_for_him() {
+    for order in ORDERS {
+        let partner = |y: f32| Partner { m_begins: Begins::WithBase, m_shares: 300.0, m_x: SPOT.0, m_y: y, ..Default::default() };
+        let mut w = beginWith(vec![partner(SPOT.1), partner(2600.0)], &[("Scout", "Helpers", (1000.0, 1200.0)), ("Chief", "teamHero", (400.0, 400.0))], order);
+        let all = ["Hero", "player1", "player2"].map(|name| player(&w, name));
+        assert_eq!(counts(&mut w, &all), [1, 3, 2], "{order:?}");
+        leaves(&mut w, all[1]);
+        assert_eq!(counts(&mut w, &all), [4, 0, 2], "{order:?}");
+        // A script that asks for his team by its name still finds it.
+        assert!(!script(&mut w, C::TEAM_DESTROYED, vec![of(P::TEAM, "Helpers")], vec![]), "{order:?}");
+        for turn in [[4, 0, 3], [4, 0, 4], [5, 0, 4]] {
+            comes(&mut w, "Chief");
+            assert_eq!(counts(&mut w, &all), turn, "{order:?}")
+        }
+        leaves(&mut w, all[0]);
+        assert_eq!(counts(&mut w, &all), [0, 0, 9], "{order:?}");
+        comes(&mut w, "Scout");
+        assert_eq!(counts(&mut w, &all), [0, 0, 10], "{order:?}");
+        // Nobody is there who could have it: it stands for whoever comes back.
+        leaves(&mut w, all[2]);
+        assert_eq!(counts(&mut w, &all), [0, 0, 10], "{order:?}")
     }
 }

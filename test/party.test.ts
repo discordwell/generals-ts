@@ -63,6 +63,26 @@ test('who play a mission together have one net of tunnels, with room for as many
   Object.assign(G, { TheScriptEngine: before })
 })
 
+test('scripts attack one of them and then another one, whoever is weaker, and nobody who has left', () => {
+  const before = { scripts: G.TheScriptEngine, logic: G.TheGameLogic, names: G.TheNameKeyGenerator }, { TEAM } = Parameter_ParameterType, { KINDOF_SELECTABLE } = KindOfType
+  const members = [3, 5, 7].map(key => ({ getPlayerNameKey: () => key, getPlayerIndex: () => key, m_isPlayerDead: false, countObjectsByThingTemplate() {} }) as unknown as Player)
+  const tank: any = { getControllingPlayer: () => members[0], isKindOf: (kind: number) => kind === KINDOF_SELECTABLE, getID: () => 1, isEffectivelyDead: () => false, getNextObject: () => null }
+  Object.assign(G, { TheGameLogic: { getFirstObject: () => tank }, TheNameKeyGenerator: { keyToName: () => 'Hero' } })
+  const party = new ScriptedParty(members, false), those = new Parameter(TEAM), his = new Parameter(TEAM)
+  those.friend_setString('Raiders')
+  his.friend_setString('teamHero')
+  Object.assign(G, { TheScriptEngine: { m_party: party, getTeamNamed: () => null } })
+  const attacked = (times: number): number[] => Array.from({ length: times }, () => {
+    let whom = -1
+    party.act({ m_numParms: 2, getActionType: () => ScriptAction_ScriptActionType.TEAM_ATTACK_TEAM, getParameter: (i: number) => [those, his][i] } as unknown as ScriptAction, () => void (whom = party.member))
+    return whom
+  })
+  assert.deepEqual(attacked(4), [1, 2, 0, 1])
+  members[1]!.m_isPlayerDead = true
+  assert.deepEqual(new Set(attacked(6)), new Set([0, 2]))
+  Object.assign(G, { TheScriptEngine: before.scripts, TheGameLogic: before.logic, TheNameKeyGenerator: before.names })
+})
+
 test('a building that a script hands over goes to whoever has a building near it, and a unit does not', () => {
   const before = { scripts: G.TheScriptEngine, logic: G.TheGameLogic }, { SIDE, UNIT } = Parameter_ParameterType
   const members = [3, 5].map(key => ({ getPlayerNameKey: () => key, getPlayerIndex: () => key }) as unknown as Player)

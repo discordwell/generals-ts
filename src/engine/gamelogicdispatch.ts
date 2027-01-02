@@ -22,7 +22,7 @@ import {
   type AIGroup, AudioEventRTS, type BeaconClientUpdate, Comfort, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage,
   GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, INVALID_ANGLE, LocomotorSet, type Mouse_MouseCursor,
   Large, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, type ObjectID, ObjectStatusTypes, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType,
-  hearsOfBeacon, type SpecialPowerType, StaticNameKey, textOfBeacon, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin, MSG_HAND_BACK, MSG_TAKE_OVER, handBack, isOrderOfAbsent, takeOver, Pro, areTogether,
+  hearsOfBeacon, type SpecialPowerType, StaticNameKey, textOfBeacon, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin, MSG_HAND_BACK, MSG_TAKE_OVER, handBack, isOrderOfAbsent, takeOver, Pro, areTogether, leaveTo,
 } from './all.ts'
 
 const MAX_PATH_SUBJECTS = 64
@@ -1003,10 +1003,12 @@ export class GameLogic_Dispatch {
 
       case GameMessage_Type.MSG_SELF_DESTRUCT: {
         if (msg.getArgument(0)!.boolean) {
-          // Not in the C++: in a mission that several play with an army each it goes to another one of them.
-          const party = G.TheScriptEngine!.m_party?.members ?? [], heir = party.includes(thisPlayer) ? party.find(it => it !== thisPlayer) : undefined
-          if (heir) {
-            heir.transferAssetsFromThat(thisPlayer)
+          // Not in the C++: in a mission that several play with an army each it goes to the first of them who has his still. Where there is none it stands, for whoever comes back.
+          const party = G.TheScriptEngine!.m_party?.members ?? []
+          if (party.includes(thisPlayer)) {
+            const heir = party.find(it => it !== thisPlayer && !it.m_isPlayerDead)
+            if (!heir) break
+            leaveTo(heir, thisPlayer)
             thisPlayer.killPlayer()
             break
           }

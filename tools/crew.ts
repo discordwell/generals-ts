@@ -10,6 +10,7 @@
  *   --armies 2       each has an army of his own (docs/own-armies.md), so many there have to be then; in a battle of the Challenge the second one that of the general with this --side
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
  *   --late           a friend comes in the middle of the mission
+ *   --leaves         the last of them leaves for good: with --armies 2 what he had goes to another one, and a friend who takes his seat leads that army with him
  *   --save           behind that the host saves it, all leave, and they go on with it in a new room. The file stays in --out as battle.generals
  *   --battle FILE    they go on with one that was saved so, in place of a mission from its beginning
  *   --robot FILE     a program for the pages, as esbuild makes it: `self.lead(part, people)` in the worker, called when the mission runs, leads that part of the army. It plays until the end, and then the next mission until --missions are done.
@@ -25,11 +26,12 @@ import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   armies: { type: 'string', default: '1' }, optimized: { type: 'boolean', default: false }, pack: { type: 'string', default: '' }, file: { type: 'string', default: '' }, packs: { type: 'string' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
-  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, battle: { type: 'string' }, late: { type: 'boolean', default: false }, after: { type: 'string', default: '3' }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
+  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, battle: { type: 'string' }, leaves: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, after: { type: 'string', default: '3' }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
 const folder = resolve(given), out = resolve(values.out), people = Number(values.people), begun = performance.now(), robot = values.robot && readFileSync(values.robot, 'utf8')
 mkdirSync(out, { recursive: true })
+let armies = Number(values.armies)
 declare const Engine: typeof import('../src/engine/all.ts')
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const say = (text: string): void => console.log(`${((performance.now() - begun) / 1000).toFixed(1).padStart(6)}  ${text}`)
@@ -87,7 +89,7 @@ class Member {
       if (performance.now() - from > seconds * 1000) {
         await this.page.screenshot({ path: join(out, `no-${this.name}.png`) }).catch(() => {})
         const chat = await this.ask(() => { const box = Engine.LANGameOptionsMenuFile.listboxChatWindowLanGame; return box ? Array.from({ length: Engine.GadgetListBoxGetNumEntries(box) }, (_, row) => Engine.GadgetListBoxGetText(box, row, 0)).join(' | ') : 'no chat' }).catch(String)
-        throw new Error(`${this.name}: ${what} does not come. In the corner stands: ${await this.reads('.beside')}; in the chat: ${chat}`)
+        throw new Error(`${this.name}: ${what} does not come. In the corner stands: ${await this.reads('.beside')}; in the chat: ${chat}. ${JSON.stringify(await this.now().catch(String))}`)
       }
       await sleep(100)
     }
@@ -191,7 +193,7 @@ async function areTogether(what: string): Promise<void> {
   const nows = await Promise.all(all.map(it => it.now()))
   say(`${what}: ${nows.map((now, i) => `${all[i]!.name} ${now.line}/${now.frame} $${now.money} ${now.units}+${now.buildings}${now.without && ` "${now.without}"`}`).join(', ')}`)
   check(nows.every(({ line, frame }) => frame > 0 && line >= Math.max(...nows.map(now => now.line)) - 2 * FAR), 'all are in the mission, at the same place')
-  check(nows.every(({ differs }) => !differs) && new Set(nows.map(({ player }) => player)).size === Number(values.armies), 'nobody has parted from the others, and each leads the army that is his')
+  check(nows.every(({ differs }) => !differs) && new Set(nows.map(({ player }) => player)).size === armies, 'nobody has parted from the others, and each leads the army that is his')
 }
 async function begin(hasFilm = true): Promise<void> {
   const [host, ...guests] = all as [Member, ...Member[]]
@@ -228,6 +230,27 @@ async function comesLate(): Promise<void> {
   say(`Omar comes in the middle, and leads along after ${await late.until('the mission', () => hasCaughtUp(late), 400)}`)
   all.push(late)
   await late.watches()
+}
+async function leavesForGood(): Promise<void> {
+  const [host] = all as [Member], last = all.pop()!, [his, before] = await Promise.all([last.now(), host.now()]), isAlone = (await Promise.all(all.map(it => it.now()))).every(({ player }) => player !== his.player)
+  await last.ask(() => Engine.G.TheLAN!.RequestGameLeave())
+  await last.close()
+  if (isAlone) {
+    armies--
+    const had = his.units + his.buildings
+    await host.until(`what ${last.name} had`, async () => { const now = await host.now(); return now.units + now.buildings > before.units + before.buildings + had * 0.8 }, 30)
+    say(`yes  ${host.name} has what ${last.name} had: ${before.units}+${before.buildings} and ${his.units}+${his.buildings}`)
+  }
+  await areTogether('without him')
+  await comesLate()
+  const late = all.at(-1)!, now = await late.now()
+  check(now.seat === his.seat && now.player === (isAlone ? before : his).player && now.units + now.buildings > 0, `Omar sits in the seat of ${last.name} and leads ${isAlone ? `the army of ${host.name}` : 'the same one'}: ${now.units}+${now.buildings}`)
+  await late.choosesOne(3)
+  await sleep(1500)
+  const nows = await Promise.all(all.map(it => it.now()))
+  check(nows.every(({ chosen }) => chosen[now.seat]!.length > 0 && `${chosen[now.seat]!}` === `${nows[0]!.chosen[now.seat]!}`), `all see whom he has chosen: ${nows.map(({ chosen }) => JSON.stringify(chosen)).join(' ')}`)
+  await sleep(5000)
+  await areTogether('with him')
 }
 /** The last of them closes his computer, and comes back by the same link. */
 async function isGone(seconds: number): Promise<void> {
@@ -360,6 +383,7 @@ try {
     for (const it of all) await it.shot('chosen')
     await sleep(Number(values.seconds) * 1000)
     await areTogether(`${values.seconds} s later`)
+    if (values.leaves) await leavesForGood()
     if (values.late) {
       await comesLate()
       const late = all.at(-1)!

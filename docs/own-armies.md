@@ -15,6 +15,7 @@ team. So each sentence of a script that means him is read for the party, by one 
 | he is outside of an area with everybody | **both** are |
 | money, rank, points, sciences, what he may build, how he stands to others, what of the map he sees | **each** gets it, as much as the one would get |
 | units that come for him, and what changes hands to him: reinforcements, freed prisoners, a captured base | whole teams, to **whoever has fewer** of what comes, so somebody who has lost his last one who builds gets the new one. Where they have as many of it, to whoever has less in all: a whole base to the one who has none. Somebody who builds is counted by all who build, of whatever side. Only then **by turns,** the second first. A building that is handed over by itself goes to whoever has one of his own nearest to it, for else the supply center in the middle of one's base would be the other one's |
+| somebody is sent to attack his team | one of them, and the next time another one |
 | orders to a team by its name | that team, whoever has it |
 | a question of a hero, a truck, a building by its name | as it stands: it does not ask whose it is. When a hero who must not die is dead, both have lost |
 | the camera flies, the clock stands, a film, a text, a voice | for both, in the same step (docs of the crew) |
@@ -166,7 +167,8 @@ So three small armies meet what one large one meets: whoever has the third silo 
 `src/engine/party.ts` and `rust/scripts/src/party.rs` have the table above, line by line the same (`test/party.test.ts` holds them together). Whether two belong together the containers ask `areTogether`, and the tunnels lie with the first of the party (`keeperOfTunnels`). Where somebody plays alone there is no party, and nothing of this is asked. `Party.next` says who comes beside the map's person before a mission begins, and `Party.here` who of them
 sits at this screen. The second is `player1`, as in a skirmish. Who "the local player" of a script is does not depend on the screen: it is always the first. A saved game of several has a block `CHUNK_Party`.
 
-In a room `src/engine/crew.ts` says which army a seat leads: the armies are dealt out in the order of the seats, and a third and a fourth person lead one with somebody. Where somebody goes for good and nobody leads his army with him it goes to the other.
+In a room `src/engine/crew.ts` says which army a seat leads: the armies are dealt out in the order of the seats, and a third and a fourth person lead one with somebody. Where somebody goes for good and nobody leads his army with him it goes to the first of them who has his own still, with the names that the map has given to its teams: a script would take a team whose name is gone for one that has fallen. From then on nothing that comes is for him who has left,
+and whoever takes his seat later leads the army that has got his (`Crew.placeOf`). When nobody is left who could have it, it stands.
 
 How to give a mission its line: `src/engine/ownarmies.ts`, with the sign of its map from `signOfMap`. Then two robots play it to its end, and `isPlayed` says so: only then is it offered in the room. `node judge/crew.ts <folder> --armies 2 --missions "china 1"` plays it over a line without a page, and holds both engines, whoever watches and whoever comes in the middle against
 each other. `node tools/crew.ts <folder> --armies 2` does it with real pages.

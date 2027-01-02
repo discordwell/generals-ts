@@ -2,9 +2,10 @@
  * A mission that several lead together (docs/together.md), without a page: people whose choices follow from a number give orders from each seat, and what has come over the line is played again by engines in other seats, by both engines, by one who only watches and by one who
  * comes in the middle with the state of another. All have to draw the same random numbers in every hundredth frame.
  *
- *   node judge/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--missions "usa 1,china 2"] [--generals] [--people 2] [--armies 1] [--side -1] [--level 1] [--last 6000] [--seed 1] [--pace 0.3] [--maker rust] [--at-once 2] [--optimized]
+ *   node judge/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--missions "usa 1,china 2"] [--generals] [--people 2] [--armies 1] [--side -1] [--level 1] [--last 6000] [--seed 1] [--pace 0.3] [--maker rust] [--at-once 2] [--optimized] [--leaves 1500]
  *
  * --optimized: by the rules Optimized, which the engine in TypeScript has otherwise, so only engines in Rust play, and their whole states have to be the same.
+ * --leaves: behind so many frames the one in the last seat leaves for good, and 20 seconds later a friend takes his seat. Where he had an army of his own it goes to another one, whom the friend helps then.
  * --missions: a campaign by its name in the game's files and the place of a mission in it, from 1 on, or a campaign alone, or all. --generals: of the first game, out of ZH_Generals. --armies 2: each his own army where the mission has it (docs/own-armies.md), and --side which general the second one has in the Challenge. 'rust/x wasm web' has to have made the engine in Rust before.
  */
 import { execFile } from 'node:child_process'
@@ -26,13 +27,14 @@ import { giveView, updateView } from './view.ts'
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   missions: { type: 'string', default: 'all' }, generals: { type: 'boolean', default: false }, people: { type: 'string', default: '2' }, armies: { type: 'string', default: '1' }, side: { type: 'string', default: '-1' }, level: { type: 'string', default: '1' }, last: { type: 'string', default: '6000' }, seed: { type: 'string', default: '1' }, pace: { type: 'string', default: '0.3' },
   maker: { type: 'string', default: 'rust' }, optimized: { type: 'boolean', default: false }, 'at-once': { type: 'string', default: '2' },
+  leaves: { type: 'string', default: '0' },
   // What this program says to itself
   plays: { type: 'string' }, file: { type: 'string' }, seat: { type: 'string' }, engine: { type: 'string' }, comes: { type: 'string' },
 } })
 if (!given) throw new Error('usage: node judge/crew.ts <folder of Zero Hour>, see the head of this file')
-const game = resolve(given), people = Number(values.people), last = Number(values.last), EVERY = 100
+const game = resolve(given), people = Number(values.people), last = Number(values.last), leaves = Number(values.leaves), EVERY = 100, UNTIL_A_FRIEND_COMES = 600
 /** What came over the line, and the random numbers of the one who made it. `state`: of this frame it lies beside the file. */
-interface Stream { mission: string; frames: { slot: number; bytes: string }[][]; random: [frame: number, numbers: string][]; state: number; end: string }
+interface Stream { mission: string; frames: { slot: number; bytes: string; change?: 'left' | 'back' }[][]; random: [frame: number, numbers: string][]; state: number; end: string }
 
 /** All that has been said until now goes into the next frame, or the frames are there already. */
 class OwnLine implements Line {
@@ -47,6 +49,7 @@ class OwnLine implements Line {
     this.isMade = frames !== null
   }
   say(slot: number, bytes: Uint8Array): void { this.said.push({ slot, bytes }) }
+  changes(slot: number, change: 'left' | 'back'): void { this.said.push({ slot, change }) }
   take(frame: number): readonly FrameEntry[] | null {
     if (!this.isMade) this.frames[frame - 1] = this.said.splice(0)
     return this.frames[frame - 1] ?? null
@@ -136,18 +139,25 @@ async function make(mission: string, file: string): Promise<void> {
     const crew = G.TheCrew!
     // Somebody who reads every window for which the time stands still
     if (crew.isTimeFrozen() && frame % 60 === 0) for (let seat = 0; seat < people; seat++) line.say(seat, orderToBytes(readBy(crew.popupNow()))!)
-    persons ??= Array.from({ length: people }, (_, seat) => new Person(crew.playerOf(seat), new Dice(Number(values.seed) * 1000 + seat), { pace: Number(values.pace), wild: 0.1, leaves: Infinity }, (player, type, args) => {
+    const sits = (seat: number): Person => new Person(crew.playerOf(seat), new Dice(Number(values.seed) * 1000 + seat), { pace: Number(values.pace), wild: 0.1, leaves: Infinity }, (player, type, args) => {
       const bytes = orderToBytes(messageOf(player, type, args))
       if (!bytes) throw new Error(`an order of type ${type} has no way over the line`)
       orders++
       line.say(seat, bytes)
-    }))
+    })
+    persons ??= Array.from({ length: people }, (_, seat) => sits(seat))
+    if (leaves > 0 && frame === leaves) {
+      line.changes(people - 1, 'left')
+      persons.pop()
+    }
+    if (leaves > 0 && frame === leaves + UNTIL_A_FRIEND_COMES) line.changes(people - 1, 'back')
+    if (leaves > 0 && frame === leaves + UNTIL_A_FRIEND_COMES + 2) persons.push(sits(people - 1))
     if (!G.TheInGameUI!.getInputEnabled()) return
     const world = worldNow()
     for (const person of persons) person.frame(world)
   })
-  const text = `${frames} frames, ${orders} orders, ${line.frames.flat().length - orders} answers${frames < last ? `, over${G.TheCampaignManager!.isVictorious() ? ' and won' : ''}` : ''}`
-  writeFileSync(file, JSON.stringify({ mission, frames: line.frames.map(entries => entries.map(entry => ({ slot: entry.slot, bytes: 'bytes' in entry ? Buffer.from(entry.bytes).toString('latin1') : '' }))), random, state: rust && frames > state ? state : 0, end: text } satisfies Stream))
+  const text = `${frames} frames, ${orders} orders, ${line.frames.flat().filter(entry => 'bytes' in entry).length - orders} answers${frames < last ? `, over${G.TheCampaignManager!.isVictorious() ? ' and won' : ''}` : ''}`
+  writeFileSync(file, JSON.stringify({ mission, frames: line.frames.map(entries => entries.map(entry => ({ slot: entry.slot, ...'bytes' in entry ? { bytes: Buffer.from(entry.bytes).toString('latin1') } : { bytes: '', change: entry.change as 'left' | 'back' } }))), random, state: rust && frames > state ? state : 0, end: text } satisfies Stream))
 }
 function readBy(number: number): GameMessage {
   const msg = new GameMessage(MSG_POPUP_VOTE)
@@ -162,7 +172,7 @@ function messageIn(said: string): string {
 }
 async function again(file: string): Promise<string> {
   const { mission, frames, random, state } = JSON.parse(readFileSync(file, 'utf8')) as Stream, rust = await begin(values.engine!), known = new Map(random)
-  const line = new OwnLine(Number(values.seat), frames.map(entries => entries.map(({ slot, bytes }) => ({ slot, bytes: Uint8Array.from(Buffer.from(bytes, 'latin1')) }))))
+  const line = new OwnLine(Number(values.seat), frames.map(entries => entries.map(({ slot, bytes, change }): FrameEntry => (change ? { slot, change } : { slot, bytes: Uint8Array.from(Buffer.from(bytes, 'latin1')) }))))
   let compared = 0, differs = 0, comes = values.comes !== undefined && state > 0
   play(rust, line, mission, frame => {
     if (comes && frame === 30) {
@@ -187,7 +197,7 @@ else {
     return place ? all.slice(Number(place) - 1, Number(place)) : all
   })
   const run = promisify(execFile), own = (...words: string[]): Promise<string> =>
-    run(process.execPath, ['--no-warnings', '--max-old-space-size=4000', import.meta.filename, game, '--people', values.people, '--armies', values.armies, `--side=${values.side}`, '--level', values.level, '--last', values.last, '--seed', values.seed, '--pace', values.pace, '--maker', values.maker, ...(values.generals ? ['--generals'] : []), ...(values.optimized ? ['--optimized'] : []), ...words], { maxBuffer: 1e9 })
+    run(process.execPath, ['--no-warnings', '--max-old-space-size=4000', import.meta.filename, game, '--people', values.people, '--armies', values.armies, `--side=${values.side}`, '--level', values.level, '--last', values.last, '--seed', values.seed, '--pace', values.pace, '--maker', values.maker, '--leaves', values.leaves, ...(values.generals ? ['--generals'] : []), ...(values.optimized ? ['--optimized'] : []), ...words], { maxBuffer: 1e9 })
       .then(({ stdout }) => stdout.trim().split('\n').at(-1) ?? '', error => `STOPPED: ${messageIn(String(error.stderr || error))}`)
   let faults = 0
   const one = async (mission: string, number: number): Promise<void> => {

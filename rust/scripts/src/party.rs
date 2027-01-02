@@ -127,15 +127,14 @@ pub(crate) fn evaluate(w: &mut Now, condition: &Condition, ask: fn(&mut Now, &Co
     if matches!(whom, Asks::First | Asks::Together) {
         return ask(w, condition);
     }
-    // Each is asked, also when the answer is known: some questions note what they have seen.
-    let mut count = 0;
-    let members = engine(w).m_party.len() as u8;
-    for member in 0..members {
+    // Each is asked, also when the answer is known: some questions note what they have seen. Of whoever has left nothing is known: he would have power enough for ever.
+    let (mut count, asked) = (0, living(w));
+    for member in asked.iter().copied() {
         w.the_mut::<ScriptEngine>().m_member = member;
-        count += ask(w, condition) as u8
+        count += ask(w, condition) as usize
     }
     w.the_mut::<ScriptEngine>().m_member = 0;
-    if whom == Asks::All { count == members } else { count > 0 }
+    if whom == Asks::All { count == asked.len() } else { count > 0 }
 }
 pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
     let named = engine(w).named(&action.m_parms);
@@ -158,11 +157,18 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
             if let Some(member) = whoseBaseIsNear(w, action) {
                 return of(w, member);
             }
+            let party = living(w);
+            // Whoever is attacked is another one each time. He is given nothing, so it does not matter what he has.
+            if matches!(action.m_actionType, A::TEAM_ATTACK_TEAM | A::NAMED_ATTACK_TEAM) {
+                let member = nextOf(w, &party);
+                return of(w, member);
+            }
             let kinds = whatComes(w, action, team);
             let isBuilder = kinds.iter().any(|it| rules(w).thing(*it).isKindOf(KindOfType::KINDOF_DOZER));
-            let has: Vec<i32> = (0..members as usize)
+            let has: Vec<i32> = party
+                .iter()
                 .map(|member| {
-                    let player = w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member]);
+                    let player = playerAt(w, *member);
                     // Who builds is as good as another who builds, whatever his side: without one he could do nothing with his money.
                     if isBuilder {
                         let builds = |it: &Obj| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) && !w[*it].isEffectivelyDead();
@@ -173,24 +179,52 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
                 .collect();
             let least = has.iter().min().copied().unwrap_or(0);
             // Where they have as many of it, whoever has less in all. After that by turns, and the second is the first who gets something.
-            let inAll: Vec<usize> = (0..members as usize)
-                .map(|member| {
-                    let player = w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member]);
-                    if has[member] == least { peopleOf(w, player).into_iter().filter(|it| !w[*it].isEffectivelyDead()).count() } else { usize::MAX }
-                })
-                .collect();
-            let fewest = inAll.iter().min().copied().unwrap_or(0);
-            let it = w.the_mut::<ScriptEngine>();
-            it.m_gifts = it.m_gifts.wrapping_add(1);
-            let gifts = it.m_gifts;
-            let member = (0..members).map(|at| ((gifts + at as u32) % members as u32) as u8).find(|member| inAll[*member as usize] == fewest).unwrap_or(0);
+            let inAll = |member: u8| peopleOf(w, playerAt(w, member)).into_iter().filter(|it| !w[*it].isEffectivelyDead()).count();
+            let poorest: Vec<(u8, usize)> = party.iter().zip(&has).filter(|(_, has)| **has == least).map(|(member, _)| (*member, inAll(*member))).collect();
+            let fewest = poorest.iter().map(|(_, count)| *count).min().unwrap_or(0);
+            let these: Vec<u8> = poorest.iter().filter(|(_, count)| *count == fewest).map(|(member, _)| *member).collect();
+            let member = nextOf(w, &these);
             if let Some(team) = team {
-                let player = w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member as usize]);
+                let player = playerAt(w, member);
                 TeamPrototype::setControllingPlayer(w, team, player)
             }
             of(w, member)
         }
     }
+}
+fn playerAt(w: &W, member: u8) -> Idx<Player> {
+    w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member as usize])
+}
+/// Those whose army somebody still leads, by their places in `m_party`: what one had who has left for good is another one's (MSG_SELF_DESTRUCT). Where that goes for nobody it is all of them.
+fn living(w: &W) -> Vec<u8> {
+    let all: Vec<u8> = (0..engine(w).m_party.len() as u8).collect();
+    let alive: Vec<u8> = all.iter().copied().filter(|member| !w[playerAt(w, *member)].isPlayerDead()).collect();
+    if alive.is_empty() { all } else { alive }
+}
+/// All that he has is another one's from now on. Teams to which the map has given a name stay together and keep it: else a script would take one that has gone over for one that has fallen, and a mission can be lost by that.
+pub fn leaveTo(w: &mut Now, heir: u8, him: u8) {
+    let [hisOwn, theHeir] = [him, heir].map(|it| w.the::<PlayerList>().getNthPlayer(it));
+    let own = w[hisOwn].m_defaultTeam.map(|team| w[team].m_proto);
+    let named: Vec<_> = w[hisOwn].m_playerTeamPrototypes.iter().copied().filter(|kind| Some(*kind) != own).collect();
+    let look: &W = w;
+    let teams = named.iter().flat_map(|kind| look[*kind].m_teamInstances.iter().copied());
+    let people: Vec<(Obj, Idx<Team>)> = teams.flat_map(|team| Team::members(look, team).map(move |it| (it, team))).collect();
+    Player_transferAssetsFromThat(w, heir, him);
+    for kind in named {
+        TeamPrototype::setControllingPlayer(w, kind, theHeir)
+    }
+    for (obj, team) in people {
+        if Object::getControllingPlayer(w, obj) == Some(theHeir) {
+            Object::setTeam(w, obj, Some(team))
+        }
+    }
+}
+/// By turns among all, and who is none of these is passed over.
+fn nextOf(w: &mut Now, these: &[u8]) -> u8 {
+    let it = w.the_mut::<ScriptEngine>();
+    it.m_gifts = it.m_gifts.wrapping_add(1);
+    let (turn, members) = (it.m_gifts, it.m_party.len() as u32);
+    (0..members).map(|at| (turn.wrapping_add(at) % members) as u8).find(|member| these.contains(member)).unwrap_or(0)
 }
 /// Who can be chosen, by their numbers: who rides in something goes where it goes.
 pub fn peopleOf(w: &W, player: Idx<Player>) -> Vec<Obj> {
@@ -203,10 +237,10 @@ pub(crate) fn openingIsOver(w: &mut Now) {
     if !std::mem::take(&mut w.the_mut::<ScriptEngine>().m_isToShare) {
         return;
     }
-    let members: Vec<_> = engine(w).m_party.iter().map(|it| w.the::<PlayerList>().getNthPlayer(*it)).collect();
+    let (first, members) = (playerAt(w, 0), living(w).into_iter().map(|it| playerAt(w, it)).collect::<Vec<_>>());
     let extent = w.the::<TerrainLogic>().getExtent();
     let mut kinds: Vec<(ThingTemplateRef, usize)> = Vec::new();
-    for obj in peopleOf(w, members[0]) {
+    for obj in peopleOf(w, first) {
         if Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) || w[obj].m_containedBy.is_some() || !extent.isInRegionNoZ(w[obj].getPosition()) {
             continue;
         }
@@ -217,7 +251,7 @@ pub(crate) fn openingIsOver(w: &mut Now) {
         }
         let his = members[kinds[at].1 % members.len()];
         kinds[at].1 += 1;
-        if his != members[0] {
+        if his != first {
             let (team, riders) = (w[his].m_defaultTeam, w[obj].m_contain.map_or(Vec::new(), |it| ContainModuleInterface::getContainedItemsList(w, it)));
             riders.into_iter().chain([obj]).for_each(|it| Object::setTeam(w, it, team))
         }

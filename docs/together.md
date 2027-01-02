@@ -33,7 +33,7 @@ Where a mission has room for it there is one more choice beside how hard it is: 
 - **The enemy does not grow.** Two armies make it easier: choose the next difficulty.
 - **In the Generals Challenge** the second leads a general of his own, whom the host chooses under "Second general".
 - **When you are more than there is room for,** the next one leads the first one's army with him, and the one after him the second one's.
-- Whoever goes for good while nobody leads his army with him leaves it to the other.
+- Whoever goes for good while nobody leads his army with him leaves it to the other. A friend who takes his seat afterwards leads that army too.
 
 How it is done, and which missions have it: [own-armies.md](own-armies.md).
 

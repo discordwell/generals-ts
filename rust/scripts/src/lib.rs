@@ -34,7 +34,7 @@ mod templates;
 pub use actions::{referenceThing, setReceivingDifficultyBonus, setScriptStatus};
 pub use engine::*;
 pub use page::{ActionRef, Answer};
-pub use party::{Asks, EACH_SECOND, Goes, MOST_MEMBERS, asks, goes, peopleOf};
+pub use party::{Asks, EACH_SECOND, Goes, MOST_MEMBERS, asks, goes, leaveTo, peopleOf};
 pub use scripts::*;
 pub use standin::*;
 pub use templates::*;

@@ -126,9 +126,13 @@ export class Crew {
 
   /**
    * Which army a seat leads, and the how many-th of those who lead it he is: the first one's hand is that of the Player himself. All lead the one army, or each has an army of his own (party.ts). Then the armies are dealt out in the order
-   * of the seats, and whoever is left over leads one with somebody.
+   * of the seats, and whoever is left over leads one with somebody. Where somebody has left for good his army has gone to another one (MSG_SELF_DESTRUCT), and whoever takes his seat later leads that one with him.
    */
-  private placeOf(seat: number, armies = G.TheScriptEngine?.m_party?.members.length ?? 1): { army: number; hand: number } {
+  private placeOf(seat: number): { army: number; hand: number } {
+    const members = G.TheScriptEngine?.m_party?.members ?? [], place = this.placeAmong(Math.max(members.length, 1), seat), heir = members[place.army]?.m_isPlayerDead ? members.findIndex(it => !it.m_isPlayerDead) : -1
+    return heir < 0 ? place : { army: heir, hand: seat < 0 ? 0 : this.seats.length + seat }
+  }
+  private placeAmong(armies: number, seat: number): { army: number; hand: number } {
     const at = this.seats.indexOf(seat)
     if (armies === 1) return { army: 0, hand: Math.max(seat, 0) }
     if (at >= 0) return { army: at % armies, hand: Math.floor(at / armies) }
@@ -136,13 +140,30 @@ export class Crew {
     return seat < 0 ? { army: 0, hand: 0 } : { army: seat % armies, hand: this.seats.length + seat }
   }
   /** Before there are players: so many armies there will be. */
-  armyAmong(armies: number, seat: number): number { return this.placeOf(seat, armies).army }
+  armyAmong(armies: number, seat: number): number { return this.placeAmong(armies, seat).army }
+  /** And which one he leads now */
+  armyOf(seat: number): number { return this.placeOf(seat).army }
   playerOf(seat: number): Player { return G.TheScriptEngine?.m_party?.members[this.placeOf(seat).army] ?? this.player }
   handIn(seat: number): number { return this.placeOf(seat).hand }
   /** 0xrrggbb of the army that is his own, or null where all lead one: then the room has given each a color. */
   armyColor(seat: number): number | null { return G.TheScriptEngine?.m_party ? this.playerOf(seat).getPlayerColor() & 0xffffff : null }
   /** Whether nobody else who is there leads this one's army. */
   isAlone(seat: number): boolean { return Boolean(G.TheScriptEngine?.m_party) && !G.TheNetwork!.seatsHere().some(it => it !== seat && this.playerOf(it) === this.playerOf(seat)) }
+  /** His army goes to another one. Whoever led it has nobody in his hands any more. */
+  leaves(seat: number): void {
+    const his = this.playerOf(seat), members = G.TheScriptEngine?.m_party?.members ?? []
+    if (members.some(it => it !== his && !it.m_isPlayerDead)) for (const other of [...this.m_hands.keys()]) if (this.playerOf(other) === his) this.m_hands.delete(other)
+  }
+  /** The army of this page has gone to another one, or had before somebody took this seat: he leads that one from now on. */
+  private changeArmy(): void {
+    const players = G.ThePlayerList!, lead = this.playerOf(this.m_seat)
+    if (!this.player?.m_isPlayerDead || lead === this.player) return
+    Party.here = this.placeOf(this.m_seat).army
+    G.TheInGameUI!.deselectAllDrawables()
+    players.setLocalPlayer(lead)
+    G.TheControlBar?.setControlBarSchemeByPlayer(lead)
+    this.lookHome()
+  }
   private handOf(seat: number): Hand {
     let hand = this.m_hands.get(seat)
     if (!hand) this.m_hands.set(seat, (hand = new Hand()))
@@ -264,6 +285,7 @@ export class Crew {
   /** Before each frame this page says what it knows. */
   tell(): void {
     this.closePopup()
+    this.changeArmy()
     lookForOwn()
     if (this.m_seat < 0) return
     const { lengths, music, times } = this.asked()

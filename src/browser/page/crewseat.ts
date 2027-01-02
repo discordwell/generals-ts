@@ -119,7 +119,7 @@ export class CrewSeat {
       asksName: this.asksName ??= this.hasToAsk(),
       rows: seats.filter(({ place, kind }) => place < SLOTS && (kind === 'player' || (kind === 'open' && place < CREW_SEATS))).map(({ place, kind, name, isReady, isHere }) => ({
         place, isOpen: kind === 'open', name, color: armies < 2 ? lan.colorIn(place) : phase === 'room' ? null : G.TheCrew?.armyColor(place) ?? null,
-        army: armies < 2 || kind === 'open' ? null : phase === 'room' ? seats.filter(it => it.kind === 'player' && it.place < place).length % armies : G.TheCrew?.armyAmong(armies, place) ?? null,
+        army: armies < 2 || kind === 'open' ? null : phase === 'room' ? seats.filter(it => it.kind === 'player' && it.place < place).length % armies : G.TheCrew?.armyOf(place) ?? null,
         isReady, isHost: place === host, isHere, part: parts[place] ?? '',
       })),
     }
