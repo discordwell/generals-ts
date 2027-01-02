@@ -12,6 +12,8 @@ export interface Found {
   title: string
   /** The side that it belongs to, as AmericaAirForceGeneral, or '' */
   side: string
+  /** One of several forms in which another thing comes out of its factory. That one has the button, the price and the time. */
+  isForm?: boolean
 }
 
 /** Where two names are the same for people */
@@ -34,6 +36,7 @@ export class Names {
   private readonly sides: [name: string, side: string][] = []
   /** Things that somebody can build, and not those of films and wrecks that have the same name */
   private readonly built = new Set<string>()
+  private readonly forms = new Set<string>()
   private readonly titles = new Set<string>()
   /** By kind and inner name */
   private readonly known = new Map<string, Found>()
@@ -69,13 +72,17 @@ export class Names {
     this.built.add(thing.getName())
     for (const name of thing.getBuildVariations()) {
       const other = G.TheThingFactory!.findTemplate(name, false)
-      if (other) this.addBuilt(other)
+      if (!other) continue
+      this.forms.add(other.getName())
+      this.addBuilt(other)
     }
   }
   private ofThing(thing: ThingTemplate): Found {
-    const it = thing.getFinalOverride()
-    return { kind: 'Object', name: it.getName(), title: it.getDisplayName(), side: it.getDefaultOwningSide() }
+    const it = thing.getFinalOverride(), name = it.getName(), title = it.getDisplayName()
+    // What comes in several forms may have no name itself, only they have one.
+    return { kind: 'Object', name, title: title === '' ? this.formOf(it)?.getFinalOverride().getDisplayName() ?? '' : title, side: it.getDefaultOwningSide(), ...(this.forms.has(name) && { isForm: true }) }
   }
+  private formOf(thing: ThingTemplate): ThingTemplate | null { return thing.getBuildVariations().length === 0 ? null : G.TheThingFactory!.findTemplate(thing.getBuildVariations()[0]!, false) }
   private add(found: Found, isTold = true): void {
     const key = simple(found.title)
     if (key === '') return
@@ -97,6 +104,33 @@ export class Names {
 
   /** Every thing that somebody can build, and each upgrade, power and general's point */
   all(): Found[] { return [...this.byTitle.values()].flat().filter(({ kind, name }) => kind !== 'Object' || this.built.has(name)) }
+
+  /** What a side comes to from the building and the units with which it begins, by one button after the other. Of two things that are called the same the first one is his: others have their names for films and for generals whom nobody plays. */
+  ofSide(side: string): Found[] {
+    const general = G.ThePlayerTemplateStore!.m_playerTemplates.find(it => it.getSide() === side), all = new Map<string, Found>()
+    const queue = general ? [general.getStartingBuilding(), ...Array.from({ length: 10 }, (_, i) => general.getStartingUnit(i))] : []
+    const seen = new Set(queue)
+    for (const name of queue) {
+      const thing = name === '' ? null : G.TheThingFactory!.findTemplate(name, false)
+      if (!thing) continue
+      const found = this.ofThing(thing), key = simple(found.title)
+      if (key !== '' && !all.has(key)) all.set(key, found)
+      for (const button of this.buttonsOf(thing)) {
+        const next = button.getThingTemplate()?.getName()
+        if (next === undefined || !isBuilding(button) || seen.has(next)) continue
+        seen.add(next)
+        queue.push(next)
+      }
+    }
+    return all.size > 0 ? [...all.values()] : this.all().filter(found => found.kind === 'Object' && found.side === side)
+  }
+  /** What stands on its bar */
+  buttonsOf(thing: ThingTemplate): CommandButton[] { return G.TheControlBar!.findCommandSet(thing.getFinalOverride().friend_getCommandSetString())?.getFinalOverride().m_command.flatMap(button => button?.getFinalOverride() ?? []) ?? [] }
+  /** All numbers of a thing, also those of the first of its forms */
+  cellsOf(found: Found): Cell[] {
+    const form = found.kind === 'Object' ? this.formOf(G.TheThingFactory!.findTemplate(found.name, false)!.getFinalOverride()) : null
+    return [...cellsOfFound(found), ...(form ? cellsOfFound(this.ofThing(form)) : [])]
+  }
 
   /** What is meant, or a word about what is wrong with it. */
   find(name: string): Found[] | string {
@@ -156,9 +190,13 @@ export class Names {
     return best === '' ? '' : `: ${best}?`
   }
 }
-export function cellsOfFound({ kind, name }: Found): Cell[] {
+const BOUGHT: readonly string[] = ['price', 'time']
+export function cellsOfFound({ kind, name, isForm = false }: Found): Cell[] {
   switch (kind) {
-    case 'Object': return cellsOf(G.TheThingFactory!.findTemplate(name, false)!)
+    case 'Object': {
+      const thing = G.TheThingFactory!.findTemplate(name, false)!, hasForms = thing.getFinalOverride().getBuildVariations().length > 0
+      return cellsOf(thing).filter(({ path }) => (hasForms ? BOUGHT.includes(path) : !isForm || !BOUGHT.includes(path)))
+    }
     case 'Upgrade': return cellsOfUpgrade(G.TheUpgradeCenter!.findUpgrade(name)!)
     case 'Science': return cellsOfScience(scienceInfo(name)!)
     case 'SpecialPower': return cellsOfPower(G.TheSpecialPowerStore!.findSpecialPowerTemplate(name)!)

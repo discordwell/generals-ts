@@ -92,7 +92,7 @@ These tables are written from the code (`node tools/packs.ts`).
 | Word | | For example |
 |---|---|---|
 | `say` | Words on the screen, for everybody or for `to`. `{player}`, `{killer}` and the names of counters in them are filled in | `say: "Night {night}: the dead rise"` |
-| `spawn` | Units or a building appear. `count`: so many, also growing: `"3 + 2 * night"`. `at`: where. `owner`: whose, him without it. `go`: a way, a place, or `"hunt"`; `attack` or `guard`: a place. `most`: no more when he has so many of them. `apart`: so many seconds between two | `spawn: "Ghost", count: 5, at: "gate", owner: "the dead", attack: "his start"` |
+| `spawn` | Units or a building appear. `count`: so many, also growing: `"3 + 2 * night"`. `at`: where. `owner`: whose, him without it. `go`: a way, a place, `"hunt"`, or `"hunt for ever"`: also each time that he has nothing to do; `attack` or `guard`: a place. `most`: no more when he has so many of them. `apart`: so many seconds between two. `rows: true`: they stand in lines from north to south, and not in a heap | `spawn: "Ghost", count: 5, at: "gate", owner: "the dead", attack: "his start"` |
 | `give` | Money, or `{ money: 500, upgrade: "Flashbang Grenades", science: "Paradrop", experience: 200 }` | `give: 500` |
 | `take` | Money, as far as he has it | `take: 500` |
 | `add` | To counters | `add: { lives: -1 }` |

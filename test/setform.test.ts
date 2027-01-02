@@ -5,6 +5,7 @@ import { before, test } from 'node:test'
 import { compile } from '../src/packs/compile.ts'
 import { type Chosen, formOf, type Shown } from '../src/packs/form.ts'
 import { type Node, readJson5 } from '../src/packs/json5.ts'
+import { filesIn, openPack } from '../src/packs/pack.ts'
 import { isEmpty, last, list, nodeAt, put, take, unlist } from '../src/packs/pen.ts'
 import { ban, limit, write } from '../src/packs/strokes.ts'
 import { useSmallRules } from './smallrules.ts'
@@ -83,4 +84,15 @@ test('by chance: after each stroke of the pen the text says what it should and h
       text = now
     }
   }
+})
+
+test('the rules of a pack have the same form, and each of its files is written as its author has it', () => {
+  const files = new Map([['pack.json5', '{ name: "P", author: "a", version: 1, for: "Zero Hour" }'], ['rules/a.json5', '// first\n{\n  "Soldier": { price: 600 }, // dear\n}\n'], ['rules/b.json5', '"Giant": { like: "Soldier", price: 900 },\n'], ['events/e.json5', '"Hello": { at: 2, say: "Hello" }\n']])
+  const { pack, mistakes } = openPack(new Map([...files].map(([path, text]) => [path, new TextEncoder().encode(text)])))
+  assert.deepEqual(mistakes, [])
+  files.delete('pack.json5')
+  assert.deepEqual(filesIn(pack!.set), files)
+  const soldier = slide(pack!.set, 'price', 650), giant = chosenIn(soldier, '', 'Giant'), text = write(soldier, giant.spoken, numberOf(giant, 'health'), '1000', false)
+  assert.deepEqual([numberOf(chosenIn(text), 'price').now, numberOf(chosenIn(text, '', 'Giant'), 'health').now], [[650], [1000]])
+  assert.deepEqual(filesIn(text), new Map([...files, ['rules/a.json5', '// first\n{\n  "Soldier": { price: 650 }, // dear\n}\n'], ['rules/b.json5', '"Giant": { like: "Soldier", price: 900, health: 1000 },\n']]))
 })

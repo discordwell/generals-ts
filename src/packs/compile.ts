@@ -172,7 +172,9 @@ class Compiler {
     const path = `${before}${name.replaceAll('_', ' ')}`
     // Without a word of which weapon is meant it is all of them.
     const isMeant = (cell: Cell): boolean => cell.path === path || (before === '' && WEAPON.includes(cell.field) && cell.field.name === name) || (path === 'armor.all' && cell.path.startsWith(before))
-    const meant = all.map(found => [found, this.cellsOf(found).filter(isMeant)] as const).filter(([, cells]) => cells.length > 0)
+    const has = all.map(found => [found, this.cellsOf(found).filter(isMeant)] as const).filter(([, cells]) => cells.length > 0), bought = has.filter(([{ kind }]) => kind !== 'Science')
+    // A general chooses some units for points before he can train them, by the same name. A price is what somebody pays.
+    const meant = name === 'price' && bought.length > 0 ? bought : has
     if (meant.length === 0) throw new Mistake(line, this.hasNone(title, all, path))
     const wanted = valueOf(value, meant[0]![1][0]!.field)
     let isSame = true

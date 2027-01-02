@@ -38,6 +38,8 @@
 //!                                         of xfer/src/rate.rs
 //!     line referee [port=8200] [most=4] [maps=FOLDER]
 //!                                         plays along in rooms of a relay on this machine, in so many games at once: src/net/referee.ts. `maps`: more maps than the game has, a folder for each, as in maps/ of this repository
+//!     line rows FILE [seconds=120] [threads=8] [maps=FOLDER]
+//!                                         two rows of units against each other, as the page counts them for whoever writes a balance set: each line of the file is the settings of a fight (judge/rows.ts), and each answer its frames and who is left
 //!     line where                          where this program lies
 //!
 //! GAME is such a file, a recording of the original's form (NAME.rep), or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
@@ -170,6 +172,32 @@ fn milliseconds(since: Instant) -> f64 {
 }
 fn units(game: &Game) -> usize {
     game.world.all::<object::Object>().count()
+}
+
+/// Each answer in the order of its question
+fn rows(text: &[u8], words: &Words) -> bool {
+    let [game, generals] = page::folders();
+    #[cfg(not(target_family = "wasm"))]
+    let game = words.get("maps").map_or(game.clone(), |maps| files::withMaps(game, files::Folder::new(maps)));
+    let (files, seconds) = (line::openFiles(&[game, generals]), words.number("seconds", 120));
+    let all: Vec<&str> = std::str::from_utf8(text).expect("settings are text").lines().collect();
+    let (next, answers) = (std::sync::atomic::AtomicUsize::new(0), std::sync::Mutex::new(vec![None; all.len()]));
+    std::thread::scope(|scope| {
+        for _ in 0..words.threads() {
+            scope.spawn(|| {
+                while let Some((at, settings)) = Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).and_then(|at| Some((at, all.get(at)?))) {
+                    answers.lock().unwrap()[at] = Some(line::fight(&files, settings, seconds))
+                }
+            });
+        }
+    });
+    for answer in answers.into_inner().unwrap().into_iter().flatten() {
+        match answer {
+            Ok(line::Fight { frames, left: [one, other] }) => println!("{frames} {one} {other}"),
+            Err(error) => println!("{error}"),
+        }
+    }
+    true
 }
 
 /// What each player has: money, buildings, and what of his can drive or walk
@@ -603,6 +631,7 @@ fn main() {
                 .inspect_err(|error| eprintln!("{error}"))
                 .is_ok()
         }
+        ["rows", file, ..] => rows(&read(file), &words),
         ["weigh", _, ..] => weigh(&history(&words), &words),
         ["beside", _, file, ..] => {
             let mut other = History::read(&read(file)).unwrap_or_else(|error| panic!("{file}: {}", error.0));

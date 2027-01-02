@@ -5,7 +5,8 @@
 mod host;
 
 use engine::{Desk, Engine, Words};
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
 
 #[derive(Default)]
 struct Called {
@@ -317,4 +318,15 @@ extern "C" fn play_told() -> f64 {
 #[unsafe(no_mangle)]
 extern "C" fn play_end() {
     CALLED.with_borrow_mut(|called| called.play = None)
+}
+
+thread_local! { static FILES: OnceCell<Arc<files::FileSystem>> = const { OnceCell::new() }; }
+/// A fight of two rows from its beginning to its end, without a picture (`line::fight`). In the room: its settings, and afterwards, in so many bytes, its frames and who is left, or why it cannot be.
+#[unsafe(no_mangle)]
+extern "C" fn rows_fight(seconds: u32) -> usize {
+    CALLED.with_borrow_mut(|Called { room, .. }| {
+        let answer = FILES.with(|files| line::fight(files.get_or_init(|| line::openFiles(&page::folders())), &String::from_utf8_lossy(room), seconds));
+        *room = answer.map_or_else(|error| error, |line::Fight { frames, left: [one, other] }| format!("{frames} {one} {other}")).into_bytes();
+        room.len()
+    })
 }

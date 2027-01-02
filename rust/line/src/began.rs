@@ -82,6 +82,12 @@ fn filesOf(folders: &[Arc<dyn Disk>; 2], map: Option<(Vec<u8>, Vec<(Vec<u8>, Vec
     Arc::new(files)
 }
 
+/// The same, for whoever begins many games one behind the other
+pub fn openFiles(folders: &[Arc<dyn Disk>; 2]) -> Arc<FileSystem> {
+    RTS::setGenerals(folders[1].list("").is_empty());
+    filesOf(folders, None)
+}
+
 /// What the player's files say, without a map and without repairs
 pub fn rulesOf(folders: &[Arc<dyn Disk>; 2]) -> Result<Rules, String> {
     RTS::setGenerals(folders[1].list("").is_empty());

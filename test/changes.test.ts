@@ -77,6 +77,24 @@ function written(text: string): string {
   return list
 }
 
+test('what comes in several forms has the price of whoever has the button, and the forms have the rest', () => {
+  const at = (name: string) => thing(name).m_buildCost, before = [at('CartBase'), at('CartRed')]
+  applyChanges(written('"Cart": { price: 300, health: "x2" }'))
+  const body = thing('CartRed').getBehaviorModuleInfo().m_info[0]!.second as unknown as { m_maxHealth: number }
+  assert.deepEqual([at('CartBase'), at('CartRed'), body.m_maxHealth], [300, before[1], 400])
+  applyChanges('')
+  applyChanges(written('ban: ["Cart"]'))
+  assert.ok(isForbidden(quiet() as Player, thing('CartBase')))
+  applyChanges('')
+  assert.deepEqual([at('CartBase'), at('CartRed')], before)
+})
+
+test('where a unit and what a general chooses for his points have one name, a price is what somebody pays', () => {
+  assert.match(written('"Archer": { price: 700 }'), /=\*Object\*Archer\*\*BuildCost\*700/)
+  assert.doesNotMatch(written('"Archer": { price: 700 }'), /Science/)
+  assert.match(written('"SCIENCE_Archer": { price: 2 }'), /Science/)
+})
+
 test('a set says it in shares and new numbers, and the later of two entries counts', () => {
   applyChanges(written('"soldier": { price: "+20%", health: 450, damage: "x2", reload: 2, speed: "-50%", armor: { flame: "10%" } }, "Soldier ": { health: 600, price: 500 }'))
   assert.deepEqual([look('Soldier'), look('Guard')], [{ cost: 500, health: 600, damage: 20, pause: 60, flame: 10, speed: 15, modules: 2 }, AS_MADE])

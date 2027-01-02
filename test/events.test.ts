@@ -172,3 +172,10 @@ test('a list from somebody who means ill does no more than events can', () => {
   ]
   for (const text of endless) assert.match(whyNot(text) ?? 'IT IS TAKEN', /^no set says this/, text.slice(0, 300))
 })
+
+test('a row of units stands in lines around its place, and who hunts for ever does so again whenever he has nothing to do', () => {
+  const lines = linesOf('"One": { for: "each player", at: 5, do: [{ spawn: "Soldier", count: 3, at: "in front of his base", rows: true, go: "hunt for ever" }] }')
+  const place = lines.find(line => line.startsWith('place '))!.split(' ')
+  assert.deepEqual(place.slice(1, 7), ['Pack.place1.<start>', 'front:220:Player_<start>_Start', '3', '0,-12', '0,0', '0,12'])
+  assert.match(lines.find(line => line.startsWith('team '))!, /Pack\.idle$/)
+})

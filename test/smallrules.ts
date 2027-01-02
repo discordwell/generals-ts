@@ -56,11 +56,33 @@ End
 Object Market
  KindOf = FS_TECHNOLOGY
 End
-ObjectReskin Guard Soldier
-End
 Upgrade Upgrade_Flag
  DisplayName = UPGRADE:Flag
  BuildCost = 1000
+End
+Science SCIENCE_Archer
+ DisplayName = OBJECT:Archer
+ SciencePurchasePointCost = 1
+End
+Object CartBase
+ BuildCost = 400
+ BuildVariations = CartRed CartBlue
+End
+Object CartRed
+ DisplayName = OBJECT:Cart
+ Body = ActiveBody Body_1
+  MaxHealth = 200
+  InitialHealth = 200
+ End
+End
+Object CartBlue
+ DisplayName = OBJECT:Cart
+End
+ObjectReskin Guard Soldier
+End
+CommandButton Make
+ Command = UNIT_BUILD
+ Object = CartBase
 End
 CommandButton Train
  Command = UNIT_BUILD
@@ -68,9 +90,10 @@ CommandButton Train
 End
 CommandSet Bar
  1 = Train
+ 13 = Make
 End
 `
-const TEXTS = [['OBJECT:Archer', 'Archer'], ['OBJECT:Hut', 'Hut'], ['OBJECT:Soldier', 'Soldier'], ['UPGRADE:Flag', 'Flag']].map(([label, text]) => ({ label, text, speech: '' }))
+const TEXTS = [['OBJECT:Archer', 'Archer'], ['OBJECT:Cart', 'Cart'], ['OBJECT:Hut', 'Hut'], ['OBJECT:Soldier', 'Soldier'], ['UPGRADE:Flag', 'Flag']].map(([label, text]) => ({ label, text, speech: '' }))
 export const quiet = (part: object = {}): never => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as never
 
 /** Once, before all tests of a file */

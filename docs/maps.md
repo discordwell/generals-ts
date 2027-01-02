@@ -23,6 +23,8 @@ The order of the calls counts: ground, water, starts, roads and towns, woods. Wh
 
 **For a pack:** the two small maps of the example packs have their plans in `tools/maps/packs/`, and `--to packs/NAME/maps` writes them there. `hasComputers: false` in a plan leaves out the areas and ways for computer players, where a map has events of its own and nobody of them plays.
 
+**For the page itself:** `maps/hidden` has a level field on which two rows of units are [tried](balance.md#try-it). Its plan is `tools/maps/packs/level-field.ts`, and no menu shows it.
+
 ## A landscape
 
 The six large maps are made with `tools/maps/scape`, which knows turns by any angle, mirrors, and maps that are not square. Places are units of the world from the middle, 10 for a cell. A plan has `make()`, which builds a `Scene`, and `look()`, which

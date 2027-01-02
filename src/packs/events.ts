@@ -61,7 +61,7 @@ export const ASKS = {
 /** What can be done. `to`, `for` or `of` says to whom: "him", "his enemies", "his allies", "everybody", or for what dies "the killer". */
 export const DOES = {
   say: says('Words on the screen, for everybody or for `to`. `{player}`, `{killer}` and the names of counters in them are filled in', '"Night {night}: the dead rise"'),
-  spawn: says('Units or a building appear. `count`: so many, also growing: `"3 + 2 * night"`. `at`: where. `owner`: whose, him without it. `go`: a way, a place, or `"hunt"`; `attack` or `guard`: a place. `most`: no more when he has so many of them. `apart`: so many seconds between two', '"Ghost", count: 5, at: "gate", owner: "the dead", attack: "his start"'),
+  spawn: says('Units or a building appear. `count`: so many, also growing: `"3 + 2 * night"`. `at`: where. `owner`: whose, him without it. `go`: a way, a place, `"hunt"`, or `"hunt for ever"`: also each time that he has nothing to do; `attack` or `guard`: a place. `most`: no more when he has so many of them. `apart`: so many seconds between two. `rows: true`: they stand in lines from north to south, and not in a heap', '"Ghost", count: 5, at: "gate", owner: "the dead", attack: "his start"'),
   give: says('Money, or `{ money: 500, upgrade: "Flashbang Grenades", science: "Paradrop", experience: 200 }`', '500'),
   take: says('Money, as far as he has it', '500'),
   add: says('To counters', '{ lives: -1 }'),
@@ -73,7 +73,7 @@ export const DOES = {
   may: says('Whether he may build and train', '{ build: false, train: true }'),
   sound: says('A sound of the game', '"SoundName"'),
 } as const satisfies Record<string, EventWordSays>
-const OF_DEED = ['if', 'for', 'to', 'of', 'owner', 'count', 'at', 'go', 'attack', 'guard', 'most', 'apart', 'wide'] as const
+const OF_DEED = ['if', 'for', 'to', 'of', 'owner', 'count', 'at', 'go', 'attack', 'guard', 'most', 'apart', 'wide', 'rows'] as const
 
 /** What keeps the game from breaking */
 export const ENDS = { events: 200, seconds: 3600, count: 100, most: 500, atOnce: 400, text: 300, counter: 1000000 } as const
@@ -94,6 +94,8 @@ const LESS = 0, AT_MOST = 1, EQUAL = 2, AT_LEAST = 3, MORE = 4
 const HOW: Record<string, number> = { '<': LESS, '<=': AT_MOST, '=': EQUAL, '==': EQUAL, '>=': AT_LEAST, '>': MORE }
 /** Both orders of surface: on the ground and in the air */
 const ANY_SURFACE = 3
+/** So long is a row at most. */
+const ROW = 900
 /** Who comes one after the other comes at so many places in turn. */
 const SPOTS = 5
 const turnsOf = (seconds: number): number => Math.max(1, Math.round(seconds * 30))
@@ -345,8 +347,14 @@ class Compiler {
     return this.made('area', `${there} ${half}`, isHis, me, () => [there, String(Math.round(half))])
   }
   /** So many way points around a place, far enough from each other for a thing of this size, and no farther than `half` from the middle, if that is said */
-  private spotsOf(node: Node, me: Whom, count: number, size: number, half: number | null): string {
+  private spotsOf(node: Node, me: Whom, count: number, size: number, half: number | null, isInRows = false): string {
     const { where, isHis } = this.placeOf(node, me), there = where.replace(`<${me} start>`, '<start>')
+    if (isInRows) {
+      const apart = Math.max(12, Math.ceil(size * 2.4)), line = Math.max(1, Math.min(count, Math.floor(ROW / apart))), deep = Math.ceil(count / line), offset = (i: number, all: number): number => Math.round((i - (all - 1) / 2) * apart)
+      // Whoever cannot stand in his place has one in a line behind the others.
+      const spots = Array.from({ length: Math.min(390, (deep + 2) * line) }, (_, i) => (its => `${offset(Math.floor(i / line), deep)},${offset(i % line, its)}`)(Math.min(line, i < count ? count - Math.floor(i / line) * line : line)))
+      return this.made('place', `${there} ${count} in rows ${apart}`, isHis, me, () => [there, String(count), ...spots])
+    }
     const apart = half === null ? [14, 20, 30, 45, 70, 110].find(step => step >= size * 2.2) ?? 160 : Math.max(10, half / Math.sqrt(count)), room = [10, 30, 60, 100].find(room => room >= count)!
     // Where each player gets some at one and the same place they stand beside each other.
     const isShared = me !== null && !isHis, key = `${there} ${half === null ? apart : `${half} wide`}${isShared ? ' for each' : ''}`, spots = (): string[] => Array.from({ length: isShared ? Math.min(390, room * 8) : room * 2 }, (_, i) => {
@@ -678,7 +686,8 @@ class Compiler {
     if (attack) born.push(['TEAM_ATTACK_AREA', '<This Team>', this.areaOf(attack, its)])
     if (guard) born.push(['TEAM_GUARD_AREA', '<This Team>', this.areaOf(guard, its)])
     const way = goes?.is === 'text' ? this.ways.get(goes.text) : undefined
-    if (goes?.is === 'text' && goes.text === 'hunt') born.push(['TEAM_HUNT', '<This Team>'])
+    const isForEver = goes?.is === 'text' && goes.text === 'hunt for ever'
+    if (isForEver || goes?.is === 'text' && goes.text === 'hunt') born.push(['TEAM_HUNT', '<This Team>'])
     else if (way) born.push(['TEAM_FOLLOW_WAYPOINTS', '<This Team>', this.made('way', way.path.join(' '), false, null, () => [...way.path]), 0])
     else if (goes) born.push(['MOVE_TEAM_TO', '<This Team>', `${this.spotsOf(goes, its, 1, 10, null)} 1`])
     // Some of the army go for one player's base and some for another's: then each hears it where he is made, and not from his kind of team.
@@ -687,12 +696,13 @@ class Compiler {
     const waiting = apart === undefined ? null : `${id}.left${own}`
     this.teams.push({
       name: `${id}${suffix}`, whose: teamWhose, isArmy, things: known, calls: [], waiting: isArmy ? waiting : null,
-      born: born.length > 0 && ordersHere.length === 0 ? this.script(`${id}.born${suffix}`, teamWhose, 'called', [[['CONDITION_TRUE']]], born) : '', idle: isArmy && !guard ? this.idle() : '',
+      born: born.length > 0 && ordersHere.length === 0 ? this.script(`${id}.born${suffix}`, teamWhose, 'called', [[['CONDITION_TRUE']]], born) : '', idle: isForEver || isArmy && !guard ? this.idle() : '',
     })
 
     const room: Words = ['PLAYER_HAS_OBJECT_COMPARISON', sideOf(his), LESS, isArmy && me === 'me' ? `${most}*<players>` : most, this.kindOf(line, name)]
     const highest = Math.min(ENDS.count, most), wide = of(deed, 'wide'), count = (w: number): number => Math.max(0, Math.min(highest, first + times * w))
-    const spots = this.spotsOf(at, isArmy ? me : his, apart !== undefined ? 10 : counter === null ? count(0) : highest, size, wide ? numberIn(wide, [10, 4000], 'wide') / 2 : null)
+    const rows = of(deed, 'rows'), isInRows = rows !== undefined && (rows.is === 'yes' ? rows.yes : wrong(rows.line, 'rows is true or false'))
+    const spots = this.spotsOf(at, isArmy ? me : his, apart !== undefined ? 10 : counter === null ? count(0) : highest, size, wide ? numberIn(wide, [10, 4000], 'wide') / 2 : null, isInRows)
     /** What comes for each height of the counter beside what came for the one below it */
     const steps = function* (): Generator<[clause: Words[], from: number, to: number]> {
       let has = count(0)

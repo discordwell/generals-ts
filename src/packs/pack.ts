@@ -277,6 +277,15 @@ function joined({ name, author, version, says, for: game, on: base }: Pack, file
     return hasBrackets(lines) ? `${JSON.stringify(path)}:\n${lines},\n` : `${JSON.stringify(path)}: {\n${lines}\n},\n`
   }).join('')}`
 }
+/** The other way round: what stands in each file now, as in the folder of its author */
+export function filesIn(set: string): Map<string, string> {
+  const files = new Map<string, string>(), lines = set.split('\n'), heads = lines.flatMap((line, at) => (it => (it?.[1] !== undefined && FILE_IN_SET.test(it[1]) ? [{ at, path: it[1], isBare: it[2] !== undefined }] : []))(/^"([^"]+)":( \{)?$/.exec(line)))
+  for (const [i, { at, path, isBare }] of heads.entries()) {
+    const text = lines.slice(at + 1, heads[i + 1]?.at).join('\n').trimEnd().replace(/,$/, '')
+    files.set(path, `${isBare ? text.replace(/\n?\}$/, '') : text}\n`)
+  }
+  return files
+}
 /** Behind its comments a { stands first. Each letter fits one way only, or a long row of spaces or comments would be tried in all ways there are. */
 const hasBrackets = (text: string): boolean => /^(?:\s|\/\/[^\n]*\n|\/\*(?:[^*]|\*(?!\/))*\*\/)*\{/.test(text)
 /** In which file of the pack a line of its set stands */

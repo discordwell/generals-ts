@@ -1,9 +1,9 @@
 // A balance set as a form shows it: who of a side there is, and of one of them each number with the game's own beside it. It is worked out of the text each time and keeps nothing. What somebody does in the form goes into the text again (strokes.ts).
 
-import { applyChanges, type CommandButton, type CommandSet, G, GUICommandType, type Image, KindOfType, readChanges, type ThingTemplate, withRulesOfFiles } from '../engine/all.ts'
+import { applyChanges, type CommandButton, G, GUICommandType, type Image, KindOfType, readChanges, type ThingTemplate, withRulesOfFiles } from '../engine/all.ts'
 import { isNew } from './births.ts'
 import type { Cell } from './cells.ts'
-import type { Compiled, Word } from './compile.ts'
+import type { Compiled, InPack, Word } from './compile.ts'
 import { BLOCKS, SLOTS } from './fields.ts'
 import { type Entry, readJson5 } from './json5.ts'
 import { cellsOfFound, type Found, Names, simple } from './names.ts'
@@ -13,6 +13,7 @@ import type { Place, Spoken } from './strokes.ts'
 
 export type Sort = 'new' | 'unit' | 'building' | 'upgrade' | 'point' | 'power'
 export interface Choice {
+  price: number
   kind: Found['kind']
   name: string
   title: string
@@ -57,45 +58,46 @@ export interface Form {
   mistake: Word | null
   choices: Choice[]
   chosen: Chosen | null
+  /** Who of that side can shoot */
+  foes: Choice[]
 }
 /** `title`: one of this name, when nobody is called `name` inside: the same one of another side, or one that is new */
-export interface Wish { side: string; kind: Found['kind'] | null; name: string; title?: string; isForAll: boolean }
+export interface Wish { side: string; kind: Found['kind'] | null; name: string; title?: string; isForAll: boolean; /** The side whose units he wants to fight against */ foes?: string }
 
 const FIRST = new Set(['price', 'time', 'health', 'speed', 'sight', 'power', 'rank', 'recharge', 'damage', 'reload', 'range'])
 const { GUI_COMMAND_SPECIAL_POWER } = GUICommandType
 const keyOf = ({ kind, name }: Pick<Found, 'kind' | 'name'>): string => `${kind} ${name}`
 const templateOf = (name: string): ThingTemplate => G.TheThingFactory!.findTemplate(name, false)!.getFinalOverride()
-const buttonsOn = (bar: string): CommandButton[] => (G.TheControlBar!.findCommandSet(bar)?.getFinalOverride() as CommandSet | undefined)?.m_command.flatMap(button => button?.getFinalOverride() ?? []) ?? []
 
 /** What a side can have: whom it builds, what those buy and do, and what its general chooses for his points */
 function choicesOf(names: Names, side: string, changed: ReadonlySet<string>, fresh: readonly Found[]): (Choice & { found: Found })[] {
-  const all = new Map<string, Choice & { found: Found }>(), known = new Map([...names.all(), ...fresh].map(found => [keyOf(found), found]))
+  const all = new Map<string, Choice & { found: Found }>(), known = new Map(names.all().map(found => [keyOf(found), found]))
   const add = (found: Found | undefined, sort: Sort, picture: Image | null): void => {
     // One who comes in several forms is one for people.
     const key = found && `${found.kind} ${simple(found.title)}`
-    if (key && !all.has(key)) all.set(key, { kind: found.kind, name: found.name, title: found.title, sort, picture: picture?.getName() ?? '', isChanged: changed.has(keyOf(found)), found })
+    if (key && !all.has(key)) all.set(key, { kind: found.kind, name: found.name, title: found.title, price: found.kind === 'Object' ? templateOf(found.name).m_buildCost : 0, sort, picture: picture?.getName() ?? '', isChanged: changed.has(keyOf(found)), found })
   }
-  const things = [...known.values()].filter(found => found.kind === 'Object' && found.side === side), bars = new Set<string>()
-  for (const found of things) {
+  const things = names.ofSide(side), buttons = new Set<CommandButton>()
+  for (const found of [...things, ...fresh.filter(found => found.side === side && !things.some(it => it.name === found.name))]) {
     const thing = templateOf(found.name)
-    add(found, found.name.startsWith('Pack_') ? 'new' : thing.isKindOf(KindOfType.KINDOF_STRUCTURE) ? 'building' : 'unit', thing.getButtonImage())
-    bars.add(thing.friend_getCommandSetString())
+    add(found, found.name.startsWith('Pack_') ? 'new' : thing.isKindOf(KindOfType.KINDOF_STRUCTURE) ? 'building' : 'unit', thing.getButtonImage() ?? thing.getSelectedPortraitImage())
+    for (const button of names.buttonsOf(thing)) buttons.add(button)
   }
-  for (const button of [...bars].flatMap(buttonsOn)) {
+  for (const button of buttons) {
     const upgrade = button.getUpgradeTemplate(), power = button.getSpecialPowerTemplate()
     if (upgrade) add(known.get(`Upgrade ${upgrade.getUpgradeName()}`), 'upgrade', upgrade.getButtonImage() ?? button.getButtonImage())
     if (power && button.getCommandType() === GUI_COMMAND_SPECIAL_POWER) add(known.get(`SpecialPower ${power.getName()}`), 'power', button.getButtonImage())
   }
   const general = G.ThePlayerTemplateStore!.m_playerTemplates.find(it => it.getSide() === side)
-  for (const bar of general ? [general.getPurchaseScienceCommandSetRank1(), general.getPurchaseScienceCommandSetRank3(), general.getPurchaseScienceCommandSetRank8()] : []) for (const button of buttonsOn(bar)) {
-    for (const science of button.getScienceVec()) add(known.get(`Science ${G.TheScienceStore!.getInternalNameForScience(science)}`), 'point', button.getButtonImage())
+  for (const bar of general ? [general.getPurchaseScienceCommandSetRank1(), general.getPurchaseScienceCommandSetRank3(), general.getPurchaseScienceCommandSetRank8()] : []) {
+    for (const button of G.TheControlBar!.findCommandSet(bar)?.getFinalOverride().m_command ?? []) for (const science of button?.getScienceVec() ?? []) add(known.get(`Science ${G.TheScienceStore!.getInternalNameForScience(science)}`), 'point', button!.getButtonImage())
   }
   return [...all.values()]
 }
 
 /** Who of its side has the button for it, a building first */
 function makerOf(names: Names, { name, side }: Found): string {
-  const all = names.all().filter(found => found.kind === 'Object' && found.side === side && buttonsOn(templateOf(found.name).friend_getCommandSetString()).some(button => button.getThingTemplate()?.getName() === name))
+  const all = names.ofSide(side).filter(found => names.buttonsOf(templateOf(found.name)).some(button => button.getThingTemplate()?.getName() === name))
   return (all.find(found => templateOf(found.name).isKindOf(KindOfType.KINDOF_STRUCTURE)) ?? all[0])?.title ?? ''
 }
 
@@ -114,7 +116,8 @@ function spokenOf(text: string, names: Names, found: Found, isForAll: boolean): 
   const isOurs = found.name.startsWith('Pack_'), title = simple(found.title), meant = (name: string): Found[] => (known => (typeof known === 'string' ? [] : known))(names.find(name))
   const keys = (all: readonly Found[]): Set<string> => new Set(all.map(keyOf)), own = keyOf(found)
   const titled = keys(meant(found.title)), his = `${names.titleOfSide(found.side)}: ${found.title}`, alone = found.side === '' ? new Set<string>() : keys(meant(his)), hasOthers = !isOurs && alone.has(own) && titled.size > alone.size
-  const [name, all] = isOurs ? [found.title, titled] : hasOthers && !isForAll ? [his, alone] : titled.has(own) ? [found.title, titled] : [found.name, new Set([own])]
+  const isOfPoints = found.kind === 'Science' && [...titled].some(key => !key.startsWith('Science '))
+  const [name, all] = isOurs ? [found.title, titled] : isOfPoints ? [found.name, new Set([own])] : hasOthers && !isForAll ? [his, alone] : titled.has(own) ? [found.title, titled] : [found.name, new Set([own])]
   let into: Path | null = null, files: Path = []
   const same: Path[] = [], wider: { path: Path; isBehind: boolean }[] = [], bans: Spoken['bans'][number][] = [], limits: Path[] = []
   for (const { path, entry } of isEmpty(text) ? [] : entriesOf(text)) {
@@ -167,20 +170,22 @@ function partsOf(cells: readonly Cell[], own: readonly Cell[] | null, hasOneWeap
   return [...parts.values(), more, armor].filter(({ numbers }) => numbers.length > 0)
 }
 
-/** `compiled`: what compile has made of this text */
-export const formOf = (text: string, compiled: Pick<Compiled, 'list' | 'mistakes'>, wish: Wish): Form => withRulesOfFiles(() => form(text, compiled, wish))
-function form(text: string, { list, mistakes }: Pick<Compiled, 'list' | 'mistakes'>, { side, kind, name: inner, title, isForAll }: Wish): Form {
-  if (mistakes.length > 0 && !isEmpty(text)) return { mistake: mistakes[0]!, choices: [], chosen: null }
-  const changes = list === '' ? [] : readChanges(list)!.all, before = new Map(new Names().all().map(found => [keyOf(found), found]))
+/** `compiled`: what compile has made of this text. `ofPack`: what the author of a pack means by his names */
+export const formOf = (text: string, compiled: Pick<Compiled, 'list' | 'mistakes'>, wish: Wish, ofPack?: InPack['names']): Form => withRulesOfFiles(() => form(text, compiled, wish, ofPack))
+function form(text: string, { list, mistakes }: Pick<Compiled, 'list' | 'mistakes'>, { side, kind, name: inner, title, isForAll, foes: foe }: Wish, ofPack?: InPack['names']): Form {
+  if (mistakes.length > 0 && !isEmpty(text)) return { mistake: mistakes[0]!, choices: [], chosen: null, foes: [] }
+  const changes = list === '' ? [] : readChanges(list)!.all, usual = new Names(ofPack), before = new Map(usual.all().map(found => [keyOf(found), found]))
   const changed = new Set(changes.flatMap(change => ('thing' in change ? [`Object ${change.thing}`] : change.does === '=' || change.does === '-' || change.does === '+' ? [`${change.kind} ${change.name}`] : change.does === '<' ? change.things.map(name => `Object ${name}`) : [])))
   /** Of a new thing the numbers of whom it is a copy, who may be a new one himself */
   const like = (name: string): string => (it => (it ? like(it.like) : name))(changes.find(change => change.does === '+' && change.kind === 'Object' && change.name === name) as { like: string } | undefined)
-  let choices: (Choice & { found: Found })[], picked: (Omit<Chosen, 'parts'> & { cells: Cell[]; hasOneWeapon: boolean }) | null = null
+  let choices: (Choice & { found: Found })[], foes: (Choice & { found: Found })[], picked: (Omit<Chosen, 'parts'> & { cells: Cell[]; hasOneWeapon: boolean }) | null = null
   try {
     if (list !== '') applyChanges(list)
-    const names = new Names()
+    const names = new Names(ofPack)
     // One that nobody builds is there by its inner name alone.
-    choices = choicesOf(names, side, changed, changes.flatMap(change => (change.does === '+' && change.kind === 'Object' && change.name.startsWith('Pack_') ? names.find(change.name) as Found[] : [])))
+    const fresh = changes.flatMap(change => (change.does === '+' && change.kind === 'Object' && change.name.startsWith('Pack_') ? names.find(change.name) as Found[] : []))
+    choices = choicesOf(names, side, changed, fresh)
+    foes = foe === undefined ? [] : choicesOf(names, foe, changed, fresh).filter(({ sort, found }) => (sort === 'unit' || sort === 'new') && names.cellsOf(found).some(({ path }) => path.endsWith('.damage')))
     const choice = choices.find(it => it.kind === kind && it.name === inner) ?? choices.findLast(it => it.kind === kind && simple(it.title) === simple(title ?? ''))
     if (choice) {
       const { found } = choice, { hasOthers, ...spoken } = spokenOf(text, names, found, isForAll), meant = names.find(spoken.name), all = typeof meant === 'string' ? [found] : meant
@@ -189,14 +194,14 @@ function form(text: string, { list, mistakes }: Pick<Compiled, 'list' | 'mistake
         kind: found.kind, name: found.name, title: found.title, picture: choice.picture, sort: choice.sort, maker: found.kind === 'Object' ? makerOf(names, found) : '', hasOthers, isForAll: !hasOthers || isForAll, spoken,
         isBanned: changes.some(change => change.does === '-' && change.kind === found.kind && change.name === found.name), most: found.kind === 'Object' ? most.length > 0 ? Math.min(...most) : null : undefined,
         // Of several that one entry means one may have more weapons than the other.
-        cells: cellsOfFound(found), hasOneWeapon: all.every(it => new Set(cellsOfFound(it).flatMap(({ path, isLater }) => (isLater ? [] : SLOTS.filter(slot => path.startsWith(`${slot}.`))))).size <= 1),
+        cells: names.cellsOf(found), hasOneWeapon: all.every(it => new Set(cellsOfFound(it).flatMap(({ path, isLater }) => (isLater ? [] : SLOTS.filter(slot => path.startsWith(`${slot}.`))))).size <= 1),
       }
     }
   } finally {
     if (list !== '') applyChanges('')
   }
-  const all = choices.map(({ found, ...choice }) => choice)
-  if (!picked) return { mistake: null, choices: all, chosen: null }
+  const plain = (all: readonly (Choice & { found: Found })[]): Choice[] => all.map(({ found, ...choice }) => choice), both = { mistake: null, choices: plain(choices), foes: plain(foes) }
+  if (!picked) return { ...both, chosen: null }
   const { cells, hasOneWeapon, ...chosen } = picked, old = before.get(`${chosen.kind} ${like(chosen.name)}`)
-  return { mistake: null, choices: all, chosen: { ...chosen, parts: partsOf(cells, old ? cellsOfFound(old) : null, hasOneWeapon) } }
+  return { ...both, chosen: { ...chosen, parts: partsOf(cells, old ? usual.cellsOf(old) : null, hasOneWeapon) } }
 }

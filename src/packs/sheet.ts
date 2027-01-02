@@ -1,6 +1,6 @@
 // A file to begin with: all that one side can have, with the game's own numbers beside each name as comments. It is made on the player's machine out of his own copy and stays there, since these numbers are Electronic Arts'.
 
-import { G, RTS, startsLocked, type ThingTemplate, withRulesOfFiles } from '../engine/all.ts'
+import { G, RTS, startsLocked, withRulesOfFiles } from '../engine/all.ts'
 import type { Cell } from './cells.ts'
 import { cellsOfFound, type Found, Names } from './names.ts'
 
@@ -25,7 +25,7 @@ function linesOf(cells: readonly Cell[]): string[] {
 /** What a side can build, with what these things buy. `side` as the files call it: AmericaAirForceGeneral */
 export const sheetOf = (side: string): string => withRulesOfFiles(() => sheetFor(side))
 function sheetFor(side: string): string {
-  const names = new Names(), title = names.titleOfSide(side) || side, things = names.all().filter(found => found.kind === 'Object' && found.side === side)
+  const names = new Names(), title = names.titleOfSide(side) || side, things = names.ofSide(side)
   const seen = new Set<string>(), lines: string[] = []
   const add = ({ title }: Found, cells: readonly Cell[], name: string): void => {
     if (seen.has(name)) return
@@ -34,15 +34,12 @@ function sheetFor(side: string): string {
     if (its.length > 0) lines.push(`  ${JSON.stringify(name)}: {${title !== name && !name.includes(':') ? `  // ${title}` : ''}`, ...its.map(line => `    // ${line},`), '  },')
   }
   const upgrades = new Set<string>()
-  const buttonsOf = (thing: ThingTemplate): void => {
-    for (const button of G.TheControlBar!.findCommandSet(thing.getFinalOverride().friend_getCommandSetString())?.getFinalOverride().m_command ?? []) {
-      const upgrade = button?.getFinalOverride().getUpgradeTemplate()
+  for (const found of things) {
+    add(found, names.cellsOf(found), `${title}: ${found.title}`)
+    for (const button of names.buttonsOf(G.TheThingFactory!.findTemplate(found.name, false)!)) {
+      const upgrade = button.getUpgradeTemplate()
       if (upgrade) upgrades.add(upgrade.getUpgradeName())
     }
-  }
-  for (const found of things) {
-    add(found, cellsOfFound(found), `${title}: ${found.title}`)
-    buttonsOf(G.TheThingFactory!.findTemplate(found.name, false)!)
   }
   for (const found of names.all()) if (found.kind === 'Upgrade' && upgrades.has(found.name)) add(found, cellsOfFound(found), found.title)
   return [
