@@ -63,6 +63,11 @@ impl Poses {
         first as u32
     }
 
+    /// Other numbers that stay, four in a texel: `Traits::shift_table`
+    pub fn add_words(&mut self, words: Vec<[u32; 4]>) -> u32 {
+        self.0.add(words.into_iter().map(Packed)) as u32
+    }
+
     pub fn send(&mut self) {
         self.0.send();
     }

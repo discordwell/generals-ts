@@ -567,6 +567,7 @@ impl Frames {
 mod tests {
     use super::*;
     use crate::model::{Geometry, ModelParts};
+    use crate::traits::FORM;
     use crate::waits;
 
     const NOW: Now = Now { answers: 0, stood: 0.0, snow: false, near: false };
@@ -592,7 +593,7 @@ mod tests {
     #[test]
     fn what_comes_with_a_rank_comes_when_he_begins_to_go_or_while_nobody_looks() {
         // One trait, which nobody has before he is heroic, and then everybody
-        let words = [&[1, b'a' as u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 31][..], &[0; waits::WORDS], &[40 | 255 << 8]].concat();
+        let words = [&[FORM + 1, b'a' as u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 31][..], &[0; waits::WORDS], &[40 | 255 << 8, 0]].concat();
         let traits = Traits::read(&words).unwrap();
         let unit = |x: f32, rank: u32| Unit { place: [x, 0.0, 0.0], shine: [5 | rank << 20, 0], ..Unit::default() };
         let (recruit, heroic) = (unit(0.0, 0), unit(0.0, 3));
@@ -614,7 +615,7 @@ mod tests {
     fn what_waits_for_something_goes_with_it_at_once_and_comes_back() {
         // Everybody has both: a shade while the row says 1 and part 4 is not shown, and something that needs the shade
         let one = |letter: u8, needs: u32, when: [u32; waits::WORDS]| [vec![letter as u32, 0, needs, 0, 0, 0, 0], vec![1 << 31; 4], when.to_vec()].concat();
-        let traits = Traits::read(&[vec![2], one(b'a', 0, [1, 1, 0, 0, 0, 1 << 4, 0, 0, 0, 0]), one(b'b', 1, [0; waits::WORDS])].concat()).unwrap();
+        let traits = Traits::read(&[vec![FORM + 2], one(b'a', 0, [1, 1, 0, 0, 0, 1 << 4, 0, 0, 0, 0]), one(b'b', 1, [0; waits::WORDS])].concat()).unwrap();
         let unit = |answers: u32, hidden: u32| Unit { shine: [5, answers], hidden, ..Unit::default() };
         let mut last: Option<(Unit, Dressed)> = None;
         let mut next = |unit: Unit| {
@@ -635,7 +636,7 @@ mod tests {
     fn who_gets_a_model_of_ours_between_two_frames_wears_his_own_at_once_and_what_the_game_hides_stays_hidden() {
         let traits = |first: u32| {
             let usual = [&[b'a' as u32, 1][..], &[0; 9 + waits::WORDS]].concat();
-            Traits::read(&[&[2][..], &usual, &usual, &[first | 255 << 8, (first + 1) | 255 << 8 | 1 << 16]].concat()).unwrap()
+            Traits::read(&[&[FORM + 2][..], &usual, &usual, &[first | 255 << 8, 0, (first + 1) | 255 << 8 | 1 << 16, 0]].concat()).unwrap()
         };
         let (mut frames, mut model) = (Frames::default(), Model::build(&ModelParts::default(), &mut Geometry::default()));
         let (now, outfit) = (frames.now, 7);
@@ -656,7 +657,7 @@ mod tests {
     #[test]
     fn who_is_another_one_from_now_on_wears_what_that_one_does() {
         let usual = [&[b'a' as u32, 1][..], &[0; 9 + waits::WORDS]].concat();
-        let words = [&[2][..], &usual, &usual, &[40 | 255 << 8, 41 | 255 << 8 | 1 << 16]].concat();
+        let words = [&[FORM + 2][..], &usual, &usual, &[40 | 255 << 8, 0, 41 | 255 << 8 | 1 << 16, 0]].concat();
         let traits = Traits::read(&words).unwrap();
         let unit = |outfit: u32| Unit { shine: [outfit, 0], ..Unit::default() };
         let other = (1..).find(|outfit| traits.worn(*outfit, 0, false) != traits.worn(0, 0, false)).unwrap();

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { KindOfType, looksOf, type Object as Thing, outfitOfNumber } from '../src/engine/all.ts'
-import { fitOwnModel, type OwnMesh, type Theirs } from '../src/formats/ownmodel.ts'
+import { fitOwnModel, type OwnMesh, type Theirs, TRAITS_FORM } from '../src/formats/ownmodel.ts'
 import { type Drawn, OUTFITS, outfitWith, settle, type Trait, traitOf, traitsIn, withoutLetter, wornBy } from '../src/formats/traits.ts'
 
 const trait = (key: string, name = key, more: Partial<Trait> = {}): Trait => ({ name, letter: key[0]!, number: Number(key.slice(2)), shares: [], needs: [], excludes: [], movements: '', when: [], steps: '', behind: 0, ...more })
@@ -70,13 +70,13 @@ test('what makes no sense is an error in words', () => {
 test('what belongs to a trait has a number of its own, and that of the part of the game\'s in whose place it stands', () => {
   const part = (name: string) => ({ name, bone: 0, isSkin: false, isSeen: true, size: 9 }), names = ['hull', 'a:1 TURRET', 'a:2/4 turret.001', 'a:1 gun', 'a:1 turret_b']
   const theirs: Theirs = { scale: 1, bones: [{ name: 'ROOT', place: [0, 0, 0], turn: [0, 0, 0, 1] }], parts: [part('HULL'), part('TURRET'), part('GUN')] }
-  const meshes = names.map((name): OwnMesh => ({ name, trait: traitOf(name), material: 0, places: new Float32Array(9), normals: new Float32Array(9), coordinates: new Float32Array(6), links: null, weights: null, bone: -1, corners: Uint32Array.of(0, 1, 2) }))
+  const meshes = names.map((name): OwnMesh => ({ name, trait: traitOf(name), material: 0, places: new Float32Array(9), normals: new Float32Array(9), coordinates: new Float32Array(6), links: null, weights: null, bone: -1, shift: [0, 0], corners: Uint32Array.of(0, 1, 2) }))
   const material = { name: '', isArmy: false, isTwoSided: false, holes: 0, colour: [1, 1, 1], metal: 0, rough: 1, shade: 0, bend: 0, lies: false, glow: [0, 0, 0], pictures: [-1, -1, -1, -1] as [number, number, number, number] }
   const own = { replaces: [], treads: [], without: [], keep: [], carries: '', brings: [], together: false, asks: [], bones: [], materials: [material], meshes: meshes.slice(0, 4), traits: traitsIn(names), pictures: [] }
   const words = fitOwnModel(own, theirs, []), long = words[7]!
   // Two traits, the rare one first: letter, whether it is a usual one, needs, excludes, its places. And behind them the meshes.
   const quarter = 2 ** 29
-  assert.deepEqual([...words.subarray(8, 8 + long)], [2, 97, 0, 0, 0, 0, 0, 0, quarter, quarter, quarter, quarter, ...new Array<number>(10).fill(0), 97, 1, ...new Array<number>(19).fill(0), 3 | (1 << 8) | (1 << 16), 4 | (1 << 8), 5 | (2 << 8) | (1 << 16)])
+  assert.deepEqual([...words.subarray(8, 8 + long)], [TRAITS_FORM + 2, 97, 0, 0, 0, 0, 0, 0, quarter, quarter, quarter, quarter, ...new Array<number>(10).fill(0), 97, 1, ...new Array<number>(19).fill(0), 3 | (1 << 8) | (1 << 16), 0, 4 | (1 << 8), 0, 5 | (2 << 8) | (1 << 16), 0])
   const corners = words[0]!, parts = 8 + long + 17 + corners * (3 + 3 + 2 + 1 + 1)
   assert.deepEqual([0, 3, 6, 9].map(corner => words[parts + corner]), [0, 3, 4, 5])
   // Behind the places of each what it waits for: a bit of the row, and a part of the game's that is shown, or is not.

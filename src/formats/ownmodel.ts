@@ -2,7 +2,7 @@
 // with a file is an error in words, and then the game's own model stays.
 
 import { bitsOfAsks, type Condition, partsOf } from './conditions.ts'
-import { Glb, type Gltf, type GltfTexture } from './glb.ts'
+import { Glb, type Gltf, type GltfMaterial, type GltfTexture } from './glb.ts'
 import { type Men, wordsOfText } from './movements.ts'
 import { treeIn, type TreeFacts } from './owntree.ts'
 import { type Drawn, keyOf, settle, traitOf, traitsIn, withoutLetter } from './traits.ts'
@@ -63,6 +63,8 @@ export interface OwnMesh {
   /** Four bytes for each corner, or null. Only trees have them: owntree.ts */
   colours?: Uint8Array | null
   corners: Uint32Array
+  /** So far further on its picture lies, across and down, as parts of 1. Of meshes that differ in this and in their trait alone all lists are the same ones: one shape in other paint, which is worked out once. */
+  shift: readonly [number, number]
 }
 /** What a vehicle presses into the ground, in units of the map: how wide a tread or a tyre is, how far the middles of both sides are apart, how long a link is, and how far ahead its last axle stands, the chains behind all tyres */
 export interface OwnTread { width: number; apart: number; link: number; pattern: (typeof TREADS)[number]; at: number }
@@ -104,6 +106,10 @@ function countAll({ nodes = [], skins = [], meshes = [], accessors = [] }: Gltf)
   const links = skins.reduce((most, { joints, inverseBindMatrices: back }) => Math.max(most, joints.length, back === undefined ? 0 : accessors[back]?.count ?? 0), skins.length)
   for (const [count, most, what] of [[nodes.length, MOST.nodes, 'nodes'], [pieces, MOST.pieces, 'pieces of meshes'], [links, MOST.bones, 'bones']] as const) if (count > most) throw new Error(`It has ${count} ${what}. ${most} are the most.`)
 }
+/** So many shapes of one of our men may have a shift, and so many different ones each: `Paints` of rust/draw/src/traits.rs */
+const SHIFTED = 24, SHIFTS = 16
+/** `FORM` there: a crate that reads other words than these refuses them. */
+export const TRAITS_FORM = 2 << 16
 /** So far may a bone of the file lie beside that of the game, in steps of the world: then it is another skeleton. */
 export const BESIDE = 0.5
 /** Bits of `Unit::hidden` */
@@ -145,6 +151,22 @@ const AERIAL = /_aerial$/
 export const plainName = (name: string): string => named(name).replace(AERIAL, '')
 /** Some names in the game's files end in a tab, which nobody can see who writes them down. */
 const inGame = (name: string): string => name.trim().toLowerCase()
+
+/** How far all pictures of a material are moved (KHR_texture_transform, of which only the offset is read), and the material without that: two that differ in it alone are one. */
+function shiftOf(material: GltfMaterial): { shift: readonly [number, number]; rest: string } {
+  const rest = structuredClone(material), base = rest.pbrMetallicRoughness, name = `The material '${material.name ?? ''}'`
+  const shifts = [base?.baseColorTexture, base?.metallicRoughnessTexture, rest.normalTexture, rest.occlusionTexture, rest.emissiveTexture].filter(texture => texture !== undefined).map(texture => {
+    const { KHR_texture_transform: way, ...others } = (texture.extensions ?? {}) as { KHR_texture_transform?: { offset?: number[]; rotation?: number; scale?: number[] } }, [x = 0, y = 0] = way?.offset ?? []
+    if (way?.rotation || way?.scale?.some(scale => scale !== 1)) throw new Error(`${name} turns its picture or makes it larger. Only an offset is read.`)
+    if (!(Math.abs(x) <= 1 && Math.abs(y) <= 1)) throw new Error(`${name} moves its picture by more than all of it.`)
+    if (Object.keys(others).length > 0) texture.extensions = others
+    else delete texture.extensions
+    return [x, y] as const
+  })
+  const shift = shifts[0] ?? [0, 0]
+  if (shifts.some(([x, y]) => x !== shift[0] || y !== shift[1])) throw new Error(`The pictures of ${name.toLowerCase()} have different offsets. They have to be the same.`)
+  return { shift, rest: JSON.stringify(rest) }
+}
 
 /** `name` is that of the file: whose place it takes, if it says nothing else. */
 export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
@@ -190,7 +212,8 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
     if (!pictureOf.has(source)) pictureOf.set(source, model.pictures.push(image.uri === undefined ? { type: image.mimeType ?? '', bytes: glb.piece(image.bufferView).slice() } : { beside: image.uri }) - 1)
     return pictureOf.get(source)!
   }
-  const materials = json.materials?.length ? json.materials : [{ name: 'none' }], lies = said.some(({ lies }) => lies === 'red')
+  const shifted = (json.materials?.length ? json.materials : [{ name: 'none' }]).map(material => ({ material, ...shiftOf(material) })), lies = said.some(({ lies }) => lies === 'red')
+  const rests = [...new Set(shifted.map(({ rest }) => rest))], materials = rests.map(rest => shifted.find(one => one.rest === rest)!.material)
   if (materials.length > MOST.materials) throw new Error(`It has ${materials.length} materials. ${MOST.materials} are the most.`)
   for (const { name = '', pbrMetallicRoughness: base = {}, normalTexture, occlusionTexture, emissiveTexture, emissiveFactor = [0, 0, 0], alphaMode, alphaCutoff = 0.5, doubleSided = false, extras } of materials) {
     const matter = picture(base.metallicRoughnessTexture, `The metal and roughness of '${name}'`), isLaid = lies && matter >= 0, always = Number((extras as { always?: unknown } | null | undefined)?.always)
@@ -203,27 +226,34 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
 
   // Meshes
   let triangles = 0, corners = 0
-  nodes.forEach((node, number) => {
+  const shapes = new Map<string, OwnMesh>()
+  nodes.forEach((node, nodeNumber) => {
     const mesh = node.mesh === undefined ? null : json.meshes?.[node.mesh]
     if (!mesh) return
-    const name = (node.name ?? mesh.name ?? '').trim(), skin = node.skin === undefined ? null : json.skins?.[node.skin], own = placeOf(number)
+    const name = (node.name ?? mesh.name ?? '').trim(), skin = node.skin === undefined ? null : json.skins?.[node.skin], own = placeOf(nodeNumber)
     const back = skin?.inverseBindMatrices === undefined ? null : glb.numbers(skin.inverseBindMatrices, 'MAT4').values
     // Where a corner that hangs on a joint is in the file's own pose. Blender's own pose of an armature may differ from where the corners lie.
     const ways = skin?.joints.map((joint, i) => (back ? times(placeOf(joint), back.subarray(16 * i, 16 * i + 16)) : placeOf(joint)))
-    for (const { attributes, indices, material = 0, mode = 4 } of mesh.primitives) {
+    for (const { attributes, indices, material: number = 0, mode = 4 } of mesh.primitives) {
       if (mode !== 4) throw new Error(`'${name}' does not consist of single triangles.`)
-      if (!model.materials[material]) throw new Error(`'${name}' names a material that is not there.`)
+      if (!shifted[number]) throw new Error(`'${name}' names a material that is not there.`)
+      const { shift, rest } = shifted[number], material = rests.indexOf(rest), trait = traitOf(name)
+      const shape = JSON.stringify([Array.from(own), node.skin, boneAbove(nodeNumber), attributes.POSITION, attributes.NORMAL, attributes.TEXCOORD_0, attributes.JOINTS_0, attributes.WEIGHTS_0, indices, material]), known = shapes.get(shape)
+      if (known) {
+        model.meshes.push({ ...known, name, trait, shift })
+        continue
+      }
       if (attributes.POSITION === undefined || attributes.NORMAL === undefined) throw new Error(`'${name}' has no ${attributes.POSITION === undefined ? 'corners' : 'normals: export them'}.`)
       const { count, values: from } = glb.numbers(attributes.POSITION, 'VEC3'), up = glb.numbers(attributes.NORMAL, 'VEC3').values
       const at = attributes.TEXCOORD_0 === undefined ? null : glb.numbers(attributes.TEXCOORD_0, 'VEC2').values
-      if (!at && model.materials[material].pictures.some(picture => picture >= 0)) throw new Error(`'${name}' has pictures and no unfolding for them.`)
+      if (!at && model.materials[material]!.pictures.some(picture => picture >= 0)) throw new Error(`'${name}' has pictures and no unfolding for them.`)
       const order = indices === undefined ? Float64Array.from({ length: count }, (_, i) => i) : glb.numbers(indices, 'SCALAR').values
       triangles += order.length / 3
       corners += count
       if (order.length % 3 || up.length !== from.length || (at && at.length !== 2 * count) || order.some(corner => corner >= count)) throw new Error(`The corners of '${name}' do not fit together.`)
       if (triangles > MOST.triangles || corners > MOST.corners) throw new Error(`It has too many faces: ${MOST.triangles} triangles and ${MOST.corners} corners are the most.`)
       if (order.length === 0) continue
-      const made: OwnMesh = { name, trait: traitOf(name), material, places: new Float32Array(3 * count), normals: new Float32Array(3 * count), coordinates: at ? Float32Array.from(at) : new Float32Array(2 * count), links: null, weights: null, bone: boneAbove(number), colours: attributes.COLOR_0 === undefined ? null : Uint8Array.from(glb.numbers(attributes.COLOR_0, 'VEC4').values, value => Math.round(255 * value)), corners: Uint32Array.from(order) }
+      const made: OwnMesh = { name, trait, material, shift, places: new Float32Array(3 * count), normals: new Float32Array(3 * count), coordinates: at ? Float32Array.from(at) : new Float32Array(2 * count), links: null, weights: null, bone: boneAbove(nodeNumber), colours: attributes.COLOR_0 === undefined ? null : Uint8Array.from(glb.numbers(attributes.COLOR_0, 'VEC4').values, value => Math.round(255 * value)), corners: Uint32Array.from(order) }
       let held: { joints: Float64Array; weights: Float64Array } | null = null
       if (skin) {
         if (attributes.JOINTS_0 === undefined || attributes.WEIGHTS_0 === undefined) throw new Error(`'${name}' has an armature, and its corners hang on no bone.`)
@@ -261,6 +291,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
       }
       if (!made.places.every(place => Math.abs(place) <= MOST.size) || !made.normals.every(Number.isFinite)) throw new Error(`The corners of '${name}' lie outside of the world.`)
       if (turnsOver(held ? ways![0]! : own)) for (let t = 0; t < made.corners.length; t += 3) [made.corners[t + 1], made.corners[t + 2]] = [made.corners[t + 2]!, made.corners[t + 1]!]
+      shapes.set(shape, made)
       model.meshes.push(made)
     }
   })
@@ -405,7 +436,14 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   if (without.includes('solid')) parts.forEach(({ name, isSolid }, i) => { if (isSolid && !keep.includes(inGame(name))) leave(i) })
   if (madeFor) parts.forEach(({ name, isSolid }, i) => { if (isSolid && !madeFor.includes(name)) leave(i) })
 
-  const sorted = [...meshes].sort((a, b) => materialOf(a) - materialOf(b)), corners = sorted.reduce((sum, { places }) => sum + places.length / 3, 0), triangles = sorted.map(({ corners }) => corners.length / 3)
+  // One shape in several paints, each that of a choice, lies there once, and who is drawn brings the shift of the one that he wears. Only our men have a row for that: of all else each has corners of its own.
+  const shapes = new Map<Float32Array, OwnMesh[]>()
+  if (laid.rest) for (const mesh of meshes) if (mesh.trait !== null) shapes.set(mesh.places, [...(shapes.get(mesh.places) ?? []), mesh])
+  for (const [places, paints] of shapes) if (paints.every(({ shift }) => !shift[0] && !shift[1]) && paints.length === 1) shapes.delete(places)
+  const shifting = [...shapes.values()].filter(paints => paints.some(({ shift }) => shift[0] || shift[1])), most = Math.max(0, ...shifting.map(paints => new Set(paints.map(({ shift }) => shift.join())).size))
+  if (shifting.length > SHIFTED || most > SHIFTS) throw new Error(`${shifting.length} of its shapes come in other paint, one of them in ${most}. ${SHIFTED} shapes and ${SHIFTS} paints are the most.`)
+  const isShared = (mesh: OwnMesh): boolean => mesh.trait !== null && shapes.has(mesh.places), once = meshes.filter(mesh => !isShared(mesh) || shapes.get(mesh.places)![0] === mesh)
+  const sorted = once.sort((a, b) => materialOf(a) - materialOf(b)), corners = sorted.reduce((sum, { places }) => sum + places.length / 3, 0), triangles = sorted.map(({ corners }) => corners.length / 3)
   // Some of the game's models have a knife or a case as a skin beside the man.
   const faces = triangles.reduce((sum, count) => sum + count, 0), skin = parts.reduce((best, { isSkin, isSeen, size }, i) => (isSkin && isSeen && size > (parts[best]?.size ?? 0) ? i : best), -1)
   const bodyOf = (own: OwnMesh): number => {
@@ -416,13 +454,16 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   const numbers = new Map<string, number>(), worn: number[] = []
   const numberOf = (own: OwnMesh): number => {
     if (own.trait === null) return bodyOf(own)
-    const body = bodyOf(own), key = `${own.trait} ${body}`, known = numbers.get(key)
+    const body = bodyOf(own), key = isShared(own) ? `shape ${[...shapes.keys()].indexOf(own.places)}` : `${own.trait} ${body}`, known = numbers.get(key)
     if (known !== undefined) return known
-    const number = parts.length + numbers.size, trait = traits.findIndex(one => keyOf(one) === own.trait)
-    if (trait < 0) throw new Error(`'${own.name}' belongs to ${own.trait}, and there is no such trait.`)
+    const number = parts.length + numbers.size
     if (number >= PARTS_WITH_A_BIT) throw new Error(`Its traits have more meshes than there is room for: ${PARTS_WITH_A_BIT} with the ${parts.length} parts of the game's model.`)
     numbers.set(key, number)
-    worn.push(number | (body << 8) | (trait << 16))
+    for (const { name, trait: wanted, shift } of isShared(own) ? shapes.get(own.places)! : [{ ...own, shift: [0, 0] }]) {
+      const trait = traits.findIndex(one => keyOf(one) === wanted)
+      if (trait < 0) throw new Error(`'${name}' belongs to ${wanted}, and there is no such trait.`)
+      worn.push(number | (body << 8) | (trait << 16), ((Math.round(shift[0]! * 4096) & 0xffff) | (Math.round(shift[1]! * 4096) << 16)) >>> 0)
+    }
     return number
   }
   const meshOf = sorted.map(numberOf), drawn = wordsOfTraits(own, worn, partOf)
@@ -444,7 +485,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
     if (stiff < 0) throw new Error(`'${own.name}' hangs on no bone.`)
     for (let i = 0; i < 3 * count; i++) floats[places + 3 * first + i] = own.places[i]! * scale
     floats.set(own.normals, normals + 3 * first)
-    floats.set(own.coordinates, coordinates + 2 * first)
+    floats.set(isShared(own) || !own.shift.some(Boolean) ? own.coordinates : own.coordinates.map((value, i) => value + own.shift[i % 2]!), coordinates + 2 * first)
     const sideOf = laid.rest ? () => 0 : sidesOf(model, own, scale)
     for (let v = 0; v < count; v++) {
       for (let k = 0; k < 4; k++) {
@@ -476,7 +517,7 @@ function wordsOfWhen(when: readonly Condition[], asks: readonly Condition[], par
 /** `Traits::read` of rust/draw/src/traits.rs, and behind them the numbers of their meshes, each with the part of the game's with which it goes, and its trait */
 function wordsOfTraits({ traits, asks }: OwnModel, parts: readonly number[], partOf: (name: string) => number): number[] {
   const bits = (names: readonly string[]): number[] => [0, 32].map(from => names.map(name => traits.findIndex(one => one.name === name) - from).reduce((all, bit) => (bit >= 0 && bit < 32 ? all | (1 << bit) : all), 0) >>> 0)
-  return traits.length === 0 ? [] : [traits.length, ...traits.flatMap(({ letter, shares, needs, excludes, from, ends, when }) => [letter.charCodeAt(0), shares.length === 0 ? 1 : 0, ...bits(needs), ...bits(excludes), from, ...ends, ...wordsOfWhen(when, asks, partOf)]), ...parts]
+  return traits.length === 0 ? [] : [TRAITS_FORM + traits.length, ...traits.flatMap(({ letter, shares, needs, excludes, from, ends, when }) => [letter.charCodeAt(0), shares.length === 0 ? 1 : 0, ...bits(needs), ...bits(excludes), from, ...ends, ...wordsOfWhen(when, asks, partOf)]), ...parts]
 }
 
 /** The way to carry something of this name. `hat` is that of everybody who holds a hat, and of who carries a bayonet it is `bayonet_hat`. */

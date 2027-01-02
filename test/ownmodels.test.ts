@@ -22,7 +22,7 @@ const theirs: Theirs = {
 }
 /** One triangle whose last corner hangs on both bones */
 /** `beside`: the name of a picture that lies beside it */
-function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'], hasPicture = false, beside = '', extras = {} } = {}): Uint8Array {
+function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'], hasPicture = false, beside = '', extras = {}, change = (_: Gltf): void => {} } = {}): Uint8Array {
   const json: Gltf = {
     asset: { version: '2.0', extras }, nodes: [{ name: 'root', children: [1] }, { name: bone, translation: [0, at, 0], children: [3] }, { name: names[0]!, mesh: 0, skin: 0 }, { name: names[1]!, mesh: 1 }], skins: [{ joints: [0, 1] }],
     meshes: [], materials: [{ name: 'cloth_army' }],
@@ -34,6 +34,7 @@ function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'fla
     { primitives: [{ attributes, indices, material: 0 }] },
   )
   if (hasPicture) Object.assign(json, { images: [beside ? { uri: beside } : { mimeType: 'image/png', bufferView: glb.bytes(new Uint8Array(8)) }], textures: [{ source: 0 }], materials: [{ name: 'cloth_army', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }] })
+  change(json)
   return glb.end()
 }
 
@@ -66,6 +67,25 @@ test('an aerial goes with the part whose name it has and says how high each corn
   assert.ok(words.includes(3 | (256 << 2) | (384 << 17)) && words.includes(3 | (640 << 2) | (384 << 17)))
   const tread = (pattern: string) => ({ tread: { width: 2, apart: 12, link: 1, pattern } })
   assert.deepEqual([sidesOf('flash'), sidesOf('track_left', tread('pads')), sidesOf('track_right', tread('tyre')), sidesOf('track_right')].map(([side]) => side), [0, 1 | 4, 2, 2])
+})
+
+test('one shape in other paint is one shape, and the shift of its picture goes with the choice', () => {
+  const offset = [-0.25, 0.5], texture = { index: 0 }, shifted = { ...texture, extensions: { KHR_texture_transform: { offset } } }
+  const read = (second: object) => readOwnModel(file({ names: ['a:1 shirt', 'a:2 shirt'], hasPicture: true, change: json => {
+    json.meshes![1]!.primitives = [{ ...json.meshes![0]!.primitives[0]!, material: 1 }]
+    Object.assign(json.nodes![3]!, { skin: 0 })
+    json.nodes![1]!.children = []
+    json.nodes![0]!.children = [1, 2, 3]
+    json.materials = [{ baseColorTexture: texture, metallicRoughnessTexture: texture }, { baseColorTexture: shifted, metallicRoughnessTexture: shifted, ...second }].map(pbrMetallicRoughness => ({ name: 'cloth_army', pbrMetallicRoughness }))
+  } }))
+  const own = read({}), [one, other] = own.meshes
+  assert.deepEqual([own.materials.length, one!.shift, other!.shift, other!.trait], [1, [0, 0], offset, 'a:2'])
+  assert.ok(one!.places === other!.places && one!.corners === other!.corners)
+  // Who is none of our men has no row for it, so each has its own corners.
+  const words = fitOwnModel({ ...own, without: [] }, theirs, []), numbers = new Float32Array(words.buffer), [corners, , , , , , , traits] = words, at = 8 + traits! + MATERIAL + 6 * corners!
+  assert.deepEqual([corners, ...numbers.subarray(at, at + 2), ...numbers.subarray(at + 6, at + 8)], [6, 0, 0, -0.25, 0.5])
+  assert.throws(() => read({ metallicRoughnessTexture: texture }), /different offsets/)
+  assert.throws(() => read({ baseColorTexture: { ...texture, extensions: { KHR_texture_transform: { scale: [2, 2] } } } }), /Only an offset/)
 })
 
 // A house stood twice in the snow: its walls have another name there than by day.

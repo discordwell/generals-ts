@@ -28,7 +28,7 @@ const GONE: f32 = 2.0;
 const LIES: f32 = 20.0;
 /// Units in a row of the table, as in that of the units, and how many numbers each has
 const UNITS_A_ROW: usize = 256;
-const WORDS: usize = 12;
+const WORDS: usize = 16;
 /// In the second word of a part: it goes round.
 const ROUND: u32 = 1 << 31;
 
@@ -523,7 +523,7 @@ impl Plays {
         }
         // Until the next frame what he leaves behind is still with him.
         let [used_up, left] = [mine.used_up, gone[1].and(mine.left)].map(|bone| bone.map_or(0, |bone| bone as u8 + 1));
-        said[8..].copy_from_slice(&[
+        said[8..12].copy_from_slice(&[
             over.to_bits(),
             (over_pace * step).to_bits(),
             man.hung.iter().enumerate().map(|(at, hung)| (away.checked_shr(hung.bone as u32).unwrap_or(0) as u32 & 1) << at).sum(),
@@ -544,6 +544,10 @@ impl Plays {
     /// Vehicles that are not among these any more are forgotten.
     pub fn forget(&mut self, is_there: impl Fn(u32) -> bool) {
         self.drives.forget(is_there);
+    }
+    /// And what paint the things have that he wears: `Traits::paint`
+    pub fn paint(&mut self, row: usize, said: [u32; 4]) {
+        self.rows.get_mut(row).into_iter().for_each(|row| row[12..].copy_from_slice(&said));
     }
     fn say(&mut self, row: usize, said: [u32; WORDS]) {
         if self.rows.len() <= row {
@@ -566,12 +570,17 @@ impl Plays {
 
 /// `hang` of shader.rs for one of our men: where the bone is in the movement that he makes now, and in the one before as far as it is not over.
 pub const MOVED: &str = "
-uniform usampler2D men;
 struct Made { uvec4 now; uvec4 before; uvec4 how; };
 Made made;
 void look() {
-  ivec2 at = ivec2((unit.x & 255u) * 3u, unit.x >> 8);
-  made = Made(texelFetch(men, at, 0), texelFetch(men, at + ivec2(1, 0), 0), texelFetch(men, at + ivec2(2, 0), 0));
+  made = Made(playOf(0u), playOf(1u), playOf(2u));
+}
+// How far on the picture lies of one of the shapes that several choices share: `Traits::shift_table`
+vec2 shiftOf(uint shape) {
+  uvec4 his = playOf(3u);
+  uint which = (his[shape >> 3] >> ((shape & 7u) * 4u)) & 15u, at = his.w + shape * 4u + (which >> 2);
+  uint both = texelFetch(poses, ivec2(at & 2047u, at >> 11), 0)[which & 3u];
+  return vec2(ivec2(both << 16, both) >> 16) / 4096.;
 }
 // What is there in only one of the two (an empty tube that is thrown away) does not grow or shrink on its way: it is where it is in that one, or it is not there.
 Bone mixed(Bone a, Bone b, float part) {

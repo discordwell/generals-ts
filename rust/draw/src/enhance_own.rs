@@ -494,7 +494,7 @@ impl Ours {
                     normal: normal.map(|k| (k * 32767.0) as i16),
                     bone,
                     coordinates: own.coordinates[v],
-                    detail: [along(v), 0.0],
+                    detail: [along(v), own.traits.shifted(own.parts[v]) as f32],
                     diffuse: [255; 4],
                     ambient: [255; 3],
                     mesh: own.parts[v] as u8,

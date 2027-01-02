@@ -98,7 +98,7 @@ impl Whip {
 /// At the end of `find` of shader.rs: a corner goes aside by the square of its height over the foot, and as much lower as keeps the aerial as long as it is. In a room a picture may show what comes after the newest frame, and there too the tip stays within `MOST`.
 pub const BENT: &str = "
   if ((side & 3u) == 3u) {
-    vec4 bends = uintBitsToFloat(texelFetch(men, ivec2((unit.x & 255u) * 3u + 1u, unit.x >> 8), 0));
+    vec4 bends = uintBitsToFloat(playOf(1u));
     vec2 bend = mix(bends.zw, bends.xy, eye.w);
     bend *= .8 / max(length(bend), .8);
     float high = float((side >> 2) & 32767u) / 64., part = high * 64. / float(side >> 17);

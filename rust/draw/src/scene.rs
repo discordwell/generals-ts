@@ -496,7 +496,8 @@ impl Scene {
 
     /// A model of our own in the place of this one: enhance_own.rs. None if it does not fit, and then the game's own stays.
     pub fn set_own(&mut self, model: u32, words: &[u32], is_always: bool) -> Option<()> {
-        let traits = self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words, is_always)?;
+        let mut traits = self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words, is_always)?;
+        traits.shifts_at = self.poses.add_words(traits.shift_table());
         let before = std::mem::replace(&mut self.models[model as usize].traits, traits);
         self.frames.dress_anew(model as usize, &self.models[model as usize], &before);
         self.is_new = true;
@@ -552,8 +553,10 @@ impl Scene {
             let (Some(men), Some(man)) = (&self.men, self.ours.man(group.model)) else { continue };
             for at in group.all() {
                 let (slot, id) = self.frames.name(at);
+                let paint = self.models[group.model].traits.paint(self.frames.worn(at));
                 if slot == LEFT_SLOT {
                     self.plays.lie(men, man, id, self.frames.row(at), &mut self.poses);
+                    self.plays.paint(self.frames.row(at), paint);
                     continue;
                 }
                 let [was, is] = self.frames.spheres[at];
@@ -562,6 +565,7 @@ impl Scene {
                 let unit = &units[self.frames.row(at)];
                 let away = self.models[group.model].away(unit.animation, unit.frame);
                 self.plays.go_on(men, man, unit, self.frames.row(at), way, self.frames.worn(at), away, &mut self.poses);
+                self.plays.paint(self.frames.row(at), paint);
             }
         }
         self.plays.forget(|id| self.frames.has(id));

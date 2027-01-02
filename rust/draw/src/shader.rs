@@ -176,8 +176,10 @@ Bone boneAt(uint at) {
 #endif
 }
 
-#ifdef DRIVES
+#if defined(DRIVES) || defined(MEN)
 uniform usampler2D men;
+/// One of the four texels that somebody has in `enhance_men::Plays::table`
+uvec4 playOf(uint part) { return texelFetch(men, ivec2((unit.x & 255u) * 4u + part, unit.x >> 8), 0); }
 #endif
 #ifdef MEN
 MOVED
@@ -372,6 +374,9 @@ LAIN#endif
   }
 #ifdef DRIVES
 DRIVEN
+#endif
+#ifdef MEN
+  if (coordinates.w > 0.) coordinate.xy += shiftOf(uint(coordinates.w) - 1u);
 #endif
   if ((marks & 8u) != 0u) {
     vec3 mirrored = reflect(normalize(spot - eye.xyz), n);

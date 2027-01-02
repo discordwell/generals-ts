@@ -151,7 +151,7 @@ impl Drives {
 /// In `UNIT` of shader.rs: what touches the ground stays where it is.
 pub const DRIVEN: &str = "
   if ((side & 3u) == 1u || (side & 3u) == 2u) {
-    uvec4 ways = texelFetch(men, ivec2((unit.x & 255u) * 3u, unit.x >> 8), 0);
+    uvec4 ways = playOf(0u);
     coordinate.x += coordinates.z * (uintBitsToFloat(ways[(side & 3u) - 1u]) - (1. - eye.w) * uintBitsToFloat(ways[(side & 3u) + 1u]));
   }
 ";

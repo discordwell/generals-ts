@@ -33,7 +33,14 @@ pub struct Part {
     /// The part of the game's with which it comes and goes. 255: with none
     pub of: u32,
     of_trait: u32,
+    /// How far on its picture lies for who wears this one, both ways in two halves, 4096 for all of it. One shape may be a choice of several: eight shirts of one cut stand there once.
+    shift: u32,
 }
+/// Above how many traits there are stands which form these words have: `TRAITS_FORM` of src/formats/ownmodel.ts. A page with an older or newer crate shows the game's own model then, and not half of ours.
+pub const FORM: u32 = 2 << 16;
+/// So many shapes of a model may have shifts, and so many different ones each: `SHIFTED` and `SHIFTS` of src/formats/ownmodel.ts
+const SHIFTED: usize = 24;
+const SHIFTS: usize = 16;
 /// In the order in which they are drawn, letter by letter
 #[derive(Clone, Default, Debug)]
 pub struct Traits {
@@ -43,6 +50,10 @@ pub struct Traits {
     whens: Vec<(usize, When)>,
     /// One of them waits until somebody has stood for long.
     pub ask_how_long: bool,
+    /// Shapes with shifts, by their numbers, and the different ones of each
+    shifts: Vec<(u32, Vec<u32>)>,
+    /// Where `shift_table` stands on the card
+    pub shifts_at: u32,
 }
 
 fn mixed(h: u32) -> u32 {
@@ -58,7 +69,8 @@ fn lot(outfit: u32, letter: u32, round: u32) -> u32 {
 impl Traits {
     /// From what `wordsOfTraits` of src/formats/ownmodel.ts writes. None if the words are none.
     pub fn read(words: &[u32]) -> Option<Traits> {
-        let Some((&count, rest)) = words.split_first() else { return Some(Traits::default()) };
+        let Some((&head, rest)) = words.split_first() else { return Some(Traits::default()) };
+        let count = head.checked_sub(FORM).filter(|&count| count <= u64::BITS)?;
         let (all, parts) = rest.split_at_checked(WORDS * count as usize)?;
         let both = |low: u32, high: u32| low as u64 | (high as u64) << 32;
         let rows = all.as_chunks::<WORDS>().0;
@@ -79,10 +91,20 @@ impl Traits {
             let asked = letters.iter().enumerate().filter(|(at, _)| one.needs >> at & 1 != 0);
             one.wants = asked.map(|(_, letter)| letter).collect::<BTreeSet<_>>().len() as u32;
         }
-        let parts: Vec<Part> = parts.iter().map(|word| Part { number: word & 255, of: word >> 8 & 255, of_trait: word >> 16 }).collect();
-        let fits = parts.iter().all(|part| part.number < 32 * size_of::<Hidden>() as u32 / 4 && (part.of_trait as usize) < all.len());
+        let (parts, []) = parts.as_chunks() else { return None };
+        let parts: Vec<Part> = parts.iter().map(|&[word, shift]| Part { number: word & 255, of: word >> 8 & 255, of_trait: word >> 16, shift }).collect();
+        let mut shifts: Vec<(u32, Vec<u32>)> = Vec::new();
+        for own in parts.chunk_by(|a, b| a.number == b.number).filter(|own| own.iter().any(|part| part.shift != 0)) {
+            let mut all: Vec<u32> = own.iter().map(|part| part.shift).collect();
+            all.sort_unstable();
+            all.dedup();
+            shifts.push((own[0].number, all));
+        }
+        let fits = shifts.len() <= SHIFTED
+            && shifts.iter().all(|(_, all)| all.len() <= SHIFTS)
+            && parts.iter().all(|part| part.number < 32 * size_of::<Hidden>() as u32 / 4 && (part.of_trait as usize) < all.len());
         let ask_how_long = whens.iter().any(|(_, when)| when.asks_how_long());
-        fits.then_some(Traits { all, parts, whens, ask_how_long })
+        fits.then_some(Traits { all, parts, whens, ask_how_long, shifts, shifts_at: 0 })
     }
     pub fn is_empty(&self) -> bool {
         self.all.is_empty()
@@ -129,12 +151,32 @@ impl Traits {
     pub fn show(&self, hidden: &mut Hidden) {
         self.parts.iter().for_each(|part| hidden[part.number as usize / 32] &= !(1 << (part.number % 32)));
     }
+    /// Which of the shapes with shifts this part is, from 1 on, or 0
+    pub fn shifted(&self, number: u32) -> usize {
+        self.shifts.iter().position(|(shape, _)| *shape == number).map_or(0, |at| at + 1)
+    }
+    /// The shifts of all shapes, `SHIFTS` for each, as `shiftOf` of enhance_men.rs looks for them
+    pub fn shift_table(&self) -> Vec<[u32; 4]> {
+        let row = |all: &Vec<u32>| (0..SHIFTS).map(|at| all.get(at).copied().unwrap_or(0)).collect::<Vec<_>>();
+        self.shifts.iter().flat_map(|(_, all)| row(all)).collect::<Vec<_>>().as_chunks().0.to_vec()
+    }
+    /// What the row of somebody who wears these says of them: for each shape which shift it has, four bits each, and where the table is
+    pub fn paint(&self, worn: u64) -> [u32; 4] {
+        let mut said = [0, 0, 0, self.shifts_at];
+        for (at, (number, all)) in self.shifts.iter().enumerate() {
+            let his = self.parts.iter().find(|part| part.number == *number && worn >> part.of_trait & 1 != 0);
+            let which = his.and_then(|part| all.iter().position(|&shift| shift == part.shift)).unwrap_or(0);
+            said[at / 8] |= (which as u32) << (4 * (at % 8));
+        }
+        said
+    }
     /// Who wears these does not show the meshes of the others, nor those of his whose part the game hides.
     pub fn hide(&self, worn: u64, hidden: &mut Hidden) {
-        for &Part { number, of, of_trait } in &self.parts {
-            let is_gone = hidden.get(of as usize / 32).is_some_and(|bits| bits >> (of % 32) & 1 != 0);
-            if is_gone || worn >> of_trait & 1 == 0 {
-                hidden[number as usize / 32] |= 1 << (number % 32);
+        // Those with one number stand behind one another.
+        for own in self.parts.chunk_by(|a, b| a.number == b.number) {
+            let is_gone = |of: u32| hidden.get(of as usize / 32).is_some_and(|bits| bits >> (of % 32) & 1 != 0);
+            if !own.iter().any(|part| worn >> part.of_trait & 1 != 0 && !is_gone(part.of)) {
+                hidden[own[0].number as usize / 32] |= 1 << (own[0].number % 32);
             }
         }
     }
@@ -164,7 +206,7 @@ mod tests {
             one(b'e', 0, 0, [part(12.0), part(4.0), part(2.0), part(1.0)]),
             one(b'f', 0, 1 << 9, [0, 0, part(2.0), part(1.0)]),
         ];
-        let words: Vec<u32> = [vec![all.len() as u32], all.concat(), vec![40 | 2 << 8 | 5 << 16, 3 | 255 << 8]].concat();
+        let words: Vec<u32> = [vec![FORM + all.len() as u32], all.concat(), vec![40 | 2 << 8 | 5 << 16, 0, 3 | 255 << 8, 0]].concat();
         Traits::read(&words).unwrap()
     }
 
@@ -205,6 +247,27 @@ mod tests {
         assert_eq!(sum, 3_530_250_240);
     }
 
+    /// Three shirts of one cut, of which the second and the third have other paint, and a fourth of its own
+    #[test]
+    fn one_shape_in_several_paints_is_there_for_who_wears_any_of_them_and_has_his() {
+        let usual = [vec![b's' as u32, 1], vec![0; WORDS - 2]].concat();
+        let (red, blue) = (1024, 0xffff_f000u32);
+        let parts = vec![40 | 255 << 8, 0, 40 | 255 << 8 | 1 << 16, red, 40 | 255 << 8 | 2 << 16, blue, 41 | 255 << 8 | 3 << 16, 0];
+        let mut traits = Traits::read(&[vec![FORM + 4], usual.repeat(4), parts.clone()].concat()).unwrap();
+        let hidden = |worn: u64| {
+            let mut hidden = [0; 3];
+            traits.hide(worn, &mut hidden);
+            hidden[1]
+        };
+        assert_eq!([1, 2, 4, 8].map(hidden), [1 << 9, 1 << 9, 1 << 9, 1 << 8]);
+        assert_eq!([40, 41, 3].map(|number| traits.shifted(number)), [1, 0, 0]);
+        traits.shifts_at = 7;
+        let table = traits.shift_table();
+        assert_eq!(table.len(), 4);
+        assert_eq!([1, 2, 4].map(|worn| traits.paint(worn)).map(|said| (table.as_flattened()[said[0] as usize], said[3])), [(0, 7), (red, 7), (blue, 7)]);
+        assert!(Traits::read(&[vec![FORM + 4], usual.repeat(4), parts[..7].to_vec()].concat()).is_none());
+    }
+
     #[test]
     fn who_does_not_wear_it_does_not_show_it_and_with_its_part_of_the_game_it_goes() {
         let hidden = |worn: u64, theirs: u32| {
@@ -215,8 +278,8 @@ mod tests {
         assert_eq!([hidden(1 | 1 << 5, 0), hidden(1 | 1 << 5, 4), hidden(1, 0), hidden(1 << 5, 0)], [[0; 3], [4, 1 << 8, 0], [0, 1 << 8, 0], [8, 0, 0]]);
         assert!(
             Traits::read(&[]).unwrap().is_empty()
-                && Traits::read(&[1, 97, 0]).is_none()
-                && Traits::read(&[&[1, 97][..], &[0; WORDS - 1], &[200]].concat()).is_none()
+                && Traits::read(&[FORM + 1, 97, 0]).is_none()
+                && Traits::read(&[&[FORM + 1, 97][..], &[0; WORDS - 1], &[200, 0]].concat()).is_none()
         );
     }
 }
