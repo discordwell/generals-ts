@@ -23,14 +23,13 @@ export interface Call {
 export interface Part { name: string; calls: Call[]; rows: Row[] }
 
 const DESERT = 'Tournament Desert', LARGE = '2880x1800', HUMAN = 'HPlayer,0,0,TT,-1,-1,-1,-1,1', COMPUTER = ':CM,-1,-1,-1,-1'
-/** The first of the line behind these words in the text, as numbers */
+/** What stands in the brackets of the pattern, as numbers */
 export const found = (text = '', pattern: RegExp): number[] => (pattern.exec(text)?.slice(1) ?? [NaN]).map(Number)
 const middle = (list: number[]): number => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)] ?? NaN
-/** The row of a table of tools/draw/light.ts: milliseconds of the card for a picture when one comes right behind the other, the middle of its measures. */
+/** The row of a table of tools/draw/light.ts: milliseconds of the card for a picture when one comes right behind the other, the middle of its measures. Its columns may touch, but each number there has one digit behind the point. */
 export function lightOf(text = '', name: string): number {
-  const line = text.split('\n').find(line => line.startsWith(name.padEnd(20))), numbers = line?.slice(20).match(/\d+\/\d+$|[\d.]+\/[\d.]+|[\d.]+|NaN/g)?.slice(0, -2) ?? []
-  // a second, gap, worker, clock, fence, process, at most: each once for each measure
-  return middle(numbers.slice(numbers.length / 7 * 6).map(Number))
+  const line = text.split('\n').find(line => line.startsWith(name.padEnd(20))) ?? '', measures = line.match(/\d\.\d\/\d/g)?.length ?? 0
+  return middle(measures === 0 ? [] : line.match(/\d+\.\d/g)!.slice(-measures).map(Number)) // Behind them stand two columns without a point.
 }
 
 const loading = (map: string, count: number, last: string, hasOther = false): { calls: Call[]; row: (at: number) => Row } => {
@@ -38,7 +37,7 @@ const loading = (map: string, count: number, last: string, hasOther = false): { 
   const both = (text = ''): number[] => [0, 1].map(time => Number([...text.matchAll(/first picture of the game after ([\d.]+)/g)][time]?.[1] ?? NaN))
   return {
     calls: [call(), ...(hasOther ? [call('--rust', '0')] : [])],
-    row: at => ({ label: `loading ${map}, s: first, once more${hasOther ? ' | TypeScript' : ''}`, aims: [{ most: 3 }, { most: 1 }, ...(hasOther ? [{}, {}] : [])], last, read: texts => [...both(texts[at]), ...(hasOther ? both(texts[at + 1]) : [])] }),
+    row: at => ({ label: `${map}, s: first, once more${hasOther ? ' | TypeScript' : ''}`, aims: [{ most: 3 }, { most: 1 }, ...(hasOther ? [{}, {}] : [])], last, read: texts => [...both(texts[at]), ...(hasOther ? both(texts[at + 1]) : [])] }),
   }
 }
 const MAPS = [
@@ -46,12 +45,13 @@ const MAPS = [
   ...['Cinder Lake', 'Reedwater', 'Ring of Rivers', 'The Long Thirst', 'Whitehorn'].map(map => loading(map, 7, 'never')),
 ]
 
-const evenly = (scene: string, size: string): Call => ({ words: ['tools/evenly.ts', 'FOLDER', 'CARD', '--screen', '120', '--seconds', '60', '--patience', '60', '--threads', '8', '--only', scene, '--size', size], usual: 2.2, limit: 5 })
+/** After some 95 seconds one of the two has nothing left, and the match is over. */
+const evenly = (scene: string, size: string): Call => ({ words: ['tools/evenly.ts', 'FOLDER', 'CARD', '--screen', '120', '--seconds', '60', '--patience', scene === 'battle' ? '25' : '60', '--threads', '8', '--only', scene, '--size', size], usual: 2.2, limit: 5 })
 const evenRow = (at: number, label: string, aims: Aim[], last: string): Row => ({
-  label: `${label}: pictures a second, worst second, moves evenly %, speed %, changes`, aims: [...aims, { least: 97 }, { least: 99 }, { most: 2 }], last,
+  label: `${label}: pictures a second, worst second, moves evenly %, speed %, steps, changes`, aims: [...aims, { least: 97 }, { least: 99 }, { least: 60 }, { most: 2 }], last,
   read: texts => {
     const text = texts[at] ?? '', gone = /gave way[^:]*(?:\([^)]*\))?[^:]*: (.*); at the end/.exec(text)?.[1]
-    return [...found(text, /([\d.]+) pictures a second, ([\d.]+) in the worst/), ...found(text, /what moves[^\d]*([\d.]+) %/), ...found(text, /the game went at ([\d.]+) %/), gone === undefined ? NaN : gone === 'nothing' ? 0 : gone.split('; ').length]
+    return [...found(text, /([\d.]+) pictures a second, ([\d.]+) in the worst/), ...found(text, /what moves[^\d]*([\d.]+) %/), ...found(text, /the game went at ([\d.]+) % with (\d+) steps/), gone === undefined ? NaN : gone === 'nothing' ? 0 : gone.split('; ').length]
   },
 })
 
@@ -59,7 +59,7 @@ const weapons = (count: number, armies: string[], out: string): Call => ({ words
 const weaponsRow = (at: number, count: number, label: string, last: string): Row => ({
   label: `${count} superweapons${label}: struck, speed % and pictures in the slowest second`, aims: [{ least: count }, { least: 90 }, { least: 30 }], last,
   read: texts => {
-    const text = texts[at] ?? '', all = [...text.matchAll(/, (\d+) struck(?:.*?(\d+) struck elsewhere)?/g)].map(([, here, elsewhere = 0]) => Number(here) + Number(elsewhere))
+    const text = texts[at] ?? '', all = [...text.matchAll(/, (\d+) struck,(?:.*; (\d+) more struck elsewhere)?/g)].map(([, here, elsewhere = 0]) => Number(here) + Number(elsewhere))
     return [all.length === 0 ? NaN : all.reduce((a, b) => a + b), ...found(text, /the slowest second: \d+ \| ([\d.]+)/), ...found(text, /the fewest pictures: \d+ \| [\d.]+ \| ([\d.]+)/)]
   },
 })
@@ -67,12 +67,12 @@ const weaponsRow = (at: number, count: number, label: string, last: string): Row
 /** Of the steps pace and times of tools/play.ts, the first or the second time */
 const paceRow = (label: string, time: number, last: string): Row => ({
   label: `${label}: speed %, pictures a second, the card ms`, aims: [{ least: 97 }, { least: 55 }, { most: 16 }], last,
-  read: ([text = '']) => [/speed of the game (\d+) %/g, /on the screen: ([\d.]+) pictures/g, /the card took middle ([\d.]+)/g].map(pattern => Number([...text.matchAll(pattern)][time]?.[1] ?? NaN)),
+  read: ([text = '']) => [/speed of the game (\d+) %/g, /on the screen: ([\d.]+) pictures/g, /the card took middle ([\d.]+|NaN)/g].map(pattern => Number([...text.matchAll(pattern)][time]?.[1] ?? NaN)),
 })
 const wheel = Array.from({ length: 6 }, () => ['wheel 1440,500,1', 'sleep 1']).flat(), HEIGHT = 'eval `height ${Math.round(G.TheTacticalView.m_heightAboveGround)}`'
 const play = (...words: string[]): string[] => ['tools/play.ts', 'FOLDER', 'CARD', '--large', '--settings', 'best', '--pictures', '60', '--size', LARGE, '--out', 'PICTURES', ...words]
 
-const LANDS = [[DESERT, 'sand'], ['Winter Wolf', 'snow'], ['Winding River', 'wet grass'], ['Silent River', 'a town by night']] as const
+const LANDS = [[DESERT, 'sand'], ['Winter Wolf', 'snow'], ['Ring of Rivers', 'green land with water'], ['Silent River', 'a town by night']] as const
 
 export const PARTS: Part[] = [
   {
@@ -101,8 +101,8 @@ export const PARTS: Part[] = [
     name: 'even',
     calls: [evenly('march', '1440x900'), evenly('battle', '1440x900'), evenly('battle', '3840x2160'), evenly('flight', '1440x900')],
     rows: [
-      evenRow(0, 'units march', [{ least: 115 }, { least: 60 }], '105.8, 52, 98.3, 100 (2 Jan)'), evenRow(1, '1,000 against 1,000', [{ least: 60 }, { least: 50 }], '67.1, 26, 97.4, 100, 5 (2 Jan)'),
-      evenRow(2, 'the same in 4K', [{ least: 60 }, { least: 50 }], '70.5, 58, 96.8, 100 (2 Jan)'), evenRow(3, 'a script flies', [{ least: 115 }, { least: 60 }], '119.8, 114, 98.7, 100 (2 Jan)'),
+      evenRow(0, 'units march', [{ least: 115 }, { least: 60 }], '105.8, 52, 98.3, 100, 60 (2 Jan)'), evenRow(1, '1,000 against 1,000', [{ least: 60 }, { least: 50 }], '67.1, 26, 97.4, 100, 60, 5 (2 Jan)'),
+      evenRow(2, 'the same in 4K', [{ least: 60 }, { least: 50 }], '70.5, 58, 96.8, 100, 60 (2 Jan)'), evenRow(3, 'a script flies', [{ least: 115 }, { least: 60 }], '119.8, 114, 98.7, 100, 60 (2 Jan)'),
     ],
   },
   {
@@ -118,7 +118,7 @@ export const PARTS: Part[] = [
       { label: 'longest round when 2,000 are given their orders, ms', aims: [{ most: 1000 }], last: '10,100 (1 Jan)', read: ([text]) => found(text, /milliseconds of a round: .*?longest ([\d.]+)/) },
     ],
   },
-  { name: 'tanks', calls: [{ words: play('--map', DESERT, '--ratio', '2', 'many block 1000', 'wait 60', 'pace 15', 'times', 'shot tanks'), usual: 1, limit: 4 }], rows: [paceRow('1,000 tanks that all drive', 0, 'never')] },
+  { name: 'tanks', calls: [{ words: play('--map', DESERT, '--ratio', '2', 'many block 1000', 'wait 30', 'pace 8', 'times', 'shot tanks'), usual: 1, limit: 4 }], rows: [paceRow('1,000 tanks that all drive', 0, 'never')] },
   {
     name: 'lands',
     calls: LANDS.map(([map]) => ({ words: ['tools/draw/light.ts', 'FOLDER', 'CARD', '--map', map, '--base', '324', '--only', '000', '--out', 'PICTURES/lands'], usual: 1.2, limit: 4 })),

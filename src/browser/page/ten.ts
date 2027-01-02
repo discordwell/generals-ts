@@ -4,13 +4,14 @@
 //   /?ten=10&engine=rust&threads=8             ten games alone against computers
 //   /?ten=50&as=host&engine=rust&threads=8     fifty matches of two in rooms: this page makes them,
 //   /?ten=50&as=guest&engine=rust&threads=8    and this one, in another tab, window or browser, comes into each. They find each other over the server (ten-room in tools/page.ts)
+//   &frames=900                                so long is each: half a minute of the game. &run=2: counts from the beginning, also where the same address has been opened before
 //
 // The first time each address needs the word behind its # by which it gets the files.
 
 import type { Skirmish } from './skirmish.ts'
 import { RULES_LARGE_BATTLES } from '../../engine/large.ts'
 import { isBlind } from './engine.ts'
-import { KEPT } from './hosted.ts'
+import { forgetRead, KEPT } from './hosted.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 import { BEST } from './settings.ts'
 import { arrive, fresh, isOver, type Ten, titleOf, wordsOf } from './tencount.ts'
@@ -21,8 +22,6 @@ declare const DEVELOPMENT: boolean
 /** In the engine's worker */
 declare const Engine: typeof import('../../engine/all.ts')
 
-/** Half a minute of the game: with the engine in Rust WebKit on Linux ended itself 14 to 17 seconds after the start */
-const FRAMES = 900
 /** Seconds after which a game that is not through counts as one that stood still. Whoever comes into a room waits until the other one has gone on. */
 const PATIENCE = 180, LONGER = 300
 /** Safari loads a page that it has ended once by itself, and another time within half a minute it only says that there was a problem. */
@@ -31,7 +30,8 @@ const MAPS = [['Tournament Desert', 1], ['Twilight Flame', 3], ['Twilight Flame'
 
 const words = new URLSearchParams(location.search), as = words.get('as') ?? ''
 export const isTen = words.has('ten')
-/** `run` in the address: another word there, and it counts from the beginning. */
+/** With the engine in Rust WebKit on Linux ended itself 14 to 17 seconds after the start. */
+const FRAMES = Number(words.get('frames')) || 900
 const COUNTS = 'generals-ts ten ', KEY = `${COUNTS}${as} ${words.get('run') ?? ''}`, FILES = 'generals-ts files of ten'
 /** The server says so when all matches are through. */
 const OVER = 'over'
@@ -118,10 +118,10 @@ export async function playTen(play: Play): Promise<void> {
     document.title = titleOf(ten, now)
     const [count, ...below] = wordsOf(ten), large = document.createElement('b')
     large.textContent = count
-    plate.style.cssText = `position: fixed; z-index: 99; inset: 0 0 ${isOver(ten) ? '0' : 'auto'}; display: grid; align-content: center; justify-items: center; padding: 1vh; font-size: ${isOver(ten) ? 3 : 2}vh; background: ${isOver(ten) ? '#131310' : '#131310cc'}; color: #ece8dc; pointer-events: ${isOver(ten) ? 'auto' : 'none'}`
+    plate.style.cssText = `position: fixed; z-index: 99; inset: 0 0 ${isOver(ten) ? '0' : 'auto'}; display: grid; align-content: center; justify-items: center; padding: 1vh; font-size: ${isOver(ten) ? 3 : 2}vh; background: ${isOver(ten) ? '#131310' : '#131310cc'}; color: #ece8dc; pointer-events: none`
     large.style.cssText = `font-size: ${isOver(ten) ? 30 : 9}vh; line-height: 1.1; color: ${ten.fell.length > 0 ? '#ff6b57' : '#e2a63b'}`
     plate.replaceChildren(large, ...below.map(text => Object.assign(document.createElement('span'), { textContent: text })))
-    void fetch(`/ten-says?${encodeURIComponent(JSON.stringify({ ...ten, as }))}`).catch(() => {}) // For tools/macround.ts
+    void fetch(`/ten-says?${encodeURIComponent(JSON.stringify({ ...ten, as, now }))}`).catch(() => {}) // For tools/macround.ts
   }
   const falls = ten.fell.length
   ten = arrive(ten)
@@ -136,18 +136,14 @@ export async function playTen(play: Play): Promise<void> {
   if (isOver(ten)) {
     keep('over')
     if (as === 'host') await fetch(`/ten-room?${OVER}`)
-    const again = Object.assign(document.createElement('button'), { textContent: 'Once more' })
-    again.addEventListener('click', () => {
-      ofBrowser.set(KEY, null)
-      location.reload()
-    })
-    return plate.append(again)
+    return
   }
   if (ten.fell.length > falls && as !== 'guest') {
     keep('waiting')
     await sleep(REST)
   }
 
+  forgetRead() // Each game begins as in a browser that has never been here: there WebKit ended itself 9 times in 135 games, and not once in 60 where the files of the last game came ahead.
   const since = Date.now()
   ten = { ...ten, begun: ten.begun + 1, room: code, running: { since, alive: since } }
   keep('loading')
@@ -157,21 +153,32 @@ export async function playTen(play: Play): Promise<void> {
     keep()
   }
   addEventListener('pagehide', left)
-  let why: string | null = null, unseen = 0, frame = -1, isThrough = false, begins = true
+  let why: string | null = null, unseen = 0, frame = -1, isThrough = false, begins = true, hasBegun = false
+  // While the engine loads nobody answers for seconds, and the page is alive all the same.
+  const beat = setInterval(() => {
+    ten = { ...ten, running: { since, alive: Date.now() } }
+    keep()
+  }, 1000)
   const beginning = (as === 'host' ? host(play) : as === 'guest' ? join(play, code) : playAlone(play, ten.begun)).catch((error: Error) => void (why = error.message)).finally(() => void (begins = false))
   while (!isThrough && why === null) {
     await sleep(1)
     if (document.hidden) unseen++
     frame = await ask(frameNow) ?? frame
-    if (frame > 0 && ten.engine === '') ten = { ...ten, engine: `${await ask(() => { const { rust } = globalThis as { rust?: { threads: number } }; return rust ? `Rust on ${rust.threads} threads` : 'TypeScript' }) ?? '?'}, ${nameOfBrowser()}` }
-    ten = { ...ten, running: { since, alive: Date.now() } }
-    keep(frame > 0 ? 'playing' : 'loading')
+    hasBegun ||= frame > 0
+    if (hasBegun && ten.engine === '') {
+      const engine = await ask(() => { const { rust } = globalThis as { rust?: { threads: number } }; return rust ? `Rust on ${rust.threads} threads` : 'TypeScript' })
+      if (engine !== null) ten = { ...ten, engine: `${engine}, ${nameOfBrowser()}` }
+    }
+    keep(hasBegun ? 'playing' : 'loading')
     isThrough = as === 'guest' ? await roomNow() !== code : frame >= FRAMES
     if (!begins && !document.querySelector<HTMLElement>('#start')!.hidden) why = `it stopped with an error: ${String((window as { failure?: string }).failure).slice(0, 200)}`
     else if (!isThrough && (Date.now() - since) / 1000 - unseen > (as === 'guest' ? LONGER : PATIENCE)) why = `it stood still at frame ${frame}.`
-    else if (isThrough && frame <= 0) why = 'the other one has gone on before it began.'
+    else if (isThrough && !hasBegun) why = 'the other one has gone on before it began.'
   }
   void beginning
+  clearInterval(beat)
+  // Or the room stays for two hours, and one house may not have many (LIMITS of src/net/relay.ts).
+  if (as !== '') await ask(() => Engine.G.TheLAN?.m_lobby.leave()).then(() => sleep(1))
   ten = { ...ten, running: null, ...(why === null ? { good: ten.good + 1 } : { stopped: [...ten.stopped, { game: ten.begun, why }] }) }
   removeEventListener('pagehide', left)
   keep('loading')

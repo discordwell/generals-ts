@@ -1,6 +1,7 @@
 // Who else works on this machine while something is measured: the processors that all programs but our own have taken, by what `ps` says twice. An average of the system would have our own in it.
 
 import { execFile } from 'node:child_process'
+import { release } from 'node:os'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -58,3 +59,4 @@ export async function macSays(): Promise<string> {
   const busy = /"Device Utilization %"\s*=\s*(\d+)/.exec(card!)?.[1]
   return `${busy === undefined ? '' : `, and the graphics card was busy for ${busy} %`}${/Battery Power/.test(power!) ? '. IT RUNS ON ITS BATTERY: plug it in, or the numbers are those of a slower machine' : ''}`
 }
+export const nameOfSystem = async (): Promise<string> => process.platform === 'darwin' ? `macOS ${await run('sw_vers', ['-productVersion']).then(({ stdout }) => stdout.trim(), () => '?')}` : `${process.platform} ${release()}`

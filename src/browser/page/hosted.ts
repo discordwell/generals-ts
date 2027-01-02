@@ -44,3 +44,5 @@ export function rememberRead(read: string[], isGenerals?: boolean): void {
 const MAPS = 'read maps'
 export const mapsRead = (): Record<string, Notes> => ofBrowser.read<Record<string, Notes>>(MAPS) ?? {}
 export const rememberMaps = (game: string, notes: Notes): void => ofBrowser.set(MAPS, JSON.stringify({ ...mapsRead(), [game]: notes }))
+/** As in a browser in which nobody has played yet. */
+export const forgetRead = (): void => { for (const key of [readIn(), readIn(true), MAPS]) ofBrowser.set(key, null) }

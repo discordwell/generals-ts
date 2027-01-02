@@ -38,17 +38,17 @@ test('the numbers are found in what the tools print', () => {
   the moment that a picture shows goes evenly in 99.1 %, stood 7 times and went back 0 times
   of 50848 steps of what moves 98.27 % were as long as they should be, 1.12 % too short, 0.40 % too long
   the game went at 100.3 % with 30 steps a second; a picture took the worker that draws 0.8 ms (95 of 100: 1.6), the card 4.1 (5.5)
-  gave way (larger pictures were being made in 12.0 % of them): 5.5 s: graphics 320 > 321; 7.0 s: 120 > 60 pictures, for the card 7.1 ms; at the end 120 pictures, graphics 321`), [117.2, 105, 98.27, 100.3, 2])
+  gave way (larger pictures were being made in 12.0 % of them): 5.5 s: graphics 320 > 321; 7.0 s: 120 > 60 pictures, for the card 7.1 ms; at the end 120 pictures, graphics 321`), [117.2, 105, 98.27, 100.3, 30, 2])
   assert.equal(read(rowsOf('even')[0]!, '  gave way: nothing; at the end 120 pictures, graphics 324').at(-1), 0)
-  const fired = 'particle cannon: 67 fired, 67 of them were ready, 67 struck, the first after 2.5 s\nnuclear missile: 67 fired, 67 of them were ready, 60 struck, the first after 5.4 s\nSCUD storm: 67 fired, 67 of them were ready, 67 struck, the first'
-  assert.deepEqual(read(rowsOf('weapons')[0]!, `${fired}\nthe slowest second: 4 | 93 | 49 | 457.4\nthe fewest pictures: 2 | 103 | 26 | 446.1`), [194, 93, 26])
+  const fired = 'particle cannon: 67 fired, 67 of them were ready, 67 struck, the first after 2.5 s\nnuclear missile: 67 fired, 67 of them were ready, 60 struck, the first after 5.4 s, the last after 7.1 s, missiles that came down 57; 7 more struck elsewhere: the scripts of a computer come before all orders\nSCUD storm: 67 fired, 67 of them were ready, 67 struck, the first'
+  assert.deepEqual(read(rowsOf('weapons')[0]!, `${fired}\nthe slowest second: 4 | 93 | 49 | 457.4\nthe fewest pictures: 2 | 103 | 26 | 446.1`), [201, 93, 26])
   const paced = (speed: number): string => `height ${speed}\nspeed of the game ${speed} %, 16.0 tapes a second, 55 ms from one to the next\non the screen: 59.5 pictures a second, 17 ms\nmilliseconds of a round: middle 35.6, 95 of 100 below 160.1, longest 12343.4 (600)\n; the card took middle 9.5, 95 of 100 below 14.1 for\n`
   assert.deepEqual(rowsOf('camera').map(row => read(row, paced(99) + paced(97))), [[99, 59.5, 9.5], [97, 59.5, 9.5], [99, 97], [12343.4]])
   assert.ok(read(rowsOf('camera')[0]!, 'the engine has stopped').every(Number.isNaN))
 })
 
 test('a row of the table of tools/draw/light.ts gives what a picture really costs, also where its columns touch', () => {
-  const table = `ours                       1.7 1.4 1.4   NaN NaN NaN566.5 691.1 727.6 4.4/4.4 2.0/2.0 4.1/4.1621.6 1417.6 707.34252.0 5049.0 4843.3   12.8 12.0 12.6         0     3907/60
+  const table = `ours                       1.7 1.4 1.4   NaN NaN NaN566.5 691.1 727.6 4.4/4.4 2.0/2.0 4.1/4.1621.6 1417.6 707.34252.0 5049.0 4843.312.8 12.0 12.6         0     3907/60
 the game's own                 60.0 60.0       18 19     1.9 2.4         2.0/2.0 4.1/4.1 3.8 3.2   3.9 4.4         8.1 8.1         0     1035/10`
   assert.deepEqual([lightOf(table, 'ours'), lightOf(table, "the game's own"), lightOf(table, 'no light on ours')], [12.6, 8.1, NaN])
 })
