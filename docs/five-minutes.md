@@ -7,7 +7,7 @@ Put `?edit` behind the address of the page, choose the folder of your game, and 
 3. **Put a village beside the road.** Village, and a click where its middle shall be.
 4. **Place five of your own.** Things. At "Whose" choose You, find a car or a tank in the list, and click five times on your side of the river.
 5. **Let somebody wait for them.** At the top What happens, then Ambush. Click where they hide, and then on the road where you have to come by.
-6. **Make it ten instead of six.** On the right, at the group, write another number.
+6. **Make it ten instead of six.** On the right, further down at the group, write another number.
 7. **Say when it is won.** "Won: somebody gets there", and a click into the village.
 8. **Say when it is lost.** That stands on the right under "Still missing", with a button that puts it in.
 9. **Play it.** Play, or F5. F5 again brings you back, and below the map stands what happened and when.

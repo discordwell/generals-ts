@@ -12,8 +12,8 @@ export interface Beside { name: string; bytes: Uint8Array }
 /** `size`: how wide and how high what is played on is, in the game's units, or null where the game's list of maps does not say */
 export interface MapEntry { path: string; title: string; isOfGame: boolean; players: number; size: readonly [x: number, y: number] | null }
 /** A thing of the game, for the list from which one takes them. `sort` is one of the original's (EditorSortingNames). */
-/** `room` is how far it reaches around its middle. */
-export interface Kind { name: string; title: string; side: string; sort: string; room: number }
+/** `room` is how far it reaches around its middle. `isBuilt`: an army makes it. What the game has for its films has the same name on its buttons, and an army does not. */
+export interface Kind { name: string; title: string; side: string; sort: string; room: number; isBuilt: boolean }
 /** `width` is that of a road in the game's units. */
 export interface RoadKind { name: string; width: number; isBridge: boolean }
 /** What sentences speak of by a name of the game. `soldiers` has for each army the one in whom a new group begins. */

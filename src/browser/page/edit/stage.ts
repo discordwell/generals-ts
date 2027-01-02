@@ -2,7 +2,7 @@
 // that it is known which is which. The tools work here too, where the picture is. What they do is shown at once, and when the button is let go the page hears of it as one deed (words.ts). Nothing of this runs while the mission is played.
 
 import {
-  Bridge, BridgeBehavior, BridgeTowerType, Coord3D, DebugStrings, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, LOGICFRAMES_PER_SECOND, MapObject, NAMEKEY, normalizeAngle,
+  Bridge, BridgeBehavior, BridgeTowerType, BuildableStatus, Coord3D, DebugStrings, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, LOGICFRAMES_PER_SECOND, MapObject, NAMEKEY, normalizeAngle,
   type Object as GameObject, type ObjectID, PathfindLayerEnum, PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, type W3DTerrainLogic, type W3DView, WorldHeightMap, TBlendTileInfo, TCliffInfo, TXTextureClass, GDIFileStream, openTexClass,
   type TileData, terrainTypeNames,
 } from '../../../engine/all.ts'
@@ -145,7 +145,7 @@ export class Stage {
     const kinds = []
     for (let kind = G.TheThingFactory!.firstTemplate(); kind; kind = kind.friend_getNextTemplate()) {
       const sort = EditorSortingNames[kind.m_editorSorting] ?? 'NONE'
-      if (sort !== 'NONE' && sort !== 'SYSTEM' && sort !== 'ROAD' && sort !== 'WAYPOINT') kinds.push({ name: kind.getName(), title: kind.getDisplayName(), side: kind.getDefaultOwningSide(), sort, room: Math.max(6, kind.getTemplateGeometryInfo().getBoundingCircleRadius()) })
+      if (sort !== 'NONE' && sort !== 'SYSTEM' && sort !== 'ROAD' && sort !== 'WAYPOINT') kinds.push({ name: kind.getName(), title: kind.getDisplayName(), side: kind.getDefaultOwningSide(), sort, room: Math.max(6, kind.getTemplateGeometryInfo().getBoundingCircleRadius()), isBuilt: kind.getBuildable() === BuildableStatus.BSTATUS_YES })
     }
     const grounds: Swatch[] = []
     for (let one = G.TheTerrainTypes!.m_terrainList; one; one = one.m_next) if (one.getTexture() !== '') grounds.push(swatchOf(one.m_name, false))

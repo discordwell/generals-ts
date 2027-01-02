@@ -114,6 +114,12 @@ test('a mission says what it still lacks, and a press mends it', () => {
   assert.match(missing(map).map(({ says }) => says).join(), /^"Won 1": the mission is won as soon as it begins, because nothing on the map belongs to The wolves then/)
   doc.do('somebody of theirs', setCount(map, ground.newId, 'teamWolves', 'Wolf', 1, [900, 900]))
   assert.deepEqual(missing(map), [])
+  const camera = [...map.things.values()].find(({ props }) => props.waypointName === 'InitialCameraPosition')!
+  doc.do('far away', [{ in: 'things', was: camera, is: { ...camera, x: camera.x + 900 } }])
+  const [dark] = missing(map)
+  assert.match(dark!.says, /one sees nothing of one's own/)
+  doc.do(dark!.cure!.says, dark!.cure!.make!(ground))
+  assert.deepEqual(missing(map), [])
   const [side] = map.sides.keys(), bad: Script = { ...NEW, name: 'bad', id: doc.newId(), side: side!, folder: 0, at: 9, isActive: false, then: [say(THEN, 'MOVE_TEAM_TO', 'nobody', undefined), { name: 'FLY', number: 999, blanks: [] }] }
   doc.do('bad', [{ in: 'scripts', was: null, is: bad }])
   assert.deepEqual(missing(map).map(({ says }) => says), ['There is no group "nobody".', '"bad": which way point?', '"bad" has a sentence that nobody knows: FLY.'])

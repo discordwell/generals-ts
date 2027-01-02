@@ -334,7 +334,7 @@ export class Editor implements Desk {
     })]
     if (this.shelf) {
       if (isNew) void this.shelf.put(map)
-      stops.push(this.shelf.keep(map, this.doc, error => this.say(error ? 'This browser cannot keep it. Save it to your disk.' : '', error !== null)))
+      stops.push(this.shelf.keep(map, this.doc, error => error && this.say('This browser cannot keep it. Save it to your disk.', true)))
     }
     this.stop = () => stops.forEach(stop => stop())
     this.owner = this.owners()[0]?.[0] ?? ''
@@ -351,6 +351,7 @@ export class Editor implements Desk {
 
   private arrange(): void {
     this.drawTop()
+    this.below.append(this.note) // The list of maps has had it in its own head.
     if (!this.panel) this.drawLeft()
     this.drawRight()
     this.root.replaceChildren(this.root.firstElementChild!, this.top, ...(this.panel ? [this.panel.now.left, this.map, this.panel.now.right, ...this.panel.now.below ? [this.panel.now.below] : []] : [this.left, this.map, this.right]), this.below, ...this.lesson && !this.lesson.isOver ? [this.lesson.element] : [])
@@ -508,7 +509,7 @@ export class Editor implements Desk {
     const all = this.lists.kinds.filter(({ name, title, side: own }) => wish.every(word => `${title} ${name}`.toLowerCase().includes(word)) && (wish.length > 0 || own === side || own === '' || own === 'Civilian'))
     const parts: Node[] = []
     for (const [sort, title] of Object.entries(TITLES)) {
-      const some = all.filter(kind => kind.sort === sort).sort((a, b) => Number(b.side === side) - Number(a.side === side) || (a.title || a.name).localeCompare(b.title || b.name)).slice(0, wish.length > 0 ? 120 : 60)
+      const some = all.filter(kind => kind.sort === sort).sort((a, b) => Number(b.side === side) - Number(a.side === side) || Number(b.isBuilt) - Number(a.isBuilt) || (a.title || a.name).localeCompare(b.title || b.name)).slice(0, wish.length > 0 ? 120 : 60)
       if (some.length === 0) continue
       parts.push(make('h3', { textContent: title }), ...some.map(({ name, title }) => {
         const button = make('button', { type: 'button', title: name, ariaPressed: String(this.tool.is === 'put' && this.tool.name === name), data: { is: `put ${name}` }, onclick: () => this.take({ is: 'put', name, props: this.propsOfNew() }) }, title || name, title ? make('small', { textContent: name }) : null)

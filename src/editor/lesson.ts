@@ -20,7 +20,7 @@ export const LESSON: readonly Step[] = [
   { says: 'Put a village beside the road.', how: 'Village, and a click where its middle shall be.', isDone: map => membersOf(map, 'teamPlyrCivilian').length >= 3 },
   { says: `Place ${OWN} of your own.`, how: 'Things. At "Whose" choose You, find a car or a tank in the list, and click five times on your side of the river.', isDone: map => { const player = playerOf(map); return player !== null && membersOf(map, `team${nameOf(player)}`).length >= OWN } },
   { says: 'Let somebody wait for them.', how: 'At the top What happens, then Ambush. Click where they hide, and then on the road where you have to come by.', isDone: map => ambush(map) !== undefined },
-  { says: `Make it ${RIDERS} instead of 6.`, how: 'On the right, at the group, write another number.', isDone: map => membersOf(map, ambush(map) ?? '').length >= RIDERS },
+  { says: `Make it ${RIDERS} instead of 6.`, how: 'On the right, further down at the group, write another number.', isDone: map => membersOf(map, ambush(map) ?? '').length >= RIDERS },
   { says: 'Say when it is won.', how: '"Won: somebody gets there", and a click into the village.', isDone: map => does(map, 'VICTORY') },
   { says: 'Say when it is lost.', how: 'That stands on the right under "Still missing", with a button that puts it in.', isDone: map => does(map, 'DEFEAT') },
   { says: 'Play it.', how: 'Play, or F5. F5 again brings you back, and below the map stands what happened and when.', isDone: (_, hasPlayed) => hasPlayed },

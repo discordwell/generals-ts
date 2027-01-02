@@ -34,6 +34,8 @@ function goneAtOnce(map: MapData, { when, isActive, isSubroutine, folder }: Scri
 }
 /** Where the camera stands when a mission begins (TheKey_InitialCameraPosition) */
 const CAMERA = 'InitialCameraPosition'
+/** As far from there one still sees something in the picture of the game, in its units */
+const IN_SIGHT = 300
 
 export function missing(map: MapData, uses: readonly Use[] = usesOf(map)): Lack[] {
   const lacks: Lack[] = [], scripts = inOrder(map.scripts), player = playerOf(map), enemy = enemyOf(map)
@@ -48,8 +50,11 @@ export function missing(map: MapData, uses: readonly Use[] = usesOf(map)): Lack[
     const gone = does(script, ...names) ? goneAtOnce(map, script) : null
     if (gone) lacks.push({ says: `"${script.name}": the mission is ${ending} as soon as it begins, because nothing on the map belongs to ${gone} then. Who comes later does not count.`, at: { in: 'scripts', id: script.id } })
   }
-  const points = [...map.things.values()].filter(isWayPoint), [first] = own
-  if (player && !points.some(({ props }) => props.waypointName === CAMERA)) {
+  const camera = [...map.things.values()].find(thing => isWayPoint(thing) && thing.props.waypointName === CAMERA), [first] = own
+  if (camera && first && !scripts.some(({ then }) => then.some(({ name }) => name.includes('CAMERA'))) && own.every(({ x, y }) => Math.hypot(x - camera.x, y - camera.y) > IN_SIGHT)) {
+    lacks.push({ says: 'At the beginning one sees nothing of one\'s own: it stands too far from InitialCameraPosition.', cure: { says: 'Begin at your first unit', make: () => [{ in: 'things', was: camera, is: { ...camera, x: first.x, y: first.y } }] satisfies Change[] } })
+  }
+  if (player && !camera) {
     lacks.push({ says: 'Nothing says where one looks at the beginning.', ...first && { cure: {
       says: 'At your first unit', make: ({ newId }: Ground) => [{ in: 'things', was: null, is: { id: newId(), name: '*Waypoints/Waypoint', x: first.x, y: first.y, z: 0, angle: 0, flags: 0, props: { waypointID: nextWayPoint(map), waypointName: CAMERA } } }] satisfies Change[],
     } } })
