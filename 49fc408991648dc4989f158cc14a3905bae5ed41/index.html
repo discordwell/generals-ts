@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="art" content="https://discordwell.github.io/generals-ts-art/ https://raw.githubusercontent.com/discordwell/generals-ts-art/main/">
+<title>Generals Unlimited</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cstyle%3E.s%7Bfill%3A%239d9684%7D.i%7Bfill%3A%23ece8dc%7D%40media(prefers-color-scheme%3Alight)%7B.s%7Bfill%3A%2377705f%7D.i%7Bfill%3A%2326241d%7D%7D%3C%2Fstyle%3E%3Cpath%20class%3D%22s%22%20d%3D%22M4.7%206.5%200%2016%205%2013.4%206.3%2010z%22%2F%3E%3Cpath%20class%3D%22i%22%20d%3D%22M11.3%206.5%2016%2016%2011%2013.4%209.7%2010zM8%2010.5%209.5%2013%208%2016%206.5%2013z%22%2F%3E%3Cpath%20fill%3D%22%23e2a63b%22%20d%3D%22M8%200%2010.5%205%209%209H7L5.5%205z%22%2F%3E%3C%2Fsvg%3E">
+<link rel="manifest" href="app.webmanifest">
+<meta name="description" content="for Command & Conquer Generals and Zero Hour, with your own copy. Play free in your browser, alone or with up to 63 friends!">
+<meta property="og:title" content="Generals Unlimited">
+<meta property="og:description" content="for Command & Conquer Generals and Zero Hour, with your own copy. Play free in your browser, alone or with up to 63 friends!">
+<meta property="og:image" content="https://raw.githubusercontent.com/discordwell/generals-ts/main/docs/pictures/shared.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root { color-scheme: dark; --ink: #ece8dc; --dim: #a19c8b; --edge: #6d6a5a; --plate: #1f1f1a; --mark: #e2a63b; font: 100%/1.5 system-ui, sans-serif; font-size: max(clamp(1rem, .65rem + .55vw, 1.7rem), min(1.0917vw, 1.9407vh)); background: #131310; color: var(--ink); overscroll-behavior: none }
+  body { margin: 0 }
+  [hidden] { display: none !important }
+  button, select { font: inherit; color: inherit; cursor: pointer }
+  button { padding: .45rem 1.2rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: none; font-weight: 600 }
+  button:hover, select:hover { border-color: var(--ink) }
+  :focus-visible { outline: max(2px, .1rem) solid var(--ink); outline-offset: .15rem }
+  button.main { background: var(--mark); border-color: var(--mark); color: #1a1508 }
+  button.main:hover { background: #f2bd59 }
+  button.link { padding: 0; border: 0; font-weight: 400; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: .25em }
+  button.link:hover { text-decoration-color: currentcolor }
+  input[type=checkbox] { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--mark) }
+
+  #start { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; grid-template: auto 1fr auto / min(42rem, 100%); justify-content: center; gap: 2rem; padding: 1.25rem }
+  #start > div { align-self: center }
+  header { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem }
+  h1 { margin: 0; font-size: 1.6rem; font-weight: 500; line-height: 1.2; letter-spacing: -.01em }
+  h1 svg { display: block; width: 8.6em; max-width: 100% }
+  #madeFor { margin: .3rem 0 0; font-size: .85rem; color: var(--dim); text-wrap: balance }
+  #logo { flex: none; display: block; height: 3rem; --b-wait: 0s }
+  header:has(+ #area.empty) { flex-direction: column; gap: 1.5rem; margin-bottom: 1.5rem }
+  header:has(+ #area.empty) h1 { font-size: 2.4rem }
+  header:has(+ #area.empty) h1 svg { margin: auto }
+  header:has(+ #area.empty) #madeFor { margin-top: .7rem; text-align: center }
+  header:not(:has(+ #area.empty)) #gives { display: none }
+  #gives { margin: .9rem 0 0; text-align: center; text-wrap: balance }
+  header:has(+ #area.empty) #logo { height: min(12rem, 30vh - 2.2rem) }
+  @media (max-height: 30rem) { #start { gap: .8rem; padding-block: .8rem } header:has(+ #area.empty) { gap: 1rem; margin-bottom: 1rem } }
+  #area { border-radius: .6rem }
+  #area.empty { display: grid; place-items: center; min-height: 11rem; outline: max(2px, .1rem) dashed var(--edge) }
+  #area.over { outline: max(3px, .15rem) dashed var(--mark); outline-offset: .5rem }
+  #area.empty.over { outline-offset: 0; background: #2b2615 }
+  #games { display: grid; gap: 1rem }
+  #area .main { position: relative; overflow: hidden; border-radius: .5rem; font-size: 1.6rem; padding: 2.4rem 1rem }
+  #games #play:not([hidden]) + #first { justify-self: start; padding: .45rem 1.2rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: none; color: inherit; font-size: 1rem }
+  #area button:disabled { opacity: .35; cursor: default }
+  #games #play:not([hidden]) + #first:hover { border-color: var(--ink) }
+  #none { display: grid; justify-items: center; gap: 1.2rem }
+  #area #choose { padding: 1.1rem 2rem; font-size: 1.2rem }
+  #area[aria-busy=true] .main::after { content: ''; position: absolute; inset: auto 0 0; height: .35rem; background: linear-gradient(#1a1508, #1a1508) no-repeat 0 / 30% #1a150833; animation: way 1.2s ease-in-out infinite alternate }
+  #row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.75rem; margin-top: 1rem }
+  #row label { display: flex; align-items: center; gap: .6rem; margin-right: auto; cursor: pointer }
+  #row > * { padding: .5rem 0 }
+  #note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; min-height: 1.5em; margin: 1rem 0 0; overflow-wrap: anywhere }
+  .claim { display: contents }
+  .claim input { width: 15rem; padding: .35rem .6rem; border: max(1px, .05rem) solid var(--dim); border-radius: .3rem; background: none; color: inherit; font: inherit }
+  #area.empty ~ #note { justify-content: center; text-align: center }
+  /* On a telephone it stands before the button, which leads to nothing there. */
+  .handheld > div { display: grid }
+  .handheld :is(header, #note) { order: -1 }
+  .handheld #note { margin: 0 0 1.5rem }
+  .handheld header:has(+ #area.empty) #logo { height: min(7rem, 30vh - 2.2rem) }
+  #notice, footer { margin: 0; font-size: .8rem; color: var(--dim) }
+  #notice { font-size: .9rem; color: var(--ink); text-wrap: balance }
+  #start:has(.empty) > :is(#notice, footer) { text-align: center }
+  #note a, footer a { color: inherit }
+
+  #stage { position: fixed; inset: 0; background: #000; display: grid; grid-template: 100% / 100%; place-items: center }
+  canvas { display: block; width: 100%; height: 100%; object-fit: contain; outline: none }
+  #missing { position: absolute; inset: 0 0 auto auto; margin: 0; max-width: 50%; text-align: right; padding: .1rem .4rem; font-size: .7rem; color: #bbb; background: #0008; pointer-events: none }
+  #missing:empty { display: none }
+  #progress { position: absolute; inset: auto 0 12vh; margin: 0; text-align: center; color: #bbb }
+  #progress::after { content: ''; display: block; width: 12rem; height: max(2px, .1rem); margin: .8rem auto 0; background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 / 25% #3b3a31; animation: way 1.4s ease-in-out infinite alternate }
+  @keyframes way { to { background-position: 100% } }
+  .fault, .clock, .beside { position: absolute; top: 0; right: 0; padding: .4rem .8rem; background: #131310cc; font-size: .8rem; font-variant-numeric: tabular-nums }
+  .fault, .links, .beside { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.2rem }
+  .fault button, .beside button { padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em }
+  .clock { pointer-events: none }
+  .clock:empty { display: none }
+  .beside:has(> .leave) ~ .clock { top: 2rem }
+  .beside:not(:has(> :not([hidden], .fold), > .fold > div > :not([hidden], .alsothere))) { display: none }
+  .beside label { display: flex; align-items: center; gap: .5rem; accent-color: var(--mark) }
+  .beside { align-items: center }
+  .beside select { padding: 0; border: 0; background: var(--plate); field-sizing: content }
+  .beside .more { text-decoration: none; padding: 0 .3rem; font-size: 1rem; line-height: 1 }
+  .rules { width: min(46rem, 100vw - 1.5rem); font-size: .9rem }
+  .rules > div:first-of-type { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2.5rem }
+  .rules .setting select { width: 8.2rem }
+  .rules :disabled { opacity: .55 }
+  .shield { display: grid; justify-items: end }
+  .shield > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 .6em; text-align: right }
+  .shield small { color: var(--dim) }
+  .write { width: min(46rem, 100vw - 1.5rem) }
+  .write:has(.form) { width: min(78rem, 100vw - 1.5rem); max-width: none }
+  .write .views { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); gap: 1.4rem; height: max(20rem, min(42rem, 100dvh - 11.5rem)) }
+  .write .views > * { display: flex; flex-direction: column; min-height: 0 }
+  .write .views textarea { flex: 1 1 12rem; height: auto; resize: none }
+  .write .views .said { flex: 0 1 auto; max-height: 40% }
+  @media (max-width: 50rem) { .write .views { grid-template-columns: minmax(0, 1fr); height: auto } .write .views > * { max-height: 85dvh } .write .views textarea { min-height: 14rem } }
+  .form { gap: .7rem; font-size: .9rem; accent-color: var(--mark) }
+  .form[inert] > :not(.waits) { opacity: .45 }
+  .form .waits { margin: 0 }
+  .form .waits:empty { display: none }
+  .form select, .form input:is([type=text], [type=number], :not([type])) { box-sizing: border-box; padding: .15rem .4rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: #131310; color: inherit; font: inherit }
+  .form .head { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem }
+  .form .faces { flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr)); gap: .2rem; max-height: 11.4rem; padding: .2rem; overflow-y: auto; border-radius: .25rem; background: #131310 }
+  .form .face, .form .changed { position: relative; display: grid; justify-items: center; align-content: start; gap: .15rem; padding: .25rem .1rem; border: max(1px, .05rem) solid #0000; border-radius: .25rem; font-size: .72rem; line-height: 1.15; text-align: center; cursor: pointer }
+  .form .faces input { position: absolute; opacity: 0; pointer-events: none }
+  .form .faces canvas { width: 3.75rem; height: 3rem; border-radius: .15rem; background: #24231c }
+  .form .faces span { overflow-wrap: anywhere }
+  .form .faces label:hover { background: #24231c }
+  .form .faces label:has(:checked) { border-color: var(--mark); background: #24231c }
+  .form .faces label:has(:focus-visible) { outline: .12rem solid var(--ink) }
+  .form .changed span { color: var(--mark) }
+  .form .one { flex: 1 1 0; min-height: 9rem; overflow-y: auto; padding-right: .3rem }
+  .form .title { display: flex; align-items: center; gap: .7rem; font-size: 1rem }
+  .form .title canvas { flex: none; width: 3.1rem; height: 2.5rem; border-radius: .15rem; background: #24231c }
+  .form .title select { margin-left: auto; font-size: .9rem }
+  .form .ticks { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0 }
+  .form .ticks label { display: flex; align-items: center; gap: .4rem }
+  .form .ticks label + label { margin-left: 1.2rem }
+  .form .ticks [type=number] { width: 3.6rem }
+  .form h3, .form summary { margin: .7rem 0 .1rem; font-size: .85rem; font-weight: 500; color: var(--dim) }
+  .form summary { cursor: pointer }
+  .form .number { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(3rem, 1fr) 4.4rem .9rem 4.4rem 1.5rem; align-items: center; gap: 0 .5rem; min-height: 1.85rem }
+  .form .number [type=range] { width: 100%; margin: 0; background: linear-gradient(var(--edge), var(--edge)) no-repeat center / .1rem .9rem }
+  .form .number [type=range][min="0"] { background: none }
+  .form .number [type=text] { width: 100%; text-align: right; font-variant-numeric: tabular-nums }
+  .form .number .many { grid-column: 2 / 5; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .25rem }
+  .form .number .own { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: var(--dim) }
+  .form .number.other > span:first-child { color: var(--mark) }
+  .form .back { padding: 0; border: 0; background: none }
+  .form .another { margin-top: .4rem }
+  .form .another input { width: 12rem; margin-right: .5rem }
+  .form .another button { padding: .1rem .8rem; font-weight: 400 }
+  .write textarea { box-sizing: border-box; width: 100%; height: min(22rem, 45dvh); padding: .6rem .7rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: #131310; color: inherit; font: .8rem/1.45 ui-monospace, monospace; white-space: pre; resize: vertical }
+  .write .said { max-height: 9rem; margin-top: .6rem; overflow-y: auto; font-size: .85rem }
+  .write .buttons select { border: 0; background: none }
+  .what li { display: block; padding: .15rem 0; border: 0; overflow-wrap: anywhere }
+  .what .wrong { color: #ff9c7a }
+  .beside .changes > .what { position: static; display: block; max-width: 26rem; max-height: 40dvh; padding: 0; overflow-y: auto; background: none }
+  .slow { display: flex; flex-wrap: wrap; gap: 0 1.2rem }
+  #stage > .gone { position: absolute; z-index: 1; inset: 0 0 auto; width: fit-content; max-width: min(46rem, 92%); margin: 0 auto; padding: .5rem 1rem; border-radius: 0 0 .5rem .5rem; background: #131310e0; font-variant-numeric: tabular-nums; pointer-events: none }
+  #stage:has(.slow:not([hidden]), .own:not([hidden])) > .gone { top: 2.4rem; border-radius: .5rem }
+  #stage > .gone button { margin-left: .8rem; padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em; pointer-events: auto }
+  .people { width: min(44rem, 100vw - 1.5rem) }
+  .people .head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.4rem; padding-bottom: .6rem; border-bottom: max(1px, .05rem) solid #3b3a31 }
+  .people ul { margin: 0; padding: 0; list-style: none; max-height: 55dvh; overflow: auto; font-size: .9rem }
+  .people li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem 1rem; padding: .35rem 0; border-bottom: max(1px, .05rem) solid #2a2922 }
+  .people label { display: flex; align-items: center; gap: .4rem; accent-color: var(--mark) }
+  .people .name { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .people .name + span { color: #bbb; font-variant-numeric: tabular-nums }
+  .people li button, .people .head button { padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em }
+  .beside details { position: relative }
+  .beside summary { cursor: pointer; list-style: none }
+  .fold:not(:has(> div > :not([hidden], .alsothere))) { display: none }
+  .fold > div > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .7rem }
+  .beside details > div { position: absolute; top: calc(100% + .4rem); right: 0; display: grid; gap: .4rem; width: max-content; max-width: calc(100vw - 2rem); padding: .6rem .8rem; background: #131310cc }
+  .beside .lock { width: .8rem; height: 1rem; align-self: center; fill: currentcolor; background: none }
+  .beside .lock:disabled { cursor: default }
+  .beside .lock svg { display: block; overflow: visible }
+  .beside .lock:not(:disabled) path { transform: translateY(-.15rem) }
+  #stage progress { position: absolute; inset: auto 0 0; width: 100%; height: .4rem; accent-color: var(--mark) }
+  .fault:not([hidden]) ~ .clock { display: none }
+
+  dialog { box-sizing: border-box; width: min(34rem, 100vw - 1.5rem); max-height: calc(100dvh - 1.5rem); scroll-padding-bottom: 5rem; padding: 1.5rem; border: max(1px, .05rem) solid #3b3a31; border-radius: .6rem; background: var(--plate); color: var(--ink) }
+  dialog::backdrop { background: #000a }
+  h2 { margin: 0 0 1rem; font-size: 1.4rem; line-height: 1.2 }
+  h3 { margin: 1.2rem 0 .2rem; font-size: 1rem }
+  .buttons { position: sticky; bottom: -1.5rem; display: flex; flex-wrap: wrap; gap: .5rem; margin: .7rem -1.5rem -1.5rem; padding: .8rem 1.5rem 1.5rem; background: var(--plate) }
+  .buttons button { padding-inline: .9rem }
+  .buttons > :first-child { margin-right: auto }
+  .setting { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.2rem }
+  .setting select, .setting button { box-sizing: border-box; width: 9.5rem; padding: .2rem .5rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: var(--plate); font-weight: 400 }
+  #keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); gap: .15rem 2rem; margin: 0; font-size: .85rem; color: var(--dim) }
+  #keys div { display: flex; justify-content: space-between }
+  dd { margin: 0; color: var(--ink) }
+  .setting:has([name=moreKeys]:not(:checked)) + #keys { display: none }
+  ul { margin: 0; padding: 0; list-style: none }
+  li { display: grid; grid-template-columns: 1fr auto auto; gap: 0 1.2rem; align-items: center; padding: .4rem 0 }
+  li + li { border-top: max(1px, .05rem) solid #3b3a31 }
+  li span { overflow-wrap: anywhere }
+  li small { grid-area: 2 / 1 / auto / -1; color: var(--dim); font-variant-numeric: tabular-nums }
+  #ownNote:empty { display: none }
+  #ownNote { margin: 1rem 0 0; overflow-wrap: anywhere }
+  #help { width: min(40rem, 100vw - 1.5rem) }
+  #help h2 { margin-bottom: .6rem }
+  #help p { margin: .8rem 0 .4rem }
+  #help a { color: inherit }
+  #help [data-on=mac] .setting { margin: .8rem 0 .4rem }
+  .line { display: flex; align-items: center; gap: .8rem; margin: .3rem 0; padding: .3rem .3rem .3rem .7rem; border-radius: .25rem; background: #131310 }
+  .line code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .85em }
+  .line button { flex: none; width: 5rem; padding: .15rem 0; font-size: .85rem; font-weight: 400 }
+  .check { margin-top: 2rem }
+  .check.done h2 { font-size: 2.4rem; color: var(--mark) }
+  .check li { grid-template-columns: 12rem 1fr auto; gap: 0 1.2rem }
+  .check li button { padding: .1rem .8rem; font-weight: 400 }
+  .check b { font-weight: 500 }
+  .check b::before { content: ''; display: inline-block; width: .7rem; height: .7rem; margin-right: .8rem; border-radius: 50%; background: var(--edge) }
+  .check .good b::before { background: #7fb069 }
+  .check .bad b::before { background: #d9593d }
+  .check p { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.5rem }
+  .blind { display: grid; gap: 1.2rem }
+  .blind p { margin: 0; text-wrap: pretty }
+  .blind .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem }
+  .blind .pair .main { border-radius: .5rem; font-size: 1.6rem; padding: 2.4rem 1rem }
+  .blind .choices { display: flex; flex-wrap: wrap; gap: .5rem 2rem }
+  .blind .choices label { display: flex; align-items: center; gap: .6rem }
+  .blind select { padding: .2rem .5rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: var(--plate) }
+  .blind :disabled { opacity: .5; cursor: default }
+  .blind .answers { display: flex; flex-wrap: wrap; gap: .6rem }
+  .blind [role=status]:empty, .blind ~ #row #ownOpen { display: none }
+  #ask { width: fit-content; min-width: 17rem }
+  #question { margin: 0; font-size: 1.15rem }
+  #ask .buttons > :first-child { margin: 0 }
+</style>
+<!-- 2026-12-31: the wording and the arrangement of this page, with a folder and without one, are asked for exactly as they stand here. Nothing is to be added to them. What a player has to know beside it is one line in #note, for as long as it is so.
+     2026-12-31, later: three things alone are asked for beside that: "Find my game", in these words; "I don't have the files", in these words, with the dialog #help behind it; and the logo.
+     2027-01-01: Zero Hour is the large button, since nearly everybody plays it, and the first game a small one below it. Whoever has the first game alone is told what he can play.
+     2027-01-01, later: the name, and below it what it is for: src/name.ts. -->
+<main id="start">
+  <!-- 2026-12-31: exactly these words, and at the top: the owner asks for them, and Electronic Arts' guidelines for mods. -->
+  <p id="notice">EA has not endorsed and does not support this product.</p>
+  <div>
+    <header>
+      <svg id="logo" xmlns="http://www.w3.org/2000/svg" class="b-logo" viewBox="-240 -260 480 480" aria-hidden="true">
+<style>
+.b-logo{--b-i:#ece8dc;--b-s:#9d9684;--b-a:#e2a63b;--b-o:-12px;--b-wait:1.8s;overflow:visible}
+.b-r{--b-c:var(--b-i)}.b-l{--b-c:var(--b-s)}
+.b-p{fill:var(--b-c);}
+.b-tip .b-p{fill:inherit;animation:b-found .5s linear}
+.b-in{animation:b-set .14s cubic-bezier(.5,0,1,.7) calc(var(--b-t)*1s) both,b-clamp .1s cubic-bezier(.6,0,1,.6) 1.51s forwards}
+.b-tip{animation:b-drive .14s cubic-bezier(.6,0,1,.6) 1.4s both}
+.b-hand{animation:b-run 1.54s linear both}
+.b-x{fill:var(--b-a);animation:b-spark .45s linear 1.4s backwards}
+.b-turn{animation:b-spark .45s linear 1.4s backwards,b-home .16s cubic-bezier(.6,0,1,.6)}
+.b-logo.searching .b-turn{animation:b-spark .45s linear 1.4s backwards,b-go 11.2s cubic-bezier(.6,0,.2,1) var(--b-wait) infinite}
+.b-logo.searching .b-p{animation:b-hit 11.2s linear calc(var(--b-wait) + var(--b-d)*1s) infinite}
+.b-logo.searching .b-two{animation-name:b-hit2}
+.b-logo.searching .b-tip .b-p{animation:b-tip 11.2s linear var(--b-wait) infinite}
+@keyframes b-set{from{opacity:0;transform:translateY(-44px)}to{opacity:1;transform:translateY(-11px)}}
+@keyframes b-clamp{from{transform:translateY(-11px)}to{transform:none}}
+@keyframes b-drive{from{opacity:0;transform:translateY(-70px)}35%{opacity:1}to{transform:none}}
+@keyframes b-spark{0%{fill:var(--b-i)}31.11%{fill:#fff}to{fill:var(--b-a)}}
+@keyframes b-home{from{transform:rotate(-60deg)}}
+@keyframes b-found{from{fill:#fff}}
+@keyframes b-run{0%{opacity:0;transform:rotate(0)}4.55%{opacity:1;transform:rotate(0)}4.61%{transform:rotate(0deg)}7.79%{transform:rotate(30deg)}7.96%{transform:rotate(30deg)}11.21%{transform:rotate(60deg)}12.96%{transform:rotate(60deg)}16.21%{transform:rotate(90deg)}18.8%{transform:rotate(90deg)}22.05%{transform:rotate(120deg)}25.26%{transform:rotate(120deg)}28.51%{transform:rotate(150deg)}32.24%{transform:rotate(150deg)}35.48%{transform:rotate(180deg)}39.64%{transform:rotate(180deg)}42.89%{transform:rotate(210deg)}47.43%{transform:rotate(210deg)}50.68%{transform:rotate(240deg)}55.56%{transform:rotate(240deg)}58.81%{transform:rotate(270deg)}64%{transform:rotate(270deg)}67.25%{transform:rotate(300deg)}72.73%{transform:rotate(300deg)}75.97%{transform:rotate(330deg)}90.91%{opacity:1;transform:rotate(330deg);animation-timing-function:cubic-bezier(.7,0,1,.6)}to{opacity:1;transform:rotate(360deg)}}
+@keyframes b-go{0%{transform:rotate(0)}2.32%,7.14%{transform:rotate(30deg)}9.46%,14.29%{transform:rotate(60deg)}16.61%,21.43%{transform:rotate(90deg)}23.75%,28.57%{transform:rotate(120deg)}30.89%,35.71%{transform:rotate(150deg)}38.04%,42.86%{transform:rotate(180deg)}45.18%,50%{transform:rotate(210deg)}52.32%,57.14%{transform:rotate(240deg)}59.46%,64.29%{transform:rotate(210deg)}66.61%,71.43%{transform:rotate(240deg)}73.75%,78.57%{transform:rotate(270deg)}80.89%,85.71%{transform:rotate(300deg)}88.04%,92.86%{transform:rotate(330deg)}95.18%,to{transform:rotate(360deg)}}
+@keyframes b-hit{0%{fill:var(--b-c);transform:none}.63%{fill:var(--b-a)}1.43%,3.57%{transform:translateY(var(--b-o))}5.18%{fill:var(--b-a);transform:none}11.61%,to{fill:var(--b-c);transform:none}}
+@keyframes b-hit2{0%{fill:var(--b-c);transform:none}.63%{fill:var(--b-a)}1.43%,3.57%{transform:translateY(var(--b-o))}5.18%{fill:var(--b-a);transform:none}11.61%{fill:var(--b-c)}14.29%{transform:none}14.91%{fill:var(--b-a)}15.71%,17.86%{transform:translateY(var(--b-o))}19.46%{fill:var(--b-a);transform:none}25.89%,to{fill:var(--b-c);transform:none}}
+@keyframes b-tip{0%{fill:var(--b-a);transform:none}9.82%,94.82%{fill:var(--b-c);transform:none}95.45%{fill:var(--b-a)}96.25%,98.39%{transform:translateY(var(--b-o))}to{fill:var(--b-a);transform:none}}
+@media (prefers-reduced-motion:reduce){.b-logo{--b-o:0px;--b-wait:.3s}.b-in,.b-tip,.b-hand,.b-x,.b-turn,.b-tip .b-p{animation:none}.b-logo.searching .b-turn{animation:b-go 11.2s step-end var(--b-wait) infinite}}
+</style>
+<g transform="rotate(30)"><g class="b-in" style="--b-t:.09"><path class="b-p b-r" style="--b-d:.22" d="M22.7 -109.9L11.5 -68L-11.5 -68L-33.3 -149.6Z"/></g></g>
+<g transform="rotate(60)"><g class="b-in" style="--b-t:.14"><path class="b-p b-r" style="--b-d:1.02" d="M20.4 -101.4L11.5 -68L-11.5 -68L-21.5 -105.2Z"/></g></g>
+<g transform="rotate(90)"><g class="b-in" style="--b-t:.22"><path class="b-p b-r" style="--b-d:1.82" d="M26.9 -125.5L11.5 -68L-11.5 -68L-21 -103.5Z"/></g></g>
+<g transform="rotate(120)"><g class="b-in" style="--b-t:.31"><path class="b-p b-r" style="--b-d:2.62" d="M65.9 -271L11.5 -68L-11.5 -68L-29.7 -136L65.9 -271Z"/></g></g>
+<g transform="rotate(150)"><g class="b-in" style="--b-t:.41"><path class="b-p b-r" style="--b-d:3.42" d="M22.8 -110.3L11.5 -68L-11.5 -68L-55.4 -231.8Z"/></g></g>
+<g transform="rotate(180)"><g class="b-in" style="--b-t:.52"><path class="b-p b-l" style="--b-d:4.22" d="M0 -68L-11.5 -68L-39.8 -173.5L0 -206L39.8 -173.5L11.5 -68Z"/><path class="b-p b-r" style="--b-d:4.22" d="M0 -206L0 -68L-11.5 -68L-39.8 -173.5Z"/></g></g>
+<g transform="rotate(210)"><g class="b-in" style="--b-t:.63"><path class="b-p b-l b-two" style="--b-d:5.02" d="M55.4 -231.8L11.5 -68L-11.5 -68L-22.8 -110.3Z"/></g></g>
+<g transform="rotate(240)"><g class="b-in" style="--b-t:.75"><path class="b-p b-l b-two" style="--b-d:5.82" d="M-65.9 -271L29.7 -136L11.5 -68L-11.5 -68L-65.9 -271Z"/></g></g>
+<g transform="rotate(270)"><g class="b-in" style="--b-t:.88"><path class="b-p b-l" style="--b-d:8.22" d="M21 -103.5L11.5 -68L-11.5 -68L-26.9 -125.5Z"/></g></g>
+<g transform="rotate(300)"><g class="b-in" style="--b-t:1.01"><path class="b-p b-l" style="--b-d:9.02" d="M21.5 -105.2L11.5 -68L-11.5 -68L-20.4 -101.4Z"/></g></g>
+<g transform="rotate(330)"><g class="b-in" style="--b-t:1.14"><path class="b-p b-l" style="--b-d:9.82" d="M33.3 -149.6L11.5 -68L-11.5 -68L-22.7 -109.9Z"/></g></g>
+<g class="b-tip"><g class="b-x"><path class="b-p b-l" d="M-2.5 -240.6L-2.5 -68L-11.5 -68L-37.4 -164.7Z"/><path class="b-p b-r" d="M37.4 -164.7L11.5 -68L2.5 -68L2.5 -240.6Z"/></g></g>
+<g class="b-turn b-x"><path class="b-hand" d="M-2.5 44L-11 44L-26 8L-2.5 -55.3ZM2.5 -55.3L26 8L11 44L2.5 44Z"/></g>
+</svg>
+      <div>
+        <h1 translate="no" aria-label="Generals Unlimited"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="-6 -1076 8377.8 1093">
+<path fill="#ece8dc" d="M611.2-570.5C545.6-654.5 449-711 342.8-711C147.4-711 0-555.8 0-350C0-144.2 147.4 11 342.8 11C450.5 11 553.6-26.7 646.8-80.5L646.8-350L362.2-350L362.2-252L512.9-252L512.9-129.5C461.3-105.5 406.6-87 349.7-87C226.7-87 133.9-200.1 133.9-350C133.9-499.9 223.7-613 342.8-613C415-613 475.2-565.4 521.9-509.7ZM1212.4-226.1L1212.4-269.2C1212.4-412.9 1113.5-519 979.6-519C840.3-519 737.4-404.2 737.4-248.9C737.4-99.5 844.4 11 989.3 11C1068.8 11 1144.7-23 1195.8-83.8L1118.9-144.6C1083.6-112.8 1041.5-87 994.2-87C918.5-87 862.6-146.1 862.6-226.1ZM863.8-306.4C863.8-372.3 913-421 979.6-421C1045-421 1093.3-372.3 1093.3-306.4L863.8-306.4ZM1308.7 0L1432.7 0L1432.7-508L1308.7-444.8ZM1370.7-226.3C1422.2-308.7 1455.8-421 1552.5-421C1606.2-421 1646.7-390.1 1646.7-349.1L1646.7 0L1770.7 0L1770.7-359.3C1770.7-450.3 1700.9-519 1608.4-519C1494.9-519 1425.5-410.3 1370.7-307.1ZM2346.3-226.1L2346.3-269.2C2346.3-412.9 2247.4-519 2113.6-519C1974.3-519 1871.3-404.2 1871.3-248.9C1871.3-99.5 1978.4 11 2123.3 11C2202.7 11 2278.7-23 2329.7-83.8L2252.8-144.6C2217.6-112.8 2175.5-87 2128.1-87C2052.5-87 1996.6-146.1 1996.6-226.1ZM1997.8-306.4C1997.8-372.3 2047-421 2113.6-421C2179-421 2227.3-372.3 2227.3-306.4L1997.8-306.4ZM2440.6 0L2564.6 0L2564.6-508L2440.6-444.8ZM2502.6-210.1C2544.3-295.6 2589.3-392.2 2682-398.7L2731-512.4C2621.5-512.4 2558.7-404.2 2502.6-307.1ZM3075.2 0L3199.2 0L3199.2-325.1C3199.2-433.7 3104.6-519 2984.1-519C2906.2-519 2838.2-473.9 2780.2-421.6L2842.2-351.1C2881.9-384.4 2923.3-421 2975.2-421C3031.2-421 3075.2-377.7 3075.2-322.6ZM3124.8-304.8L2943.8-304.8C2828.2-304.8 2751.1-240.8 2751.1-144.8C2751.1-54.4 2820.7 11 2916.9 11C2997.6 11 3074.8-48.6 3124.8-112.7ZM3075.2-176.4C3047.7-124.6 3005.6-77.2 2948.3-77.2C2904.4-77.2 2872.6-105.6 2872.6-144.8C2872.6-194.9 2906.5-228.4 2957.2-228.4L3075.2-228.4ZM3334.5 0L3458.5 0L3458.5-722L3334.5-658.8ZM3941.9-434.3C3885.3-471.1 3831.1-519 3763.2-519C3653.7-519 3567.7-452 3567.7-366.8C3567.7-199.1 3841.5-200.1 3841.5-143.3C3841.5-111.8 3799.7-87 3746.4-87C3694.4-87 3655.1-127.7 3610.4-153.4L3561.4-71.1C3620.5-35.6 3677.1 11 3746.4 11C3871.2 11 3969.2-56.9 3969.2-143.3C3969.2-310.9 3693-310 3693-366.8C3693-397.1 3723.9-421 3763.2-421C3814-421 3850.3-378.6 3892.9-352Z"/>
+<path fill="#9d9684" d="M4269.2-259C4269.2-102.4 4386.6 11 4548.7 11C4710.8 11 4828.2-102.4 4828.2-259L4828.2-700L4741.3-658.2L4741.3-259C4741.3-143 4660.4-59 4548.7-59C4437-59 4356.1-143 4356.1-259L4356.1-700L4269.2-658.2ZM4972.5 0L5054.5 0L5054.5-508L4972.5-466.2ZM5013.5-306.8C5058.8-379.3 5119.5-449 5203.5-449C5270.2-449 5320.5-404 5320.5-344.4L5320.5 0L5402.5 0L5402.5-354.9C5402.5-448.4 5330.7-519 5235.5-519C5139-519 5059.4-450.9 5013.5-364.5ZM5547.6 0L5629.6 0L5629.6-722L5547.6-680.2ZM5777.6 0L5859.6 0L5859.6-508L5777.6-466.2ZM5774.3-577L5862.8-618.8L5862.8-700.2L5774.3-658.5ZM6007.6 0L6089.6 0L6089.6-508L6007.6-466.2ZM6048.6-306.8C6091.5-375.5 6142.2-449 6221.7-449C6280.8-449 6325.5-410.1 6325.5-358.6L6325.5 0L6407.5 0L6407.5-368.1C6407.5-454.1 6341.8-519 6254.9-519C6163-519 6092.5-447.2 6048.6-364.5ZM6366.5-306.8C6409.4-375.5 6460.1-449 6539.6-449C6598.7-449 6643.4-410.1 6643.4-358.6L6643.4 0L6725.4 0L6725.4-368.1C6725.4-454.1 6659.7-519 6572.8-519C6480.9-519 6410.4-447.2 6366.5-364.5ZM6870.4 0L6952.4 0L6952.4-508L6870.4-466.2ZM6867.1-577L6955.7-618.8L6955.7-700.2L6867.1-658.5ZM7130.6-122.5C7130.6-39.7 7178.1 11 7255.6 11C7288.2 11 7319.3-.5 7351.4-5.6L7336-71.4C7320.2-68.9 7306.1-59 7290-59C7243.6-59 7212.6-81.6 7212.6-115.5L7212.6-646.2L7130.6-604.5ZM7044.6-438L7334.5-438L7352.3-508L7044.6-508ZM7834.4-226.1L7834.4-269.2C7834.4-412.9 7742.3-519 7617.8-519C7488.1-519 7392.3-404.2 7392.3-248.9C7392.3-99.5 7491.9 11 7626.8 11C7701.7 11 7770.7-26.4 7818.9-83.8L7768.1-127.2C7728.8-91.8 7684.1-59 7631.3-59C7541.5-59 7475.1-130 7475.1-226.1ZM7475.9-283.5C7475.9-378.6 7536.2-449 7617.8-449C7697.1-449 7755.7-378.6 7755.7-283.5L7475.9-283.5ZM8324.8-420.5C8281.9-489.1 8187.9-519 8106.1-519C7990.8-519 7905.7-406.4 7905.7-254C7905.7-101.6 7990.8 11 8106.1 11C8187.9 11 8281.9-18.9 8324.8-87.5ZM8283.8-131.8C8246.5-84 8178.4-59 8117.5-59C8042.9-59 7987.7-141.9 7987.7-254C7987.7-366.1 8042.9-449 8117.5-449C8178.4-449 8246.5-424 8283.8-376.2ZM8283.8 0L8365.8 0L8365.8-651L8283.8-609.2Z"/>
+<path fill="#e2a63b" d="M8283.8-642L8365.8-683.8L8365.8-1070L8257.5-835.1Z"/>
+</svg></h1>
+        <p id="madeFor">for Command & Conquer Generals and Zero Hour, with your own copy</p>
+        <p id="gives">Play free in your browser, alone or with up to 63 friends!</p>
+      </div>
+    </header>
+    <div id="area">
+      <div id="games" hidden>
+        <button id="play" class="main" type="button">Play Zero Hour</button>
+        <button id="first" class="main" type="button">Play Generals</button>
+      </div>
+      <div id="none" hidden>
+        <button id="choose" class="main" type="button">Find my game</button>
+        <button id="noFiles" class="link" type="button">I don't have the files</button>
+      </div>
+      <input id="folder" type="file" webkitdirectory multiple hidden>
+    </div>
+    <div id="row" hidden>
+      <label><input id="full" type="checkbox"> Full screen</label>
+      <button id="ownOpen" class="link" type="button">Saves</button>
+      <button id="choices" class="link" type="button">Settings</button>
+    </div>
+    <p id="note" role="status"></p>
+    <template id="refused"><span>If the browser refused that folder, choose it once more and press Upload. Or take <a href="https://github.com/discordwell/Generals-Zero-Hour-Online#play">the download</a>, which finds the game by itself.</span></template>
+    <template id="own-server"><span>You can host one on your own computer: start <a href="https://github.com/discordwell/Generals-Zero-Hour-Online#play" target="_blank" rel="noopener">the download</a> and send your friends the link that it shows.</span></template>
+    <template id="unpatched"><span>Your Zero Hour seems to lack its last patch, 1.04, which this room needs. <a href="https://github.com/discordwell/Generals-Zero-Hour-Online/blob/main/docs/playing.md#the-last-patch" target="_blank" rel="noopener">Where is it?</a></span></template>
+  </div>
+  <footer><a href="LICENSE.md">GPL v3</a>, <a href="NOTICES.md" title="Works of others and their licences">no warranty</a>. <a href="https://github.com/discordwell/generals-ts/tree/49fc408991648dc4989f158cc14a3905bae5ed41">Source</a>. <a href="https://github.com/discordwell/Generals-Zero-Hour-Online">GitHub</a></footer>
+</main>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form method="dialog">
+    <h2 id="settingsTitle">Settings</h2>
+    <div id="change" class="setting">Game folder <button type="button" aria-label="Change game folder">Change</button></div>
+    <!-- 2026-12-31: asked for in these words, Graphics: Upscaled / Original, with no more to choose. They stay. -->
+    <label class="setting">Graphics <select name="graphics">
+      <option value="upscaled">Upscaled</option>
+      <option value="original">Original</option>
+    </select></label>
+    <label class="setting">Frame rate <select name="pictures">
+      <option value="30">30</option>
+      <option value="60">60</option>
+      <option value="240">Highest</option>
+    </select></label>
+    <label class="setting">Camera height <select name="camera">
+      <option value="original">Original</option>
+      <option value="wide">High</option>
+      <option value="far">Highest</option>
+    </select></label>
+    <label class="setting">Zoom speed <select name="wheel">
+      <option value="original">Original</option>
+      <option value="quick">Fast</option>
+    </select></label>
+    <label class="setting">Text size <select name="text">
+      <option value="original">Original</option>
+      <option value="large">Large</option>
+    </select></label>
+    <label class="setting">Menu layout <select name="windows">
+      <option value="original">Stretched</option>
+      <option value="middle">Centered</option>
+    </select></label>
+    <label class="setting">Control bar <select name="bar">
+      <option value="auto">Automatic</option>
+      <option value="large">Large</option>
+      <option value="medium">Medium</option>
+      <option value="small">Small</option>
+    </select></label>
+    <label class="setting">Edge scrolling <select name="edge">
+      <option value="always">On</option>
+      <option value="full">In full screen</option>
+      <option value="never">Off</option>
+    </select></label>
+    <label class="setting">Speakers <select name="speakers">
+      <option value="auto">Automatic</option>
+      <option value="stereo">2 speakers</option>
+      <option value="headphones">Headphones</option>
+      <option value="surround">Surround receiver</option>
+      <option value="4">4 speakers</option>
+      <option value="5.1">5.1</option>
+      <option value="7.1">7.1</option>
+    </select></label>
+    <label id="engine" class="setting">Engine <select>
+      <option value="rust">Rust</option>
+      <option value="typescript">TypeScript</option>
+    </select></label>
+    <small id="missions"></small>
+    <label class="setting">Escape skips intro <input type="checkbox" name="endFilms"></label>
+    <label class="setting">Keep mouse in window <input type="checkbox" name="holdMouse"></label>
+    <label class="setting">Sound in background <input type="checkbox" name="soundBehind"></label>
+    <label class="setting">Clock and frame rate <input type="checkbox" name="showClock"></label>
+    <label class="setting">Simple player colors <input type="checkbox" name="simpleColors"></label>
+    <label class="setting">Subtitles <input type="checkbox" name="subtitles"></label>
+    <label class="setting">Extra keys <input type="checkbox" name="moreKeys"></label>
+    <dl id="keys">
+      <div><dt>Back</dt><dd>Esc</dd></div>
+      <div><dt>Pause</dt><dd>Shift P</dd></div>
+      <div><dt>Game speed</dt><dd>Ctrl + −</dd></div>
+      <div><dt>Idle worker</dt><dd>Ctrl I</dd></div>
+      <div><dt>Screenshot</dt><dd>F12</dd></div>
+      <div><dt>Turn camera</dt><dd>Ctrl Shift ← → ↓</dd></div>
+      <div><dt>Control bar size</dt><dd>Ctrl Shift ↑</dd></div>
+    </dl>
+    <div class="buttons">
+      <button class="main">Done</button>
+      <button type="button" data-all="best">Reset</button>
+      <button type="button" data-all="original">Original</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="own" aria-labelledby="ownTitle">
+  <form method="dialog">
+    <h2 id="ownTitle">Saves</h2>
+    <div id="ownList"></div>
+    <p id="ownNote" role="status"></p>
+    <div class="buttons">
+      <button class="main">Done</button>
+      <button id="ownBring" type="button">Add</button>
+      <button id="ownAll" type="button">Save all</button>
+    </div>
+    <input id="ownFiles" type="file" multiple accept=".sav,.rep,.map,.tga,.ini,.str,.zip" hidden>
+  </form>
+</dialog>
+<dialog id="help" aria-labelledby="helpTitle">
+  <form method="dialog">
+    <h2 id="helpTitle">Get the files</h2>
+    <label class="setting">System <select id="system">
+      <option value="windows">Windows</option>
+      <option value="mac">Mac</option>
+      <option value="linux">Linux</option>
+    </select></label>
+    <p>Buy <a href="https://store.steampowered.com/bundle/39394" target="_blank" rel="noopener">The Ultimate Collection</a> on Steam. <a href="https://store.steampowered.com/app/2229870" target="_blank" rel="noopener">Generals</a> and <a href="https://store.steampowered.com/app/2732960" target="_blank" rel="noopener">Zero Hour</a> are in it, and both are needed.<span data-on="windows"> The EA app has them, too.</span> Or take your discs.</p>
+    <div data-on="windows">
+      <p>Install both. Steam puts them into this folder. When you choose it, paste:</p>
+      <div data-line="C:\Program Files (x86)\Steam\steamapps\common"></div>
+    </div>
+    <div data-on="linux">
+      <p>In Steam, switch on Proton for each: Properties, Compatibility. Then install both. They go into a hidden folder. When you choose it, press Ctrl L and paste:</p>
+      <div data-line="~/.local/share/Steam/steamapps/common"></div>
+    </div>
+    <div data-on="mac">
+      <p>On a Mac, Steam has them only in its console. Open it:</p>
+      <div data-line="steam://open/console"></div>
+      <label class="setting">Then enter these. Wait after each until it says "Depot download complete": <select id="language" aria-label="Language"></select></label>
+      <div id="lines"></div>
+      <p>These <span id="size"></span> lie in a hidden folder. When you choose it, press ⌘ Shift G and paste:</p>
+      <div data-line="~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content"></div>
+      <p>Or copy both folders from a Windows PC.</p>
+    </div>
+    <div class="buttons">
+      <button id="helpFind" class="main" type="button">Find my game</button>
+      <button>Close</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="ask" aria-labelledby="question">
+  <form method="dialog">
+    <p id="question"></p>
+    <div class="buttons">
+      <button class="main" value="yes">Replace</button>
+      <button autofocus>Cancel</button>
+    </div>
+  </form>
+</dialog>
+<div id="stage" hidden><canvas tabindex="0" aria-label="Game"></canvas><p id="progress">Loading</p></div>
+<script>
+  // The logo builds itself up at the first visit alone, and until the first key or click. This stands here, since the program comes later than the first picture of the page.
+  function standLogo() {
+    for (const motion of document.querySelector('#logo').getAnimations({ subtree: true })) if (motion.effect.getComputedTiming().endTime < Infinity) motion.finish()
+  }
+  try {
+    if (localStorage.getItem('generals-ts logo') === null) {
+      localStorage.setItem('generals-ts logo', 'seen')
+      document.querySelector('#area').classList.add('empty')
+      for (const kind of ['keydown', 'pointerdown']) addEventListener(kind, standLogo, { capture: true, once: true })
+    } else standLogo()
+  } catch { // A browser that keeps nothing.
+    standLogo()
+  }
+  // The program did not come, the browser is too old to read it, or somebody has opened this file in the unpacked folder.
+  addEventListener('error', () => {
+    if (!window.isStarted) document.querySelector('#note').textContent = location.protocol === 'file:' ? 'This file does not start the game. Start host.cmd on Windows, or host.sh on a Mac or Linux: they are in the folder that you have unpacked.' : 'This page did not load. Load it again. If that does not help, get the newest Chrome, Edge or Firefox.'
+  }, true)
+</script>
+<script type="module" src="page-HKLEWORO.js"></script>
+</html>

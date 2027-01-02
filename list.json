@@ -1,0 +1,22 @@
+[
+ {
+  "commit": "8867544d8a54854345e7fcd54526efeb632b41ca",
+  "branch": "stable",
+  "sum": "58c7384c073ebed4df560b6a23acda923e6fe1854ea091985030d2dbdec68fa8"
+ },
+ {
+  "commit": "3b0b40eb96bab3ed564d7df5391fc36bb88f63cc",
+  "branch": "stable",
+  "sum": "2e1237a4bc3b62e04ced9160fc1a390055a096e5fd795e82097fd5a77fca7353"
+ },
+ {
+  "commit": "98f72d766f622c68af30122cfbf1d90eb61c0c48",
+  "branch": "built",
+  "sum": "c8621e169c5debc654787178c91d9c1f900353baa5e67db7ade968165d2304b9"
+ },
+ {
+  "commit": "49fc408991648dc4989f158cc14a3905bae5ed41",
+  "branch": "built",
+  "sum": "9d27da4306fd2f206c40e97363d32b7faea840c0a94d5a544ec729e9631a754c"
+ }
+]
