@@ -7,7 +7,7 @@ import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
   type AheadFrame, type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, type GameMessage, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade,
-  SnapshotType, type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, isCrew, VeterancyLevel, withHandOf, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, ORIGINAL_PLAYERS, RecorderModeType,
+  SnapshotType, type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, isCrew, VeterancyLevel, withHandOf, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, isOwnAffair, messageOfSteps, ORIGINAL_PLAYERS, RecorderModeType,
 } from '../engine/all.ts'
 import { fly, seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
@@ -756,7 +756,7 @@ export class RustLogic {
     let isNew = false, ran = 0
     this.run(() => { isNew = Boolean(this.exports.play_news!()) })
     if (!isNew) return 0
-    const logic = G.TheGameLogic!, words = this.call(() => {}, this.ofFrame), list = G.TheCommandList!, waiting = list.takeMessages()
+    const logic = G.TheGameLogic!, words = this.call(() => {}, this.ofFrame), list = G.TheCommandList!, waiting = list.takeMessages(), later: GameMessage[] = []
     for (let left = words.int; left > 0; left--) {
       const isFrame = words.int !== 0, batches = this.said.splice(0, words.int), rules = words.int / 1000, told = words.int / 1000, late = words.int / 1000, due = words.int >>> 0, sum = words.int >>> 0, of = words.int, { steps } = this, ahead = batches[0]?.ahead ?? null
       if (isFrame) {
@@ -767,6 +767,8 @@ export class RustLogic {
         if (of !== (ahead?.frame ?? 0)) this.together!.goesAstray(of, ahead?.frame ?? 0)
         this.ranAt = performance.now() - (Math.floor((performance.timeOrigin + performance.now()) * 100) % TURN - due + TURN) % TURN / 100
         this.beginFrame(logic)
+        // Where the camera stands, for the recording, and the like: no line brings it, so it counts in the next frame of which this page hears, and is gone with that.
+        if (G.TheNetwork) for (const msg of waiting.splice(0)) (isOwnAffair(msg) && !ENDS.has(msg.getType()) ? list.appendMessage(msg) : later.push(msg))
         for (const { messages } of batches) for (const msg of messages) list.appendMessage(msg)
         this.together!.record(logic)
         this.obey(logic)
@@ -785,6 +787,7 @@ export class RustLogic {
       this.onTook(rules, told, late)
       this.bear(rules + told, steps, late)
       this.onRan()
+      waiting.unshift(...later.splice(0))
     }
     for (const msg of waiting) list.appendMessage(msg)
     return ran
