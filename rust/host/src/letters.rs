@@ -2,7 +2,9 @@
 //! later.
 
 use crate::form::View;
+use crate::late::Reading;
 use crate::play::viewOf;
+use crate::tape::Tape;
 use door::{Door, Viewer};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -63,15 +65,19 @@ pub struct Made {
 #[derive(Clone, Copy)]
 pub struct Moment {
     pub at: u32,
+    pub step: u32,
     pub speed: u32,
 }
 pub struct Done {
     pub moment: Moment,
+    /// What they were made of, for those who watch later
+    pub reading: Option<Reading>,
     pub made: Vec<Made>,
     pub took: Duration,
 }
+type Job = (Moment, Option<bool>, Vec<Turn>);
 pub struct Letters {
-    jobs: Sender<(Moment, Vec<Turn>)>,
+    jobs: Sender<Job>,
     done: Receiver<Done>,
     isBusy: bool,
     thread: JoinHandle<()>,
@@ -79,22 +85,24 @@ pub struct Letters {
 impl Letters {
     /// `wake` is called when some are ready.
     pub fn new(door: Arc<RwLock<Door>>, count: usize, wake: impl Fn() + Send + 'static) -> std::io::Result<Letters> {
-        let (jobs, work) = channel::<(Moment, Vec<Turn>)>();
+        let (jobs, work) = channel::<Job>();
         let (sender, done) = channel();
         let thread = Builder::new().name("letters".into()).spawn(move || {
             threads::stand_behind();
-            let threads = Threads::named("letter", count);
-            while let Ok((moment, turns)) = work.recv() {
+            let (threads, mut tape) = (Threads::named("letter", count), Tape::default());
+            while let Ok((moment, keeps, turns)) = work.recv() {
                 let began = Instant::now();
                 if let Ok(mut door) = door.write() {
                     door.see()
                 }
+                let mut keep = |isWhole, door: &Door| Reading { step: moment.step, isWhole, bytes: tape.write(&door.world, isWhole).into() };
+                let reading = keeps.zip(door.read().ok()).map(|(isWhole, door)| keep(isWhole, &door));
                 let mut all: Vec<(Turn, Option<Made>)> = turns.into_iter().map(|turn| (turn, None)).collect();
                 if let Ok(door) = door.read() {
                     threads.each(&mut all[..], 1, |_, turns| turns.iter_mut().for_each(|(turn, made)| *made = Some(write(&door, turn))))
                 }
                 let made = all.into_iter().filter_map(|(_, made)| made).collect();
-                if sender.send(Done { moment, made, took: began.elapsed() }).is_err() {
+                if sender.send(Done { moment, reading, made, took: began.elapsed() }).is_err() {
                     return;
                 }
                 wake()
@@ -108,8 +116,9 @@ impl Letters {
         assert!(!self.thread.is_finished(), "the letters have broken off");
         !self.isBusy
     }
-    pub fn begin(&mut self, moment: Moment, turns: Vec<Turn>) {
-        self.isBusy = self.jobs.send((moment, turns)).is_ok()
+    /// `keeps`: what the door has read is wanted for those who watch later, and whether as a whole one.
+    pub fn begin(&mut self, moment: Moment, keeps: Option<bool>, turns: Vec<Turn>) {
+        self.isBusy = self.jobs.send((moment, keeps, turns)).is_ok()
     }
     pub fn take(&mut self) -> Option<Done> {
         let done = self.done.try_recv().ok()?;

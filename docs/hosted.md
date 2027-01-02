@@ -135,9 +135,9 @@ The relay hands it on to the machine that leads the match (`src/net/machines.ts`
 
 One second of the match shall take one second. `rate.rs` and `play.rs` see to that, in this order:
 
-- **Whatever stands beside the rules stands behind them:** the letters, the match of those who watch later and the writing of a state get only the time of the processors that the rules leave (`stand_behind` in `rust/threads`). All threads do the parts of a step together, some thirty of them, and each part waits for the last thread.
+- **Whatever stands beside the rules stands behind them:** the letters, those for who watches later too, and the writing of a state get only the time of the processors that the rules leave (`stand_behind` in `rust/threads`). All threads do the parts of a step together, some thirty of them, and each part waits for the last thread.
 - **A single long step costs no time.** The match makes up for as much as a second, as fast as it can.
-- **Thirty steps in place of sixty:** when the rules and the reading of the engine take more than 85 percent of the time, all go on with thirty steps a second from the same step on. Everything lasts as long and is as fast, since whatever is in the world is counted anew for it. That saves a quarter to a third of the time. It stands in the log of the match, so the second machine, those who watch later and whoever plays the match again do it at the same step,
+- **Thirty steps in place of sixty:** when the rules and the reading of the engine take more than 85 percent of the time, all go on with thirty steps a second from the same step on. Everything lasts as long and is as fast, since whatever is in the world is counted anew for it. That saves a quarter to a third of the time. It stands in the log of the match, so the second machine and whoever plays the match again do it at the same step,
   and each kept state says which of the two it has. When there has been room for sixty for half a minute they come again.
 
 Nothing else gives way: with fewer than thirty steps fights end otherwise. When thirty are too many as well the clock falls behind, for all alike.
@@ -145,17 +145,19 @@ Nothing else gives way: with fewer than thirty steps fights end otherwise. When 
 **The machine needs processors of its own.** Many rented ones share theirs with others, and then the system says that they were "stolen": the eighth number of the first line of `/proc/stat`. A step waits for the slowest of its threads, so that counts many times over: the same twenty seconds of a match of sixty-four took 0.6 to 0.7 s of each second for the rules while 3 percent were taken away, and 1.0 to 1.4 s while it was 17.
 Look at it while all processors are at work, before the evening: `sh -c 'for i in $(seq $(nproc)); do timeout 9 yes > /dev/null & done; a=$(head -1 /proc/stat); sleep 8; echo $a; head -1 /proc/stat'`. More than one percent, and it is the wrong machine.
 
-**What sixty-four armies take,** on 1 January 2027, out of kept states of one war on our map Meridian: strong computers with all that they build for their income. Milliseconds of each second that the clock waits for the rules, and for the reading of the engine.
+**What sixty-four armies take,** on 1 January 2027, with 64 guests over lines, on 8 rented processors of 4.3 GHz, of which 0.1 to 0.5 percent were taken away. Kept states of one war on our map Meridian, strong computers with all that they build for their income; of each the second minute. Milliseconds of each second that the clock waits for the rules, and for the reading of the engine.
 
-| What plays | Processors | Steps | Clock | Rules | Reading | Used of them | Taken away |
-|---|---|---:|---:|---:|---:|---:|---:|
-| Minute 13: 54 armies alive, 4,690 units; 64 letters, no lines | 8 of 4.3 GHz | 60 | 100 % | 492 to 528 | 71 to 79 | | 0.1 % |
-| the same | 8 of 4.3 GHz | 30 | 100 % | 326 to 354 | 71 to 80 | | 0.1 % |
-| Minutes 16 to 19: 49 alive, 4,179 units; 64 guests over lines | 8 of 4.3 GHz | 60 | 100 % | 453 to 513 | 67 to 77 | 3.3 to 3.7 | 0.2 % |
-| Minute 17, the guests have the armies and each gives an order every 4 seconds | 8 of 3.55 GHz | 30 | 100 % | 410 | 118 | 3.2 | 8 % |
-| Minutes 21 to 23, and a second match for those who watch a minute later | 8 of 3.55 GHz | 30 | 100 % | 541 to 619 | 147 to 152 | 5.0 | 3 to 8 % |
+| Minute | Steps | Clock | Rules | Reading | Longest step | Used of the 8 |
+|---|---:|---:|---:|---:|---:|---:|
+| 14 | 30 | 102 % | 461 | 97 | 83 | 3.3 |
+| 17 | 60 | 101 % | 521 | 86 | 76 | 3.8 |
+| 17, the guests have the armies and each gives an order every 4 seconds | 60 | 101 % | 449 | 85 | 82 | 3.3 |
+| 19 | 60, then 30 | 101 % | 388 | 75 | 75 | 3.1 |
+| 21 | 60 | 101 % | 476 | 78 | 84 | 3.7 |
+| 23 | 60, then 30 | 101 % | 520 | 91 | 104 | 4.1 |
+| 25 | 60 | 101 % | 552 | 79 | 90 | 4.2 |
 
-In the last row **the second match did not keep up:** it went at 55 percent of full speed in both of two runs, so whoever watches later falls behind more and more for as long as a battle is that large. Eight processors are enough for the match of sixty-four and not for both.
+So such a machine holds the clock to the end of the war, at times with thirty steps. In the first second after a start from a kept state one step takes 330 to 430 ms, and the match makes up for it. A slower one has less to spare: 8 of 3.55 GHz with 3 to 8 percent taken away held it with thirty steps and 541 to 619 ms for the rules.
 
 **What the program says each minute:** how fast its clock went, in the worst second and the worst ten too, and with how many steps; for what the clock has waited in a step, in the middle and in the worst hundred of the minute; how many processors the threads of each name have had and waited for, and how much of the machine was taken away.
 
@@ -191,8 +193,14 @@ Every number of threads and every machine came to the same state.
 
 ## Who watches
 
-Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the same match runs a second time in the program (`late.rs`), so many seconds behind, out of the same orders and on threads of its own. So they look where they
-like and come and go, and the match that is played never waits for theirs. Of a match that goes on from another day, or that has gone over to one machine while it ran, nobody has the minutes before: who watches later sees nothing of it until it is time for its first moment, since all armies stand in that. Where the machine has no room for both it falls behind by more than that, goes on being shown, and makes up for it as fast as it can. What is told beside the letters, who is out and who has won, comes to them as late. When the match is over they see the rest of it twice as fast, and have a minute for the score behind it.
+Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the program keeps what it has read of the match for so long (`tape.rs`), and nothing of it is worked out a second time. Who watches sees everything, so one reading serves all of them: each looks
+where he likes, comes and goes, and has letters of his own out of it, written by threads that stand behind the match (`late.rs`). A reading holds only what is another than in the one before, and each half a minute one holds everything. Three minutes of sixty-four strong armies are some 160 MB, in memory and not on the disk.
+
+What is told beside the letters, who is out and who has won, comes to them as late. When the match is over they see the rest of it twice as fast, and have a minute for the score behind it.
+
+- **The second machine has the readings too,** seven megabits a second for sixty-four armies, so they see the match go on where they were when it has to lead. One that comes in the middle is given the older ones beside the new ones, three minutes of them in less than half a minute. When it has to lead before it has them, they wait until what it has is old enough. Nobody sees anything earlier for that.
+- **Who waits:** a machine that is alone and begins again has no readings any more, the next page that plays for a room has none, and of a match that goes on from another day or has gone over to one machine while it ran nobody has the minutes before. Whoever watches later then sees nothing until it is time for the first moment that there is, since all armies stand in that. Who plays is back after seconds, as always.
+- `rust/x run host tape from=FILE` keeps a minute of a match so, and says how large it is, how long that takes, and whether the letters of three who watch are the same out of it as out of the match itself, byte for byte.
 
 ## Nobody takes more than his part
 

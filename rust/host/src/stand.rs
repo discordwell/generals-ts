@@ -9,6 +9,7 @@ use crate::along::{Along, Files, There};
 use crate::faults;
 use crate::form::Is;
 use crate::game::Game;
+use crate::late::Readings;
 use crate::log::{Entry, Log, NOW};
 use crate::net::{Event, Net};
 use crate::ours::{Heard, Next, Ours, Stands, Wish};
@@ -238,6 +239,8 @@ struct Beside {
     savedAt: u32,
     /// In a page: a state that is not given away yet, and its step. All sums have to have been the same once more, or everybody who goes on from it would have the fault in it that nobody has noticed yet.
     unsure: Option<(u32, Vec<u8>)>,
+    /// For those who watch later, should this machine lead one day
+    readings: Readings,
 }
 /// Steps in which each share of the state is compared once: `Game::shareOf`
 const SURE: u32 = SUMS * 60;
@@ -245,7 +248,7 @@ impl Beside {
     fn begin(stand: &Stand, setup: &Setup, log: Log) -> Result<Beside, String> {
         let mut follower = Follower::begin(&stand.files, setup.clone(), stand.threads.clone())?;
         follower.folder = Some(stand.save.clone());
-        Ok(Beside { follower, people: People::new(&setup.seats, 0.0), log, savedAt: 0, unsure: None })
+        Ok(Beside { follower, people: People::new(&setup.seats, 0.0), log, savedAt: 0, unsure: None, readings: Readings::default() })
     }
     /// Who comes to watch or is sent away, before the follower hears it
     fn seat(&mut self, net: &Net, entry: &Entry) {
@@ -273,6 +276,10 @@ impl Beside {
     fn pass(&mut self, net: &Net, bytes: &[u8]) -> Result<(), String> {
         let entry = Entry::read(bytes).map_err(|_| "the first machine says what nobody understands")?;
         if let Entry::Wants(_) | Entry::State { .. } = entry {
+            return Ok(());
+        }
+        if let Entry::Reading(reading) = entry {
+            self.readings.push(reading);
             return Ok(());
         }
         self.seat(net, &entry);
@@ -435,10 +442,10 @@ impl Stand {
         for (slot, step) in &fell {
             log.add(&Entry::Fell { step: *step, slot: *slot }.write()).map_err(|error| error.to_string())?
         }
-        Ok((setup, game, Some(Before { step, stands: Vec::new(), fell, absent: Some(absent), isAlong }), log))
+        Ok((setup, game, Some(Before { step, fell, absent: Some(absent), isAlong, ..Default::default() }), log))
     }
     fn place(&self) -> Place<'_> {
-        Place { files: &self.files, folder: &self.save, other: self.other.clone(), isLasting: self.isLasting, isLed: self.isLed }
+        Place { folder: &self.save, other: self.other.clone(), isLasting: self.isLasting, isLed: self.isLed }
     }
     #[cfg(not(target_family = "wasm"))]
     fn connect(&self) -> Option<Line> {
@@ -619,8 +626,15 @@ impl Stand {
                         parted = beside.take().map(|own| own.follower).filter(|old| old.hasParted);
                         beside = Some(Beside::begin(self, &setup, log)?)
                     }
+                    (Entry::Reading(reading), Some(own)) => {
+                        own.readings.push(reading);
+                        let Setup { watchDelay, steps, .. } = own.follower.setup;
+                        own.readings.forget(own.follower.step.saturating_sub(watchDelay * steps))
+                    }
                     (entry, Some(own)) => {
-                        let (step, steps) = (own.follower.step, own.follower.setup.steps);
+                        // With a state it is there at once, however far it was from it, as when it has only just come.
+                        let step = if let Entry::State { step, .. } = entry { step } else { own.follower.step };
+                        let steps = own.follower.setup.steps;
                         let passed = from.jump(step, LATE * steps, Instant::now());
                         if !passed.is_empty() {
                             println!("{} s behind the first machine, and goes on from the state that it has now", (from.newest - step) / steps);
@@ -720,8 +734,8 @@ impl Stand {
             }
             if self.isSure() || knocks * 2 > here || isAny && (here == 0 || heardAt.elapsed() > LONG) {
                 println!("goes on with the match at step {}: {knocks} of {here} have come here", own.follower.step);
-                let Some(Beside { follower, log, .. }) = beside.take() else { continue };
-                let before = follower.before();
+                let Some(Beside { follower, log, readings, .. }) = beside.take() else { continue };
+                let before = Before { readings: readings.from(follower.step), ..follower.before() };
                 return Ok(Followed::Leads(Box::new(Leads { setup: follower.setup, game: follower.game, before, log: Some(log) })));
             }
         }

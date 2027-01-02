@@ -23,8 +23,6 @@ pub struct Follower {
     pub fell: BTreeMap<u8, u32>,
     /// A sum was another one.
     pub hasParted: bool,
-    /// What is to be seen and heard stays in the world for a door.
-    pub keepsShown: bool,
     /// Where it lies on the disk, if it is this machine's own
     pub folder: Option<PathBuf>,
 }
@@ -33,13 +31,11 @@ impl Follower {
         let mut game = Game::begin(files, &setup, threads)?;
         // As in Play::new
         game.step(&[]);
-        Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), fell: BTreeMap::new(), hasParted: false, keepsShown: false, folder: None })
+        Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), fell: BTreeMap::new(), hasParted: false, folder: None })
     }
     fn advance(&mut self, orders: &[Message]) {
         faults::step(&mut self.game, self.folder.as_deref(), self.step, orders);
-        if !self.keepsShown {
-            self.game.forgetShown()
-        }
+        self.game.forgetShown();
         self.step += self.setup.steps / self.game.rate()
     }
     pub fn runTo(&mut self, step: u32) {
@@ -51,7 +47,7 @@ impl Follower {
     pub fn take(&mut self, entry: Entry) -> Result<(), String> {
         match entry {
             // Whoever follows gets the whole match anew when it goes back.
-            Entry::Begin(_) | Entry::End | Entry::Back(_) | Entry::Kept(_) | Entry::Wants(_) => {}
+            Entry::Begin(_) | Entry::End | Entry::Back(_) | Entry::Reading(_) | Entry::Kept(_) | Entry::Wants(_) => {}
             Entry::Seat(seat) => {
                 if let Some(who) = self.setup.sit(seat) {
                     self.stands.remove(&(who as u16));
@@ -116,6 +112,6 @@ impl Follower {
         self.stands.values().copied().collect()
     }
     pub fn before(&self) -> Before {
-        Before { step: self.step, stands: self.stands(), fell: self.fell.clone(), absent: None, isAlong: false }
+        Before { step: self.step, stands: self.stands(), fell: self.fell.clone(), ..Default::default() }
     }
 }

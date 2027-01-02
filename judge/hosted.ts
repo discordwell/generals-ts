@@ -169,7 +169,8 @@ for (const line of lines) {
 const heard = [...(/heard \[(.*)\]/.exec(lines[1] ?? '')?.[1] ?? '').matchAll(/\(0, (\d)\)/g)].map(([, is]) => is).filter((is, i, all) => is !== all[i - 1]).join('')
 if (isAway && heard !== '120') faults.push(`the second guest has heard something else of the first one: ${lines[1]}`)
 if (lines.length !== Number(values.people) + Number(values.watchers)) faults.push(`${lines.length} guests of ${values.people} and ${values.watchers} who watch`)
-const seen = lines.map(line => Number(/as far as ([\d.]+) s/.exec(line)?.[1])), behind = seen.slice(0, Number(values.people)).reduce((a, b) => Math.min(a, b), Infinity) - seen.slice(Number(values.people)).reduce((a, b) => Math.max(a, b), 0)
+// Who has lost watches as late as the others who do, so what counts is how far the first of those who play is.
+const seen = lines.map(line => Number(/as far as ([\d.]+) s/.exec(line)?.[1])), behind = seen.slice(0, Number(values.people)).reduce((a, b) => Math.max(a, b), 0) - seen.slice(Number(values.people)).reduce((a, b) => Math.max(a, b), 0)
 if (values.watchers !== '0' && (behind < Number(values.late) - 0.5 || behind > Number(values.late) + 5)) faults.push(`who watches is ${behind.toFixed(1)} s behind, and not ${values.late}`)
 const late = [...second.said.matchAll(/(\d+) s behind the first machine/g)].map(([, seconds]) => Number(seconds))
 if (isSlow && (late.length < 2 || Math.max(...late) > BEHIND)) faults.push(`the second machine was ${late.join(', ') || 'never'} s behind`)

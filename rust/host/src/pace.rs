@@ -4,6 +4,7 @@ use crate::form::View;
 use crate::game::{Game, files};
 use crate::letters::{Letters, Moment, Shared, Turn};
 use crate::log::{Entry, Log};
+use crate::tape::{Player, Tape};
 use crate::{Words, made};
 use door::{Door, Limit, Viewer, Who};
 use std::collections::BTreeMap;
@@ -55,7 +56,7 @@ impl Guests {
             view: View { x: at(who + beat / 50), y: at(who / 9 + beat / 70), across: 300, up: 200 },
             room: Some(ROOM),
         });
-        self.letters.begin(Moment { at: 0, speed: 100 }, turns.collect());
+        self.letters.begin(Moment { at: 0, step: 0, speed: 100 }, None, turns.collect());
         self.beat += 1
     }
 }
@@ -241,5 +242,77 @@ pub fn pace(words: &Words) -> Result<(), String> {
             return Err(format!("they have not all done the same from step {step} on, so the times say nothing: {sums:x?}"));
         }
     }
+    Ok(())
+}
+
+/// What a second of readings weighs, what it takes to keep and to read them, and whether whoever watches later gets the same letters out of them, byte for byte: `from=FILE seconds=60 whole=30` (each so many seconds a whole one), and the words of the match
+pub fn tape(words: &Words) -> Result<(), String> {
+    let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
+    let (seconds, whole) = (words.number("seconds", 60)?, words.number("whole", 30)?);
+    let mut game = Game::begin(&files, &setup, Arc::new(Threads::from_environment()))?;
+    game.step(&[]);
+    let bytes = std::fs::read(words.text("from").ok_or("from=FILE")?).map_err(|error| error.to_string())?;
+    let Some(Entry::State { rate, bytes, .. }) = Log::stateIn(&bytes) else { return Err("from=FILE is no state".into()) };
+    game.take(&bytes, rate)?;
+    let (mut door, mut tape, mut player) = (Door::new(&mut game.world), Tape::default(), Player::default());
+    let viewer = || Viewer::new(Who::Watcher, 7, Limit::default());
+    let mut pairs: Vec<[Viewer; 2]> = (0..3).map(|_| [viewer(), viewer()]).collect();
+    let (beats, every) = (seconds * 15, whole * 15);
+    let (mut sizes, mut wholes, mut writes, mut reads, mut sees, mut differ, mut letters) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0, 0);
+    let milliseconds = |from: Instant| from.elapsed().as_secs_f64() * 1000.0;
+    for beat in 0..beats {
+        (0..game.rate() / 15).for_each(|_| game.step(&[]));
+        door.stands = game.stands();
+        door.read(&mut game.world);
+        let began = Instant::now();
+        door.see();
+        sees.push(milliseconds(began));
+        let (began, isWhole) = (Instant::now(), beat % every == 0);
+        let bytes = tape.write(&door.world, isWhole);
+        writes.push(milliseconds(began));
+        if isWhole {
+            wholes.push(bytes.len())
+        } else {
+            sizes.push(bytes.len())
+        }
+        let began = Instant::now();
+        player.read(&bytes).map_err(|_| format!("reading {beat} cannot be read"))?;
+        reads.push(milliseconds(began));
+        for (i, pair) in pairs.iter_mut().enumerate() {
+            let across = f64::from(door.world.across);
+            let view = seen::View { x: across * (0.2 + 0.3 * i as f64), y: across * (0.3 + 0.2 * ((beat / 75) % 3) as f64), across: 300.0, up: 200.0 };
+            let mut made = pair.iter_mut().zip([&door, &player.door]).map(|(viewer, door)| {
+                viewer.look(door);
+                viewer.confirm(beat as i32 - 2, u64::MAX);
+                viewer.letter(door, &view, ROOM)
+            });
+            letters += 1;
+            differ += u32::from(made.next() != made.next())
+        }
+    }
+    let mean = |all: &[f64]| all.iter().sum::<f64>() / all.len().max(1) as f64;
+    let most = |all: &[f64]| all.iter().copied().fold(0.0, |most: f64, it| if it > most { it } else { most });
+    let (sum, large) = (sizes.iter().sum::<usize>() as f64 / sizes.len().max(1) as f64, wholes.iter().sum::<usize>() as f64 / wholes.len().max(1) as f64);
+    println!(
+        "{} things, {} events that last, {} notes; a reading {:.1} kB ({:.1} at most), a whole one {:.0} kB: a second {:.0} kB, 180 seconds {:.0} MB",
+        door.world.things.len(),
+        door.world.lasting.len(),
+        door.world.notes.len(),
+        sum / 1e3,
+        sizes.iter().max().copied().unwrap_or(0) as f64 / 1e3,
+        large / 1e3,
+        (sum * 15.0 + large / f64::from(whole)) / 1e3,
+        (sum * 15.0 + large / f64::from(whole)) * 180.0 / 1e6
+    );
+    println!(
+        "  to keep one {:.2} ms ({:.1} at most), to read it and to see {:.2} ({:.1}); the door's own see {:.2} ({:.1})",
+        mean(&writes),
+        most(&writes),
+        mean(&reads),
+        most(&reads),
+        mean(&sees),
+        most(&sees)
+    );
+    println!("  {letters} letters for who watches, {differ} of them others than out of the door itself");
     Ok(())
 }

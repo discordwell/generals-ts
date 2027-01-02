@@ -3,7 +3,7 @@
 use crate::form::*;
 use crate::game::Game;
 use crate::hand::Hand;
-use crate::late::{Late, Turn as LateTurn};
+use crate::late::{Late, Reading, Readings, Turn as LateTurn};
 use crate::letters::{Becomes, Done, Letters, Made, Moment, Shared, Turn};
 use crate::log::{Entry, Log, NOW, Stand};
 use crate::net::{Event, Net, Number};
@@ -13,7 +13,6 @@ use crate::rate::{Behind, FEW, Load};
 use crate::setup::{self, Setup};
 use crate::watch::{Part, Watch};
 use door::{Door, Limit, Viewer, Who};
-use files::FileSystem;
 use orders::{Argument, Message};
 use scripts::{MSG_HAND_BACK, MSG_TAKE_OVER};
 use std::collections::{BTreeMap, VecDeque};
@@ -135,6 +134,14 @@ pub fn newViewer(player: Option<u8>, secret: u32, door: &Door, world: &World) ->
 /// What those see who watch later
 struct Later {
     late: Late,
+    /// What the door has read since a while before `target`
+    readings: Readings,
+    /// The steps of the last reading that was wanted, and of the last whole one
+    readAt: Option<u32>,
+    wholeAt: Option<u32>,
+    /// What the second machine has still to get of those before it came, and whether it has had a whole one since: with that it begins.
+    gives: VecDeque<Reading>,
+    hasBegun: bool,
     /// So many steps behind the match
     delay: u32,
     /// So far it shall come, and so far it has
@@ -144,6 +151,23 @@ struct Later {
     overAt: Option<Instant>,
     /// What is told to all of them when it has come to this step
     news: VecDeque<(u32, Vec<u8>)>,
+}
+/// So many of the older readings go to the second machine with each new one: three minutes of them in less than half a minute.
+const GIVES: usize = 8;
+/// So many seconds lie between two readings that have everything in them: whoever goes on with them on another machine begins with one.
+const WHOLE: u32 = 30;
+impl Later {
+    /// Whether the door's reading before this step is wanted, and as a whole one. While the match stands still one is enough.
+    fn wants(&mut self, step: u32, steps: u32) -> Option<bool> {
+        if self.readAt.replace(step) == Some(step) && self.wholeAt.is_some() {
+            return None;
+        }
+        let isWhole = self.wholeAt.is_none_or(|at| step >= at + WHOLE * steps);
+        if isWhole {
+            self.wholeAt = Some(step)
+        }
+        Some(isWhole)
+    }
 }
 pub struct Play {
     net: Net,
@@ -228,7 +252,6 @@ pub struct Leads {
 }
 /// Where a match is played
 pub struct Place<'a> {
-    pub files: &'a Arc<FileSystem>,
     /// Where it lies on the disk
     pub folder: &'a Path,
     /// Where the second machine is
@@ -248,11 +271,14 @@ pub struct Before {
     pub absent: Option<Vec<u8>>,
     /// Its people are on the way from their own engines: the clock waits for more than half of them and no longer.
     pub isAlong: bool,
+    /// What those who watch later have not seen yet
+    pub readings: Readings,
 }
 
 impl Play {
-    pub fn new(net: Net, ours: Ours, setup: Setup, mut game: Game, before: Option<Before>, log: Option<Log>, place: Place) -> Play {
+    pub fn new(net: Net, ours: Ours, setup: Setup, mut game: Game, mut before: Option<Before>, log: Option<Log>, place: Place) -> Play {
         let now = Instant::now();
+        let readings = before.as_mut().map_or_else(|| Readings::begin(setup.steps), |it| std::mem::take(&mut it.readings));
         let (letters, most) = pace(setup.seats.len());
         let bears = f64::from(letters) * (most + crate::flow::HEADS) as f64;
         let mut people = People::new(&setup.seats, bears);
@@ -304,10 +330,20 @@ impl Play {
         let delay = setup.watchDelay * setup.steps;
         let later = (delay > 0).then(|| {
             let target = step.saturating_sub(delay);
-            // It stands behind the match that is played (`threads::stand_behind`), and has to go as fast as that one: with fewer threads it would fall behind more and more where many fight.
-            let threads = game.world.threads.count().div_ceil(2);
-            let before = (!isNew).then(|| (place.folder.into(), target));
-            Later { late: Late::begin(place.files.clone(), setup.clone(), threads, before), delay, target, step: target, overAt: None, news: VecDeque::new() }
+            let late = Late::begin(game.world.threads.count().div_ceil(2));
+            Later {
+                late,
+                readings,
+                readAt: None,
+                wholeAt: None,
+                gives: VecDeque::new(),
+                hasBegun: false,
+                delay,
+                target,
+                step: target,
+                overAt: None,
+                news: VecDeque::new(),
+            }
         });
         if later.is_some() {
             seats.iter_mut().filter(|it| it.player.is_none()).for_each(|it| it.isLate = true)
@@ -507,6 +543,10 @@ impl Play {
             all.extend(self.fell.iter().map(|(slot, step)| (link, Entry::Fell { step: *step, slot: *slot }.write())))
         }
         self.net.send(all);
+        if let Some(later) = &mut self.later {
+            // The next one has everything in it.
+            (later.wholeAt, later.hasBegun, later.gives) = (None, false, later.readings.all())
+        }
         self.watch.say("the second machine is here")
     }
     fn now(&self) -> Entry {
@@ -646,9 +686,6 @@ impl Play {
     fn write(&mut self, entry: &Entry) {
         let bytes = entry.write();
         self.ours.send(&self.net, &bytes);
-        if let Some(later) = &self.later {
-            later.late.tell(entry.clone())
-        }
         if let Some(log) = &mut self.log
             && let Err(error) = log.add(&bytes)
         {
@@ -1094,9 +1131,10 @@ impl Play {
         let isThen = |who: u16| then.iter().find(|it| it.who == who).map_or(if isComputers(who) { Is::Computer } else { Is::Here }, |it| it.is);
         let stands = self.told.iter().flatten().map(|it| Stand { is: isThen(it.who), ..*it }).collect();
         self.ours.sendAway(&self.net);
+        let readings = self.later.take().map_or_else(Readings::default, |it| it.readings.from(step));
         (0..self.people.all.len()).for_each(|who| self.people.end(&self.net, who, Closed::Later));
         self.watch.say(&format!("goes back to second {}", step / self.setup.steps));
-        Ok(Some(Before { step, stands, fell: std::mem::take(&mut self.fell), absent: None, isAlong: false }))
+        Ok(Some(Before { step, stands, fell: std::mem::take(&mut self.fell), readings, ..Default::default() }))
     }
     /// Of whom something has changed since the log has heard of him last
     fn changed(&mut self) -> Vec<Stand> {
@@ -1166,7 +1204,8 @@ impl Play {
                 turns.push(Turn { who, viewer: seat.viewer.clone(), series, becomes, confirmed, view, room })
             }
             let at = (f64::from(self.step) * 1000.0 / f64::from(self.setup.steps)) as u32;
-            self.letters.begin(Moment { at, speed: if goes { self.watch.speed() } else { 0 } }, turns)
+            let keeps = self.later.as_mut().and_then(|it| it.wants(self.step, self.setup.steps));
+            self.letters.begin(Moment { at, step: self.step, speed: if goes { self.watch.speed() } else { 0 } }, keeps, turns)
         }
         let packets: Vec<_> =
             self.people.all.iter_mut().zip(&self.seats).filter_map(|(person, seat)| if seat.isLate { None } else { person.packet(None, now) }).collect();
@@ -1175,8 +1214,16 @@ impl Play {
     }
     /// The letters that are ready
     fn sendLetters(&mut self) {
-        let Some(Done { moment: Moment { at, speed }, made, took }) = self.letters.take() else { return };
+        let Some(Done { moment: Moment { at, speed, .. }, reading, made, took }) = self.letters.take() else { return };
         self.watch.letters(took);
+        if let (Some(later), Some(reading)) = (&mut self.later, reading) {
+            later.hasBegun |= reading.isWhole;
+            if later.hasBegun && self.ours.hasFriends() {
+                let older = later.gives.drain(..GIVES.min(later.gives.len())).filter(|it| it.step < reading.step);
+                [reading.clone()].into_iter().chain(older).for_each(|it| self.ours.send(&self.net, &Entry::Reading(it).write()))
+            }
+            later.readings.push(reading)
+        }
         let (now, mut packets, mut broken) = (Instant::now(), Vec::new(), 0);
         for Made { who, series, room, letter, isBroken } in made {
             let (person, seat) = (&mut self.people.all[who], &mut self.seats[who]);
@@ -1200,7 +1247,7 @@ impl Play {
         }
     }
 
-    /// The same for those who watch later. Their match has a clock of its own, which goes on when the other one stands still.
+    /// The same for those who watch later, out of what was read then. They have a clock of their own, which goes on when the match stands still.
     fn lateLetters(&mut self, now: Instant) {
         let (rate, most) = pace(self.seats.len());
         let steps = self.setup.steps;
@@ -1238,22 +1285,13 @@ impl Play {
                     continue;
                 }
                 // Before he knows who he is now he gets no letter, and that is just what he is told here.
-                if !person.listens(now) {
-                    packets.extend(person.packet(None, now));
-                    continue;
-                }
-                match person.room(now, f64::from(rate)) {
-                    Some(room) => turns.push(LateTurn {
-                        who,
-                        series: person.series,
-                        confirmed: std::mem::take(&mut person.confirmed),
-                        view: person.view,
-                        room: room.min(most),
-                    }),
-                    None => packets.extend(person.packet(None, now)),
-                }
+                let room = if person.listens(now) { person.room(now, f64::from(rate)) } else { None };
+                // Nor is there one while nothing is old enough for him, as on a machine that has begun again. Without an answer his page would look for another machine.
+                packets.extend(person.packet(None, now));
+                let Some(room) = room else { continue };
+                turns.push(LateTurn { who, series: person.series, confirmed: std::mem::take(&mut person.confirmed), view: person.view, room: room.min(most) })
             }
-            later.late.beat(later.target, turns)
+            later.late.beat(&mut later.readings, later.target, turns)
         }
         self.net.send(packets)
     }

@@ -185,7 +185,7 @@ fn said(game: &mut Game, step: u32, began: Instant, took: &Took, folder: &Path, 
 /// That of the match whose log lies in `log=FOLDER`, or what the words say
 fn setupOf(words: &Words) -> Result<Setup, String> {
     let Some(folder) = words.text("log") else { return made(words) };
-    match Log::read(Path::new(folder), 0).map_err(|error| format!("{folder}: {error}"))?.0.into_iter().next() {
+    match Log::read(Path::new(folder)).map_err(|error| format!("{folder}: {error}"))?.0.into_iter().next() {
         Some(Entry::Begin(setup)) => Ok(setup),
         _ => Err("a match without a beginning".into()),
     }

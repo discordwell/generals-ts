@@ -3,6 +3,7 @@
 use crate::bytes::*;
 use crate::disk::{self, File};
 use crate::form::{Is, NOBODY, Ticket};
+use crate::late::Reading;
 use crate::setup::{Seat, Setup};
 use crate::sum::sha256;
 use orders::{Argument, Message};
@@ -68,6 +69,8 @@ pub enum Entry {
         step: u32,
         slot: u8,
     },
+    /// Only between two machines: what the door has read, for those who watch later on whichever of the two
+    Reading(Reading),
     /// Only between two machines: the second one has kept the state before this step
     Kept(u32),
     /// and the first one wants it. Or the second one has fallen behind and wants the state of `NOW`.
@@ -92,6 +95,7 @@ impl Entry {
             | Entry::Back(_)
             | Entry::Again { .. }
             | Entry::Fell { .. }
+            | Entry::Reading(_)
             | Entry::Kept(_)
             | Entry::Wants(_) => None,
         }
@@ -191,6 +195,12 @@ impl Entry {
                 to.uint(*step);
                 to.uint(*rate)
             }
+            Entry::Reading(Reading { step, isWhole, bytes }) => {
+                to.byte(15);
+                to.uint(*step);
+                to.flag(*isWhole);
+                to.put(bytes)
+            }
             Entry::Fell { step, slot } => {
                 to.byte(14);
                 to.uint(*step);
@@ -225,6 +235,7 @@ impl Entry {
             12 => Entry::Again { was: exactly(from)?, ticket: exactly(from)? },
             13 => Entry::Rate { step: uint(from)?, rate: rate(from)? },
             14 => Entry::Fell { step: uint(from)?, slot: byte(from)? },
+            15 => Entry::Reading(Reading { step: uint(from)?, isWhole: flag(from)?, bytes: std::mem::take(from).into() }),
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(entry) } else { Err(Malformed) }
@@ -236,20 +247,16 @@ pub struct Log {
     folder: PathBuf,
     file: File,
     states: Vec<u32>,
-    /// So many of them stay: also one from before the moment that those see who watch later.
-    kept: usize,
 }
+/// So many states stay.
 const KEPT: usize = 4;
-fn keptOf(setup: &Setup) -> usize {
-    KEPT + setup.watchDelay.min(600) as usize / 60
-}
 
 impl Log {
     /// Of a match that begins
     pub fn begin(folder: &Path, setup: &Setup) -> std::io::Result<Log> {
         Log::remove(folder)?;
         disk::create_dir_all(folder)?;
-        let mut log = Log { folder: folder.into(), file: File::open(&folder.join("match"))?, states: Vec::new(), kept: keptOf(setup) };
+        let mut log = Log { folder: folder.into(), file: File::open(&folder.join("match"))?, states: Vec::new() };
         log.add(&Entry::Begin(setup.clone()).write())?;
         Ok(log)
     }
@@ -295,7 +302,7 @@ impl Log {
     pub fn isKept(&mut self, step: u32) -> std::io::Result<()> {
         self.states.retain(|it| *it != step);
         self.states.push(step);
-        while self.states.len() > self.kept {
+        while self.states.len() > KEPT {
             disk::remove_file(self.folder.join(format!("state-{}", self.states.remove(0))))?
         }
         Ok(())
@@ -382,22 +389,16 @@ impl Log {
             return Ok(None);
         }
         let (entries, size, states) = Log::found(folder)?;
-        let Some(Entry::Begin(setup)) = entries.first().filter(|_| !entries.contains(&Entry::End)) else { return Ok(None) };
+        let Some(Entry::Begin(_)) = entries.first().filter(|_| !entries.contains(&Entry::End)) else { return Ok(None) };
         let mut file = File::open(&folder.join("match"))?;
         // What was written by half goes, or nobody could read what comes behind it.
         file.cut(size)?;
-        Ok(Some((Log { folder: folder.into(), file, states, kept: keptOf(setup) }, entries)))
+        Ok(Some((Log { folder: folder.into(), file, states }, entries)))
     }
-    /// For whoever reads a match that another one goes on writing: its entries, and the last state that is not behind this step. What is written down of one that goes on since another day begins with a state, and then that one is the earliest moment of it that there is.
-    pub fn read(folder: &Path, step: u32) -> std::io::Result<(Vec<Entry>, Option<Entry>)> {
+    /// For whoever reads a match that another one may go on writing: its entries, and the last state.
+    pub fn read(folder: &Path) -> std::io::Result<(Vec<Entry>, Option<Entry>)> {
         let (entries, _, states) = Log::found(folder)?;
-        let first = entries.iter().find_map(Entry::step).unwrap_or(u32::MAX);
-        let state = states
-            .iter()
-            .rev()
-            .filter(|it| **it <= step)
-            .chain(states.first().filter(|it| **it > 0 && **it <= first))
-            .find_map(|step| Log::state(folder, *step));
+        let state = states.iter().rev().find_map(|step| Log::state(folder, *step));
         Ok((entries, state))
     }
 }
@@ -478,6 +479,11 @@ mod tests {
         ]
     }
     #[test]
+    fn what_was_read_comes_to_the_second_machine_as_it_was() {
+        let entry = Entry::Reading(Reading { step: 70, isWhole: true, bytes: [1, 0, 255].into() });
+        assert_eq!(Entry::read(&entry.write()), Ok(entry))
+    }
+    #[test]
     fn a_match_that_was_cut_off_goes_on_from_what_is_whole() {
         let folder = std::env::temp_dir().join(format!("host-log-{}", std::process::id()));
         let setup = Setup { number: 1, steps: 60, settings: "S=H:;".into(), ..Default::default() };
@@ -505,20 +511,6 @@ mod tests {
         assert!(matches!(state, Some(Entry::State { step: 40, .. })));
         log.add(&Entry::End.write()).expect("there is room");
         assert!(Log::again(&folder).expect("it can be read").is_none());
-        Log::remove(&folder).expect("it is ours")
-    }
-    #[test]
-    fn who_watches_later_begins_with_the_first_state_of_a_match_that_goes_on_since_another_day() {
-        let folder = std::env::temp_dir().join(format!("host-day-{}", std::process::id()));
-        let setup = Setup { steps: 60, settings: "S=H:;".into(), ..Default::default() };
-        let state = |step| Entry::State { step, rate: 60, stands: Vec::new(), bytes: vec![1] };
-        for (firstStep, found) in [(7201, Some(7200)), (0, None)] {
-            let mut log = Log::begin(&folder, &setup).expect("there is room");
-            log.keep(7200, &state(7200).write()).expect("there is room");
-            log.add(&Entry::Ran(firstStep).write()).expect("there is room");
-            let (_, state) = Log::read(&folder, 7200 - 600).expect("it is there");
-            assert_eq!(state.and_then(|it| it.step()), found)
-        }
         Log::remove(&folder).expect("it is ours")
     }
     #[test]

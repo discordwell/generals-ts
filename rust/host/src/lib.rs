@@ -10,6 +10,7 @@
 //!     host pace people=0 computers=64 level=MH at=300,780 on=1,2,4,8      how fast the clock can go on so many threads, from the same moments of one match
 //!     host lays from=FILE save=FOLDER people=64 led=yes level=H seed=7     a state that `host hours` with the same words has left, as if the match had been played here until then: `host stand save=FOLDER led=yes` goes on with it when
 //!                                                                      guests knock, whose tickets this says
+//!     host tape from=FILE computers=64 level=H seed=7 seconds=60       what it weighs and takes to keep what the door reads, for those who watch later, and whether they get the same letters out of it byte for byte
 //!     host hours people=0 computers=64 minutes=240 every=15 lasting=yes save=FOLDER
 //!                                                                      what hours do to a match: how large everything has become, and how long it takes. `host opens` with the same words goes on with each state that it has left
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
@@ -68,6 +69,7 @@ mod stand;
 #[cfg(test)]
 mod strange;
 mod sum;
+mod tape;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -110,6 +112,7 @@ pub fn run() {
         "again" => again(&words),
         "pace" => pace::pace(&words),
         "lays" => lays(&words),
+        "tape" => pace::tape(&words),
         "hours" => hours::hours(&words),
         "battle" => battle::battle(&words),
         "curve" => curve::curve(&words),
@@ -118,7 +121,7 @@ pub fn run() {
         "files" => pack(&words),
         "same" => same(&words),
         "ill" => ill::ill(&words),
-        _ => Err("host play|stand|keep|again|pace|lays|hours|battle|curve|opens|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+        _ => Err("host play|stand|keep|again|pace|lays|tape|hours|battle|curve|opens|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {
         eprintln!("{error}");
@@ -237,7 +240,7 @@ pub(crate) fn folders(maps: Option<&str>) -> [Arc<dyn files::Disk>; 2] {
 
 fn again(words: &Words) -> Result<(), String> {
     let folder = Path::new(words.text("log").ok_or("log=FOLDER")?);
-    let (entries, state) = log::Log::read(folder, u32::MAX).map_err(|error| format!("{}: {error}", folder.display()))?;
+    let (entries, state) = log::Log::read(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let Some(log::Entry::Begin(mut setup)) = entries.first().cloned() else { return Err("a match without a beginning".into()) };
     // Nobody knows the tickets of those who have played it.
     setup.seats.iter_mut().for_each(|it| it.ticket = chance());
@@ -259,7 +262,7 @@ fn again(words: &Words) -> Result<(), String> {
         println!("ticket {slot} {}", hex(ticket))
     }
     let ours = ours::Ours::new(&key(words)?);
-    let place = play::Place { files: &files, folder, other: None, isLasting: false, isLed: false };
+    let place = play::Place { folder, other: None, isLasting: false, isLed: false };
     play::Play::new(net, ours, setup, game, before, None, place).again(entries).run();
     Ok(())
 }
