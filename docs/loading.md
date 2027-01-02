@@ -75,15 +75,16 @@ A browser that runs out of memory ends the page, so on a machine with 8 GB the h
 - **Pictures of our own models are unpacked for three models at a time** (`ownmodels.ts`). With a battle thirty come, each with 12 MB of points and more.
 - **Scripts have one byte for each letter.** One letter that is not among the first 256, and a browser keeps two for each, in every worker that runs the script: `oneByte` in `tools/page.ts`.
 
-Two players on Tournament Desert, 1440 by 900, Graphics Upscaled, no picture kept from an earlier visit, a card that draws nothing. The highest moment of all processes of the browser in megabytes, on January 1, 2027, before and **now** in turns on one rented machine for each line, one or two runs:
+Two players on Tournament Desert or a mission for one, 1440 by 900, Graphics Upscaled, no picture kept from an earlier visit, a card that draws nothing. The highest moment of all processes of the browser in megabytes, the evening of January 1, 2027, and **the night after it**, in turns on one rented machine for each line, two or three rounds:
 
-| | From the start to the menu | In the menu | From the click to the first picture | The minute behind it |
-|---|---:|---:|---:|---:|
-| A machine with 8 GB, files from a chosen folder | 967 and 939, **743 and 720** | 1,236 and 1,242, **1,056 and 1,008** | 1,199 and 1,050, **1,125 and 1,158** | 1,236 and 1,181, **1,232 and 1,181** |
-| 16 GB, WebGPU, files from the program of the download | 1,400, **1,205** | 1,471, **1,074** | 1,488, **1,151** | 1,398, **1,189** |
-| 16 GB without WebGPU, files from the program | 1,782, **1,264** | 1,942, **1,073** | 2,020, **1,261** | 1,942, **1,278** |
+| | From the start to the menu | In the menu | From the click to the first picture | The minute behind it | Seconds to the first picture |
+|---|---:|---:|---:|---:|---:|
+| Two players, 8 GB, files from a chosen folder | 835 to 1,087, **692 to 750** | 1,221 to 1,321, **795 to 857** | 1,241 to 1,381, **942 to 1,059** | 1,144 to 1,288, **968 to 1,073** | 3.7, 4.4, 6.2, **3.8, 4.2, 6.5** |
+| A mission, 8 GB, files from the program of the download | 1,369 and 1,384, **902 and 908** | 1,325 and 1,335, **916 and 923** | 1,289 and 1,362, **1,062 and 1,131** | 1,464 and 1,527, **1,054 and 1,120** | 14.2, 13.4, **18.7, 11.2** |
+| Two players, 16 GB, WebGPU, from the program | 1,499 and 1,545, **984 and 993** | 1,486 and 1,541, **1,051 and 1,057** | 1,546 and 1,672, **1,136 and 1,231** | 1,483 and 1,609, **1,097 and 1,119** | 11.3, 12.1, **5.3, 7.0** |
+| The same without WebGPU, one round, in the middle of that night | 1,782, **1,264** | 1,942, **1,073** | 2,020, **1,261** | 1,942, **1,278** | 5.8, **6.7** |
 
-What a real graphics card holds comes on top. The first picture came after 3.3 to 6.7 seconds now and after 3.6 to 12.5 before; in a room of two after 3.8 in place of 3.5 to 4.3. With 8 GB little is won behind the click: a browser looks for garbage by how much it has given out, and where the old buffers are gone it lets its own objects come together instead, 415 MB of them for a moment where 180 are needed.
+What a real graphics card holds comes on top: by count 130 to 170 MB with 8 GB, 300 with more. WebGPU was played by the processor here, so its seconds say nothing of a card. Eight armies on Meridian, our largest map, take 1.8 GB with 8 GB, and 1.9 before: two engines have tables for 3.2 million cells there.
 
 ## What it costs
 
