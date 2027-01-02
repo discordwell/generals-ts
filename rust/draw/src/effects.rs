@@ -181,8 +181,8 @@ struct Quad {
 const COVERS: u32 = 1 << 24;
 /// It lies on the ground, or is a `SIGN`: it does not fade where it comes near to something.
 const LIES: u32 = 1 << 25;
-/// It adds light to what is behind it. Between the two: what enhance_effects.rs says.
-const ADDS: u32 = 1 << 31;
+/// It burns: what adds light and is neither a `SIGN` nor a beam. By night that is orange. Between this bit and `LIES`: what enhance_effects.rs says.
+const BURNS: u32 = 1 << 31;
 
 /// Pictures of the game in one texture, small ones in the levels where they have their own size.
 struct Pictures {
@@ -522,7 +522,7 @@ impl Sight<'_> {
             ALPHA_TEST => (Way::Test, look),
             MULTIPLY => (Way::Multiply, look),
             HEAT => (Way::Heat, look),
-            _ => (Way::Blend, look | ADDS),
+            _ => (Way::Blend, look),
         }
     }
     /// What is drawn first has the smallest number: what is tested, then the farthest, at last hot air.
@@ -868,7 +868,9 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     };
     let (way, look) = sight.look(puff.picture, puff.way);
     let look = sight.own.look(look, puff);
-    let look = if is_flat || puff.marks & SIGN != 0 { look | LIES } else { look };
+    let is_sign = puff.marks & SIGN != 0;
+    let look = if is_flat || is_sign { look | LIES } else { look };
+    let look = if puff.way == ADD && !is_sign { look | BURNS } else { look };
     let colour = if puff.way == ALPHA { sight.own.dusty(puff, sight.ground) } else { puff.colour };
     let quad =
         |place: Vector| Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along: [0.0, 1.0], colours: [colour; 2], look };
@@ -1056,6 +1058,15 @@ mod tests {
         let mut effects = effects(&[glint, Puff { marks: SIGN, ..glint }], &[]);
         draw(&mut effects, 1.0, &[]);
         assert_eq!(effects.sorted.iter().map(|quad| quad.look & LIES).sum::<u32>(), LIES);
+    }
+
+    #[test]
+    fn by_night_fire_is_orange_but_no_sign_and_no_beam() {
+        let fire = Puff { size: 10.0, way: ADD, ..Puff::default() };
+        let beam = |x: f32, marks: u8| Joint { place: [x, 0.0, 0.0], width: 2.0, way: ADD, marks, ..Joint::default() };
+        let mut effects = effects(&[fire, Puff { marks: SIGN, ..fire }, Puff { way: MULTIPLY, ..fire }], &[beam(0.0, BEGINS), beam(10.0, 0)]);
+        draw(&mut effects, 1.0, &[]);
+        assert_eq!((effects.sorted.len(), effects.sorted.iter().filter(|quad| quad.look & BURNS != 0).count()), (4, 1));
     }
 
     #[test]

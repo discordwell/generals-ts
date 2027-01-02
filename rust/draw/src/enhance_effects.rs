@@ -207,7 +207,7 @@ fn power_for(mean: f32, shape: &[f32; SHAPE]) -> f32 {
 }
 
 pub const VERTEX_HEAD: &str = "
-flat out float shines; // by night, and it adds light
+flat out float burns; // by night
 #ifdef OWN
 uniform vec4 ours[2 * 128];
 flat out vec4 mine;
@@ -217,7 +217,7 @@ flat out vec2 quarter;
 #endif
 ";
 pub const VERTEX: &str = "
-  shines = (look >> 31) != 0u ? suns[6].w : 0.;
+  burns = (look >> 31) != 0u ? suns[6].w : 0.;
 #ifdef OWN
   mine = vec4(-1.);
   hue = vec4(0.);
@@ -234,7 +234,7 @@ pub const VERTEX: &str = "
 #endif
 ";
 const PIXEL_HEAD: &str = "
-flat in float shines;
+flat in float burns;
 #ifdef OWN
 flat in vec4 mine;
 flat in vec4 hue;
@@ -276,7 +276,7 @@ const PIXEL_END: &str = "
 #endif
 #if defined(OWN) || defined(GLOWS)
   // By night fire has little blue, and where it is hot it hides what shines behind it: many flames together go from orange to yellow, where they were a white hole.
-  if (shines > 0.) {
+  if (burns > 0.) {
     float most = max(pixel.r, max(pixel.g, pixel.b));
     pixel.rgb *= mix(vec3(1.), vec3(1., .88, .5), smoothstep(-.02, .06, pixel.r - pixel.b));
     pixel.a = max(pixel.a, NIGHT * most * most);
