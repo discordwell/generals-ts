@@ -2,7 +2,7 @@
 
 import { fromBytes, toBytes } from '../net/bytes.ts'
 import { PIECE as PIECE_OF_MATCH, toMachine } from '../net/machines.ts'
-import { BROUGHT, DISK, type FromPage, fromPage, LANES, PAGE_HOST, PIECE, SAVED, type ToPage, toPage } from '../net/pagehost.ts'
+import { BROUGHT, DISK, type FromPage, fromPage, LANES, MOST_SAID, PAGE_HOST, PIECE, SAVED, type ToPage, toPage } from '../net/pagehost.ts'
 import type { Letter } from '../rust/functions.ts'
 import { initialize, type Program } from '../rust/program.ts'
 
@@ -112,13 +112,14 @@ class Running {
   }
 }
 
+const isSaved = ({ name }: { name: string }): boolean => name.startsWith(SAVED)
 interface Load { name: string; bytes: Uint8Array; sent: number }
 /** What is large on its way to the relay, in small pieces, and only so many at once that the letters beside them do not come later for it. A state goes before what the host wants for another day: without it nobody could go on with the match. */
-class Freight {
+export class Freight {
   private readonly send: (piece: Extract<FromPage, { kind: 'piece' }>) => void
   private loads: Load[] = []
-  /** When each piece was sent of which nobody has said yet that it is there */
-  private flying: number[] = []
+  /** Where each piece begins of which nobody has said yet that it is there, and when it was sent */
+  private flying: { from: number; sentAt: number }[] = []
   private ahead = 2
   private best = Infinity
   /** Of the pieces since the number was changed last: how many have come, and how long the quickest took */
@@ -127,15 +128,16 @@ class Freight {
 
   constructor(send: (piece: Extract<FromPage, { kind: 'piece' }>) => void) { this.send = send }
   take(name: string, bytes: Uint8Array): void {
-    const isLater = ({ name }: { name: string }): boolean => name.startsWith(SAVED), load = { name, bytes, sent: 0 }
-    // An older state is of no use any more.
-    this.loads = isLater(load) ? [...this.loads, load] : [load, ...this.loads.filter(isLater)]
+    const load = { name, bytes, sent: 0 }
+    // An older state is of no use any more. But one that is half there comes to its end, or over a line that takes longer for each than the time between two of them none would ever be whole.
+    this.loads = isSaved(load) ? [...this.loads, load] : [...this.loads.filter(other => !isSaved(other) && other.sent > 0), load, ...this.loads.filter(isSaved)]
     this.go()
   }
-  arrived(now: number): void {
-    const sentAt = this.flying.shift()
-    if (sentAt === undefined) return
-    const took = now - sentAt
+  /** The piece that begins there has come, and it is this time now. */
+  arrived(from: number, now: number): void {
+    // One from before everything began anew
+    if (this.flying[0]?.from !== from) return
+    const took = now - this.flying.shift()!.sentAt
     this.best = Math.min(this.best, took)
     this.least = Math.min(this.least, took)
     // In front of a full line all of them wait. Behind a lost packet some do, and that says nothing.
@@ -149,17 +151,19 @@ class Freight {
   private go(): void {
     while (this.loads[0] && this.flying.length < Math.floor(this.ahead)) {
       const load = this.loads[0], { name, bytes, sent: at } = load
-      this.flying.push(performance.now())
+      this.flying.push({ from: at, sentAt: performance.now() })
       this.send({ kind: 'piece', name, size: bytes.length, at, bytes: bytes.subarray(at, load.sent = at + PIECE) })
       if (load.sent >= bytes.length) this.loads.shift()
     }
   }
   /** Nobody knows what of it has come. The states are given once more, and what the host wants for another day begins anew. */
   again(): void {
-    const all = this.loads.filter(({ name }) => name.startsWith(SAVED))
+    const all = this.loads.filter(isSaved)
     this.clear()
     for (const { name, bytes } of all) this.take(name, bytes)
   }
+  /** No state that is not there yet has been. */
+  goesBack(): void { this.loads = this.loads.filter(isSaved) }
   clear(): void {
     this.loads = []
     this.flying = []
@@ -194,6 +198,10 @@ export class HostMachine {
   private readonly guests = new Set<number>()
   private running: Running | null = null
   private isClosed = false
+  /** Another page plays this match along, and gives the relay the states. */
+  private isFollowed = false
+  /** So often the match has gone back. */
+  private backs = 0
   private readonly freight = new Freight(piece => this.say(piece))
   /** It plays this match, or '' */
   match = ''
@@ -302,7 +310,9 @@ export class HostMachine {
         }
         this.freight.again()
         return this.running?.tell(ALL, RELAY, new Uint8Array())
-      case 'followed': return this.running?.tell(FOLLOWED, Number(what.is), new Uint8Array())
+      case 'followed':
+        this.isFollowed = what.is
+        return this.running?.tell(FOLLOWED, Number(what.is), new Uint8Array())
       case 'ends': return this.stop()
       case 'said': return this.running?.tell(MESSAGE, RELAY, what.bytes)
       case 'opened':
@@ -312,7 +322,7 @@ export class HostMachine {
       case 'closed':
         this.guests.delete(what.line)
         return this.running?.tell(CLOSED, what.line, new Uint8Array())
-      case 'has': return this.freight.arrived(performance.now())
+      case 'has': return this.freight.arrived(what.at, performance.now())
       case 'here':
         this.took = [...(this.took[0] === 0 ? [] : this.took.slice(-9)), performance.now() - this.saidAt]
         return
@@ -335,6 +345,7 @@ export class HostMachine {
     this.running?.end()
     this.running = null
     this.files = new Map()
+    this.isFollowed = false
     this.guests.clear()
     this.freight.clear()
     if (this.match !== '') this.onMatch(this.match = '')
@@ -364,10 +375,17 @@ export class HostMachine {
     // Which states stay the relay decides, since it has them only when they are whole there.
     if (!name.startsWith('state-')) {
       // What both pages write down the relay has from the one that leads.
-      if (!this.follows) this.say({ kind: 'disk', does, name, bytes })
+      if (this.follows) return
+      if (does === 'back') {
+        ++this.backs
+        this.freight.goesBack()
+      }
+      // All of a long match at once is more than one message may have.
+      this.say({ kind: 'disk', does, name, bytes: bytes.subarray(0, MOST_SAID) })
+      for (let at = MOST_SAID; at < bytes.length; at += MOST_SAID) this.say({ kind: 'disk', does: 'add', name, bytes: bytes.subarray(at, at + MOST_SAID) })
       return
     }
-    const { running } = this
-    if (does === 'write') void this.around.pack(bytes).then(packed => { if (this.running === running) this.freight.take(name, packed) })
+    const { running, backs } = this
+    if (does === 'write' && !this.isFollowed) void this.around.pack(bytes).then(packed => { if (this.running === running && this.backs === backs) this.freight.take(name, packed) })
   }
 }

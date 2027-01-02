@@ -1,4 +1,4 @@
-//! Where a match is written down: a folder of this machine, or in a page a folder in its memory. There everything that happens to it goes to the relay too, which keeps it for the page that takes over when this one is gone (docs/hosted.md, "The computer of the host").
+//! Where a match is written down: a folder of this machine, or in a page a folder in its memory. There everything that happens to it goes to the relay too, which keeps it for the page that takes over when this one is gone (docs/hosted.md, "The computer of a player").
 
 #[cfg(not(target_family = "wasm"))]
 mod own {
@@ -27,6 +27,8 @@ mod own {
     pub fn names(folder: &Path) -> Result<Vec<String>> {
         Ok(std::fs::read_dir(folder)?.flatten().filter_map(|it| it.file_name().into_string().ok()).collect())
     }
+    /// Nobody else has anything of it here.
+    pub fn goesBack(_: &Path, _: u32) {}
     /// Nothing here has to be small.
     pub fn begins(_: impl FnOnce() -> Vec<u8>) {}
     /// With all that is in it. Without an error when there is none.
@@ -79,6 +81,7 @@ mod own {
     const CUT: u8 = 2;
     const REMOVE: u8 = 3;
     const ALL: u8 = 4;
+    const BACK: u8 = 5;
 
     /// A match has made its first step. All states behind it are kept without what this one has too.
     pub fn begins(state: impl FnOnce() -> Vec<u8>) {
@@ -98,6 +101,10 @@ mod own {
             let (Kept::Whole(bytes) | Kept::Less(bytes)) = kept;
             tell(WRITE, path, bytes)
         }
+    }
+    /// The match in this folder goes on from before this step. The relay has states of what has been since then from the page that plays along too, which this one knows nothing of, and that page would go on with what has been.
+    pub fn goesBack(folder: &Path, step: u32) {
+        tell(BACK, &folder.join("match"), &step.to_le_bytes())
     }
     fn change(path: &Path, act: impl FnOnce(&mut Vec<u8>)) {
         with(|files| {

@@ -1799,7 +1799,9 @@ export class RelayRoom {
   private lookAtMatch(now: number): void {
     const played = this.played!, state = this.machines?.stateOf(played.name), ticket = played.tickets.get(this.hostsToken)
     if (state) played.heardAt = now
-    if (state && ticket && played.host !== this.hostsToken) {
+    // Whoever goes on with the match knows who was the host when it began.
+    else played.host = ''
+    if (state && !state.isOver && ticket && played.host !== this.hostsToken) {
       played.host = this.hostsToken
       this.machines!.host(played.name, ticket)
     }

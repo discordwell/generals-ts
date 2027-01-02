@@ -391,8 +391,8 @@ export class PlayingMachines implements Machines, Streams {
   private pairOf(match: string): Pair | undefined {
     return this.own.get(match) ?? this.pairs.find(pair => pair.leads(match)) ?? this.pairs.find(pair => pair.match === match) ?? this.pairs.find(pair => pair.machines.some(({ led }) => led === match))
   }
-  /** To the one that leads this match. */
-  private tell(match: string, what: ToMachine): void { this.pairOf(match)?.leads(match)?.tell(what) }
+  /** To the one that leads this match. Between two pages that is nobody, and the next one hears it (PageMatch.say). */
+  private tell(match: string, what: ToMachine): void { (this.own.get(match)?.machines[0] ?? this.pairOf(match)?.leads(match))?.tell(what) }
   seat(match: string, ticket: Uint8Array, name: string, slot?: number): void { this.tell(match, slot === undefined ? { kind: 'seat', match, ticket, name } : { kind: 'sit', match, ticket, name, slot }) }
   armiesOf(match: string): readonly Army[] {
     const armies = this.pairOf(match)?.leads(match)?.armies

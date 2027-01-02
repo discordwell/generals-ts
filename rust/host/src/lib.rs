@@ -16,7 +16,8 @@
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
 //!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
 //!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same. With states=600 in the place of a folder the second one takes the
-//!                                                                      state of the first one each so many steps, as the second machine does,
+//!                                                                      state of the first one each so many steps, as the second machine does, and with fresh=yes it has begun only then,
+//!                                                                      with leads=900 the first one does each so many steps what a program does to the match when it begins to lead,
 //!                                                                      and with rates=500 the match changes between sixty steps a second and thirty each so many
 //!     host ill people=4 seeds=1-5 minutes=2                              guests who send anything that bytes can say, in matches without lines: rust/host/src/ill.rs
 //!
@@ -312,6 +313,8 @@ fn keep(words: Vec<String>) -> Result<(), String> {
 
 fn same(words: &Words) -> Result<(), String> {
     let (maps, states, rates) = (words.text("maps").map(Path::new), words.number("states", 0)?, words.number("rates", 0)?);
+    let leads = words.number("leads", 0)?;
+    let isFresh = words.text("fresh").is_some();
     let setup = made(words)?;
     let begin = |files| game::Game::begin(&files, &setup, Arc::new(Threads::from_environment()));
     let others = words.text("as").map_or_else(|| game::files(maps), |other| game::filesIn([files::Folder::new(other), files::Folder::new("")], None));
@@ -319,6 +322,10 @@ fn same(words: &Words) -> Result<(), String> {
     for step in 0..words.number("until", 3000)? {
         if states > 0 && step % states == 0 && step > 0 {
             let state = both[0].state();
+            if isFresh {
+                both[1] = begin(game::files(maps))?;
+                both[1].step(&[])
+            }
             both[1].take(&state, both[0].rate())?
         }
         if rates > 0 && step % rates == 0 && step > 0 {
@@ -332,7 +339,12 @@ fn same(words: &Words) -> Result<(), String> {
                 both[1].take(&state, rate)?
             }
         }
-        if step % if states + rates > 0 { 10 } else { 100 } == 0 && both[0].sum() != both[1].sum() {
+        if leads > 0 && step % leads == 0 && step > 0 {
+            let mut door = door::Door::new(&mut both[0].world);
+            door.look(&mut both[0].world);
+            both[0].armies();
+        }
+        if step % if states + rates + leads > 0 { 10 } else { 100 } == 0 && both[0].sum() != both[1].sum() {
             for it in both[0].world.differences(&both[1].state(), 3).map_err(|error| error.0)? {
                 println!("  {} {}: {}: {}  |  {}", it.part, it.whose, it.field, it.mine, it.its)
             }

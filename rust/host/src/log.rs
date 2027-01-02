@@ -293,6 +293,7 @@ impl Log {
             disk::remove_file(self.folder.join(format!("state-{later}")))?
         }
         self.states.retain(|it| *it <= step);
+        disk::goesBack(&self.folder, step);
         self.add(&Entry::Back(step).write())
     }
     /// The last state that is not behind this step and can be read

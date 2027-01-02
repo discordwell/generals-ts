@@ -52,6 +52,8 @@ const LINE: f64 = 2.0;
 const ARMIES: Duration = Duration::from_secs(5);
 /// With a second machine beside it this one keeps its own state only so often, in seconds, and lets the other one make it: when both have ended, and only this one comes again, it has so much to play again and not the whole match.
 const FETCHES: u32 = 120;
+/// When the states of the second machine do not come, this one keeps one itself after so many seconds. To a page they never come, since they lie at the relay, and without its own the match could not go back.
+const OWN: u32 = if cfg!(target_family = "wasm") { SAVES } else { 2 * FETCHES };
 /// For so long it says what happens to a stream when the relay has asked for it.
 const STREAMS: Duration = Duration::from_secs(10);
 /// So many steps lie between two sums that the second machine compares. Each is of one share of the state (`Game::shareOf`): all of it at once takes as long as some steps, and the clock would stand still for it.
@@ -1004,7 +1006,7 @@ impl Play {
         // The second machine does it where there is one, as long as its states come here, and the clock here waits for nothing.
         if step.is_multiple_of(SAVES_ALONE * self.setup.steps)
             && step > 0
-            && self.log.as_ref().is_some_and(|log| !hasFriends || log.stateBefore(step).unwrap_or(0) + 2 * FETCHES * self.setup.steps < step)
+            && self.log.as_ref().is_some_and(|log| !hasFriends || log.stateBefore(step).unwrap_or(0) + OWN * self.setup.steps < step)
         {
             self.save()
         }

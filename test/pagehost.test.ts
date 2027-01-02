@@ -5,6 +5,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { Freight } from '../src/host/machine.ts'
 import { fromBytes, joined, toBytes } from '../src/net/bytes.ts'
 import { downHosted, HOSTED, upHosted } from '../src/net/hosted.ts'
 import { fromMachine, toMachine } from '../src/net/machines.ts'
@@ -256,6 +257,70 @@ test('when another page goes on the lines of the guests stay, and nothing that w
   match.close()
   assert.deepEqual(heard, ['closed', 'closed'])
   pages.close()
+})
+test('when a match goes back nobody has a state of what has not been any more, and whoever plays along begins anew', () => {
+  const { pages, match, begin } = room(), host = new FakePage(pages, 1), other = new FakePage(pages, 2)
+  begin()
+  host.add('begin ')
+  host.keep('state-10')
+  later(pages, 6000, host, other)
+  other.keep('state-20')
+  other.say({ kind: 'piece', name: 'state-30', size: PIECE + 1, at: 0, bytes: new Uint8Array(PIECE) })
+  other.take()
+  host.say({ kind: 'disk', does: 'back', name: 'match', bytes: new Uint8Array(Uint32Array.of(15).buffer) })
+  assert.equal(other.kinds, 'ends', 'he is where nobody is any more')
+  host.add('back ')
+  later(pages, 100, host, other)
+  const files = other.take().flatMap(what => (what.kind === 'file' ? [[what.name, what.size]] : []))
+  assert.deepEqual(files, [['match', 'begin back '.length], ['state-10', 10]])
+  other.say({ kind: 'piece', name: 'state-30', size: PIECE + 1, at: PIECE, bytes: new Uint8Array(1) })
+  assert.ok(match.size < 100)
+  pages.close()
+})
+test('what the relay says of people while one page goes and another one comes is heard, and what the first one may have missed is said again', () => {
+  const pages = pagesOf(), machines = new PlayingMachines('', '')
+  machines.letPagesPlay(pages)
+  const first = new FakePage(pages, 1)
+  const said = (page: FakePage): string => page.take().flatMap(what => (what.kind === 'said' ? [fromBytes(toMachine, what.bytes)] : [])).map(what => ('name' in what ? `${what.kind} ${what.name}` : what.kind)).join(', ')
+  machines.begin(setupOf('room-1'), ROOM)
+  first.say({ kind: 'said', bytes: toBytes(fromMachine, { kind: 'state', match: 'room-1', seconds: 5, here: 1, isOver: false, back: 0 }) })
+  first.add('begin')
+  machines.seat('room-1', token(1), 'long ago')
+  later(pages, 20_000, first)
+  machines.seat('room-1', token(2), 'just now')
+  machines.back('room-1', 3)
+  first.goes()
+  later(pages, 1000)
+  assert.equal(machines.stateOf('room-1'), null)
+  machines.seat('room-1', token(3), 'between')
+  machines.unseat('room-1', token(1))
+  const second = new FakePage(pages, 2)
+  later(pages, 100, second)
+  assert.equal(said(second), 'seat just now, seat between, unseat')
+  machines.close()
+})
+test('a state that is half there comes to its end before the next one, and an answer from before counts for nothing', () => {
+  const sent: [string, number][] = [], freight = new Freight(({ name, at }) => sent.push([name, at])), size = PIECE * 4
+  freight.take('saved-5', new Uint8Array(size))
+  freight.take('state-10', new Uint8Array(size))
+  freight.take('state-20', new Uint8Array(size))
+  assert.deepEqual(sent.splice(0), [['saved-5', 0], ['saved-5', PIECE]])
+  freight.arrived(0, performance.now())
+  freight.arrived(PIECE, performance.now())
+  assert.deepEqual(sent.splice(0).map(([name]) => name).every(name => name === 'state-20'), true, 'of two that wait the newer one')
+  freight.take('state-30', new Uint8Array(size))
+  freight.arrived(PIECE * 9, performance.now())
+  assert.equal(sent.length, 0)
+  const order: string[] = ['state-20']
+  let last = 0
+  for (let at = 0, rounds = 0; rounds < 20; ++rounds, at = (at + PIECE) % size) {
+    freight.arrived(at, performance.now())
+    for (const [name, from] of sent.splice(0)) {
+      if (order.at(-1) !== name) order.push(name)
+      if (name === 'state-20') last = from
+    }
+  }
+  assert.deepEqual([last, order], [PIECE * 3, ['state-20', 'state-30', 'saved-5']])
 })
 test('the page that still shows the end of a match plays the next one too, and is free when nobody begins one', () => {
   const pages = pagesOf(), machines = new PlayingMachines('', '')

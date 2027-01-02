@@ -8,7 +8,7 @@ import { MOST_SETTINGS } from './machines.ts'
 import { MOST } from './protocol.ts'
 
 /** Both sides have to have the same. It goes up with each change of a form in this file. */
-export const PAGE_HOST = 1
+export const PAGE_HOST = 2
 /** WebSockets side by side. What comes over the one goes back over the same. */
 export const LANES = 3
 /** Bytes of a kept state that go at once. */
@@ -26,8 +26,8 @@ export const SAVED = 'saved-'
 export const BROUGHT = 'brought'
 /** Why a page plays no more: its program has made a fault, its player goes, or it could not even get the program. */
 export const PAGE_ENDS = ['fault', 'goes', 'cannot'] as const
-/** What the program does with a file of the match: rust/host/src/disk.rs. */
-export const DISK = ['write', 'add', 'cut', 'remove', 'all'] as const
+/** What the program does with a file of the match: rust/host/src/disk.rs. `back`: the match goes on from before this step, and no state behind it has been. */
+export const DISK = ['write', 'add', 'cut', 'remove', 'all', 'back'] as const
 
 export const fromPage = message({
   /**

@@ -8,6 +8,7 @@
  * --kill 40     in these seconds the program of the page that plays is killed, as when somebody closes his tab
  * --goes 60     in these it says goodbye
  * --breaks 50   in these one of the three lines of some page breaks off
+ * --back 60     at this second the match goes back to the last state that is a minute old or older
  * --save 40     at this second the host wants the match for another day
  * --relay 50    in these the relay is another one from one moment to the next, which knows nothing of the match
  * --line 60/1/2000  how the line of each page is: milliseconds there and back, of 100 packets so many lost, and so many kbit/s upwards. What comes behind a lost one over the same of its three lines waits for it, as with TCP
@@ -70,7 +71,7 @@ async function badLine(port: number, delay: number, loss: number, carries: numbe
 
 async function judge(): Promise<void> {
   const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-    people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' }, relay: { type: 'string', default: '' }, save: { type: 'string', default: '' }, breaks: { type: 'string', default: '' },
+    people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' }, relay: { type: 'string', default: '' }, save: { type: 'string', default: '' }, back: { type: 'string', default: '' }, breaks: { type: 'string', default: '' },
     map: { type: 'string', default: 'meridian' }, threads: { type: 'string', default: '2' }, level: { type: 'string', default: 'medium' }, orders: { type: 'string', default: '300' }, line: { type: 'string', default: '' }, program: { type: 'string' },
   } })
   if (!given) throw new Error('usage: node judge/pagehost.ts <folder of Zero Hour>, see the head of this file')
@@ -168,6 +169,12 @@ async function judge(): Promise<void> {
     const [socket] = [...sockets].find(([socket, name]) => !socket.destroyed && name === playing()) ?? []
     console.log(`second ${at}: a line of the page that plays breaks off`)
     socket?.destroy()
+  })()
+  for (const at of times(values.back)) void (async () => {
+    while ((stands()?.seconds ?? 0) < at || !stands()?.back) await sleep(50)
+    const { seconds, back } = stands()!
+    console.log(`second ${seconds}: the match goes back to second ${back}`)
+    match.say(toBytes(toMachine, { kind: 'back', match: NAME, seconds: back }))
   })()
   for (const at of times(values.save)) void (async () => {
     while ((stands()?.seconds ?? 0) < at) await sleep(50)

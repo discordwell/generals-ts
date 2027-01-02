@@ -239,6 +239,12 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   host.client.quit()
   wait(200)
   assert.deepEqual(machines.hosts, [hex(machines.begun[5]!.seats[1]!.ticket)], 'and who becomes the host while it goes on, too')
+  machines.hosts.splice(0)
+  machines.state = null
+  wait(5)
+  machines.state = { seconds: 20, isOver: false, back: 0 }
+  wait(1)
+  assert.deepEqual(machines.hosts, [hex(machines.begun[5]!.seats[1]!.ticket)], 'whoever goes on with the match knows only who it was when it began')
 })
 
 // It counted them anew: whoever had been in the third match never saw the first one of the new count, and all others waited for him.

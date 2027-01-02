@@ -7,7 +7,7 @@ import type { IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import { fromBytes, joined, Malformed, toBytes } from '../../src/net/bytes.ts'
-import { type Free, fromMachine, toMachine } from '../../src/net/machines.ts'
+import { type Free, fromMachine, type ToMachine, toMachine } from '../../src/net/machines.ts'
 import { BROUGHT, type FromPage, fromPage, LANES, LARGE_PIECE, MOST_KEPT, MOST_SAID, PAGE_HOST, SAVED, type ToPage, toPage } from '../../src/net/pagehost.ts'
 import type { Hears, Way } from './called.ts'
 import type { Far, FromFar } from './goeson.ts'
@@ -19,6 +19,10 @@ import { WebSocketLine } from './websocket.ts'
 const BACK = 700, SILENT = 3500, LOOKS = 100
 /** The same where another page has played along: to change costs less than to wait then. */
 const BACK_TO_SECOND = 100
+/** What was said so shortly before a page was gone it may not have heard, or not written down. */
+const UNHEARD = SILENT + 1500
+/** That may be said twice. The rest asks for something that happens then. */
+const ONCE_MORE: readonly ToMachine['kind'][] = ['seat', 'sit', 'unseat', 'again', 'name', 'host', 'over']
 /** So long after one page has begun another one begins to play along. */
 const FOLLOWS = 5000
 /** The same while no state of the match is here: the first one is kept after half a minute, and until then whoever plays went with nobody beside him. So early the other page has played everything from the first step on in a moment. */
@@ -94,6 +98,9 @@ class Page {
   }
 }
 
+/** Of a file with a state */
+const stepOf = (name: string): number => Number(name.split('-')[1])
+
 /** A match that a page plays, whichever it is now. */
 export class PageMatch implements Way {
   readonly isHere = false
@@ -110,6 +117,7 @@ export class PageMatch implements Way {
   /** What was said to the first page. As long as it has written nothing down the next one hears the same. */
   private opening: Uint8Array[] = []
   private missed: Uint8Array[] = []
+  private lately: { bytes: Uint8Array; at: number }[] = []
   private readonly files = new Map<string, Kept>()
   /** The same on the disk, while the program beside the relay plays it. */
   private lies: Played | null = null
@@ -157,7 +165,10 @@ export class PageMatch implements Way {
     if (what.kind === 'unseat') this.guests.forget(what.ticket, 'over')
     if (what.kind === 'again') this.guests.forget(what.was, 'elsewhere')
     if (this.page) this.page.say({ kind: 'said', bytes })
-    else this.missed.push(bytes)
+    if (ONCE_MORE.includes(what.kind)) {
+      const now = this.pages.now()
+      this.lately = [...this.lately.filter(({ at }) => at > (this.page ? now : this.since) - UNHEARD), { bytes, at: now }]
+    } else if (!this.page) this.missed.push(bytes)
   }
   /** The match that begins goes on with this, which was saved on another day. Packed it goes faster to whoever plays it. */
   brings(saved: Uint8Array): void { this.files.set(BROUGHT, { isPacked: true, pieces: [saved], size: saved.length }) }
@@ -233,6 +244,7 @@ export class PageMatch implements Way {
       this.begin(page, false)
       if (!this.files.has('match')) for (const bytes of this.opening) page.say({ kind: 'said', bytes })
     }
+    for (const { bytes } of this.lately.filter(({ at }) => at > this.since - UNHEARD)) page.say({ kind: 'said', bytes })
     for (const bytes of this.missed.splice(0)) page.say({ kind: 'said', bytes })
     this.guests.meetAnew()
   }
@@ -317,7 +329,6 @@ export class PageMatch implements Way {
   }
   /** The names of the states that are here, the newest first */
   private get states(): string[] {
-    const stepOf = (name: string): number => Number(name.split('-')[1])
     return [...this.files.keys()].filter(name => name.startsWith('state-')).sort((a, b) => stepOf(b) - stepOf(a))
   }
 
@@ -337,7 +348,7 @@ export class PageMatch implements Way {
         return this.says(what.bytes)
       case 'send': return this.guests.send(what.line, what.bytes)
       case 'close': return this.guests.end(what.line)
-      case 'disk': return this.write(what.does, what.name, what.bytes.slice())
+      case 'disk': return this.write(page, what.does, what.name, what.bytes.slice())
       case 'piece': return this.keep(page, what)
       case 'ends':
         if (what.why === 'fault') this.tries = this.pages.now() - this.beganAt > STEADY ? 1 : this.tries + 1
@@ -365,7 +376,7 @@ export class PageMatch implements Way {
     else this.out.add(page)
   }
   private speaksAgainst({ token }: Page): void { this.against.set(token, (this.against.get(token) ?? 0) + 1) }
-  private write(does: Extract<FromPage, { kind: 'disk' }>['does'], name: string, bytes: Uint8Array): void {
+  private write(page: Page, does: Extract<FromPage, { kind: 'disk' }>['does'], name: string, bytes: Uint8Array): void {
     if (does !== 'all' && !FILE.test(name)) return
     const file = this.files.get(name)
     // From now on there is more than that.
@@ -382,6 +393,15 @@ export class PageMatch implements Way {
       file.size += bytes.length
       this.lies?.add(name, bytes)
       if (file.pieces.length > 1000) file.pieces = [joined(file.pieces)]
+    } else if (does === 'back') {
+      const step = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0, true)
+      for (const later of this.states.filter(name => stepOf(name) > step)) {
+        this.files.delete(later)
+        this.lies?.remove(later)
+      }
+      // What was on its way was from then too.
+      page.coming.clear()
+      if (this.second) this.losesSecond('the match has gone back')
     } else if (does === 'cut' && file) {
       const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0, true)
       file.pieces = [joined(file.pieces).slice(0, size)]
