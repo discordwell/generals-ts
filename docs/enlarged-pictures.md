@@ -22,6 +22,8 @@ RUSTFLAGS="-C target-cpu=native" FAST=1 rust/x run artset make build/art/list.tx
 
 Several machines share the work when each is given its part, such as `0/3`, `1/3` and `2/3` behind the last line. What is there already, by the same way, is not made again. Words behind it take only what they name: a use, a side, a kind or a way. All of both games takes some thirty hours of a processor with eight threads. ImageMagick writes the files.
 
+**Before a new run two things have to be mended,** or it drops what was made by hand since: `is_of_soldiers` in `rust/artset/src/list.rs` leaves out every picture that a soldier wears, also when others wear it too (crates, parts in the player's colour, the net under the Chinook, the flag of the Scud Storm); and a picture whose place is one point smaller than its file (the pointer that attacks, 31 of 32) loses its last row and column. Eight pictures have been made softer by hand.
+
 ## From the set to a player
 
 **Where it lies.** `package.json` has the addresses under `art`: GitHub's pages of the repository of the set first, its raw files when those do not answer. Both let a page from elsewhere read them (`access-control-allow-origin: *`), and take a question for a part of a file. Releases do not, and jsDelivr takes no repository above 50 MB. GitHub gives pages 1 GB of room and, as a soft limit, 100 GB a month, which is about 4,000 first battles. Whoever hands out a set of his own puts its address there, with a `/` at its end, before he builds the page; with an empty list the page asks nobody.
