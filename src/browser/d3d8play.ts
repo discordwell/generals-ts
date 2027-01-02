@@ -108,6 +108,8 @@ class Reel {
   /** Where the matrix of the camera stands that sees most. 0 is none. */
   view = 0
   projection = 0
+  /** And where it says which part of the screen that camera has: the control bar lies below it */
+  port = 0
   /** Milliseconds of the game's clock for what moves by itself in its world */
   clock = 0
   isPlayed = false
@@ -322,12 +324,13 @@ export class Player {
 
   private look(reel: Reel): void {
     const { w, pieces, tape: { count } } = reel
-    let view = 0, seen = 0, most = 0, projection = 0, itsProjection = 0, isWater = false
+    let view = 0, seen = 0, most = 0, projection = 0, itsProjection = 0, port = 0, itsPort = 0, isWater = false
     const isMost = (): void => {
       if (seen > most) {
         most = seen
         reel.view = view
         reel.projection = itsProjection
+        reel.port = itsPort
       }
     }
     for (let next = 0; next < count;) {
@@ -424,6 +427,7 @@ export class Player {
         case OP.DONE: reel.hasWorld = true; break
         case OP.TRACKS: reel.hasTracks = true; break
         case OP.PLACE: if (reel.tape.time) this.places.add(w[at]!, at + 1); break
+        case OP.VIEWPORT: port = at; break
         case OP.WATER: isWater = w[at] === 1; break
         case OP.WRITEDYNAMIC: if (isWater && this.buffers[w[at]!] instanceof VertexBuffer) reel.waves.push(at); break
         case OP.TRANSFORM:
@@ -436,7 +440,7 @@ export class Player {
           break
         case OP.WORLD: case OP.GROUND: case OP.DRAW: case OP.DRAWINDEXED:
           if ((word & 255) === OP.WORLD) reel.clock = reel.f[at + 1]!
-          if (seen === 0) itsProjection = projection
+          if (seen === 0) [itsProjection, itsPort] = [projection, port]
           // With the crate the world is a few turns, and the windows are more draws than all of it.
           seen += (word & 255) === OP.WORLD || ((word & 255) === OP.GROUND && w[at + 3] === 0) ? 1e6 : 1
           break
@@ -557,7 +561,8 @@ export class Player {
     m3.fill(0)
     m3[0] = m3[5] = m3[10] = m3[15] = 1
     // The engine puts it on a whole point of the screen, and so it goes from point to point here. With parts of one it would tremble beside the thing with each tape.
-    const { width, height } = this.device as Device, across = (x: number): number => Math.floor((1 + x) / 2 * width), down = (y: number): number => Math.floor((1 - y) / 2 * height)
+    const { width, height } = this.device as Device, { w, port } = now!, [wide, high] = port > 0 ? [w[port + 2]!, w[port + 3]!] : [width, height]
+    const across = (x: number): number => Math.floor((1 + x) / 2 * wide), down = (y: number): number => Math.floor((1 - y) / 2 * high)
     m3[12] = (across(at(camera, first, 0)) - across(right)) * 2 / width
     m3[13] = (down(up) - down(at(camera, first, 1))) * 2 / height
     return m3[12] !== 0 || m3[13] !== 0

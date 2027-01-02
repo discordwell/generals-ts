@@ -5,7 +5,7 @@ import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
 import { hearOfProgram } from '../src/browser/newprograms.ts'
 import { Stage } from '../src/engine/crate.ts'
-import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
+import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
 test('no two commands of a tape have the same number', () => {
@@ -41,6 +41,44 @@ test('the world is seen on its way between two tapes also where the windows have
   }
   player.draw(0.5)
   assert.deepEqual(seen, [10, 20, 15])
+})
+
+// The world has the screen above the control bar alone. A bar went a quarter too far up and down beside a unit that drove, and back with each tape, and so it did while the camera moved.
+test('what stands beside a unit on the screen goes as far as the unit does, from point to point', () => {
+  const canvas = { width: 100, height: 100, getContext: () => new IdleCard().gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  const player = new Player({ canvas, present() {}, lost() {}, desktop: { Width: 100, Height: 100 } }, () => {})
+  player.crate = { drawGround() {} } as unknown as CrateHere
+  const recorder = new Recorder()
+  const tell = (code: number, ...numbers: number[]): void => recorder.w.set(numbers, recorder.op(code, 1 + numbers.length))
+  const turn = (state: number, matrix: number[]): void => {
+    const at = recorder.op(OP.TRANSFORM, 18)
+    recorder.w[at] = state
+    recorder.f.set(matrix, at + 1)
+  }
+  const WHOLE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], TENTH = [0.1, 0, 0, 0, 0, 0.1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+  tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
+  for (const [frame, high] of [[1, 0], [2, 2.1]] as const) {
+    tell(OP.VIEWPORT, 0, 0, 100, 50, 0, 0)
+    turn(D3DTS_VIEW, WHOLE)
+    turn(D3DTS_PROJECTION, TENTH)
+    tell(OP.GROUND, 0, 0, 0, 0, 0)
+    const at = recorder.op(OP.PLACE, 14)
+    recorder.w[at] = 7
+    recorder.f.set([1, 0, 0, 0, 0, 1, 0, high, 0, 0, 1, 0], at + 1)
+    tell(OP.VIEWPORT, 0, 0, 100, 100, 0, 0)
+    turn(D3DTS_WORLD, WHOLE)
+    tell(OP.BESIDE, 7)
+    tell(OP.DRAW, 4, 0, 1)
+    player.take(recorder.take({ frame, at: 33 * frame, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
+  }
+  const { device } = player as unknown as { device: { SetTransform(state: number, matrix: ArrayLike<number>): number } }, { SetTransform } = device, seen: number[] = []
+  device.SetTransform = function (state, matrix) {
+    if (state === D3DTS_WORLD) seen.push(matrix[13]! * 50)
+    return SetTransform.call(this, state, matrix)
+  }
+  // From the middle of 50 points, at 25, it goes to 19 (19.75 of them, cut off).
+  for (const phase of [0, 0.5, 1]) player.draw(phase)
+  assert.deepEqual(seen.map(points => Math.round(points * 100) / 100), [-6, -3, 0])
 })
 
 test('of a tape that nobody has seen only that is drawn which the next one still needs: the blur of a flight shows the world of one picture for a second', () => {
