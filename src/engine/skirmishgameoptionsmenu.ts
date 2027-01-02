@@ -33,7 +33,7 @@ import {
   PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, type Ref, SHELL_SCRIPT_HOOK_SKIRMISH_CLOSED,
   SHELL_SCRIPT_HOOK_SKIRMISH_ENTERED_FROM_GAME, SHELL_SCRIPT_HOOK_SKIRMISH_OPENED, SUPPLY_TECH_SIZE, ShowUnderlyingGUIElements, SignalUIInteraction, SkirmishBattleHonors, SkirmishGameInfo,
   SkirmishPreferences, SlotState, TechAndSupplyImages, UpdateSlotList, WIN_STATUS_IMAGE, type WinInstanceData, type WindowLayout, WindowMsgHandledType, findDrawPositions, format,
-  getMapPreviewImage, isOwnMap, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, ref, refTo, toInt, toLower, translate_AsciiString, RTS, sizeOfPart,
+  getMapPreviewImage, isForMany, isOwnMap, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, ref, refTo, toInt, toLower, translate_AsciiString, RTS, sizeOfPart,
 } from './all.ts'
 
 const fround = Math.fround
@@ -83,6 +83,8 @@ export const SkirmishGameOptionsMenuFile = {
   initialGadgetDelay: 2,
   justEntered: false,
   buttonPushed: false,
+  /** Not in the C++: the page has a match of more than eight beside this menu. Asked when somebody presses the button that begins, and true when it is that match that he means (src/browser/page/largeseat.ts). */
+  beginsElsewhere: null as (() => boolean) | null,
   stillNeedsToSetOptions: false,
   doUpdateSlotList: true,
 }
@@ -122,14 +124,17 @@ export function setFPSTextBox(sliderPos: number): void {
   GadgetStaticTextSetText(staticTextGameSpeed, format('%2d', sliderPos))
 }
 
+/** Frames a second at most, as the slider says it */
+export function chosenSpeed(): number {
+  const sliderGameSpeed = G.TheWindowManager!.winGetWindowFromId(file.parentSkirmishGameOptions, file.sliderGameSpeedID)
+  const maxFPS = GadgetSliderGetPosition(sliderGameSpeed)
+  return maxFPS > GREATER_NO_FPS_LIMIT ? 1000 : Math.max(maxFPS, 15)
+}
+
 export function reallyDoStart(): void {
   const game = G.TheSkirmishGameInfo!
   if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
-
-  const sliderGameSpeed = G.TheWindowManager!.winGetWindowFromId(file.parentSkirmishGameOptions, file.sliderGameSpeedID)
-  let maxFPS = GadgetSliderGetPosition(sliderGameSpeed)
-  if (maxFPS > GREATER_NO_FPS_LIMIT) maxFPS = 1000
-  if (maxFPS < 15) maxFPS = 15
+  const maxFPS = chosenSpeed()
 
   G.TheWritableGlobalData!.m_mapName = game.getMap()
   game.startGame(0)
@@ -147,6 +152,10 @@ export function reallyDoStart(): void {
 }
 
 function startPressed(): void {
+  if (file.beginsElsewhere?.()) {
+    file.buttonPushed = false
+    return
+  }
   const TheGameText = G.TheGameText!
   const playerCount = G.TheSkirmishGameInfo!.getNumPlayers()
   const mmd = G.TheMapCache!.get(toLower(G.TheSkirmishGameInfo!.getMap()))
@@ -243,6 +252,7 @@ export function positionStartSpotControls(win: GameWindow | null, mapWindow: Gam
 export function positionAdditionalImages(mmd: MapMetaData | null, mapWindow: GameWindow | null, force: boolean): void {
   TheSupplyAndTechImageLocations.m_supplyPosList.length = 0
   TheSupplyAndTechImageLocations.m_techPosList.length = 0
+  TheSupplyAndTechImageLocations.m_startPosList.length = 0
 
   if (!mmd || !mapWindow || mapWindow.winIsHidden()) return
   const winMapSize = sizeOf(mapWindow)
@@ -250,6 +260,10 @@ export function positionAdditionalImages(mmd: MapMetaData | null, mapWindow: Gam
   const ul = new ICoord2D()
   const lr = new ICoord2D()
   findDrawPositions(0, 0, winMapSize.x, winMapSize.y, mmd.m_extent, ul, lr)
+  if (isForMany(mmd)) {
+    for (let i = 1; i <= mmd.m_numStarts; i++) TheSupplyAndTechImageLocations.m_startPosList.push(placeOnPreview(mmd.m_waypoints.get(`Player_${i}_Start`)!, mmd, ul, lr, 0, 0))
+    return
+  }
 
   for (const it of mmd.m_supplyPositions) {
     TheSupplyAndTechImageLocations.m_supplyPosList.unshift(placeOnPreview(it, mmd, ul, lr, sizeOfPart(SUPPLY_TECH_SIZE), sizeOfPart(SUPPLY_TECH_SIZE)))

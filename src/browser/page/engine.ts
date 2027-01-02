@@ -36,6 +36,9 @@ export const soldWorker = (): Worker => {
   return new Worker(script, { type: 'module' })
 }
 
+/** For a match of many armies. Where nobody may share memory there is one thread, whatever it is asked for. */
+export const threadsForMany = (): number => (isWebKit() ? Number(WEBKIT_THREADS) : Math.min(16, Math.max(1, navigator.hardwareConcurrency - 2)))
+
 /**
  * The engine in TypeScript plays wherever the one in Rust cannot, and nobody is asked. ?rust&threads=4: on so many threads, for whoever measures. `count`: for a match of so many armies. `isForMany`: for a room of more than eight, which
  * only the one in Rust plays.
@@ -49,7 +52,7 @@ export function engineWorker(count = armiesIn(words), isForMany = false): Worker
     // Whoever has asked for it in the address, as tools do, would rather hear that it does not start than play with the other one.
     script.searchParams.set('rust', asked === 'rust' ? 'asked' : '')
     // A match of many armies (src/rust/match) is for this engine alone, and takes all that the machine has but for who draws and the page.
-    const armies = count, threads = words.get('threads') ?? (isWebKit() ? WEBKIT_THREADS : armies === null ? null : String(Math.min(16, Math.max(1, navigator.hardwareConcurrency - 2))))
+    const armies = count, threads = words.get('threads') ?? (isWebKit() ? WEBKIT_THREADS : armies === null ? null : String(threadsForMany()))
     if (armies !== null) script.searchParams.set('armies', armies)
     if (threads !== null) script.searchParams.set('threads', threads)
   }

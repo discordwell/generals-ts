@@ -9,12 +9,14 @@ export interface Picture { width: number; height: number; rgb: Uint8Array }
 /** Looks straight down, north up. A map that is not square has black bars, as the game wants it. A large picture has the starts red, supplies yellow, oil and other tech buildings pink. */
 export function draw(file: MapFile, size: number, isPlan = size > 200): Picture {
   const { width, border, heights, textures, areas, things, starts } = file, rgb = new Uint8Array(size * size * 3)
-  const across = width - 2 * border, up = file.height - 2 * border, scale = Math.max(across, up) / size, left = (size - across / scale) / 2, low = (size - up / scale) / 2
+  const across = width - 2 * border, up = file.height - 2 * border, even = Math.max(across, up) / size
+  // The game pulls the small picture over the whole map, whatever its shape, and the places that it marks would lie beside theirs if it had empty stripes.
+  const [wide, high] = isPlan ? [even, even] : [across / size, up / size], left = (size - across / wide) / 2, low = (size - up / high) / 2
   const waters = areas.filter(({ isWater }) => isWater).map(({ points }) => ({ outline: points.map(([x, y]): Point => [x, y]), level: Math.max(...points.map(([, , z]) => z)) / 0.625 }))
   const mean = heights.reduce((sum, height) => sum + height, 0) / heights.length
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const i = Math.floor((x + 0.5 - left) * scale), j = Math.floor((size - y - 0.5 - low) * scale)
+      const i = Math.floor((x + 0.5 - left) * wide), j = Math.floor((size - y - 0.5 - low) * high)
       if (i < 0 || j < 0 || i >= across || j >= up) continue
       const k = (j + border) * width + i + border, h = heights[k]!, slope = heights[k + 1]! - heights[k - 1]! - heights[k + width]! + heights[k - width]!
       const shade = Math.min(1.45, Math.max(0.45, 0.88 + slope * 0.02 + (h - mean) * 0.002)), water = waters.find(({ outline, level }) => h < level && isInside(outline, [i * 10, j * 10]))
@@ -23,13 +25,13 @@ export function draw(file: MapFile, size: number, isPlan = size > 200): Picture 
     }
   }
   const dot = (x: number, y: number, colour: readonly [number, number, number], half = 0): void => {
-    const px = Math.floor(x / 10 / scale + left), py = size - 1 - Math.floor(y / 10 / scale + low)
+    const px = Math.floor(x / 10 / wide + left), py = size - 1 - Math.floor(y / 10 / high + low)
     for (let j = py - half; j <= py + half; j++) for (let i = px - half; i <= px + half; i++) if (i >= 0 && j >= 0 && i < size && j < size) rgb.set(colour, (j * size + i) * 3)
   }
   things.forEach((thing, i) => {
     const next = things[i + 1]
     if (!next || !(thing.flags & 18)) return
-    const steps = Math.max(1, Math.ceil(Math.hypot(next.x - thing.x, next.y - thing.y) / 10 / scale))
+    const steps = Math.max(1, Math.ceil(Math.hypot(next.x - thing.x, next.y - thing.y) / 10 / Math.min(wide, high)))
     for (let s = 0; s <= steps; s++) dot(thing.x + ((next.x - thing.x) * s) / steps, thing.y + ((next.y - thing.y) * s) / steps, thing.flags & 16 ? [214, 206, 190] : [160, 140, 112])
   })
   if (isPlan) {

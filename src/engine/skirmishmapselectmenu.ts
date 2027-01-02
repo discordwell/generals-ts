@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: SkirmishMapSelectMenu.cpp.
 
 import {
-  G, GadgetGameMessage, GadgetListBoxGetEntryBasedOnXY, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetText, GadgetListBoxSetSelected, GadgetRadioSetSelection,
+  chosenInList, G, GadgetGameMessage, GadgetListBoxGetEntryBasedOnXY, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetText, GadgetListBoxSetSelected, GadgetRadioSetSelection,
   GadgetStaticTextSetText, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT, KEY_STATE_UP, KeyDefType, LANPreferences, LOLONGTOSHORT, ROWS, NAMEKEY, NameKeyType,
   type Ref, WIN_STATUS_IMAGE, type WinInstanceData, type WindowLayout, WindowMsgHandledType, destroySkirmishMapSelectLayout, getMapPreviewImage, populateMapListbox, populateMapListboxNoReset,
   positionStartSpots_AsciiString, ref, skirmishPositionStartSpots, skirmishUpdateSlotList, toLower, translate_UnicodeString,
@@ -226,6 +226,7 @@ export function SkirmishMapSelectMenuSystem(window: GameWindow, msg: number, mDa
       const rowSelected = mData2 as number
       if (rowSelected < 0) {
         positionStartSpots_AsciiString('', file.buttonMapStartPosition, winMapPreview)
+        chosenInList(mData1 as GameWindow, null, file.buttonMapStartPosition)
         break
       }
       winMapPreview.winSetStatus(WIN_STATUS_IMAGE)
@@ -239,6 +240,7 @@ export function SkirmishMapSelectMenuSystem(window: GameWindow, msg: number, mDa
       if (image) winMapPreview.winSetEnabledImage(0, image)
       else winMapPreview.winClearStatus(WIN_STATUS_IMAGE)
       positionStartSpots_AsciiString(asciiMap, file.buttonMapStartPosition, winMapPreview)
+      chosenInList(mData1 as GameWindow, asciiMap, file.buttonMapStartPosition)
       break
     }
 

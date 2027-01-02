@@ -2,7 +2,7 @@
 
 import type { Link } from '../../browser/link.ts'
 import { startSkirmish } from '../../browser/page/skirmish.ts'
-import { canStartWith, ControlBarObserverFile, Coord3D, DiplomacyFile, G, GWS_ENTRY_FIELD, KindOfType, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, toLower } from '../../engine/all.ts'
+import { canStartWith, ControlBarObserverFile, Coord3D, DiplomacyFile, G, GWS_ENTRY_FIELD, KindOfType, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, teamsOfMap, toLower, WideCharStringToMultiByte } from '../../engine/all.ts'
 import { colourEach } from '../../engine/manycolours.ts'
 import type { Row } from '../../warmap/person.ts'
 import { type Line, type Spot, Story } from '../../warmap/story.ts'
@@ -19,6 +19,9 @@ export interface ToList { standings: Standing[]; isWatching: boolean; isFollowin
 export interface FromList { look: number | Place | null }
 
 const CASH = 10000
+const pathOfMap = (folder: string): string => toLower(`${G.TheMapCache!.getMapDir()}\\${folder}\\${folder}.${G.TheMapCache!.getMapExtension()}`)
+/** Without the signs that part the words of a slot */
+const nameInSlot = (name: string): string => WideCharStringToMultiByte(name.replace(/[,:;=]/g, ' ').trim() || 'Player')
 /** The list lies where the page has its buttons while the Escape menu is open, and took their clicks: whoever hosted so many could neither end the match nor remove anybody. */
 export function isListCovered(): boolean {
   const window = DiplomacyFile.theWindow
@@ -79,19 +82,23 @@ export class Match {
   private counted = 0
 
   /** In the place of the menu. */
-  static begin({ count, map, seed, me, army }: Asked, link: Link, logic: RustLogic): Match {
-    const found = G.TheMapCache!.findMap(toLower(`${G.TheMapCache!.getMapDir()}\\${map}\\${map}.${G.TheMapCache!.getMapExtension()}`))
+  static begin({ count, map, seed, me, army, level, teams, menu }: Asked, link: Link, logic: RustLogic): Match {
+    const found = G.TheMapCache!.findMap(pathOfMap(map))
     if (!found) throw new Error(`There is no map ${map}.`)
     const places = Array.from({ length: Math.min(count, found.m_numPlayers) }, (_, at) => found.m_waypoints.get(`Player_${at + 1}_Start`)!), all = G.TheMultiplayerSettings!
     // Both engines have these 64 in a game of more than eight (src/engine/manycolours.ts).
     if (places.length > 8) all.addColorsForMany()
-    const colours = colourEach(places, Array.from({ length: all.getNumColors() }, (_, at) => all.getColor(at)!.getColor() & 0xffffff))
+    const colours = colourEach(places, Array.from({ length: all.getNumColors() }, (_, at) => all.getColor(at)!.getColor() & 0xffffff), places.map((_, at) => (at === me - 1 && menu && menu.color >= 0 ? menu.color : null)))
     // An easy one has its few buildings after three minutes, and then only saves money.
-    const chance = new Chance(seed), levels = places.map(() => (chance.next() < 0.5 ? 'M' : 'H'))
+    const chance = new Chance(seed), levels = places.map(() => (level !== '' ? level[0]!.toUpperCase() : chance.next() < 0.5 ? 'M' : 'H'))
     const templates = G.ThePlayerTemplateStore!, armies = Array.from({ length: templates.getPlayerTemplateCount() }, (_, at) => at).filter(at => canStartWith(G.TheSkirmishGameInfo ??= new SkirmishGameInfo(), at))
     const chosen = armies.find(at => templates.getNthPlayerTemplate(at)!.getName().toLowerCase() === `faction${army}`.toLowerCase())
     const dealt = dealOut(armies, places, chance, chosen === undefined ? [] : places.map((_, at) => (at === me - 1 ? chosen : null)))
-    startSkirmish({ map, seed, slots: places.map((_, at) => (at === me - 1 ? `HPlayer,0,0,TT,${colours[at]},${dealt[at]},${at},-1,1` : `C${levels[at]},${colours[at]},${dealt[at]},${at},-1`)).join(':'), cash: CASH, speed: 30, rules: RULES_LARGE_BATTLES })
+    const sides = teams > 1 ? teamsOfMap(pathOfMap(map), teams) : []
+    startSkirmish({
+      map, seed, cash: CASH, speed: 30, rules: RULES_LARGE_BATTLES, ...menu,
+      slots: places.map((_, at) => (at === me - 1 ? `H${nameInSlot(menu?.name ?? '')},0,0,TT,${colours[at]},${dealt[at]},${at},${sides[at] ?? -1},1` : `C${levels[at]},${colours[at]},${dealt[at]},${at},${sides[at] ?? -1}`)).join(':'),
+    })
     return new Match(places.length, link, logic)
   }
 

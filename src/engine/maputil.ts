@@ -41,6 +41,8 @@ const inOrder = <T>(map: Map<string, T>): [string, T][] => [...map].sort(([a], [
 export class TechAndSupplyImages {
   m_techPosList: ICoord2D[] = []
   m_supplyPosList: ICoord2D[] = []
+  /** Not in the C++: of a map for more than eight, where its places are (manyplaces.ts) */
+  m_startPosList: ICoord2D[] = []
 }
 
 /** This matches the windows timestamp. */
@@ -70,12 +72,12 @@ export class WaypointMap extends Map<string, Coord3D> {
     if (it) this.set(startingCamName, it.clone())
 
     this.m_numStartSpots = 0
-    for (let i = 0; i < MAX_SLOTS; ++i) {
+    for (let i = 0; ; ++i) {
       startingCamName = format('Player_%d_Start', i + 1) // start pos waypoints are 1-based
       it = m_waypoints.get(startingCamName)
       if (!it) break
       this.set(startingCamName, it.clone())
-      ++this.m_numStartSpots
+      if (i < MAX_SLOTS) ++this.m_numStartSpots // The picture of a map shows the others too (manyplaces.ts).
     }
 
     this.m_numStartSpots = Math.max(1, this.m_numStartSpots)

@@ -414,7 +414,13 @@ of 300 which nobody has seen for a minute stands still for a tenth of a second.
 ### A match of sixty-four
 
 `http://localhost:8000/?armies=64` begins one at once: 64 computers, medium and hard, everybody against everybody, and whoever sits at the page watches. `&play=40&army=China` is one of them instead. `&map=Lantern City` says another of our maps, `&seed=7` always the same match, `&threads=8` on how many threads; without
-it all but two that the machine has. The menu of a skirmish has it too, under "More", on a machine with 8 GB and eight processors at least (`offer.ts`).
+it all but two that the machine has. `&level=brutal` makes all computers as strong, and with `&teams=4` those who stand beside each other belong together.
+
+**The menu of a skirmish has it too,** under "More" (`offer.ts`): 16, 32 or 64 armies, as many as one of our maps has places, on which of these maps, how strong the computers are, and how many teams. More opens by itself when somebody takes such a map from the list, whose own window has eight rows. What he has chosen there for himself holds in the match as well: name, color, army, cash, the limit of superweapons, speed, camera, pro rules and the balance set.
+
+- **What stands there at first is the most that this computer bears** (`strength.ts`): a piece of work of some milliseconds says how quick one processor is, the browser how many there are and how much memory, and both are held against wars of 16, 32 and 64 that were measured. Of a number that is too much one reads before how slow its largest battles would be.
+- **A picture of the map has all places** (`src/browser/page/places.ts`), each with the number and the color that its army has in the match. It lies beside the list of maps too, in a skirmish as in a room, and in a room for more than eight behind "Places", where the names are. The small picture of the game's own windows has a point for each.
+- `node tools/largealone.ts FOLDER --size 1440x900,1024x600` goes from the start page into such a match by clicks alone, and says yes or NO of each step.
 
 - **The game knows nothing of it.** `src/rust/match/match.ts` puts the same settings together that the menu would, and begins a skirmish with them. The twelve armies come equally often, and the same ones live far apart.
 - **A page with `&armies` has room for 64** (`src/engine/many.ts`): the lists of the engine in TypeScript are as long as its two numbers from the moment in which it is loaded. Every other page has the 8 and 16 of the original. Windows that have eight rows show eight. The sets of players of that engine end at 32, so nothing that

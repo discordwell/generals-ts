@@ -33,8 +33,9 @@ export interface Seats {
   isHost: boolean
   /** Nobody plays now, so there is something to choose. */
   isOpen: boolean
-  /** The name of the map, and how many it has room for */
+  /** The name of the map, where it lies, and how many it has room for */
   map: string
+  path: string
   starts: number
   /** How many, or 0 */
   teams: number
@@ -149,7 +150,7 @@ export class ManySeats {
     const asksName = !this.hasAsked && new LANPreferences().get('UserName') === undefined
     this.hasAsked = true
     return {
-      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, teams: G.TheLAN!.teams(), startsAt: G.TheLAN!.startTime(), asksName,
+      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', path: toLower(G.TheLAN!.GetMyGame().getMap()), starts: map?.m_numStarts ?? 0, teams: G.TheLAN!.teams(), startsAt: G.TheLAN!.startTime(), asksName,
       cash: G.TheLAN!.GetMyGame().getStartingCash().countMoney(), cashes: settings.getStartingMoneyList().map(money => money.countMoney()), isLimited: G.TheLAN!.GetMyGame().getSuperweaponRestriction() > 0, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
       rows: seats.filter(({ place }) => place < SLOTS).map(({ place, kind, name, isReady, isHere, isBeside, values }) => {
         const { color, team } = deal!(place)

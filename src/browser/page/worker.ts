@@ -61,6 +61,7 @@ import { fetchRecording, sendRecording } from './recording.ts'
 import { type Result, toFile } from '../../net/record.ts'
 import { FRAMES_PER_SECOND, PASS, SLOTS, type Waiting } from '../../net/protocol.ts'
 import { CrewSeat } from './crewseat.ts'
+import { LargeSeat } from './largeseat.ts'
 import { ManySeats } from './manyseats.ts'
 import type { BesideNow } from './out.ts'
 import type { People } from './people.ts'
@@ -638,6 +639,7 @@ function openLines(rooms: Rooms): void {
 /** Of the editor of maps */
 let stage: Stage | null = null
 const manySeats = new ManySeats(link)
+const largeSeat = new LargeSeat(link, work => run(work))
 const packs = new PackSeat(link)
 /** The campaign of a pack */
 const story = new StorySeat(link, kept, name => {
@@ -814,6 +816,7 @@ function showRules(): void {
   // Among many somebody takes another army all the time, and each time all of the map would be read anew.
   if (game) chooseMap(game.getMap(), G.TheLAN?.isMany() ? null : game)
   packs.look(game ?? null)
+  largeSeat.tell(menu === SkirmishGameOptionsMenuUpdate && !RTS.GENERALS ? G.TheSkirmishGameInfo : null)
   story.look()
   const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return

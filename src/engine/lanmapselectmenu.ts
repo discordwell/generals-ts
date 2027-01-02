@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: LanMapSelectMenu.cpp.
 
 import {
-  G, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetText, GadgetListBoxSetSelected, GadgetRadioSetSelection, type GameWindow, GameWindowMessage,
+  chosenInList, G, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetText, GadgetListBoxSetSelected, GadgetRadioSetSelection, type GameWindow, GameWindowMessage,
   type GameWindows, KEY_STATE_UP, KeyDefType, LANPreferences, LanPositionStartSpots, ROWS, NAMEKEY, NameKeyType, type Ref, ShowUnderlyingGUIElements, WIN_STATUS_IMAGE, type WindowLayout,
   WindowMsgHandledType, destroyLanMapSelectLayout, getMapPreviewImage, populateMapListbox, positionStartSpots_AsciiString, ref, toLower, translate_UnicodeString,
 } from './all.ts'
@@ -196,6 +196,7 @@ export function LanMapSelectMenuSystem(window: GameWindow, msg: number, mData1: 
       const rowSelected = mData2 as number
       if (rowSelected < 0) {
         positionStartSpots_AsciiString('', file.buttonMapStartPosition, winMapPreview)
+        chosenInList(mData1 as GameWindow, null, file.buttonMapStartPosition)
         break
       }
       winMapPreview.winSetStatus(WIN_STATUS_IMAGE)
@@ -208,6 +209,7 @@ export function LanMapSelectMenuSystem(window: GameWindow, msg: number, mData1: 
       if (image) winMapPreview.winSetEnabledImage(0, image)
       else winMapPreview.winClearStatus(WIN_STATUS_IMAGE)
       positionStartSpots_AsciiString(asciiMap, file.buttonMapStartPosition, winMapPreview)
+      chosenInList(mData1 as GameWindow, asciiMap, file.buttonMapStartPosition)
       break
     }
 

@@ -23,10 +23,14 @@ export interface Skirmish {
   reach?: number
   /** A balance set as somebody writes it: docs/balance.md */
   set?: string | undefined
+  /** And one as a room sends it */
+  balance?: string
+  /** Of superweapons, as the box of the menu says it: 1, or 0 for none */
+  limit?: number
 }
 
 /** What the menu has when all is chosen in it. */
-export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL, proRules = '', reach = USUAL_REACH, set }: Skirmish): SkirmishGameInfo {
+export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL, proRules = '', reach = USUAL_REACH, set, balance, limit = 0 }: Skirmish): SkirmishGameInfo {
   const game = (G.TheSkirmishGameInfo ??= new SkirmishGameInfo())
   game.init()
   game.clearSlotList()
@@ -41,12 +45,13 @@ export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL,
   // Each has a colour of his own, and the original's are eight.
   if (count > 8) G.TheMultiplayerSettings!.addColorsForMany()
   // Generals knows neither a limit of superweapons nor another cash than that of its rules.
-  const options = `${RTS.GENERALS ? '' : 'US=1;'}M=07maps/${map};MC=${(mmd.m_CRC >>> 0).toString(16)};MS=${mmd.m_filesize};SD=${seed};C=100;${RTS.GENERALS ? '' : `SR=0;SC=${cash};O=N;`}S=${slots}${closed}:;`
+  const options = `${RTS.GENERALS ? '' : 'US=1;'}M=07maps/${map};MC=${(mmd.m_CRC >>> 0).toString(16)};MS=${mmd.m_filesize};SD=${seed};C=100;${RTS.GENERALS ? '' : `SR=${limit};SC=${cash};O=N;`}S=${slots}${closed}:;`
   if (!ParseAsciiStringToGameInfo(game, options)) throw new Error(`The game does not take these slots: ${slots}`)
   game.setRules(rules)
   game.setProRules(proRules)
   game.setReach(reach)
   game.setRepairs(null)
+  if (balance) game.setBalance(balance)
   if (set !== undefined) {
     const { list, pro, mistakes } = compile(set)
     if (mistakes.length > 0) throw new Error(mistakes.map(({ line, text }) => `line ${line}: ${text}`).join('\n'))

@@ -2,6 +2,10 @@
 
 import type { Row, Seats } from './manyseats.ts'
 
+/** What there is to choose, and how a team is called */
+export const TEAMS = [0, 2, 4, 8, 16] as const
+export const teamName = (team: number): string => 'ABCDEFGHIJKLMNOP'[team] ?? ''
+
 /** As in "Fred, Ann and 10 more" */
 export function some(names: readonly string[], most = 2): string {
   const rest = names.length - most

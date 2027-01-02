@@ -12,7 +12,7 @@ import { openStorage, takeOver } from '../storage.ts'
 import { sayRate, watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
 import { pointerScale } from '../pointerscale.ts'
-import { canTakeRust, engineWorker, graphicsOf, hasEyes, hasSold, isBlind, pictureWorker, rememberBorne, soldWorker } from './engine.ts'
+import { canTakeRust, engineWorker, graphicsOf, hasEyes, hasSold, isBlind, pictureWorker, rememberBorne, soldWorker, threadsForMany } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { bindBlind } from './blind.ts'
 import type { Ran } from './dice.ts'
@@ -42,6 +42,7 @@ import { bindBox, bindSettings, chooseNext, ORIGINAL } from './settings.ts'
 import { watchCrewRoom } from './crewroom.ts'
 import { watchManyRoom } from './manyroom.ts'
 import type { Canvas } from './picture.ts'
+import { placesFrom, watchList } from './places.ts'
 import type { Trial, Tried } from './trial.ts'
 import type { Battle } from './verdicts.ts'
 import { matchAsked } from '../../rust/match/asked.ts'
@@ -456,7 +457,9 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   corner.className = 'beside'
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
   canvas.after(corner)
-  watchManyRoom(link, canvas, corner, ended.signal)
+  const places = placesFrom(link)
+  watchList(link, canvas, places, ended.signal)
+  watchManyRoom(link, canvas, corner, places, ended.signal)
   watchCrewRoom(link, canvas, corner, ended.signal)
   const fold = foldAway(corner)
   /** In a room that leads back into it. */
@@ -466,7 +469,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   }
   const rules = watchRules(link, canvas, corner, fold), room = watchRoom(link, canvas, corner, fold, rules, start.isGenerals ?? false, reload)
   // The lists of the engine are as long as they are from its beginning, so a match of many takes a worker of its own.
-  if (canTakeRust && !start.isGenerals) offerMatch(fold.plate, rules, asked => {
+  if (canTakeRust && !start.isGenerals) offerMatch(fold, link, places, crossOriginIsolated ? threadsForMany() : 1, asked => {
     end(null, true)
     prepared?.worker.terminate()
     prepared = prepare(String(asked.count))

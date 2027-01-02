@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DControlBar.cpp, without W3DPowerDrawA, an older bar for the power that nothing uses.
 
 import {
-  DOUBLE_TO_INT, findDrawPositions, G, GameMakeColor, type GameWindow, getExperienceProgress, ICoord2D, type Image, IRegion2D, type MapMetaData, type Player, REAL_TO_INT, refTo, StaticNameKey,
+  DOUBLE_TO_INT, drawPlaces, findDrawPositions, G, GameMakeColor, type GameWindow, getExperienceProgress, ICoord2D, type Image, IRegion2D, type MapMetaData, type Player, REAL_TO_INT, refTo, StaticNameKey,
   SUPPLY_TECH_SIZE, TheSupplyAndTechImageLocations, W3DGameWinDefaultDraw, WIN_STATUS_IMAGE, type WinInstanceData, WWMath, partWidth, partHeight, sizeOfPart, barScale,
 } from './all.ts'
 
@@ -310,6 +310,7 @@ export function W3DDrawMapPreview(window: GameWindow, instData: WinInstanceData)
 
   drawMarks(techBuildingImage(), TheSupplyAndTechImageLocations.m_techPosList, pixelX, pixelY)
   drawMarks(cashImage(), TheSupplyAndTechImageLocations.m_supplyPosList, pixelX, pixelY)
+  drawPlaces(pixelX, pixelY, height)
   drawSkinnyBorder(pixelX - 1, pixelY - 1, width + 2, height + 2)
 }
 

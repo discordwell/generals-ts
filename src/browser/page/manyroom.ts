@@ -5,9 +5,11 @@ import { SLOTS, USUAL_SLOTS } from '../../net/protocol.ts'
 import { textOn } from '../../warmap/lineview.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
+import type { PlacesOfMap } from './largeseat.ts'
 import { givenTo, LEVELS, optionOf } from './levels.ts'
-import { columnsFor, some, untilStart, waitedFor } from './manywords.ts'
+import { columnsFor, some, teamName, TEAMS, untilStart, waitedFor } from './manywords.ts'
 import type { Armies, Box, Row, Seats, ToManyRoom, Wish } from './manyseats.ts'
+import { type AskPlaces, type Place, PlacesPicture } from './places.ts'
 import { askClock, relayNow } from './relayclock.ts'
 
 const STYLE = `
@@ -41,15 +43,17 @@ const STYLE = `
   .many .state button.says { padding: 0; border: 0; background: none; text-decoration: underline; text-decoration-color: #87847a; text-underline-offset: .2em }
   .many li.mine { outline: 1px solid var(--mark); outline-offset: -1px; background: #e2a63b30 }
   .many li:is(.open, .closed, .computer) :is(.name, .army) { color: #87847a; font-weight: 400 }
+  .many.shows { grid-template-columns: minmax(0, 1fr) auto }
+  .many.shows header { grid-column: 1 / -1 }
+  .many aside { display: flex; flex-direction: column; gap: .3em; min-height: 0; text-align: center }
+  .many:not(.shows) aside { display: none }
+  .many li.pointed { background: #fff2 }
   .many li select, .many li button { grid-column: 2 / 4; justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: #87847a; line-height: 1.25; text-align: left }
   .many li button:hover { color: var(--ink) }
 `
 
 /** So many can be chosen, by the host. */
 export const COUNTS = [USUAL_SLOTS, 12, 16, 24, 32, 48, SLOTS] as const
-/** What there is to choose, and how a team is called */
-const TEAMS = [0, 2, 4, 8, 16] as const
-const LETTERS = 'ABCDEFGHIJKLMNOP'
 
 const make = <K extends keyof HTMLElementTagNameMap>(name: K, className = '', text = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(name), { className, textContent: text })
 const choice = (title: string, options: readonly (readonly [value: string, text: string])[]): HTMLSelectElement => {
@@ -83,14 +87,16 @@ class Line {
     this.sit = button('Open', () => send({ kind: 'sit', place }))
     this.element.append(this.number, this.team, this.name, this.army, this.select, this.sit, this.mark)
   }
+  /** The mouse is over its place in the picture of the map. */
+  point(is: boolean): void { this.element.classList.toggle('pointed', is) }
   show({ kind, name, color, army, level, team, isReady, isHost, isHere, isBeside, place }: Row, { me, isHost: amHost, isOpen, teams }: Seats, armies: ReadonlyMap<number, string>): void {
     const isPerson = kind === 'player', isChosen = !isPerson && amHost && isOpen
     this.element.className = [kind, isPerson && !(isReady || isHost || isBeside) && 'waits', isPerson && !isHere && 'gone', place === me && 'mine'].filter(Boolean).join(' ')
     this.number.style.background = color === null || kind === 'open' || kind === 'closed' ? '#2a2922' : `#${color.toString(16).padStart(6, '0')}`
     this.number.style.color = color === null || kind === 'open' || kind === 'closed' ? '#87847a' : textOn(color)
     this.team.hidden = teams === 0
-    write(this.team, team < 0 ? '' : LETTERS[team] ?? '')
-    this.team.title = team < 0 ? '' : `Team ${LETTERS[team]}`
+    write(this.team, team < 0 ? '' : teamName(team))
+    this.team.title = team < 0 ? '' : `Team ${teamName(team)}`
     this.select.hidden = !isChosen
     this.select.value = kind === 'computer' ? level : kind
     this.sit.hidden = kind !== 'open' || amHost || !isOpen
@@ -104,9 +110,21 @@ class Line {
   }
 }
 
+/** So much of the list's width the picture of the map takes at most, and so large the letters have to stay beside it, in points, for it to be there by itself. */
+const BESIDE = 0.38, LEAST = 11
+/** What the picture of the map says of a place. On a map for more than sit there nobody is at the others. */
+function placeOf(row: Row | undefined, { me, rows, teams }: Seats): Place {
+  if (!row) return { color: null, title: 'Nobody', isOpen: true }
+  const { kind, name, color, level, team, place } = row, isTaken = kind === 'player' || kind === 'computer'
+  return {
+    color: isTaken ? color : null, isMine: place === me, isNear: teams > 0 && place !== me && team >= 0 && team === rows[me]?.team, isOpen: !isTaken,
+    title: `${place + 1}: ${kind === 'player' ? name : kind === 'computer' ? `Computer, ${LEVELS.find(it => it.level === level)?.name ?? ''}` : kind === 'open' ? 'Open. Click to sit here' : 'Closed'}${teams > 0 && team >= 0 ? `. Team ${teamName(team)}` : ''}`,
+  }
+}
+
 /** `canvas` has the game's picture, and what is chosen here gives the keys back to it. */
 /** `corner`: the bar above, which has a line more for each thing that the room has to say. */
-export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, corner: HTMLElement, signal: AbortSignal): void {
+export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, corner: HTMLElement, ask: AskPlaces, signal: AbortSignal): void {
   const style = make('style', '', STYLE), all = make('section', 'many'), header = make('header'), list = make('ol')
   const send = (wish: Wish): void => {
     link.send('many room', wish)
@@ -155,15 +173,26 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   limits.append(limit, 'Limit superweapons')
   cash.addEventListener('change', () => send({ kind: 'cash', cash: Number(cash.value) }))
   limit.addEventListener('change', () => send({ kind: 'limit', is: limit.checked }))
-  goods.append(make('span', '', 'Cash'), cash, limits)
+  // Who sits where on the map. It is there by itself as long as the names stay large enough beside it.
+  const side = make('aside'), nameOfMap = make('span'), toggle = button('Places', () => {
+    wantsPlaces = !all.classList.contains('shows')
+    lay()
+    canvas.focus()
+  })
+  const picture = new PlacesPicture(place => {
+    if (seats!.isOpen && seats!.rows[place]?.kind === 'open') send({ kind: 'sit', place })
+  }, place => { for (const [i, line] of lines.entries()) line.point(i === place) })
+  toggle.title = 'Where everybody begins'
+  side.append(nameOfMap, picture.element)
+  goods.append(make('span', '', 'Cash'), cash, limits, toggle)
   header.append(mine, goods, state, host)
-  all.append(header, list)
+  all.append(header, list, side)
   all.hidden = true
   canvas.after(style, all)
   for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'contextmenu'] as const) all.addEventListener(kind, event => event.stopPropagation())
 
   const tick = setInterval(() => void (seats?.startsAt && write(until, seats.isOpen ? untilStart(seats.startsAt, relayNow()) : '')), 250)
-  let seats: Seats | null = null, box: Box = null
+  let seats: Seats | null = null, box: Box = null, places: PlacesOfMap | null = null, wantsPlaces: boolean | null = null
   const names = new Map<number, string>(), lines: Line[] = []
   const ownRow = (): Row | undefined => seats?.rows[seats.me]
 
@@ -176,6 +205,14 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
     // The bar never lies over the first row, in which the host has his own place, and the button that begins. On a small screen that costs the list a little of its height.
     const end = top + box.bottom * high, from = Math.min(Math.max(top + box.top * high, corner.offsetTop + corner.offsetHeight), top + (box.top + (box.bottom - box.top) / 3) * high)
     Object.assign(all.style, { left: `${left + box.left * wide}px`, top: `${from}px`, width: `${(box.right - box.left) * wide}px`, height: `${end - from}px` })
+    // At first as if the picture was not there.
+    all.classList.remove('shows')
+    const gap = 12, most = list.clientHeight, beside = places ? Math.min(list.clientWidth * BESIDE, (most - side.firstElementChild!.clientHeight) * places.ratio) : 0
+    const isShown = places !== null && (wantsPlaces ?? columnsFor(seats.rows.length, list.clientWidth - beside - gap, most).size >= LEAST)
+    all.classList.toggle('shows', isShown)
+    toggle.hidden = places === null
+    toggle.ariaPressed = String(isShown)
+    picture.element.style.width = `${beside}px`
     const { columns, size } = columnsFor(seats.rows.length, list.clientWidth, list.clientHeight)
     list.style.gridTemplateRows = `repeat(${Math.ceil(seats.rows.length / columns)}, minmax(0, 1fr))`
     list.style.fontSize = `min(1.15rem, ${size}px)`
@@ -183,7 +220,12 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   const show = (): void => {
     if (!seats) return
     const { rows, me, isHost, isOpen, watching, starts } = seats, row = ownRow()
-    while (lines.length < rows.length) lines.push(new Line(lines.length, send))
+    while (lines.length < rows.length) {
+      const place = lines.length, line = new Line(place, send)
+      line.element.addEventListener('mouseenter', () => picture.mark(place))
+      line.element.addEventListener('mouseleave', () => picture.mark(-1))
+      lines.push(line)
+    }
     for (const [i, row] of rows.entries()) lines[i]!.show(row, seats, names)
     if (list.children.length !== rows.length) list.replaceChildren(...lines.slice(0, rows.length).map(({ element }) => element))
 
@@ -222,6 +264,15 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
     for (const option of teams.options) option.hidden = option.disabled = Number(option.value) * 2 > rows.length
     list.className = seats.teams > 0 ? 'teams' : ''
     write(map, seats.map)
+    write(nameOfMap, seats.map)
+    const { path } = seats
+    if (path !== places?.path) void ask({ path, teams: 0 }).then(answer => {
+      if (seats?.path !== path) return
+      places = answer
+      show()
+      lay()
+    })
+    else if (places) picture.show(places, place => placeOf(rows[place], seats!))
     map.title = `Select map. This one has room for ${starts}.`
   }
   link.on<Armies>('many armies', armies => {
