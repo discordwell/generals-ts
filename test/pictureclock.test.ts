@@ -41,6 +41,30 @@ test('what moves goes evenly from picture to picture, however unevenly the tapes
   }
 })
 
+// In a room all went back a little for a picture when a letter had been held up for long, and far ahead when the clock of the line was put right between two frames.
+test('nothing goes back or leaps ahead, also when letters are held up and the clock of the line is put right', () => {
+  const chance = random(5)
+  for (const beyond of [0, FARTHEST]) {
+    const turns = new Turns(), shown: number[] = []
+    let sent = 0
+    const tapes = Array.from({ length: 900 }, (_, i) => {
+      const at = i * 1000 / 30 + (i % 50 === 9 ? -40 : 6 * chance())
+      sent = Math.max(sent, i * 1000 / 30 + 5 + 10 * chance() + (i % 90 === 40 ? 700 : 0))
+      return { time: { frame: i, at, step: 1000 / 30, beyond, isAtOnce: false }, sent } as Tape
+    })
+    for (let now = 0; now < 28_000; now += 1000 / 120) {
+      while (tapes[0]!.sent + 1 <= now) turns.add(tapes.shift()!)
+      turns.tick(now)
+      while (turns.next());
+      const { before, at } = turns as unknown as { before: number; at: number }
+      assert.ok(turns.phase <= 1 + 2 * beyond, `${turns.phase} of the way`)
+      if (now > 1000) shown.push(before + (at - before) * turns.phase)
+    }
+    const least = Math.min(...shown.slice(1).map((time, i) => time - shown[i]!))
+    assert.ok(least > -0.01, `${least} ms`)
+  }
+})
+
 test('a game that has stumbled once is not seen late for the seconds behind that', () => {
   const turns = new Turns(), late: number[] = []
   // One frame takes 200 ms, and the next tape has four in it.

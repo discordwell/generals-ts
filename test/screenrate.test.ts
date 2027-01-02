@@ -22,6 +22,10 @@ test('what a screen shows a second is measured, also when most of its pictures c
   }
 })
 
+test('a machine that shows three pictures a second is not taken for a screen with 60', () => {
+  assert.ok(near(look(watchScreen(), 3, 5).step, 3))
+})
+
 test('on another screen it is known within a second', () => {
   const stepOf = watchScreen()
   let { step, until } = look(stepOf, 120, 400)

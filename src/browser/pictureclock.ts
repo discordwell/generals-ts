@@ -10,6 +10,8 @@ const BREAK = 250
 const WAY = 3
 /** By so much of what is wrong with it does the time go slower in each second to get farther behind, and faster to come nearer again. */
 const BACK = 4, FORTH = 1
+/** A frame of the logic lasts at least this part of its time on the screen. */
+const LEAST = 0.5
 /** So many waits for a next one are remembered: three seconds of tapes. */
 const REMEMBERED = 90
 /** In a game over a network what moves is shown so many frames before the time of the line, whether the next one is there or not: BEHIND of framepacer.ts. */
@@ -34,7 +36,10 @@ class Delay {
   }
   /** Nothing was told up to then, since nothing went on. */
   rest(until: number): void { this.last = until }
-  follow(passed: number, wanted = this.need): void { this.behind += (wanted - this.behind) * Math.min(1, (wanted > this.behind ? BACK : FORTH) * passed / 1000) }
+  follow(passed: number, wanted = this.need): void {
+    const way = (wanted - this.behind) * Math.min(1, (wanted > this.behind ? BACK : FORTH) * passed / 1000)
+    this.behind += Math.min(way, passed) // It may stand for a moment, but never go back.
+  }
 }
 
 /** Which tape has its turn, and how far what moves is on its way to where that one has it. */
@@ -45,6 +50,7 @@ export class Turns {
   private at = 0
   private before = 0
   private step = 0
+  private frame = 0
   private beyond = 0
   private isAtOnce = true
 
@@ -62,16 +68,18 @@ export class Turns {
     const tape = this.coming[0]
     if (!tape || (tape.time && !tape.time.isAtOnce && !this.isAtOnce && this.now - this.delay.behind < this.at && this.coming.length <= WAITING)) return null
     if (tape.time) {
-      const { at, step, beyond, isAtOnce } = tape.time
-      this.before = Math.max(this.at, at - BREAK)
-      Object.assign(this, { at, step, beyond, isAtOnce })
+      const { frame, step, beyond, isAtOnce } = tape.time
+      // In a game over a network the clock of the line is put right now and then, and then a frame is due just behind the last one, or before it. All that moves would go its way at once.
+      const at = tape.time.at > this.at - BREAK ? Math.max(tape.time.at, this.at + (frame > this.frame ? step * LEAST : 0)) : tape.time.at
+      this.before = Math.min(at, Math.max(this.at, at - BREAK))
+      Object.assign(this, { frame, at, step, beyond, isAtOnce })
     }
     return this.coming.shift()!
   }
   /** 0 is where the tape before the last one that next() gave has it, 1 where that one has it. */
   get phase(): number {
     if (this.isAtOnce) return 1
-    const way = Math.max(1, this.at - this.before)
+    const way = Math.max(1, this.step * LEAST, this.at - this.before)
     return Math.max(0, Math.min(1 + (this.now - this.delay.behind - this.at) / way, 1 + this.beyond * this.step / way))
   }
   /** Will the next picture look like this one, if no tape comes? */

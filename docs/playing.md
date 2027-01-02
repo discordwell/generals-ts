@@ -62,7 +62,7 @@ There are two engines, and a browser that cannot take the newer one plays with t
 
 ## Settings
 
-What a player of today may miss in the original: a wider view, more pictures a second, a few keys. "Original" switches all of it back. The camera height "High" lets a wide screen show as much from top to bottom as one of 4:3, "Highest" is half as high again, but in a room by the rules "Optimized" nobody goes higher than its host allows.
+What a player of today may miss in the original: a wider view, more pictures a second, a few keys. "Original" switches all of it back. "Highest" for the frame rate is as many as the screen has, and says how many. The camera height "High" lets a wide screen show as much from top to bottom as one of 4:3, "Highest" is half as high again, but in a room by the rules "Optimized" nobody goes higher than its host allows.
 "Engine" says which of the two plays, for whoever wants to compare them: [two-engines.md](two-engines.md).
 While you play, the settings are in the corner as long as the game's Escape menu is open.
 

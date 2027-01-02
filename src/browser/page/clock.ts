@@ -22,7 +22,7 @@ export function watchScreen(): (time: number) => number {
   return time => {
     const gap = time - before
     before = time
-    if (!(gap > 1 && gap < 250)) return step // The first one, or nobody saw the page.
+    if (!(gap > 1 && gap < 2000)) return step // The first one, or nobody saw the page.
     slow = gap > 1.25 * step ? slow + 1 : 0
     if (slow === GONE) last.splice(0, last.length - GONE)
     if (last.push(gap) > LOOKED_AT) last.shift()
