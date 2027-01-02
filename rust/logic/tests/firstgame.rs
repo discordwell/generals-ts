@@ -400,3 +400,34 @@ End
     let makes = f.w.now_nobody(|w| [smithy, soldier].map(|it| economy::canProduceUpgrade(w, it, sharper)));
     assert_eq!(makes, [true, false])
 }
+
+/// A worker who walks out of his door has nothing in his hands yet with which he clears mines, so he cannot be sent to fire at the ground. A dozer can.
+#[test]
+fn a_new_worker_cannot_fire_at_the_ground() {
+    let who = |name: &str, kind: &str, module: &str| {
+        format!(
+            "Object {name}\n KindOf = {kind} DOZER SELECTABLE\n Geometry = CYLINDER\n GeometryMajorRadius = 5\n GeometryHeight = 10\n WeaponSet\n Conditions = None\n End\n \
+             WeaponSet\n Conditions = MINE_CLEARING_DETAIL\n Weapon = PRIMARY Rake\n End\n Body = ActiveBody Tag_1\n MaxHealth = 100\n InitialHealth = 100\n End\n \
+             Behavior = PhysicsBehavior Tag_2\n Mass = 50\n End\n Behavior = {module} Tag_3\n End\n Locomotor = SET_NORMAL Legs\nEnd\n"
+        )
+    };
+    let things = [
+        "Locomotor Legs\n Surfaces = GROUND\n Speed = 30\n TurnRate = 360\n Acceleration = 300\n Braking = 300\n Appearance = TREADS\n StickToGround = Yes\nEnd\n".to_string(),
+        "Weapon Rake\n PrimaryDamage = 1\n AttackRange = 10\n AcceptableAimDelta = 180\n DelayBetweenShots = 500\nEnd\n".to_string(),
+        who("Worker", "INFANTRY", "WorkerAIUpdate"),
+        who("Dozer", "VEHICLE", "DozerAIUpdate"),
+    ];
+    RTS::setGenerals(true);
+    for game in field::GAMES {
+        for (name, goes) in [(&b"Worker"[..], false), (b"Dozer", true)] {
+            let mut f = field::field(game, &things.concat());
+            let it = f.put(name, 1, 600.0, 600.0);
+            f.w.now(it, |w| AIGroup_groupMoveToPosition(w, &[it], &Coord3D { x: 900.0, y: 600.0, z: 0.0 }, false, CommandSourceType::CMD_FROM_AI));
+            f.until(5, "it is on its way", |w| w[it].getPosition().x > 620.0);
+            let begins = *f.w[it].getPosition();
+            f.w.now(it, |w| AIGroup_groupAttackPosition(w, &[it], Some(Coord3D { x: 600.0, y: 900.0, z: 0.0 }), NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_PLAYER));
+            (0..90).for_each(|_| logic::update(&mut f.w));
+            assert_eq!((*f.w[it].getPosition() - begins).length() > 20.0, goes, "{game:?}: {}", String::from_utf8_lossy(name))
+        }
+    }
+}

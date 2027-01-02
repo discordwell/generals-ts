@@ -124,6 +124,7 @@ impl Dozer for WorkerAIUpdate {
     }
     const STANDS_FAST: bool = false;
     const STEPS_AWAY: bool = false;
+    const ALWAYS_CLEARS_MINES: bool = false;
     const COMPUTERS_LOOK_FARTHER: bool = false;
     const COMPUTERS_NEED_ROOM: bool = true;
     fn stopMoving(w: &mut W, this: Mine<Self>) {

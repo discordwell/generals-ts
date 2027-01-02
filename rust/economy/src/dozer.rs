@@ -215,6 +215,8 @@ pub trait Dozer: world::Shared + Is<AIUpdateInterface> + Is<UpdateModule> + Is<B
     const STANDS_FAST: bool = true;
     /// When a building is finished he goes some steps away from it.
     const STEPS_AWAY: bool = true;
+    /// In each frame without a task he has what clears mines. Others take it up where a task ends, and in the first game whoever is made begins without it.
+    const ALWAYS_CLEARS_MINES: bool = true;
     /// Those of a computer player go and look for something to do farther away.
     const COMPUTERS_LOOK_FARTHER: bool = true;
     /// Also a computer's builds only where there is room. Else the computer itself has looked, or cheats.
@@ -690,7 +692,9 @@ pub fn updateWork<T: Dozer>(w: &mut W, this: Mine<T>) {
     let me = w.me().idx();
     let currentTask = w[this].work().m_currentTask;
     if currentTask == DozerTask::DOZER_TASK_INVALID {
-        clearMinesPerhaps(w, true)
+        if T::ALWAYS_CLEARS_MINES {
+            clearMinesPerhaps(w, true)
+        }
     } else if currentTask == DozerTask::DOZER_TASK_REPAIR {
         let target = w.findObjectByID(w[this].work().getTaskTarget(currentTask));
         let source = w[this.up::<AIUpdateInterface>()].m_lastCommandSource;
