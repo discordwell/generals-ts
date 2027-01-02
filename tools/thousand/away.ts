@@ -17,17 +17,24 @@ import { createInterface } from 'node:readline'
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import type { PlayerOptions } from '../../judge/netplayer.ts'
+import { constants, createDeflateRaw, createInflateRaw } from 'node:zlib'
+import type { PlayerOptions, Saying } from '../../judge/netplayer.ts'
 import { buildIn } from '../rust/node-logic.ts'
 import { haveEngine } from './engine.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 /** As it stands behind --player in tools/netrobot.ts */
 export interface Seat { place: string; options: PlayerOptions; isOld?: boolean }
-type Hello = { key: string } & ({ kind: 'ask' } | { kind: 'seat'; seat: Seat; words: string[] } | { kind: 'line'; of: string; id: number })
+type Hello = { key: string } & ({ kind: 'ask' } | { kind: 'echo' } | { kind: 'seat'; seat: Seat; words: string[] } | { kind: 'line'; of: string; id: number })
 
 /** What a player at another machine says last when that one is gone. It is nobody's fault but the worker's. */
 export const GONE = 'the line to the other worker is gone'
+/** What happened to a player when nothing came through the tunnel, with which no room has to do: all that the two machines say to each other waits there in one row. */
+export const TUNNEL = 'tunnel'
+/** Milliseconds: after so many it has stood, and so many lie between two questions. */
+const STOOD = 2000, ASKS = 250
+/** What a player says, half a megabit a second where his page calls for each frame, goes home packed: a line upwards from a home has hardly more, and his own line is in the same tunnel. */
+const PACKED = { flush: constants.Z_SYNC_FLUSH }
 const isKey = (given: unknown, key: string): boolean => typeof given === 'string' && given.length === key.length && timingSafeEqual(Buffer.from(given), Buffer.from(key))
 export function keyHere(): string {
   const { AWAY_KEY: key = '' } = process.env
@@ -65,7 +72,8 @@ export function serve(port: number, folder: string, key: string, isReady = (port
     firstLine(socket, text => {
       let hello: Hello
       try { hello = JSON.parse(text) as Hello } catch { return void socket.destroy() }
-      if (!isKey(hello.key, key) || (isOver && hello.kind !== 'line')) return void socket.destroy()
+      if (!isKey(hello.key, key) || (isOver && hello.kind !== 'line' && hello.kind !== 'echo')) return void socket.destroy()
+      if (hello.kind === 'echo') return void socket.pipe(socket)
       if (hello.kind === 'ask') return void socket.end(`${processorHere()}\t${engineHere()}\n`)
       if (hello.kind === 'line') {
         const name = `${hello.of} ${hello.id}`, take = waiting.get(name)
@@ -77,7 +85,9 @@ export function serve(port: number, folder: string, key: string, isReady = (port
   }).listen(port, '127.0.0.1', () => isReady((server.address() as AddressInfo).port))
 
   async function sit(socket: Socket, { seat, words }: Extract<Hello, { kind: 'seat' }>, of: string): Promise<void> {
-    const say = (what: object): void => void (socket.writable && socket.write(`${JSON.stringify(what)}\n`)), open = new Set<Socket>()
+    const home = createDeflateRaw(PACKED), open = new Set<Socket>()
+    const tell = (line: string): void => void (socket.writable && home.write(`${line}\n`)), say = (what: object): void => tell(JSON.stringify(what))
+    home.pipe(socket)
     let id = 0, child: ChildProcess | null = null
     // To the player this is the relay.
     const relay = createServer(line => {
@@ -96,11 +106,11 @@ export function serve(port: number, folder: string, key: string, isReady = (port
     })
     const options = { ...seat.options, address: `ws://127.0.0.1:${(relay.address() as AddressInfo).port}/line` }
     child = spawn(process.execPath, [...words, join(root, 'tools/netrobot.ts'), folder, '--player', JSON.stringify({ ...seat, options })], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
-    createInterface(child.stdout!).on('line', line => void (!line.startsWith('{"pid"') && socket.writable && socket.write(`${line}\n`)))
+    createInterface(child.stdout!).on('line', line => void (!line.startsWith('{"pid"') && tell(line)))
     child.stderr!.on('data', (piece: Buffer) => say({ error: String(piece).slice(0, 4000) }))
     child.on('exit', code => {
       say({ exit: code })
-      socket.end()
+      home.end()
     })
     socket.resume()
   }
@@ -141,18 +151,34 @@ export async function sitAway(port: number, seat: Seat, words: string[], lead: s
   process.on('exit', () => rmSync(place, { force: true }))
   const control = connect(port, '127.0.0.1')
   control.write(`${JSON.stringify({ key, kind: 'seat', seat, words } satisfies Hello)}\n`)
-  createInterface(control).on('line', text => {
-    const said = JSON.parse(text) as { open?: number; of?: string; error?: string; exit?: number | null }
-    if (said.error !== undefined) console.error(said.error)
-    else if ('exit' in said) process.exit(said.exit ?? 1)
-    else if (said.open === undefined) console.log(text)
+  const said = control.pipe(createInflateRaw(PACKED))
+  createInterface(said).on('line', text => {
+    const saying = JSON.parse(text) as { open?: number; of?: string; error?: string; exit?: number | null }
+    if (saying.error !== undefined) console.error(saying.error)
+    else if ('exit' in saying) process.exit(saying.exit ?? 1)
+    else if (saying.open === undefined) console.log(text)
     else {
       const line = connect(port, '127.0.0.1')
-      line.write(`${JSON.stringify({ key, kind: 'line', of: said.of!, id: said.open } satisfies Hello)}\n`)
+      line.write(`${JSON.stringify({ key, kind: 'line', of: saying.of!, id: saying.open } satisfies Hello)}\n`)
       joined(line, connect(place))
     }
   })
-  return new Promise(() => void control.on('error', () => {}).on('close', () => {
+  const echo = connect(port, '127.0.0.1')
+  echo.write(`${JSON.stringify({ key, kind: 'echo' } satisfies Hello)}\n`)
+  let askedAt: number | null = null
+  setInterval(() => {
+    if (askedAt !== null) return
+    askedAt = performance.now()
+    echo.write('.')
+  }, ASKS)
+  echo.on('error', () => {}).on('data', () => {
+    const ms = Math.round(performance.now() - askedAt!)
+    askedAt = null
+    if (ms > STOOD) console.log(JSON.stringify({ kind: 'tunnel stood', ms } satisfies Saying))
+  })
+  control.on('error', () => {}).on('close', () => said.end())
+  // What has come is unpacked first: his last word may be in it.
+  return new Promise(() => void said.on('error', () => {}).on('close', () => {
     console.error(GONE)
     process.exit(1)
   }))

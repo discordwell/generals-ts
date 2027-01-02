@@ -18,7 +18,7 @@ import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSy
 import { availableParallelism, loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { askPeer, keyHere, processorHere, serve } from './thousand/away.ts'
+import { askPeer, keyHere, processorHere, serve, TUNNEL } from './thousand/away.ts'
 import { haveEngine } from './thousand/engine.ts'
 import { type Played, playMatch, useProgram } from './thousand/play.ts'
 import { awayMatchOf, describe, type Match, matchOf, megabytesFor } from './thousand/mixture.ts'
@@ -57,8 +57,8 @@ if (!trimOthers()) console.warn('Without a compiler for C here each player needs
 /** Plays it, judges it, and keeps what there is of it when it was bad. */
 async function play(match: Match, planted: readonly string[] = []): Promise<Line> {
   const peer = values.peer && match.away !== null ? await askPeer(Number(values.peer), keyHere()) : null
-  const log = join(out, `${match.number}.log`), { facts, kept, seconds, memory }: Played = await playMatch(folder, match, log, peer ? [...planted, '--away', `${match.away}:${values.peer}`] : planted), { faults, spoilt } = judge(match, facts)
-  const line: Line = { night: match.night, number: match.number, way: match.way, what: describe(match), faults, spoilt, seconds: Math.round(seconds), memory, load: facts.load, processors: [processorHere(), ...(peer ? [peer] : [])], at: new Date().toISOString() }
+  const log = join(out, `${match.number}.log`), { facts, kept, seconds, memory }: Played = await playMatch(folder, match, log, peer ? [...planted, '--away', `${match.away}:${values.peer}`] : planted), { faults, spoilt } = judge(match, facts), stood = facts.happened.filter(({ what }) => what === TUNNEL)
+  const line: Line = { night: match.night, number: match.number, way: match.way, what: [describe(match), ...stood.map(({ frame, seconds }) => `THE TUNNEL STOOD for ${seconds.toFixed(1)} s from second ${Math.round(frame / 30)} on`)].join('; '), faults, spoilt, seconds: Math.round(seconds), memory, load: facts.load, processors: [processorHere(), ...(peer ? [peer] : [])], at: new Date().toISOString() }
   const place = join(out, 'bad', `${match.night}-${match.number}`)
   rmSync(place, { recursive: true, force: true })
   if (faults.length > 0) {
@@ -90,18 +90,27 @@ const GROWS = 90_000, SPARE = 1500
 const AROUND = 120
 /** So long the first one that waits lets smaller ones go before it, in milliseconds. Else those of eight would be left over, and the night would be one of small rooms. */
 const PATIENCE = 60_000
+/** Without --until somebody waits for the end: when for so long nothing runs and nothing has room, those that are left are not played. */
+const STARVED = 5 * 60_000
+/** Whoever serves others as well has their players here in the place of his own. */
+const needs = (match: Match): number => megabytesFor(match, values.peer !== undefined && values.serve === undefined)
 async function playAll(numbers: readonly number[]): Promise<Line[]> {
   const waiting = numbers.map(number => (values['all-away'] ? awayMatchOf : matchOf)(values.night, number)), running = new Map<Match, number>(), lines: Line[] = [], most = Number(values.side) || Infinity, limit = 1000 * Number(values.memory)
   const end = values.until ? endsAt(values.until) : Infinity
-  let firstSince = Date.now()
+  let firstSince = Date.now(), busyAt = firstSince
   for (;;) {
     const now = Date.now()
     for (let i = waiting.length - 1; i >= 0; i--) if (now + 1000 * (waiting[i]!.endsAt + AROUND) > end) waiting.splice(i, 1)
     if (waiting.length === 0 && running.size === 0) return lines
-    const growing = [...running].reduce((sum, [match, since]) => sum + megabytesFor(match) * Math.max(0, 1 - (now - since) / GROWS), 0), own = [...running.keys()].reduce((sum, match) => sum + megabytesFor(match), 0)
-    const fits = (match: Match): boolean => megabytesFor(match) < freeMemory() - growing - SPARE && (running.size === 0 || own + megabytesFor(match) < limit)
+    if (running.size > 0) busyAt = now
+    if (end === Infinity && now - busyAt > STARVED) {
+      for (const match of waiting.splice(0)) console.log(`${match.night}/${match.number}\tNOT PLAYED: it needs ${needs(match) + SPARE} MB here, and ${Math.round(freeMemory())} are free\t${describe(match)}`)
+      continue
+    }
+    const growing = [...running].reduce((sum, [match, since]) => sum + needs(match) * Math.max(0, 1 - (now - since) / GROWS), 0), own = [...running.keys()].reduce((sum, match) => sum + needs(match), 0)
+    const fits = (match: Match): boolean => needs(match) < freeMemory() - growing - SPARE && (running.size === 0 || own + needs(match) < limit)
     // Only when it would have room as soon as ours are over: what others need on this machine nobody can wait for.
-    const isHeld = now - firstSince > PATIENCE && waiting[0] !== undefined && megabytesFor(waiting[0]) < freeMemory() + own - SPARE
+    const isHeld = now - firstSince > PATIENCE && waiting[0] !== undefined && needs(waiting[0]) < freeMemory() + own - SPARE
     const isCalm = running.size === 0 || (running.size < most && loadavg()[0]! < availableParallelism() * 1.25), next = isCalm ? (isHeld ? waiting.slice(0, 1) : waiting).findIndex(fits) : -1
     if (next >= 0) {
       const [match] = waiting.splice(next, 1) as [Match]

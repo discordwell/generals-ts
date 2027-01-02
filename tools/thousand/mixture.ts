@@ -121,7 +121,8 @@ function proRules(dice: Dice): string {
 
 /** So many of a hundred megabytes, as measured with trim.ts: what has to be free on a machine before it begins another one. */
 const MEMORY: Record<Place, number> = { node: 8, chromium: 17, firefox: 20, webkit: 20, page: 24, 'page-firefox': 26, 'page-webkit': 26 }
-export const megabytesFor = ({ players, troubles }: Match): number => 100 * (4 + players.reduce((sum, { place }) => sum + MEMORY[place], 0) + (troubles.watch ? MEMORY.node : 0))
+/** `isAway`: who sits at another machine needs nothing here. */
+export const megabytesFor = ({ players, troubles, away }: Match, isAway = false): number => 100 * (4 + players.reduce((sum, { place }, i) => sum + (isAway && i === away ? 0 : MEMORY[place]), 0) + (troubles.watch ? MEMORY.node : 0))
 
 /** In a few words, for a table. */
 export function describe({ way, players, computers, isOptimized, isTypeScript, teams, pro, set, troubles, endsAt }: Match): string {

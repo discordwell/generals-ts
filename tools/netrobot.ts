@@ -99,7 +99,7 @@ import { Rooms } from './relay/rooms.ts'
 import { Disk } from './relay/shelf.ts'
 import { THEN, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { withOurMaps } from '../judge/ourmaps.ts'
-import { sitAway } from './thousand/away.ts'
+import { sitAway, TUNNEL } from './thousand/away.ts'
 import type { Apart } from './thousand/verdict.ts'
 import { type BrowserName, WorkerPages } from './workerpage.ts'
 
@@ -583,7 +583,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
   const network = new Network(`nr${process.pid % 10000}`, lines.map(lineOf))
   /** With our own maps in it, where one is played by its name or so many play. A page has them by itself, and browsers leave out what is a link. */
   const games = isMany || /\D/.test(map) ? withOurMaps(folder) : folder
-  const children: ChildProcess[] = [], words = new Map<number | 'relay', string>(), partings: NonNullable<Result['partings']> = [], lastWords: string[] = [], tookStates = new Set<number>(), settings = new Map<number, string>(), orders = new Map<number, Map<number, Taken>>(), sums = new Map<number, [frame: number, sum: number][]>(), progress = new Map<number, number[]>(), engines = new Map<number, string>(), statesTaken: NonNullable<Result['tookStates']> = [], heardDiffers: NonNullable<Result['heardDiffers']> = [], closedLines: NonNullable<Result['closedLines']> = [], machineSaid: string[] = [], anew: NonNullable<Result['anew']> = [], sent: NonNullable<Result['sent']> = [], scores = new Map<number, string>()
+  const children: ChildProcess[] = [], words = new Map<number | 'relay', string>(), partings: NonNullable<Result['partings']> = [], lastWords: string[] = [], tookStates = new Set<number>(), settings = new Map<number, string>(), orders = new Map<number, Map<number, Taken>>(), sums = new Map<number, [frame: number, sum: number][]>(), progress = new Map<number, number[]>(), engines = new Map<number, string>(), statesTaken: NonNullable<Result['tookStates']> = [], heardDiffers: NonNullable<Result['heardDiffers']> = [], closedLines: NonNullable<Result['closedLines']> = [], machineSaid: string[] = [], anew: NonNullable<Result['anew']> = [], sent: NonNullable<Result['sent']> = [], scores = new Map<number, string>(), happened: NonNullable<Result['happened']> = []
   const enter = (who: number | 'relay', call: string[]): ChildProcess => {
     const [command, ...rest] = [...network.words(who), ...call]
     return hear(who, spawn(command!, rest, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }))
@@ -720,6 +720,10 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         else if (saying.kind === 'anew') anew.push({ who, frame: saying.frame, why: saying.why })
         else if (saying.kind === 'sent') sent.push({ who, given: saying.given, counted: saying.counted })
         else if (saying.kind === 'score') scores.set(who, saying.score)
+        else if (saying.kind === 'tunnel stood') {
+          happened.push({ what: TUNNEL, who, frame: Math.max(0, Math.round(Math.max(...told.map(({ frame }) => frame)) - saying.ms * 30 / 1000)), seconds: saying.ms / 1000 })
+          console.log(`${name}: the tunnel to the machine of ${who} let nothing through for ${saying.ms} ms`)
+        }
         else if (saying.kind === 'closed') closedLines.push({ who, reason: saying.reason, frame: told[who]!.frame }), console.error(`${name}: the relay has closed the line of ${who}: ${saying.reason}`)
         look()
       })
@@ -738,7 +742,6 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const events: Promise<void>[] = []
     /** At its time, as long as the game is played. */
     const plan = (second: number, then: () => Promise<void> | void): void => void events.push(at(second).then(() => (isOver ? undefined : then())))
-    const happened: NonNullable<Result['happened']> = []
     for (const what of ['cut', 'sleep', 'reload', 'crash', 'tired', 'pause', 'close', 'leave'] as const) for (const { player, at, length } of eventsOf(scene[what])) plan(at, () => void happened.push({ what, who: player, frame: Math.max(...told.map(({ frame }) => frame)), seconds: length }))
     const kill = (who: number): void => {
       programs.delete(who)
