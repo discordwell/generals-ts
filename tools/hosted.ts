@@ -11,6 +11,7 @@
  * --again 60           after so many seconds the first of those loads his page again, twice
  * --program FILE       the host, built before. Without it this builds it
  * --card               draws with the graphics card of this machine, and says how many pictures there are and what each takes
+ * --screen 120         each page believes that its screen has so many pictures a second and shows as many as it can, and says at the end how evenly what moves went from one to the next (tools/evenly.ts).
  * --pictures 60        draws, and keeps a picture of each page every so many seconds in --out .audit/hosted. Without it nothing is drawn, which takes a tenth of the time where there is no graphics card
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
@@ -20,6 +21,7 @@ import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { withOurMaps } from '../judge/ourmaps.ts'
 import { BEST } from '../src/browser/page/settings.ts'
+import { howEvenly, picturesSeen, watchPictures } from './evenly/pictures.ts'
 import { makeEyes } from './eyes.ts'
 import { Network } from './netns.ts'
 import { describeProfile, type Game, matchOf, openGame } from './play.ts'
@@ -28,7 +30,7 @@ import { Robot } from './robot.ts'
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, level: { type: 'string', default: 'M' }, map: { type: 'string', default: 'Tournament Desert' }, side: { type: 'string', default: '-1' }, seed: { type: 'string', default: '3' }, minutes: { type: 'string', default: '5' },
   lines: { type: 'string', default: '' }, idle: { type: 'string', default: '0' }, still: { type: 'string', default: '0' }, again: { type: 'string', default: '0' }, lose: { type: 'string', default: '0' }, tell: { type: 'string', default: '0' }, program: { type: 'string' }, card: { type: 'boolean', default: false }, pictures: { type: 'string', default: '0' }, threads: { type: 'string', default: '3' }, cash: { type: 'string', default: '10000' },
-  size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: '.audit/hosted' },
+  size: { type: 'string', default: '1024x768' }, screen: { type: 'string' }, out: { type: 'string', default: '.audit/hosted' },
 } })
 if (Number(values.again) > 0 && Number(values.lose) > 0) throw new Error('--again or --lose: a page that was loaded again is no longer the one that is asked')
 if (!given) throw new Error('usage: node tools/hosted.ts <folder of Zero Hour> [--people 2] [--computers 0] [--lines 150/2,40/0], see the head of this file')
@@ -116,7 +118,7 @@ async function until(evaluate: (code: string) => Promise<unknown>, code: string)
 async function come(i: number): Promise<Person> {
   const began = performance.now(), isStill = i < Number(values.still), said = new Map<string, number>()
   const game = await openGame(folder, {
-    width, height, match: matchOf(`${addressOf(i)},${tickets[i]}`), words: ['-nologo'], settings: { ...BEST, graphics: 'original' }, isForMany: people + idle + Number(values.computers) > 8, isCardIdle: everySeconds === 0 && !values.card, hasCard: values.card, pictures: 60,
+    width, height, match: matchOf(`${addressOf(i)},${tickets[i]}`), words: ['-nologo'], settings: { ...BEST, graphics: 'original', ...(values.screen && { pictures: 240 }) }, hertz: values.screen ? Number(values.screen) : undefined, isForMany: people + idle + Number(values.computers) > 8, isCardIdle: everySeconds === 0 && !values.card, hasCard: values.card, pictures: 60,
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)
@@ -126,6 +128,7 @@ async function come(i: number): Promise<Person> {
   await until(code => game.evaluate(code), isThere)
   console.log(`${i + 1}: in the match ${((performance.now() - began) / 1000).toFixed(1)} s after the browser was started, which knew nothing yet`)
   await game.ask(watch)
+  if (values.screen) await watchPictures(game.screen()!)
   const wait = async (): Promise<string> => {
     await sleep(minutes * 60_000)
     return 'looked on'
@@ -199,6 +202,7 @@ try {
       continue
     }
     console.log(`  ${await game.ask(tell).catch(error => String(error))}`)
+    if (values.screen) console.log(`  ${howEvenly((await picturesSeen(game.screen()!)).slice(600), Number(values.screen), false).text}`)
     const memory = await game.memory().catch(() => null), traffic = network?.traffic(number - 1)
     if (memory) console.log(`  megabytes: ${memory.objects + memory.buffers} in the engine's worker (${memory.objects} of objects), ${memory.page} in the page`)
     if (values.card) console.log(`  ${await game.times().catch(String)}`)
