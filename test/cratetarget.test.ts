@@ -31,3 +31,24 @@ test('whoever drew before finds all states of the card as he left them when the 
   assert.deepEqual(values, before)
   assert.ok(objects.includes('of the crate'), 'who ends the crate knows of what it drew into')
 })
+
+test('behind a card that was lost the crate asks the new one for its extensions: without them nothing is written into the second picture, and with Graphics: Upscaled nobody has a shadow', () => {
+  const masked: string[] = [], COMPLETION_STATUS_KHR = 1
+  let card = 'first'
+  const gl = {
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, createProgram: () => ({}), createShader: () => ({}), shaderSource() {}, compileShader() {}, attachShader() {}, linkProgram() {}, getProgramParameter: () => true,
+    getExtension(name: string) {
+      const own = card
+      return name === 'OES_draw_buffers_indexed' ? { colorMaskiOES: () => void masked.push(own) } : name === 'KHR_parallel_shader_compile' ? { get COMPLETION_STATUS_KHR() { assert.equal(own, card); return COMPLETION_STATUS_KHR } } : null
+    },
+  }
+  const calls = glImports(gl as unknown as WebGL2RenderingContext, () => new WebAssembly.Memory({ initial: 1 }))
+  for (card of ['first', 'second']) {
+    calls.begin_anew!()
+    assert.equal(calls.has_color_masks!(), 1)
+    calls.mask_second!(8)
+    calls.make_program!(0, 0, 0, 0)
+    assert.equal(calls.programs_to_come!(), 0)
+  }
+  assert.deepEqual(masked, ['first', 'second'])
+})

@@ -449,7 +449,7 @@ export class Device implements IDirect3DDevice8 {
     this.coming.clear()
     this.samplers.clear()
     this.layouts.clear()
-    this.program = this.layout = this.boundArray = this.gamma = null
+    this.program = this.layout = this.boundArray = this.gamma = this.parallel = null
     this.bound.fill(null)
     this.boundSamplers.fill(null)
     this.unit = 0

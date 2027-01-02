@@ -51,6 +51,9 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
       uniforms.length = 0
       building.clear()
       program = layers = null
+      // Behind a card that was lost the extensions of the last one do nothing any more.
+      masks = null
+      parallel = undefined
       putBack = () => {}
     },
     clear: mask => gl.clear(mask!),
