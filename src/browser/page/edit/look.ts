@@ -12,7 +12,7 @@ const STYLE = `
 .edit .top { grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; padding: .45rem .8rem; border-bottom: 1px solid #3b3a31 }
 .edit .top b { font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .edit .top small { color: var(--dim); margin-right: auto; white-space: nowrap }
-.edit .left { grid-area: 2 / 1; display: flex; flex-direction: column; gap: .6rem; padding: .7rem; border-right: 1px solid #3b3a31 }
+.edit .left { grid-area: 2 / 1; display: flex; flex-direction: column; overflow: hidden auto; gap: .6rem; padding: .7rem; border-right: 1px solid #3b3a31 }
 .edit .right { grid-area: 2 / 3; overflow: auto; padding: .8rem; border-left: 1px solid #3b3a31 }
 .edit .right:empty { display: none }
 .edit .map { grid-area: 2 / 2; background: none; touch-action: none; outline: none; cursor: default }
@@ -24,12 +24,12 @@ const STYLE = `
 .edit .tools { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem }
 .edit .tools button { padding: .4rem .3rem }
 .edit [aria-pressed=true] { background: var(--mark); border-color: var(--mark); color: #1a1508 }
-.edit .kinds { flex: 1; min-height: 0; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 0 .5rem; border-top: 1px solid #3b3a31 }
+.edit .kinds { flex: 1 0 10rem; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 0 .5rem; border-top: 1px solid #3b3a31 }
 .edit .strokes { display: grid; gap: .35rem }
 .edit dialog.newmap { width: 24rem; font-size: 1rem }
 .edit .tools.head { padding-bottom: .6rem; border-bottom: 1px solid #3b3a31 }
 .edit input[type=range] { padding: 0; accent-color: var(--mark) }
-.edit .swatches { flex: 1; min-height: 0; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 .7rem .7rem; border-top: 1px solid #3b3a31 }
+.edit .swatches { flex: 1 0 10rem; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 .7rem .7rem; border-top: 1px solid #3b3a31 }
 .edit .swatches h3 { margin: .5rem 0 .2rem; color: var(--dim); font-size: .75rem; font-weight: 600 }
 .edit .swatches div { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.3rem, 1fr)); gap: .2rem }
 .edit .swatches button { position: relative; aspect-ratio: 1; padding: 0; border: 2px solid transparent; border-radius: .2rem; background: #2b2a22; overflow: hidden }
