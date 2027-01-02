@@ -20,6 +20,7 @@ import { sureButton } from './sure.ts'
 import { hold, isHeld } from './held.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 import { sayPass } from './pass.ts'
+import { Unanswered } from './unanswered.ts'
 import { wordForOthers } from './which.ts'
 
 /** Whether whoever hands out this page has a relay beside it. */
@@ -290,6 +291,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
   const goesOn = Object.assign(document.createElement('small'), { textContent: 'The match goes on meanwhile.' })
   element.append(goesOn)
   let usual = usualWaiting(0)
+  const unanswered = new Unanswered(isSameWaiting)
   const show = (wait: Waiting): void => {
     sets.value = isSameWaiting(wait, usual) ? 'usual' : 'own'
     each.value = String(wait.each)
@@ -298,6 +300,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
   }
   // It is shown at once: the next choice may come before the relay has answered.
   const choose = (wait: Waiting): void => {
+    unanswered.choose(wait, performance.now())
     show(wait)
     change(sets.value === 'usual' ? null : wait)
   }
@@ -309,7 +312,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
       usual = usualWaiting(players, isHosted)
       goesOn.hidden = !isHosted || players <= USUAL_SLOTS
       sets.title = sets.ariaLabel = WAITS[goesOn.hidden ? 0 : 1]
-      show(wait)
+      show(unanswered.shown(wait, performance.now()))
       for (const select of [sets, each, inAll, then]) select.disabled = !isHost
     },
   }
