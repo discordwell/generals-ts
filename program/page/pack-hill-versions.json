@@ -1,0 +1,29 @@
+{
+  "name": "Snow Hill",
+  "author": "examples",
+  "says": "One hill, one snowman each, no buildings. Push.",
+  "for": "Zero Hour",
+  "colors": {
+    "mark": "#7fd1ff",
+    "ink": "#f4f9ff",
+    "back": "#16263a"
+  },
+  "logo": {
+    "file": "logo.png",
+    "size": 32007,
+    "sum": "4354e873e92fe051a9fe3509df23dfd4ea50b196fd33344227375e16eac5edd2"
+  },
+  "title": {
+    "file": "title.jpg",
+    "size": 79432,
+    "sum": "a283383477df1fd5828ef00ab69da0ce1d402a23fee59f96212a04c2ecf1c5bf"
+  },
+  "versions": [
+    {
+      "version": "1",
+      "file": "snow-hill-1.zip",
+      "size": 644895,
+      "sum": "7071993db3d3960a6ec1aa31c7e5c6aea061f7e53eeaaa16f5f3f848ea93f728"
+    }
+  ]
+}

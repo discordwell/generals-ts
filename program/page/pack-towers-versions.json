@@ -1,0 +1,29 @@
+{
+  "name": "The Last Pass",
+  "author": "examples",
+  "says": "Twenty waves of vegetables, one road, twenty lives. Alone or together.",
+  "for": "Zero Hour",
+  "colors": {
+    "mark": "#ff8a3c",
+    "ink": "#fbf6e6",
+    "back": "#1d2a14"
+  },
+  "logo": {
+    "file": "logo.png",
+    "size": 27177,
+    "sum": "92180c6a6efc2ef21a58690c467f66636990f8abfc1e81bcc63f2e0699f9b0ea"
+  },
+  "title": {
+    "file": "title.jpg",
+    "size": 150203,
+    "sum": "ed7d5e532ad9b2a29c96df0132af2a18855fe5d20fdb4d9cfaab7c828eca162f"
+  },
+  "versions": [
+    {
+      "version": "1",
+      "file": "the-last-pass-1.zip",
+      "size": 1332270,
+      "sum": "d860556040d75aae3d55cece177ff75abb4fa30823057b3fc1ea25b03ef65ac5"
+    }
+  ]
+}

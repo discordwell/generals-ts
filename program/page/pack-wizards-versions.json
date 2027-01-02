@@ -1,0 +1,29 @@
+{
+  "name": "Wizard Wars",
+  "author": "examples",
+  "says": "Your wizards make gold. At night the dead want it back.",
+  "for": "Zero Hour",
+  "colors": {
+    "mark": "#e8c04a",
+    "ink": "#eef0ff",
+    "back": "#14152c"
+  },
+  "logo": {
+    "file": "logo.png",
+    "size": 42750,
+    "sum": "91c2b078df5fc2da01535e51237ec1e4bf047af243c9f3e4bc12f92ee82a716b"
+  },
+  "title": {
+    "file": "title.jpg",
+    "size": 109795,
+    "sum": "ea33325a1bb342acf1bdaa7a71df863975bc587936f86541e840d7ef10e68905"
+  },
+  "versions": [
+    {
+      "version": "1",
+      "file": "wizard-wars-1.zip",
+      "size": 1832111,
+      "sum": "1363decce911a6b7ada4da1342f3b59f56b695b905403f9dc5c332edf2ace32a"
+    }
+  ]
+}
