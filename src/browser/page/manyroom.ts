@@ -105,7 +105,8 @@ class Line {
 }
 
 /** `canvas` has the game's picture, and what is chosen here gives the keys back to it. */
-export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: AbortSignal): void {
+/** `corner`: the bar above, which has a line more for each thing that the room has to say. */
+export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, corner: HTMLElement, signal: AbortSignal): void {
   const style = make('style', '', STYLE), all = make('section', 'many'), header = make('header'), list = make('ol')
   const send = (wish: Wish): void => {
     link.send('many room', wish)
@@ -172,7 +173,9 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
     if (!seats || !box) return
     const { clientWidth, clientHeight, width, height } = canvas, scale = Math.min(clientWidth / width, clientHeight / height)
     const wide = width * scale, high = height * scale, left = (clientWidth - wide) / 2, top = (clientHeight - high) / 2
-    Object.assign(all.style, { left: `${left + box.left * wide}px`, top: `${top + box.top * high}px`, width: `${(box.right - box.left) * wide}px`, height: `${(box.bottom - box.top) * high}px` })
+    // The bar never lies over the first row, in which the host has his own place, and the button that begins. On a small screen that costs the list a little of its height.
+    const end = top + box.bottom * high, from = Math.min(Math.max(top + box.top * high, corner.offsetTop + corner.offsetHeight), top + (box.top + (box.bottom - box.top) / 3) * high)
+    Object.assign(all.style, { left: `${left + box.left * wide}px`, top: `${from}px`, width: `${(box.right - box.left) * wide}px`, height: `${end - from}px` })
     const { columns, size } = columnsFor(seats.rows.length, list.clientWidth, list.clientHeight)
     list.style.gridTemplateRows = `repeat(${Math.ceil(seats.rows.length / columns)}, minmax(0, 1fr))`
     list.style.fontSize = `min(1.15rem, ${size}px)`
@@ -248,6 +251,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   })
   const resized = new ResizeObserver(lay)
   resized.observe(canvas)
+  resized.observe(corner)
   signal.addEventListener('abort', () => {
     clearInterval(tick)
     resized.disconnect()

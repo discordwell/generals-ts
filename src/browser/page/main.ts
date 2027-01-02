@@ -425,7 +425,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   corner.className = 'beside'
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
   canvas.after(corner)
-  watchManyRoom(link, canvas, ended.signal)
+  watchManyRoom(link, canvas, corner, ended.signal)
   watchCrewRoom(link, canvas, corner, ended.signal)
   const fold = foldAway(corner)
   const rules = watchRules(link, canvas, corner, fold), room = watchRoom(link, canvas, corner, fold, rules, start.isGenerals ?? false)

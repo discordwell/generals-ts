@@ -450,7 +450,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   name.append(shield, ANTI_MAPHACK_WORDS[0])
   const line = document.createElement('small'), standsBy = document.createElement('small')
   const runs = Object.assign(document.createElement('span'), { innerHTML: '<span></span><bdi></bdi><span></span>' })
-  hosted.append(name, runs, line, standsBy)
+  const both = document.createElement('div')
+  both.append(line, standsBy)
+  hosted.append(name, runs, both)
   shield.addEventListener('change', () => {
     link.send('anti-maphack', shield.checked)
     canvas.focus()
