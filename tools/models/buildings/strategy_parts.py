@@ -122,6 +122,25 @@ def masked(c, where, paint):
     for k, old in kept.items(): now = getattr(c, k); setattr(c, k, np.where(where[:, None] if now.ndim > 1 else where, now, old))
 
 
+# ---------------------------------------------------------------- snow and dust on what is level
+def leaning(b, tilt=.41):
+    """From what is quite level the drawing takes snow in hard patches; so normals of level faces lean a little, and then `c.lies` alone says how much lies where (docs/buildings.md, "Snow as a veil")"""
+    for p in b.pieces:
+        M = p.places[0][:3, :3]
+        for sh in p.sheets:
+            n = np.array(sh.normal, float); flat = n @ M[2] > .965
+            if flat.any(): n[flat] = unit(n[flat] + M.T @ V(.66 * tilt, .75 * tilt, 0)); sh.normal = n
+def streaky(c, seed=3, loose=2.2):
+    """As the wind leaves it, drawn out in one direction: about 1, more here and less there"""
+    q = np.c_[c.x * .1 + .05 * c.y, c.y * .9, c.x * 0 + seed]; n = .6 * cloud(q, .8, seed, 3) + .4 * cloud(q * (1, .5, 1), .22, seed + 1, 2); return np.clip(1 + loose * (n - .5), .1, 1.6)
+def veil(c, much, seed=3, where=1.):
+    """So much of it lies there in the open (.6: on a snow map about half is covered, and on a desert a film of a third), a little more in corners; the rule of the toolbox alone gives .75 on all that is level"""
+    c.lies += where * (much * streaky(c, seed) - .75)
+def drifts(c, far, open_, wide=4, most=.8):
+    """A veil in the open, up to `most` along edges and walls, `far` from which a place is"""
+    c.lies += np.clip(np.maximum(open_ * streaky(c), most * step(wide, 0, far)), 0, 1) - .75
+
+
 # ---------------------------------------------------------------- roofs and signs
 def rough(base, seed=5, much=.16):
     """Pale plates with a coarse face, no two alike in tone"""
@@ -130,7 +149,7 @@ def framed(b, x, y, z, cells, plate, rib, wide=1., high=.55, **k):
     """Plates in a frame of raised ribs, as on the roofs of America's strategy center. cells: how many along x and along y. Each plate lies in the shade of its frame."""
     (x0, x1), (y0, y1), (n, m) = x, y, cells; X, Y = np.linspace(x0 + wide / 2, x1 - wide / 2, n + 1), np.linspace(y0 + wide / 2, y1 - wide / 2, m + 1)
     def field(c):
-        i, j = (np.clip(np.floor((c.x - X[0]) / (X[1] - X[0])), 0, n - 1), np.clip(np.floor((c.y - Y[0]) / (Y[1] - Y[0])), 0, m - 1)); plate(c); e = np.minimum(np.abs(c.x[:, None] - X).min(1), np.abs(c.y[:, None] - Y).min(1)) - wide / 2; c.col = c.col * ((.9 + .2 * chance(i, j, seed=int(abs(x0 * 3 + y0)))) * (1 - .55 * step(.6, .0, e)))[:, None]; c.lies += .95 * step(.55, .63, cloud(c.P, .16, 13, 3)) - .85
+        i, j = (np.clip(np.floor((c.x - X[0]) / (X[1] - X[0])), 0, n - 1), np.clip(np.floor((c.y - Y[0]) / (Y[1] - Y[0])), 0, m - 1)); plate(c); ex, ey = np.abs(c.x[:, None] - X).min(1) - wide / 2, np.abs(c.y[:, None] - Y).min(1) - wide / 2; e = np.minimum(ex, ey); c.col = c.col * ((.9 + .2 * chance(i, j, seed=int(abs(x0 * 3 + y0)))) * (1 - .55 * step(.6, .0, e)))[:, None]; drifts(c, np.hypot(ex, ey) + 1.6 * (cloud(c.P, .5, 13, 2) - .5), .54, 2., .7)
     b.floor(box(x0 + .2, x1 - .2, y0 + .2, y1 - .2), z, field, **k); bar_ = [(-wide / 2, -.3), (wide / 2, -.3), (wide / 2 - .12, high), (-wide / 2 + .12, high)]
     for q in Y: b.bar((x0, q, z), (x1, q, z), bar_, rib, w=0, fine=.8)
     for q in X: b.bar((q, y0 + .1, z - .03), (q, y1 - .1, z - .03), bar_, rib, w=0, fine=.8)
@@ -146,20 +165,33 @@ def crest(c, on, x, y, star):
 
 
 # ---------------------------------------------------------------- sandbags
-def bank(b, path, z, rows=7, high=.95, batter=.42, top=3.6, long=2.15, paint=SAND_BAG, back=0., closed=False, seed=1):
-    """A bank of many small sandbags: each straight side is one body with a bulge for each course, its bags painted, each of another tone, and a row of real ones along its upper edge, so that its outline is of bags. path: its outer foot, the outside to the right; batter: so much further in lies each course; top: how wide it is above; back: so far down one sees its inner side."""
-    P = flatly(path); P = np.r_[P, P[:1]] if closed else P; g = np.random.default_rng(seed); loose = []; sides = len(P) - 1
+def bagged(c, u, h, rows, long, high, paint, seed, which):
+    """Bags that lie on each other, painted on the face of a bank: none as large as the next, offset and a little crooked, each hanging down at its ends over those below, a deep dark gap round each. u: along the bank, h: up it"""
+    wave = cloud(np.c_[u * .16, h * 0, h * 0 + seed], 1., 5, 2) - .5; h = h + .55 * high * wave * band(.3 * high, (rows - .4) * high, h, .3 * high); first = np.full(len(u), 9.); second, tone, up = first.copy(), first * 0, first * 0
+    for r in range(-1, 2):
+        row = np.clip(np.floor(h / high), 0, rows - 1) + r; there = (row >= 0) & (row < rows); s = u / long + .5 * (row % 2) + .31 * row
+        for k in (-1, 0, 1):
+            who = np.floor(s) + k; q = lambda i: chance(who, row, np.full(len(u), which), seed=seed + i) - .5; a = long * (.55 + .26 * q(1)); e = high * (.58 + .24 * q(2)); x = (s - who - .5 - .34 * q(3)) * long; y = h - (row + .5 + .2 * q(4)) * high; y = y - .2 * q(5) * x + .2 * high * (x / a) ** 2; d = np.where(there, (np.abs(x / a) ** 2.2 + np.abs(y / e) ** 2.2) ** (1 / 2.2), 9)
+            new = d < first; second = np.where(new, first, np.minimum(second, d)); tone = np.where(new, q(6) + .5, tone); up = np.where(new, np.clip(y / e, -1, 1), up); first = np.where(new, d, first)
+    gap = np.minimum(step(1.12, .88, first), step(.0, .16, second - first)); c.lay(c.all, paint, .95); c.col = c.col * ((.72 + .42 * tone) * (1 + .26 * up) * (1.1 - .42 * np.clip(first, 0, 1) ** 2.5) * (.2 + .8 * gap))[:, None]; c.col = c.col * (1 + .1 * (cloud(c.P, .9, 3, 2) - .5))[:, None]
+def sack(long, wide=.6, high=.5):
+    """One bag, fat in its middle, with round ends"""
+    ring = lambda x, k: [(x * long, wide * k * math.cos(a), high * k * math.sin(a) - .1 * high * (abs(x) > .4)) for a in np.radians((-20, 40, 90, 140, 200))]; net = np.array([ring(x, k) for x, k in ((-.5, .3), (-.38, .86), (0, 1.06), (.38, .86), (.5, .3))]); n = men.normals(net, False); n = n * np.sign((n * (net * (0, 1, 1))).sum(-1, keepdims=True)); return grid(net, n)
+def bank(b, path, z, rows=5, high=1.2, batter=.42, top=3.6, long=2.8, paint=SAND_BAG, back=0., closed=False, seed=1):
+    """A bank of sandbags: each straight side is one body, its bags painted, no two alike; real ones lie along its upper edge and cross each other at its corners, so that its outline is of bags. path: its outer foot, the outside to the right; batter: so much further in lies each course; top: how wide it is above; back: so far down one sees its inner side."""
+    P = flatly(path); P = np.r_[P, P[:1]] if closed else P; g = np.random.default_rng(seed); loose = []; sides = len(P) - 1; d_ = [(E - A) / np.linalg.norm(E - A) for A, E in zip(P, P[1:])]
     for i, (A, E) in enumerate(zip(P, P[1:])):
-        L = np.linalg.norm(E - A); d = (E - A) / L; M = put((*A, z), np.stack([V(*d, 0), V(-d[1], d[0], 0), V(0, 0, 1)], 1)); joined = (closed or i > 0, closed or i < sides - 1); rings = []
-        for r in range(rows): q = batter * r; rings += [(q + .2, r * high - (.6 if r == 0 else 0)), (q, (r + .3) * high), (q + .03, (r + .72) * high)]
-        q = batter * (rows - 1); rings += [(q + .4, rows * high), (q + top, rows * high)] + ([(q + top + .1, rows * high - back)] if back else []); n = max(2, round(L / 9))
+        L = np.linalg.norm(E - A); d = d_[i]; M = put((*A, z), np.stack([V(*d, 0), V(-d[1], d[0], 0), V(0, 0, 1)], 1)); joined = (closed or i > 0, closed or i < sides - 1); q = batter * (rows - 1)
+        rings = [(.1, -.6), (0, .3 * high), (q * .5 - .12, rows * high * .5), (q, (rows - .35) * high), (q + .5, rows * high), (q + top, rows * high)] + ([(q + top + .1, rows * high - back)] if back else []); n = max(2, round(L / 9))
         net = np.array([np.c_[np.linspace(y * (1 if joined[0] else .55), L - y * (1 if joined[1] else .55), n + 1), np.full(n + 1, y), np.full(n + 1, h)] for y, h in rings])
         def skin(c, i=i, edge=q):
-            up = (c.LN[:, 2] > .75) & (c.c > (rows - .3) * high); wave = cloud(c.P, .42, 5, 2) - .5; h = c.c + .4 * wave * high * (c.c < (rows - .5) * high) * (c.c > .3 * high)      # on the sides they lie along the bank, in waving courses, above across it
-            q = (c.b - edge) / (long * 1.5); r = np.where(up, rows + np.floor(q), np.clip(np.floor(h / high), 0, rows - 1)); v = np.where(up, q % 1, np.clip(h / high - r, 0, 1)) * 2 - 1
-            s = np.where(up, c.a / (long * .72) + .8 * wave, c.a / long + .35 * np.sin(c.a / long * 2.1 + r * 1.9)) + .5 * (r % 2) + .22 * (chance(r, r * 0 + i, seed=3) - .5); who = np.floor(s); u = (s - who) * 2 - 1; tone = chance(who, r, seed=seed + i)
-            far = (np.abs(u) ** 2.3 + np.abs(v) ** 2.3) ** (1 / 2.3); c.lay(c.all, paint, .95); c.col = c.col * ((.86 + .36 * tone) * (1 + .22 * np.where(up, .35, v)) * (1.06 - .3 * far ** 2) * (1 - .58 * step(.86, 1.14, far)))[:, None]; c.bare = c.all * .8; c.lies -= .5; c.edge = c.edge * 0 + 9
+            up = (c.LN[:, 2] > .75) & (c.c > (rows - .3) * high); bagged(c, c.a, c.c, rows, long, high, paint, seed, i)
+            if up.any(): across = copy.copy(c); across.col = c.col.copy(); bagged(across, c.b - edge - .2, c.a + 40., 10000, top / 1.5, high * 1.3, paint, seed + 20, i); c.col = np.where(up[:, None], across.col, c.col)
+            c.bare = c.all * .8; veil(c, np.where(up, .4, .3)); c.edge = c.edge * 0 + 9       # above they lie across the bank
         sheet = soft(net)[0]; caps = [face(k if area(k) @ w > 0 else k[::-1], w) for k, w in ((np.r_[net[:, 0], [(net[-1, 0, 0], net[-1, 0, 1], -.6)]], V(-1., 0, 0)), (np.r_[net[:, -1], [(net[-1, -1, 0], net[-1, -1, 1], -.6)]], V(1., 0, 0)))]; b.add([sheet] + [k for k, on in zip(caps, joined) if not on], skin, M, fine=1.)
-        k = max(1, round((L - 2 * q) / long)); loose += [M @ put((q + (j + .5) * (L - 2 * q) / k, q + .5 + g.uniform(-.12, .12), rows * high + .1 + g.uniform(-.1, .1)), turned(('x', g.uniform(-9, 9)), ('y', g.uniform(-4, 4)), ('z', g.uniform(-9, 9)))) for j in range(k) if g.uniform() < .9]
-    ring = lambda x, k: [(x * long, .56 * k * math.cos(a), .46 * k * math.sin(a)) for a in np.radians((-20, 45, 90, 135, 200))]; net = np.array([ring(x, k) for x, k in ((-.5, .45), (-.33, 1), (.33, 1), (.5, .45))]); n = men.normals(net, False); n = n * np.sign((n * (net * (0, 1, 1))).sum(-1, keepdims=True)); bag = grid(net, n)
-    for j in range(5): b.add([Sheet(bag.at, bag.normal, bag.flat, bag.tri, bag.edge)], lambda c, j=j: (c.lay(c.all, paint * (.94, 1.3, 1.12, 1.2, 1.02)[j], .95), np.multiply(c.col, (1 - .3 * step(.38, .5, np.abs(c.a) / long))[:, None], out=c.col), np.subtract(c.lies, .5, out=c.lies)), loose[j::5], fine=1.)
+        k = max(1, round((L - 2 * q) / long)); loose += [M @ put((q + (j + .5) * (L - 2 * q) / k, q + .45 + g.uniform(-.2, .2), rows * high + .1 + g.uniform(-.14, .14)), turned(('x', g.uniform(-12, 12)), ('y', g.uniform(-7, 7)), ('z', g.uniform(-14, 14)))) for j in range(k) if g.uniform() < .9]
+        if joined[1]:                                                    # the corner at its end: in each course a bag of one side or of the other runs out to it
+            e = d_[(i + 1) % sides]
+            for r in range(rows - 1): a = batter * r - .12; way = (d, e)[r % 2]; side = V(-way[1], way[0]); at = E + V(-d[1], d[0]) * a + V(-e[1], e[0]) * a + way * (-1. if r % 2 == 0 else 1.) * .7 + side * .12; loose.append(put((*at, z + (r + .52) * high), turned(('y', g.uniform(-6, 6)), ('z', math.degrees(math.atan2(way[1], way[0])) + g.uniform(-7, 7)))) @ np.diag([.95, 1.2, 1.25, 1]))
+    bag = sack(long)
+    for j in range(5): b.add([Sheet(bag.at, bag.normal, bag.flat, bag.tri, bag.edge)], lambda c, j=j: (c.lay(c.all, paint * (.84, 1.16, 1., 1.08, .92)[j], .95), np.multiply(c.col, (1 - .4 * step(.34, .5, np.abs(c.a) / long))[:, None] * (.8 + .22 * step(-.3, .8, c.LN[:, 2]))[:, None], out=c.col), np.subtract(c.lies, .5, out=c.lies)), loose[j::5], fine=1.)

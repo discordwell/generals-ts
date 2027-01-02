@@ -10,7 +10,8 @@ LIFT = {'ANTENNA ARRAY01': 50.03, 'RADAR BLOCK': 49.3, 'RADAR POLE': 63.79, 'BOX
 
 def make(state='whole'):
     b = Building(case, state, pages=1); b.look |= dict(dusty=0); dishes, rest = [], {part: put((0, 0, -q)) for part, q in LIFT.items()}; rest |= {part: frame(*REST[part]) @ inv(frame(*BONES[part])) for part in ('BOX02', 'RADARPEICE04', 'RADAR PEICE03', 'RADAR PEICE02', 'RADAR PEICE01')}
-    for names, (last, r) in zip((('BIGC01', 'BIGC02'), ('SMALLO01', 'SMALLO02')), DISHES):
-        dishes.append((last, r, BONES[last]))
-        for i, part in enumerate(names): (x, y, z), *way = BONES[last]; made = (x + 16 * (i + 1), y + 14 * (r > 5), z), *way; dishes.append((part, r, made)); rest[part] = frame(*REST[part]) @ inv(frame(*made))     # beside each other, or one would hide the other
+    for names, (last, shape), shut, half in zip((('BIGC01', 'BIGC02'), ('SMALLO01', 'SMALLO02')), DISHES, ((1.3, 6.5), (1.3, 3.7)), ((4.6, 6.5), (3.8, 3.9))):
+        (x, y, z), *way = BONES[last]; dishes.append((last, shape, BONES[last], 0)); aside = lambda i, more=0: (x + 16 * (i + 1), y + 14 * (shape[0] > 5) + more, z)      # beside each other, or one would hide the other
+        made = {names[0]: (aside(0), (1, 0, 0), (0, 0, -1)), names[1]: (aside(1), *way), names[0] + '|lid': (aside(0, 9), (1, 0, 0), (0, 0, 1))}; rest |= {part: frame(*REST[part.split('|')[0]]) @ inv(frame(*at)) for part, at in made.items()}          # first shut as an umbrella, upside down as they rise; then half open
+        dishes += [(names[0], shut, made[names[0]], 6), (names[1], half, made[names[1]], 8), (names[0] + '|lid', shut, made[names[0] + '|lid'], -6)]
     build(b, dishes); return at_rest(b, rest)
