@@ -23,17 +23,27 @@ export function crc32(bytes: Uint8Array): number {
   return ~crc >>> 0
 }
 
+/** A browser unpacks each piece whole before anybody can count what comes out, and that is a thousand times as much at most. */
+const PIECE = 16 << 10
 /** Throws when more than `most` bytes come out. */
 export const through = async (content: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, most = Infinity): Promise<Uint8Array<ArrayBuffer>> => {
-  let size = 0
+  let size = 0, at = 0
+  const pieces = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(controller) {
+      if (at < content.length) controller.enqueue(content.subarray(at, (at += PIECE)))
+      else controller.close()
+    },
+  })
   const counted = new TransformStream<Uint8Array, Uint8Array>({
     transform(piece, controller) {
       size += piece.length
-      if (size > most) throw new RangeError('it is too large')
-      controller.enqueue(piece)
+      if (size > most) controller.terminate()
+      else controller.enqueue(piece)
     },
   })
-  return new Uint8Array(await new Response(new Blob([content]).stream().pipeThrough(stream).pipeThrough(counted)).arrayBuffer())
+  const all = await new Response(pieces.pipeThrough(stream).pipeThrough(counted)).arrayBuffer()
+  if (size > most) throw new RangeError('it is too large')
+  return new Uint8Array(all)
 }
 
 const dayOf = (time: Date): number => ((time.getFullYear() - 1980) << 9) | ((time.getMonth() + 1) << 5) | time.getDate()

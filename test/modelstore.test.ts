@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { type Stored, storeText, listWith } from '../tools/models/list.ts'
+import { gunzipSync } from 'node:zlib'
+import { gzipped } from '../tools/models/gzip.ts'
+import { fileOf, type Stored, storeText, listWith } from '../tools/models/list.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url)), place = realpathSync(mkdtempSync(join(tmpdir(), 'store-')))
 after(() => rmSync(place, { recursive: true }))
@@ -19,7 +21,7 @@ function git(folder: string, ...words: string[]): string {
   assert.equal(status, 0, `git ${words.join(' ')}: ${stderr}`)
   return stdout.trim()
 }
-const sumOf = (text: string): string => createHash('sha256').update(text).digest('hex')
+const sumOf = (text: string | Uint8Array): string => createHash('sha256').update(text).digest('hex')
 /** Puts a file with this text there, from this machine, as if it were that day. */
 const keeping = (folder: string, text: string, daysAgo = 0): Promise<string> => new Promise(resolve => {
   const program = `import { keepOnBranch } from './tools/models/store.ts'\nkeepOnBranch(new Map(${JSON.stringify(text)} ? [['${sumOf(text)}.glb', new TextEncoder().encode(${JSON.stringify(text)})]] : []), Date.now() - ${daysAgo} * 86400000)`
@@ -39,7 +41,7 @@ function name(texts: string[], ...branches: string[]): void {
 
 git(place, 'init', '--quiet', '--bare', '--initial-branch=main', github)
 git(place, 'clone', '--quiet', github, one)
-for (const path of ['tools/models/store.ts', 'tools/models/list.ts', 'tools/models/beside.ts', 'tools/rust/built.ts', 'src/formats', 'src/engine/giveback.ts', 'package.json', 'LICENSE.md', 'NOTICES.md']) cpSync(join(root, path), join(one, path), { recursive: true })
+for (const path of ['tools/models/store.ts', 'tools/models/list.ts', 'tools/models/beside.ts', 'tools/models/gzip.ts', 'tools/rust/built.ts', 'src/formats', 'src/engine/giveback.ts', 'package.json', 'LICENSE.md', 'NOTICES.md']) cpSync(join(root, path), join(one, path), { recursive: true })
 mkdirSync(join(one, 'models/towns'), { recursive: true })
 name([], 'main')
 git(place, 'clone', '--quiet', github, other)
@@ -89,6 +91,47 @@ test('what a version names that somebody may have stays, and so does what came t
   git(one, 'push', '--quiet', '--force', 'origin', `${git(one, 'commit-tree', other2, '-m', 'download')}:refs/heads/download`)
   assert.equal(await keeping(one, '', -9), '')
   assert.equal(onBranch().length, 2)
+})
+
+test('models lie there packed: a version from before finds its own as they were, and whoever gets them has the files themselves', async () => {
+  git(github, 'update-ref', '-d', 'refs/heads/models-built')
+  git(github, 'update-ref', '-d', 'refs/heads/download')
+  git(one, 'update-ref', '-d', 'refs/remotes/origin/download')
+  const house = 'a wall and a wall and a wall and a wall', list = (): Stored[] => JSON.parse(readFileSync(join(one, 'models/store.json'), 'utf8')) as Stored[]
+  const run = (...words: string[]): string => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, ['tools/models/store.ts', ...words], { cwd: one, encoding: 'utf8', env })
+    assert.equal(status, 0, stderr)
+    return stdout
+  }
+  for (const text of [house, 'a barn and a barn']) assert.equal(await keeping(one, text), '')
+  name([house], 'stable', 'main')
+  const [before] = list()
+  assert.match(run('pack'), /^1 models are packed now/)
+  const [after] = list(), lies = spawnSync('git', ['show', `models-built:files/${fileOf(after!)}`], { cwd: github }).stdout
+  assert.deepEqual(after, { ...before, sum: sumOf(lies), size: lies.length, packed: before!.sum })
+  assert.equal(gunzipSync(lies).toString(), house)
+  assert.deepEqual(onBranch(), [`${sumOf(house)}.glb`, `${sumOf('a barn and a barn')}.glb`, `${sumOf(lies)}.glb.gz`].sort())
+  // Both kinds in one list, and the second time there is nothing to pack.
+  const barn: Stored = { name: 'towns/barn.glb', sum: sumOf('a barn and a barn'), size: 17, replaces: ['barn'] }
+  writeFileSync(join(one, 'models/store.json'), storeText([after!, barn]))
+  assert.match(run('get', join(place, 'got')), /^2 files/)
+  assert.deepEqual([after!, barn].map(({ name }) => readFileSync(join(place, 'got', name), 'utf8')), [house, 'a barn and a barn'])
+  assert.match(run('get', join(place, 'got')), /^0 files/)
+  // Two days later stable still has the file as it was, and main the packed one.
+  writeFileSync(join(one, 'models/store.json'), storeText([after!]))
+  git(one, 'commit', '--quiet', '--all', '--message=packed')
+  git(one, 'push', '--quiet', 'origin', 'HEAD:main')
+  assert.match(run('pack'), /^0 models/)
+  assert.equal(await keeping(one, '', -2), '')
+  assert.deepEqual(onBranch(), [`${sumOf(house)}.glb`, fileOf(after!)].sort())
+})
+
+test('the same bytes are the same file when they are packed, whatever the machine, and what comes out is what went in', () => {
+  // Numbers as corners are, runs, nothing, and what cannot be made smaller
+  const corners = new Uint8Array(new Float32Array(9000).map((_, i) => Math.fround(((i * 7919) % 1000) / 8 - (i % 3) * 20)).buffer), noise = new Uint8Array(70_000)
+  for (let i = 0, seed = 1; i < noise.length; i++) noise[i] = (seed = (seed * 48271) % 0x7fffffff) >> 8
+  for (const bytes of [corners, noise, new Uint8Array(100_000), new Uint8Array(0), new Uint8Array([7]), new TextEncoder().encode('ababababab')]) assert.deepEqual(new Uint8Array(gunzipSync(gzipped(bytes))), bytes)
+  assert.equal(sumOf(gzipped(corners)), 'f3cc6a320a1c5f7ba82ecca6a0e9c5a2bc8d105ec5097bcb5c2696a651de189f')
 })
 
 test('nothing is pushed that nobody has looked at', () => {

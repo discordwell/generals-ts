@@ -12,9 +12,12 @@ export const LIST = 'models/store.json', FILES = 'files'
 /** A file of the store, by its name below models/. What has no `replaces` is a picture, which the models of its folder share. */
 export interface Stored {
   name: string
-  /** SHA-256 */
+  /** SHA-256 of what lies there */
   sum: string
+  /** So many bytes go over the line. */
   size: number
+  /** It lies there packed (gzip.ts), and this is the SHA-256 of the file itself. */
+  packed?: string
   /** The game's models in whose place it stands */
   replaces?: string[]
   /** The pictures beside it that it needs */
@@ -26,9 +29,9 @@ export const readStore = (path = join(root, LIST)): Stored[] => (existsSync(path
 /** A line for each, so that two who add something do not get in each other's way. */
 export const storeText = (list: readonly Stored[]): string => `[\n${[...list].sort((a, b) => (a.name < b.name ? -1 : 1)).map(one => JSON.stringify(one)).join(',\n')}\n]\n`
 /** What it is called on the branch */
-export const fileOf = ({ name, sum }: Pick<Stored, 'name' | 'sum'>): string => `${sum}${extname(name).toLowerCase()}`
+export const fileOf = ({ name, sum, packed }: Pick<Stored, 'name' | 'sum' | 'packed'>): string => `${sum}${extname(name).toLowerCase()}${packed ? '.gz' : ''}`
 /** Where everybody can have it. Whoever hands out models of his own puts his address into package.json, with a / at its end. */
-export function addressOf(one: Pick<Stored, 'name' | 'sum'>): string {
+export function addressOf(one: Pick<Stored, 'name' | 'sum' | 'packed'>): string {
   const { models } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { models: string }
   return `${models}${FILES}/${fileOf(one)}`
 }

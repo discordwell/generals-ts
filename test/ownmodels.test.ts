@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { OwnModels } from '../src/browser/ownmodels.ts'
 import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
 import { type Men, PLACE, readMen, SIZE, TURN, wordsOfMen } from '../src/formats/movements.ts'
@@ -243,6 +244,23 @@ test('the store is asked behind the first picture that somebody sees, for two at
     assert.equal(asked.length, 2)
     for (let i = 0; i < 40; i++, await wait(2)) look(true)
     assert.deepEqual([asked.toSorted(), taken.toSorted()], [[wrong, ...names].toSorted(), [1, 2, 3, 4]])
+  })
+})
+
+test('the store has packed models beside plain ones: one that is damaged on its way, is no packed one or gets far too large is not shown', async () => {
+  const gzip = (bytes: Uint8Array): Uint8Array => gzipSync(bytes), [plain, packed, damaged, none, large] = [file(), gzip(file()), gzip(file({ at: 2 })), file({ at: 1 }), gzip(new Uint8Array(MOST.bytes + 1))] as const
+  const files = { [`${sumOf(plain)}.glb`]: plain, ...Object.fromEntries([packed, damaged, none, large].map(bytes => [`${sumOf(bytes)}.glb.gz`, bytes])) }, names = Object.keys(files)
+  await withLine({ ...files, [`${sumOf(damaged)}.glb.gz`]: damaged.map((byte, i) => (i === 30 ? byte ^ 1 : byte)) }, async asked => {
+    const models = new OwnModels({} as WebGL2RenderingContext, [0], 0), taken: number[] = [], drawing = { setOwn: (number: number) => taken.push(number) > 0 } as unknown as Drawing, said: string[] = []
+    console.warn = (text: string) => void said.push(text.replace(/^.*gz is/, 'is'))
+    names.forEach((name, number) => models.want(number, { address: `https://example.com/files/${name}`, men: null, ...theirs }))
+    do {
+      models.look(drawing)
+      await new Promise(resolve => setTimeout(resolve, 1))
+    } while (models.waiting > 0 || asked.length < names.length || models.look(drawing))
+    assert.deepEqual([asked.toSorted(), taken.toSorted()], [names.toSorted(), [0, 1]])
+    assert.equal(said.length, 3)
+    assert.deepEqual([said.filter(text => /another file/.test(text)).length, said.filter(text => /too large/.test(text)).length], [1, 1], said.join())
   })
 })
 

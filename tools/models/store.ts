@@ -1,8 +1,9 @@
 // The store of our own models (docs/own-models.md): a branch that holds nothing else, `models-built`, one commit without a parent, each file under the sum of its content. main has the list of them, models/store.json, and pages fetch a file by its sum. So
-// hundreds of houses weigh nothing in the history, in a clone's folder or in the download, and a version that is out finds its own files as long as it is out.
+// hundreds of houses weigh nothing in the history, in a clone's folder or in the download, and a version that is out finds its own files as long as it is out. Models lie there packed, and only this program and the page that fetches them know of it.
 //
 //   node tools/models/store.ts put GAME FILE...   looks at these files of models/ (sizes, words.ts, whose pictures they are), puts them onto the branch, and writes the list. GAME holds both games. Nothing is pushed when one of them is not right
 //   node tools/models/store.ts get [FOLDER]       puts all that is in the list into a folder, models/ if none is named, for --models and for whoever makes more of them
+//   node tools/models/store.ts pack               packs what still lies there as it is, and writes the list
 //   node tools/models/store.ts tidy               takes from the branch what no version names any more that somebody may have. `put` does that too
 //
 // Several may put something there in the same minute, on any machine: whoever pushes says from which state of the branch he began, GitHub takes it only if that is still the one, and otherwise he begins anew with what the others have put there.
@@ -11,11 +12,13 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gunzipSync } from 'node:zlib'
 import { readMen } from '../../src/formats/movements.ts'
-import { readOwnModel } from '../../src/formats/ownmodel.ts'
+import { MOST as MOST_READ, readOwnModel } from '../../src/formats/ownmodel.ts'
 import { pictureSize, type PictureSize } from '../../src/formats/picturesize.ts'
 import { fetchBranch, folderOf, git, keep, must, put, tipOf } from '../rust/built.ts'
 import { picturesBeside } from './beside.ts'
+import { gzipped } from './gzip.ts'
 import { fileOf, FILES, LIST, listWith, readStore, type Stored, storeText } from './list.ts'
 
 const root = fileURLToPath(new URL('../..', import.meta.url)), models = join(root, 'models')
@@ -64,16 +67,29 @@ function write(files: ReadonlyMap<string, Uint8Array>, now: number): void {
   ].sort((a, b) => (a.file < b.file ? -1 : 1))
   const lineOf = new Map(before.length > 0 ? must(['ls-tree', `${tip}:${FILES}`]).split('\n').map(line => [line.split('\t')[1]!, line]) : [])
   for (const [file, content] of files) lineOf.set(file, `100644 blob ${keep(content)}\t${file}`)
-  const about = 'Our own models that are not in the repository itself (docs/own-models.md). Each file of files/ has the SHA-256 of its content for a name; models/store.json on main says what it is (tools/models/store.ts).'
+  const about = 'Our own models that are not in the repository itself (docs/own-models.md). Each file of files/ has the SHA-256 of its content for a name, and those with .gz are packed; models/store.json on main says what it is (tools/models/store.ts).'
   put(BRANCH, tip, tipOf('main'), about, list.length > 0 ? [[FILES, folderOf(list.map(({ file }) => lineOf.get(file)!))]] : [], list)
 }
-/** What the list says of a file, as the branch has it */
+/** The file itself, as whoever made it has sent it */
 function contentOf(one: Stored): Buffer {
-  const content = git(['show', `origin/${BRANCH}:${FILES}/${fileOf(one)}`])
-  if (!content || sumOf(content) !== one.sum) throw new Error(`The branch ${BRANCH} does not have ${one.name} as the list names it.`)
-  return content
+  const lies = git(['show', `origin/${BRANCH}:${FILES}/${fileOf(one)}`])
+  if (!lies || sumOf(lies) !== one.sum) throw new Error(`The branch ${BRANCH} does not have ${one.name} as the list names it.`)
+  return one.packed ? unpacked(lies, one.packed) : lies
 }
 const sumOf = (content: Uint8Array): string => createHash('sha256').update(content).digest('hex')
+const sumOfFile = ({ sum, packed = sum }: Stored): string => packed
+function unpacked(lies: Uint8Array, sum: string): Buffer {
+  const content = gunzipSync(lies, { maxOutputLength: MOST_READ.bytes })
+  if (sumOf(content) !== sum) throw new Error('what comes out of it is not what was packed')
+  return content
+}
+/** What lies there of a file, and what the list says of it then. Of a picture nothing would come off. */
+function packed({ name, sum, size, ...more }: Stored, content: Uint8Array): { one: Stored; lies: Uint8Array } {
+  if (!name.endsWith('.glb')) return { one: { name, sum, size, ...more }, lies: content }
+  const lies = gzipped(content)
+  unpacked(lies, sum)
+  return { one: { name, sum: sumOf(lies), size: lies.length, packed: sum, ...more }, lies }
+}
 
 // ---- What may go there
 
@@ -108,12 +124,14 @@ function look(name: string, content: Buffer): Stored {
 }
 
 async function putAll(game: string, paths: readonly string[]): Promise<string[]> {
-  const contents = new Map(paths.map(path => [relative(models, resolve(path)).replaceAll(sep, '/'), readFileSync(path)])), wrong: string[] = []
+  const contents = new Map(paths.map(path => [relative(models, resolve(path)).replaceAll(sep, '/'), readFileSync(path)])), lying = new Map<string, Uint8Array>(), wrong: string[] = []
   fetchBranch('origin', BRANCH)
-  const before = readStore(), fresh = [...contents].filter(([name, content]) => !before.some(one => one.name === name && one.sum === sumOf(content))).flatMap(([name, content]) => {
+  const before = readStore(), fresh = [...contents].filter(([name, content]) => !before.some(one => one.name === name && sumOfFile(one) === sumOf(content))).flatMap(([name, content]) => {
     try {
       if (name.startsWith('..')) throw new Error('it does not lie in models/')
-      return [look(name, content)]
+      const { one, lies } = packed(look(name, content), content)
+      lying.set(fileOf(one), lies)
+      return [one]
     } catch (error) {
       wrong.push(`${name}: ${(error as Error).message}.`)
       return []
@@ -134,9 +152,22 @@ async function putAll(game: string, paths: readonly string[]): Promise<string[]>
   }
   for (const { map, towns } of weigh(game, list)) if (towns > MOST_ON_A_MAP) wrong.push(`${map}: the houses that stand there have ${(towns / MB).toFixed(1)} MB then, and ${MOST_ON_A_MAP / MB} are the most.`)
   if (wrong.length > 0) return wrong
-  keepOnBranch(new Map(fresh.map(one => [fileOf(one), contents.get(one.name)!])))
+  keepOnBranch(lying)
   writeFileSync(join(root, LIST), storeText(list))
   return []
+}
+
+function packAll(): void {
+  fetchBranch('origin', BRANCH)
+  const lying = new Map<string, Uint8Array>(), before = readStore(), list = before.map(was => {
+    if (was.packed || !was.name.endsWith('.glb')) return was
+    const { one, lies } = packed(was, contentOf(was))
+    lying.set(fileOf(one), lies)
+    return one
+  }), sizeOf = (list: readonly Stored[]): string => (list.reduce((sum, { size }) => sum + size, 0) / MB).toFixed(1)
+  keepOnBranch(lying)
+  writeFileSync(join(root, LIST), storeText(list))
+  console.log(`${lying.size} models are packed now. What the list names had ${sizeOf(before)} MB, and has ${sizeOf(list)}.`)
 }
 
 /** What lies there with the right sum already stays. */
@@ -145,7 +176,7 @@ function getAll(folder: string): void {
   let count = 0
   for (const one of readStore()) {
     const path = join(folder, one.name)
-    if (existsSync(path) && sumOf(readFileSync(path)) === one.sum) continue
+    if (existsSync(path) && sumOf(readFileSync(path)) === sumOfFile(one)) continue
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, contentOf(one))
     count++
@@ -162,8 +193,9 @@ if (process.argv[1] === import.meta.filename) {
       console.log(wrong.length > 0 ? 'Nothing has been put there.' : `All ${files.length} are on ${BRANCH}, and in ${LIST}.`)
       process.exit(wrong.length > 0 ? 1 : 0) // The engine would stay.
     } else if (command === 'get') getAll(resolve(first ?? models))
+    else if (command === 'pack') packAll()
     else if (command === 'tidy') keepOnBranch(new Map())
-    else throw new Error('usage: node tools/models/store.ts put GAME FILE... | get [FOLDER] | tidy')
+    else throw new Error('usage: node tools/models/store.ts put GAME FILE... | get [FOLDER] | pack | tidy')
   } catch (error) {
     console.error(`Error: ${(error as Error).message}`)
     process.exitCode = 1

@@ -70,16 +70,20 @@ points than in the first browser. A Mac of GitHub's does it whenever a file in `
 The maps have some 250 kinds of houses, each whole, damaged and in ruins. Those files are not in the repository, where every version of them would stay in the history for ever, but on a branch that holds nothing else, `models-built`: one commit without a parent, each file under the
 SHA-256 of its content. `models/store.json` on `main` is the list: name, sum, size, which of the game's models it stands for, and the pictures beside it. A page fetches a file by its sum from GitHub and looks whether it has that sum.
 
+**Models lie there packed.** GitHub hands out a `.glb` as it is, and two fifths of it are room that gzip saves. So `put` packs each model and the page unpacks it (`DecompressionStream`, in the worker that draws); nobody else knows of it, `get` gives the file itself. `sum` and `size` in the list are those of what lies there and goes over the line,
+`packed` is the sum of the file itself, and on the branch its name ends in `.glb.gz`. The sum is looked at before anything is unpacked, and no more comes out than the 16 MB that a model may have. What lies there from before is as it was, and a page reads both. `tools/models/gzip.ts` packs: a twelfth smaller than node's own, and the same file on every machine.
+Pictures are packed already and stay as they are.
+
 - **Only what stands on the map,** and not before the first picture of a game has been seen for two seconds; two houses at a time. Until one is there, and where it does not come, the game's own stands there. A page that somebody has built himself, a relay and the download have the same list
   and carry none of these files. Whoever plays without the internet sees the game's own houses.
 - **One program writes it,** `tools/models/store.ts`. Several may do so in the same minute: who pushes says from which state of the branch he began, and if that is no longer the one he begins anew. What `main`, `built`, `stable`, the download or a page for relays names stays, and for a day
   what none of them names any more. The rest goes.
-- **Nothing is pushed unseen.** Before it `put` looks at each model as `check.ts` does, and holds each picture against all pictures of both games. In `models/towns/` a house in one of its states has at most 500 KB (most need far less: a castle or a stadium is what the number is for), a picture that houses share 1.5 MB and 1,024 points on a side, and the houses that
+- **Nothing is pushed unseen.** Before it `put` looks at each model as `check.ts` does, and holds each picture against all pictures of both games. In `models/towns/` a house in one of its states has at most 500 KB before it is packed (most need far less: a castle or a stadium is what the number is for), a picture that houses share 1.5 MB and 1,024 points on a side, and the houses that
   stand on one map 20 MB with all their states and pictures. It says in words what is wrong.
 
       node tools/models/store.ts put GAME models/towns/*        looks, pushes, and writes the list, which is then committed
       node tools/models/store.ts get                            brings all of it into models/, to work on and for --models models/towns
-      node tools/models/onmap.ts GAME [MAP]                     what the houses of each map weigh
+      node tools/models/onmap.ts GAME [MAP]                     what a player fetches for the houses of each map
 
   GAME holds both games. To take a house away delete its line in the list. What `get` has brought is not committed.
 - **Other models than ours** on a page of one's own: `models` in `package.json` is the address of the branch, with a `/` at its end.

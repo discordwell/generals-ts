@@ -3,6 +3,7 @@
 
 import { pictureSize } from '../formats/picturesize.ts'
 import { sha256 } from '../formats/sha256.ts'
+import { through } from '../formats/zip.ts'
 import { giveBack } from '../engine/giveback.ts'
 import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../formats/ownmodel.ts'
 import { byTable, type TraitLine } from '../formats/traitstable.ts'
@@ -18,8 +19,8 @@ export interface OwnWish extends Theirs { address: string; men: string | null; i
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
 
-/** A file of the store (tools/models/store.ts) has its sum for a name, and what comes has to have that sum. */
-const sumIn = (address: string): string | null => /\/([0-9a-f]{64})\.\w+$/.exec(address)?.[1] ?? null
+/** A file of the store (tools/models/store.ts) has its sum for a name, and what comes has to have that sum. One that ends in .gz lies there packed. */
+const sumIn = (address: string): string | null => /\/([0-9a-f]{64})\.[\w.]+$/.exec(address)?.[1] ?? null
 /** The browser's own is quick, and is there only with https. */
 const sumOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
   globalThis.crypto?.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('') : sha256(bytes)
@@ -272,7 +273,7 @@ export class OwnModels {
   private fetch({ address, pictures: lying = {} }: OwnWish): Promise<void> {
     this.files.set(address, null)
     return this.bytes(address, async bytes => {
-      const model = readOwnModel(bytes, address)
+      const model = readOwnModel(address.endsWith('.gz') ? await through(bytes, new DecompressionStream('gzip'), MOST.bytes) : bytes, address)
       const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type))))
       model.pictures.length = 0 // Each has its own by now, and nobody reads them in the file once more.
       const ready = { model, pictures, isAlways: false }

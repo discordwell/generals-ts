@@ -15,7 +15,7 @@ import { DDSFileClass } from '../src/formats/dds.ts'
 import { Targa, TGAF_IMAGE, TGAERR_NOTSUPPORTED } from '../src/formats/tga.ts'
 import { parseWav } from '../src/formats/wav.ts'
 import { Load_Mesh } from '../src/formats/w3d.ts'
-import { crc32, readZip } from '../src/formats/zip.ts'
+import { crc32, readZip, through } from '../src/formats/zip.ts'
 
 G.TheNameKeyGenerator = new NameKeyGenerator()
 G.TheNameKeyGenerator.init()
@@ -200,6 +200,19 @@ test('files of an archive that lie at one and the same place count each time', a
   end.writeUInt32LE(head.length + name.length + content.length, 16)
   const archive = new Blob([head, name, content, ...Array.from({ length: COUNT }, () => [entry, name]).flat(), end])
   await assert.rejects(readZip(archive, 8 << 20), /too large|damaged/)
+})
+
+// A megabyte that unpacks to a gigabyte took all of that gigabyte in every browser before it was refused.
+test('a browser unpacks each piece whole, so it gets small ones, and none behind the one that is too much', async () => {
+  let given = 0
+  const browser = new TransformStream<Uint8Array, Uint8Array>({
+    transform(piece, controller) {
+      given += piece.length
+      controller.enqueue(new Uint8Array(1000 * piece.length))
+    },
+  })
+  await assert.rejects(through(new Uint8Array(1 << 20), browser as unknown as DecompressionStream, 1 << 20), /too large/)
+  assert.ok(given < 100_000, `${given} bytes were unpacked`)
 })
 
 test('a number of the rules has an end, and so has the size of a thing', () => {
