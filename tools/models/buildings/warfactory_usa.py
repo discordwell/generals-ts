@@ -154,7 +154,7 @@ def yard(b):
     ruin = b.state == 'ruin'; post = rgb(104, 104, 100) if ruin else rgb(150, 150, 146)
     if ruin:                                                              # the fallen chimney has pressed the front end of it flat
         xs, far = (14.5, 9.2, 3.8, -1.6), (8.6, 9.8, 9.1, 7.2)
-        for i in range(3): at = np.array([[(xs[i], 57.2, .9), (xs[i + 1], 57.2, .9)], [(xs[i] + 1.4, 57.2 + far[i], .5), (xs[i + 1] + .8, 57.2 + far[i + 1], .5)]]); b.wires.append((b.part, at, V(0, 0, 1), np.array([[(5.4 * i, 0), (5.4 * i + 5.4, 0)], [(5.4 * i, far[i]), (5.4 * i + 5.4, far[i + 1])]]) / WIRE)); b.rod(at[1, 0], at[1, 1], .2, post, 3)
+        for i in range(3): at = np.array([[(xs[i], 57.2, .9), (xs[i + 1], 57.2, .9)], [(xs[i] + 1.4, 57.2 + far[i], .5), (xs[i + 1] + .8, 57.2 + far[i + 1], .5)]]); b.wires.append((b.part, at, upright(at), np.array([[(5.4 * i, 0), (5.4 * i + 5.4, 0)], [(5.4 * i, far[i]), (5.4 * i + 5.4, far[i + 1])]]) / WIRE)); b.rod(at[1, 0], at[1, 1], .2, post, 3)
         b.rods([((x, 57.2, .8), (x + 1.2, 57.2 + f, .6)) for x, f in zip(xs, far)], .26, post)
     b.crumpled([(-1.6 if ruin else 12.6, 57.2), (-46.4, 57.2), (-46.4, -62.4)], 8. if ruin else 12.6, post, low=.5, seed=4 + ruin, r=.28, least=.45 if ruin else .5, swing=2. if ruin else .8, most=8. if ruin else 1.6, gone=(2, 12, 13) if ruin else (14,))
 

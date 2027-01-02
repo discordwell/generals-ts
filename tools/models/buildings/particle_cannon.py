@@ -245,11 +245,7 @@ def make(state='whole'):
         for k in range(26 if ruin else 14): a, q = k * 2.4, 33.5 + 3 * ((k * .618) % 1); x, y = (MID + q * math.cos(a), q * math.sin(a)) if k % 2 else (-33 + .78 * q * math.cos(a), .95 * q * math.sin(a)); -12 < x < 0 or b.litter((x, y, .15), 2.5, 1 + k % 2, (1.5, 3.2), (SILVER * .75,) if k % 3 else (WALL * .8,), k + 20, thick=.5)
         b.bent([(-15, 24, 9), (-20, 28.5, 9), (-28, 8, 12.5)] + [(-31, 23, 12), (-24, 5, 8)] * ruin, 2); struck(b, FIRES[state], shots(ruin), spare=(pane_alone,)); frosted([p for p in around_ if p.part == 'body'])
         for p in plates: p.paint = banked(p.paint)
-    b.wiring = dict(thick=.07, colour=rgb(176, 166, 150) if not hurt else rgb(140, 130, 116)); upright(b); b.soot = []; shade(b, had, rim); return b
-
-def upright(b):
-    """The wire of a fence looks outwards: the toolbox lets it look up, and sand and snow lay on it"""
-    for i, (part, at, _, uv) in enumerate(b.wires): q = at.reshape(-1, 2, 2, 3); d = unit(q[:, 0, 1] - q[:, 0, 0]); n = np.cross(d, V(0, 0, 1)); n = n * np.sign((n * (q.mean((1, 2)) + (33, 15, 0))).sum(1))[:, None]; b.wires[i] = (part, at, np.broadcast_to(unit(n + (0, 0, .2))[:, None, None], q.shape).reshape(at.shape), uv)
+    b.wiring = dict(thick=.07, colour=rgb(176, 166, 150) if not hurt else rgb(140, 130, 116)); b.soot = []; shade(b, had, rim); return b
 
 def shade(b, had, rim):
     """The simple bodies that throw the shadow. The ring is hollow, so that its edge lies across the leaves, and low where it is torn"""

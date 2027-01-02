@@ -24,7 +24,7 @@ All that follows `b.on('NAME')` belongs to that part of the game's model, with i
 | `bagwall`, `sandbag` | the same wall after it has lain for long: each bag sags, none is as wide as the next; one bag by itself |
 | `heap`, `chunks`, `litter`, `bent` | a mound, broken pieces on it, small flat ones strewn about, steel that sticks out |
 | `since = b.now()` .. `b.sink(since, folded(..), low, high)` | what was built between them gives way: roof, strip of colour and wall top bend along the lines of `folded`, and what stands on the roof leans as it does |
-| `crumpled` | a fence that a blast has gone over, one mesh; `b.wiring` is the look of all wire of a building |
+| `crumpled` | a fence that a blast has gone over, one mesh; `b.wiring` is the look of all wire of a building. All its wire looks to its side, also where it lies flat (`upright`): what looks up is lit as a roof, and in snow the fence is a white curtain. Whoever lays the wire of a fence by hand into `b.wires` says `upright(at)` too |
 | `trampled` | a fence that lies: a tangle of wire between leaning posts, rolled up at its foot; `stands` names the few places where it still stands |
 | `hull`, `stack`, `box`, `round`, `tube`, `tarp`, `add`, `share` | those of the vehicles, with wider edges; `share` puts one piece at many places |
 | `casts(plan, (from, to))` | the simple body that throws the shadow, a little inside the walls: one for each large block |

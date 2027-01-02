@@ -250,7 +250,7 @@ class Building(tank.Vehicle):
         p = np.array(path, float); posts = []
         for a, e in zip(p, p[1:]):
             long = np.linalg.norm(e - a); posts += list(a + (e - a) * np.linspace(0, 1, max(1, round(long / gap)) + 1)[:, None]); b.rod(a + (0, 0, high), e + (0, 0, high), r * .7, paint)
-            at = np.array([[a, e], [a + (0, 0, high), e + (0, 0, high)]]); b.wires.append((b.part, v_lean(b.lean, at), V(0, 0, 1), np.array([[(0, 0), (long, 0)], [(0, high), (long, high)]]) / WIRE))
+            at = v_lean(b.lean, np.array([[a, e], [a + (0, 0, high), e + (0, 0, high)]])); b.wires.append((b.part, at, upright(at), np.array([[(0, 0), (long, 0)], [(0, high), (long, high)]]) / WIRE))
         b.rods([(q, q + (0, 0, high + .4)) for q in np.unique(np.round(posts, 2), axis=0)], r, paint)
     def vent(b, at, size=(4, 3, 2.2), turn=0, paint=None, **k):
         """A box on a roof with slats on all sides and a lid."""
@@ -343,7 +343,7 @@ class Building(tank.Vehicle):
         foot.append(p[-1]); out.append(out[-1]); foot, out = np.array(foot), np.array(out); n = len(foot); up = np.clip(g.uniform(least, 1.12, n), 0, 1); up[[0, -1]] = np.maximum(up[[0, -1]], .85); way = np.cumsum(g.uniform(-1, 1, n)); way = (way - way.mean()) * .5 + g.uniform(-.5, .9, n); lean = np.clip(np.clip(way, -1, 1) * swing * high * (1.3 - up), None, most); foot, top = np.c_[foot, np.full(n, low)], np.c_[foot + out * lean[:, None], low + high * up]; x = np.r_[0, np.cumsum(np.linalg.norm(np.diff(foot, axis=0), axis=1))]; nets = []
         for i in range(n - 1):
             if i in gone: continue
-            at = np.array([[foot[i], foot[i + 1]], [top[i], top[i + 1]]]); no = unit(np.cross(at[0, 1] - at[0, 0], at[1].mean(0) - at[0].mean(0))); nets.append((v_lean(b.lean, at), np.broadcast_to(no * (1 if no[2] >= 0 else -1), at.shape), np.array([[(x[i], 0), (x[i + 1], 0)], [(x[i], high), (x[i + 1], high)]]) / WIRE)); b.rod(top[i], top[i + 1], r * .7, paint, 3)
+            at = v_lean(b.lean, np.array([[foot[i], foot[i + 1]], [top[i], top[i + 1]]])); nets.append((at, upright(at), np.array([[(x[i], 0), (x[i + 1], 0)], [(x[i], high), (x[i + 1], high)]]) / WIRE)); b.rod(top[i], top[i + 1], r * .7, paint, 3)
         b.wires.append((b.part, *(np.stack(q) for q in zip(*nets)))); b.rods([(foot[i], top[i] + (0, 0, .3)) for i in range(0, n, 2)], r, paint)
     def breastwork(b, path, rows=3, z=0., high=1.25, long=2.5, thick=2.6, lean=.22, paint=None, seed=3, sag=(), **k):
         """A wall of sandbags that stands free, its courses full and their joints offset, with a flat top: each straight side is one body, bulging where a bag is, its joints painted. path: the middle of its foot, its outer side to the right. lean: so much further in each course lies, on all sides. sag: (x, y, radius, how far down) where it has been blown apart."""
@@ -370,7 +370,7 @@ class Building(tank.Vehicle):
         for i in range(n - 1):
             mid = (t[i] + t[i + 1]) / 2
             if any(a < mid < e for a, e in gone): continue
-            for k in range(3 if min(up[i], up[i + 1]) < .8 else 1): q = np.array([[rows[i, k], rows[i + 1, k]], [rows[i, k + 1], rows[i + 1, k + 1]]]); v = V(0, .5, .78, 1.)[[k, k + 1]] * high * 1.1; no = unit(np.cross(q[0, 1] - q[0, 0], q[1].mean(0) - q[0].mean(0)) + 1e-9); nets.append((v_lean(b.lean, q), np.broadcast_to(no, q.shape), np.array([[(t[i], v[0]), (t[i + 1], v[0])], [(t[i], v[1]), (t[i + 1], v[1])]]) / WIRE))
+            for k in range(3 if min(up[i], up[i + 1]) < .8 else 1): q = np.array([[rows[i, k], rows[i + 1, k]], [rows[i, k + 1], rows[i + 1, k + 1]]]); v = V(0, .5, .78, 1.)[[k, k + 1]] * high * 1.1; q = v_lean(b.lean, q); nets.append((q, upright(q), np.array([[(t[i], v[0]), (t[i + 1], v[0])], [(t[i], v[1]), (t[i + 1], v[1])]]) / WIRE))
         b.wires.append((b.part, *(np.stack(q) for q in zip(*nets)))); ends = []
         for x in np.linspace(0, s[-1], max(2, round(s[-1] / posts)) + 1):
             if any(a < x < e for a, e in gone): continue
@@ -442,6 +442,9 @@ def folded(corners, tri):
     return f, [(P[i, :2], unit(V(P[j, 1] - P[i, 1], P[i, 0] - P[j, 0]))) for (i, j), q in sides.items() if len(q) > 1]
 
 def v_lean(M, P): return P @ M[:3, :3].T + M[:3, 3]
+def upright(at):
+    """Where the wire of a fence looks, which hangs between two corners at its foot and two above, (2, 2, 3): to its side, also where it leans or has been laid flat. Wire that looks up is lit as a roof, and snow lies on it as a white curtain"""
+    return np.broadcast_to(unit(unit(np.cross(at[:1, 1:] - at[:1, :1], V(0, 0, 1))) + (0, 0, .2)), at.shape)
 
 
 # ---------------------------------------------------------------- paint
