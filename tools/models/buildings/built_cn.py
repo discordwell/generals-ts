@@ -26,7 +26,7 @@ def sheaf(seed, pitch=1.2):
 def cane(tone=1.):
     """A pole of bamboo along its length: knots, green below some of them. By night it is pale in the dark as the game's is, or one would not see how far a house is."""
     return lambda c: (c.lay(c.all, POLES * tone, .7), c.lay(.75 * step(.9, .45, np.abs((c.a - 1.3 + 8) % 8 - 1.2)), rgb(146, 148, 82)), joints(c, (3.2, c.a, 1.3), dark=.45, wide=.24), blotch(c, 1.03, .9, .2, 4), rimed(c), pale(c, tone))
-def pale(c, much): c.glow = c.glow + c.col * (V(.34, .36, .40) if WINTER[0] else .22) * much; c.lies -= 1
+def pale(c, much): c.glow = c.glow + c.col * (V(.18, .19, .21) if WINTER[0] else .22) * much; c.lies -= 1
 # Snow is painted here, since the drawing's own does not stay on what is thin. `c.glow` is for the nights: a cage in snow is the palest thing far and wide.
 SNOW, FROST = rgb(238, 242, 250), rgb(206, 208, 206)
 def snowy(c, on, much=1.): c.col = mix(c.col, SNOW * (.9 + .12 * cloud(c.P, .5, 31, 2))[:, None], np.clip(on * much, 0, 1)); c.rough = np.where(on > .5, .95, c.rough)
@@ -167,12 +167,12 @@ def walk(b):
     g = np.random.default_rng(8); xs = np.r_[0, np.array([6.5, 14.8, 24.6]) + g.uniform(-2, 2, 3), 32]; net = np.array([[(x, y * w, z * h) for y, z in ((-1.8, -.3), (-1.05, .62), (.15, .7), (.8, .12))] for x, w, h in zip(xs, np.r_[1, g.uniform(.88, 1.1, 3), 1], np.r_[1, g.uniform(.65, 1.35, 3), 1])]); N = np.broadcast_to(unit(np.array([(0, -.9, .45), (0, -.35, .94), (0, .2, .98), (0, .8, .6)])), net.shape); b.add([grid(net, N)], lying, fine=.7)
 def lying(c):
     """Snow on planks, blown off here and there"""
-    planked(rgb(200, 190, 150), .95, cut=7)(c); snowy(c, step(.66, .58, cloud(c.P * V(.6, 1, 1), .3, 33, 3))); c.glow = c.col * V(.33, .35, .39); c.lies -= 1
+    planked(rgb(200, 190, 150), .95, cut=7)(c); snowy(c, step(.66, .58, cloud(c.P * V(.6, 1, 1), .3, 33, 3))); c.glow = c.col * V(.18, .19, .21); c.lies -= 1
 def icicles(b, long, y, z):
     """What hangs from a bar: one jagged strip"""
     g = np.random.default_rng(int(long)); n = round(long / 2.5); xs = np.linspace(0, long, n + 1); q = [(long, 0), (0, 0)]
     for a, e in zip(xs, xs[1:]): q += [(a + .02, -.35), ((a + e) / 2 + g.uniform(-.4, .4), -g.choice((.7, 1.3, 1.9, 2.6)) * g.uniform(.85, 1.1))]
-    q += [(long - .02, -.35)]; M = put((0, y, z), np.stack([V(1, 0, 0), V(0, 0, 1), V(0, -1, 0)], 1)); sh = panel(M, q); sh.normal = unit(sh.normal + V(0, 0, 3)); b.add([sh], lambda c: (c.lay(c.all, mix(SNOW, rgb(176, 194, 216), step(-.5, -2., c.c - z)), .5), setattr(c, 'glow', c.col * V(.34, .36, .42)), np.subtract(c.lies, 1, out=c.lies)), fine=.5)
+    q += [(long - .02, -.35)]; M = put((0, y, z), np.stack([V(1, 0, 0), V(0, 0, 1), V(0, -1, 0)], 1)); sh = panel(M, q); sh.normal = unit(sh.normal + V(0, 0, 3)); b.add([sh], lambda c: (c.lay(c.all, mix(SNOW, rgb(176, 194, 216), step(-.5, -2., c.c - z)), .5), setattr(c, 'glow', c.col * V(.18, .19, .21)), np.subtract(c.lies, 1, out=c.lies)), fine=.5)
 def net(b, seed):
     def cloth_(c): n = cloud(np.c_[c.a * .35, c.c * .05, c.a * 0 + seed], 1., seed, 2); c.lay(c.all, NET * 1.22, .95); c.col = c.col * (.72 + .5 * n)[:, None]; blotch(c, 1.1, .84, .1, seed + 2); joints(c, (3.4, c.c, 0), dark=.2, wide=.3); c.lies -= .5; WINTER[0] and (snowy(c, step(.5, .64, cloud(c.P, .3, seed, 3) + .1 * step(-1.5, 0, c.c)), .8), setattr(c, 'glow', c.col * .12))
     sh = panel(on_wall((7, 0, -3.5), (0, 1)), area_(-7, 7, -3.5, 3.5)); sh.normal = unit(sh.normal + V(0, 0, 4)); b.add([sh], cloth_, fine=.5)           # light falls through it: as an upright wall it would be a black square from its shaded side
