@@ -205,6 +205,35 @@ fn glass_of_who_hides_is_drawn_twice_beside_a_building() {
     assert_eq!([instances(0, HIDES), instances(0x200, HIDES)], [once + 1, once]);
 }
 
+/// By night the lamp in the entrance of a tunnel threw no light as long as the tunnel was under nets, and so seen through by its own side: our walls were drawn over it.
+#[test]
+fn of_who_is_seen_through_the_games_lamp_is_drawn_over_our_walls() {
+    let mut scene = Scene::new();
+    let mut tunnel = parts(&tank([1, 1, 2], false)).unwrap();
+    tunnel.is_whole = true;
+    scene.add_model(&tunnel);
+    // One triangle of ours in the place of the first box
+    let mut ours = vec![3, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    floats(&mut ours, &[1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]);
+    floats(&mut ours, &[0.0, 0.0, 0.0, 5.0, 0.0, 0.0, 0.0, 5.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+    ours.extend([0; 6 + 3]);
+    ours.extend([255; 3]);
+    ours.extend([0, 0, 0, 0, 0, 0, 0, 1, 2]);
+    scene.enhance = Enhance::of(0x010, 1.0);
+    scene.set_own(0, &ours, false).unwrap();
+    let (mut units, controls) = units(1, 1, 0.0);
+    let mut last = |opacity: u16| {
+        units[0].opacity = opacity;
+        scene.take_frame(&format::write(1, &units, &controls, &[])).unwrap();
+        gl::counts();
+        scene.draw(&View { viewport: [0, 0, 1000, 1000], ..view(100.0, 1.0) });
+        let counts = gl::counts();
+        (counts.draws, counts.last)
+    };
+    assert_eq!([last(u16::MAX).0, last(30000).0], [3, 3], "ours and two textures of the game's");
+    assert_eq!(last(30000).1, 12);
+}
+
 /// A light that covers much of the picture lies among the smoke triangle by triangle with the original's graphics, and a small lamp never does.
 #[test]
 fn a_large_light_is_sorted_by_its_triangles() {

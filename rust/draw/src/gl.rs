@@ -219,6 +219,8 @@ pub struct Counts {
     pub instances: u32,
     pub triangles: u64,
     pub bytes: u64,
+    /// So many corners the last one of them had that was drawn by a list.
+    pub last: u32,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -235,6 +237,7 @@ mod native {
                 "programs_to_come" => return 0,
                 "draw_elements_instanced" => {
                     counts.draws += 1;
+                    counts.last = words[1] as u32;
                     counts.instances += words[4] as u32;
                     counts.triangles += (words[1] / 3 * words[4]) as u64;
                 }

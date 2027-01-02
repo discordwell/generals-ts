@@ -1435,16 +1435,17 @@ impl Scene {
             let runs = self.runs[number][Seen::Veiled as usize];
             let model = self.frames.groups[number].model;
             for level in (0..ALL).filter(|&level| runs.counts[level] > 0) {
+                // What is left of the game's comes behind ours: the light of a lamp that hangs in an entrance would lie below our walls.
+                if level >= OURS {
+                    self.draw_ours(model, level, true, runs.of(level));
+                    state = State::default();
+                }
                 for at in 0..self.models[model].order.len() {
                     let batch = self.models[model].order[at];
                     let look = self.models[model].batches[batch].look;
                     if look.stage < Stage::Sorted {
                         self.draw_run(&mut state, &look, model, batch, level, true, runs.of(level));
                     }
-                }
-                if level >= OURS {
-                    self.draw_ours(model, level, true, runs.of(level));
-                    state = State::default();
                 }
             }
         }
