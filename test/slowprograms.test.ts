@@ -75,7 +75,7 @@ test('a browser that builds one program after the other is asked for one at a ti
 })
 
 /** A triangle of one material on the first bone: `Words::read` in rust/draw/src/enhance_own.rs */
-const TRIANGLE = Uint32Array.from([3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, ...floats(1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0), ...new Array<number>(3 * (8 + 4)).fill(0), 0, 1, 2])
+const TRIANGLE = Uint32Array.from([3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, ...floats(1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0), ...new Array<number>(3 * (8 + 4)).fill(0), 0, 1, 2])
 
 test('a model of our own stands in the place of the game’s when its programs are there', { skip }, () => {
   const { battle, drawing, card, steps } = slowly()
