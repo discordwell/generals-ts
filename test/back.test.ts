@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import { Narrow } from '../judge/lines.ts'
-import { GAME, isStopped, SLOTS, STOPS } from '../src/net/protocol.ts'
+import type { Machines } from '../src/net/machines.ts'
+import { ANTI_MAPHACK, GAME, isStopped, SLOTS, STOPS } from '../src/net/protocol.ts'
 
 const MEGABYTE = 1 << 20
 const MINUTE = 1800
@@ -468,4 +469,23 @@ test('a match that the host has ended does not run again when the relay begins a
   company.begin(10)
   assert.deepEqual([company.room.phase, company.room.game], ['playing', 2])
   assert.ok(company.frames().every(ran => ran > 100) && company.isSame(), `${company.frames()}`)
+})
+
+// It had the places of the match that had not begun: whoever had moved meanwhile led the army of somebody else, and a battle that was saved from it could not be opened.
+test('the last match goes on with its own people at their places, also when another one could not begin since', () => {
+  const company = new Company(3, { size: 20_000 }), machines = { areThere: true, canPlayBeside: false, freeFor: () => 'server', begin: () => false, sizeOf: () => 0 } as unknown as Machines, places = (): unknown[] => company.robots.map(({ client }) => client.room!.me)
+  for (const { room } of company.service.relay!['rooms'].values()) Object.assign(room, { machines })
+  company.begin()
+  company.wait(130)
+  company.tell({ kind: 'end', game: 1 })
+  company.wait(1)
+  company.tell({ kind: 'move', from: 1, to: 5 }, 1)
+  company.tell({ kind: 'set', place: GAME, name: ANTI_MAPHACK, value: '1' })
+  company.wait(1)
+  company.begin()
+  assert.deepEqual([company.room.phase, places()], ['room', [0, 5, 2]])
+  back(company)
+  company.wait(25)
+  assert.deepEqual([company.room.phase, places()], ['playing', [0, 1, 2]])
+  assert.ok(company.isSame())
 })

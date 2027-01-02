@@ -1402,10 +1402,8 @@ export class RelayRoom {
     for (const member of this.members) member.hasLeft = false
     this.values.delete(STARTS)
     this.handover = null
-    this.began = new Map(players.map(({ token, seat }) => [token, seat.place]))
-    this.came.clear()
-    this.claims = new Claims()
     if (this.values.get(ANTI_MAPHACK) === '1') return this.haveItPlayed(players)
+    this.beginWith(players)
     this.game?.saves.forget()
     this.reached = this.falls = 0
     const values = new Map(this.values)
@@ -1419,6 +1417,12 @@ export class RelayRoom {
     this.isChanged = true
   }
 
+  /** Not before it is sure that it begins: the last match can go on as long as no other one has, and needs its own people. */
+  private beginWith(players: readonly Member[]): void {
+    this.began = new Map(players.map(({ token, seat }) => [token, seat.place]))
+    this.came.clear()
+    this.claims = new Claims()
+  }
   /** What the record of a match needs that begins now. `name`: by which a machine knows it that plays it. */
   private noteMatch(number: number, name: string, settings: string): void {
     this.results.begins({ began: Math.floor((this.neighbours?.date(this.next) ?? 0) / 1000), number, match: name, settings, pack: this.values.get('pack') ?? '' })
@@ -1597,9 +1601,7 @@ export class RelayRoom {
       this.members.push(new Member(Array.from(this.random(16), byte => byte.toString(16).padStart(2, '0')).join(''), null, seat, now))
     }
     const players = this.members.filter(({ seat }) => seat.place < SLOTS)
-    this.began = new Map(players.map(({ token, seat }) => [token, seat.place]))
-    this.came.clear()
-    this.claims = new Claims()
+    this.beginWith(players)
     this.handover = null
     for (const { seat } of this.members) Object.assign(seat, { isReady: false, loaded: 0, isOut: false, left: 0, asksPause: false, without: [] })
     for (const member of this.members) member.hasLeft = false
@@ -1769,6 +1771,7 @@ export class RelayRoom {
       this.seatThoseLeftOut()
       return this.changeSetup()
     }
+    this.beginWith(players)
     this.games = game
     this.noteMatch(game, name, settings)
     this.game?.saves.forget()
