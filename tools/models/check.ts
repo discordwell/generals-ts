@@ -17,6 +17,7 @@ import { enhanceFrom } from '../../src/rust/enhance.ts'
 import { FrameWriter, Intake, type UnitLook } from '../draw/intake.ts'
 import { built } from '../rust/built.ts'
 import { asAddresses } from './beside.ts'
+import { askedBy, tooMuch } from './faces.ts'
 import { add, type GameModel, isOf, movementOf, rotate, startGame, textures } from './game.ts'
 import type { Cell, ShowOrder } from './show.ts'
 import { ShowPage } from './showpage.ts'
@@ -63,6 +64,8 @@ for (const name of readdirSync(dirname(file)).filter(name => /\.glb$/i.test(name
   const other = otherLetters(own, asTold(readOwnModel(readFileSync(join(dirname(file), name)), name), name), name)
   if (other) odd.push(other)
 }
+const asks = built('drawpage') ? tooMuch(await askedBy(file)) : null
+if (asks) odd.push(`${asks}. Fewer seams and hard edges, or paint in place of faces: node tools/models/faces.ts ${basename(file, '.glb')}`)
 if (values.words) {
   for (const line of bad) console.log(`WRONG: ${line}`)
   process.exit(bad.length > 0 ? 1 : 0)

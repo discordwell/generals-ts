@@ -16,13 +16,15 @@ export const MOVING = 1, DYING = 2, ATTACKING = 64, FIRING = 256
 export const words = (bytes: ArrayBufferView): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
 
 /** A model of the game's in the words of ModelParts::read (rust/draw/src/model.rs): in the place of its body a sliver that nobody sees, from one end of ours to the other, since nothing is drawn of a model whose own size lies beside the picture. And a flash on the last bone. */
-function standIn(bones: readonly (readonly number[])[], least: readonly number[], most: readonly number[]): Uint32Array {
+function standIn(bones: readonly (readonly number[])[], least: readonly number[], most: readonly number[], hasShadow: boolean): Uint32Array {
   const all: number[] = [], bits = new Uint32Array(1), float = new Float32Array(bits.buffer)
   const whole = (...list: number[]): void => void all.push(...list), real = (...list: number[]): void => { for (const value of list) { float[0] = value; all.push(bits[0]!) } }
   const SOLID = 3 | 1 << 3 | 1 << 10 | 1 << 14 | 1 << 16 | 1 << 19, ADDED = 3 | 1 << 5 | 1 << 10 | 1 << 14 | 1 << 16 | 1 << 19
-  const mesh = (bone: number, places: readonly (readonly number[])[], shader: number): void => {
+  /** `CASTS` of rust/draw/src/model.rs */
+  const CASTS = 4
+  const mesh = (bone: number, places: readonly (readonly number[])[], shader: number, flags = 0): void => {
     const count = places.length
-    whole(bone, 0, 0, count, 1, 1)
+    whole(bone, flags, 0, count, 1, 1)
     places.forEach(place => real(...place))
     places.forEach(() => real(1, 0, 0))
     whole(0, 1, 2)
@@ -30,13 +32,13 @@ function standIn(bones: readonly (readonly number[])[], least: readonly number[]
     whole(1)
     real(1, 1, 1, 1, 1, 1, 1, 0, 0, 0)
     whole(1, 0, 0, 0, 0, 0)
-    real(0, 0, 0, 0)
+    real(...new Array<number>(8).fill(0)) // how its two pictures move, and from where
     whole(...new Array<number>(count).fill(0), ...new Array<number>(count).fill(0xffffffff), 1, shader, 1, 0, 0)
   }
   whole(bones.length, 0xffffffff, ...bones.slice(1).map(() => 0), 2, 0, 0, 0, 0, 0)
   bones.forEach(([x, y, z]) => real(0, 0, 0, 1, x!, y!, z!, 1))
   whole(2)
-  mesh(0, [least, most, least.map(value => value + 0.01)], SOLID)
+  mesh(0, [least, most, least.map(value => value + 0.01)], SOLID, hasShadow ? CASTS : 0)
   mesh(bones.length - 1, [[0, -1, -1], [0, 1, -1], [0, 0, 1]], ADDED)
   return Uint32Array.from(all)
 }
@@ -54,7 +56,7 @@ function weatherAt(isNight: boolean): Float32Array {
 export interface Alone { order: Omit<ShowOrder, 'size' | 'rows' | 'heads' | 'names'>; isMan: boolean; least: readonly number[]; most: readonly number[] }
 
 let crate: string | null = null, movements: string | null = null
-export function alone(own: OwnModel, folder: string, file: string, traits: readonly TraitLine[] = [], thing = '', men = join(import.meta.dirname, '../../models/men/movements.glb')): Alone {
+export function alone(own: OwnModel, folder: string, file: string, traits: readonly TraitLine[] = [], thing = '', men = join(import.meta.dirname, '../../models/men/movements.glb'), hasShadow = false): Alone {
   if (crate === null) {
     const program = built('drawpage')
     if (!program) throw new Error('the crate that draws is not built: rust/x wasm drawpage')
@@ -75,7 +77,7 @@ export function alone(own: OwnModel, folder: string, file: string, traits: reado
   const white = { width: 1, height: 1, levels: 1, layers: 1, internal: 0x8058, format: 0x1908, type: 0x1401, minFilter: 0x2600, magFilter: 0x2600, wrapU: 0x2901, wrapV: 0x2901 }
   return {
     isMan, least, most, order: {
-      wasm: crate, model: words(standIn(bones.map(({ place }) => place), least, most)), animations: [], skins: [{ ...white, number: 1, bytes: words(new Uint8Array([255, 220, 120, 255])) }], weather: words(weatherAt(false)), night: words(weatherAt(true)),
+      wasm: crate, model: words(standIn(bones.map(({ place }) => place), least, most, hasShadow && !isMan)), animations: [], skins: [{ ...white, number: 1, bytes: words(new Uint8Array([255, 220, 120, 255])) }], weather: words(weatherAt(false)), night: words(weatherAt(true)),
       file: readFileSync(join(folder, basename(file))).toString('base64'), men: isMan ? movements : null, wish: { ...theirs, pictures: asAddresses(own, folder), traits: waitsForRow(traits), thing }, enhance: USUAL, background: [0.44, 0.39, 0.31],
     },
   }
