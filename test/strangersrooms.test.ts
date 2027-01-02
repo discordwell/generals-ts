@@ -47,6 +47,16 @@ test('no two have the same color or place on the map, however it is written and 
   assert.deepEqual([valuesOf(1), valuesOf(2), valuesOf(3)], [{ start: '3' }, { start: '5' }, { color: '6' }])
 })
 
+test('nobody is called as the link of the room, which a host who films his screen has hidden', () => {
+  const company = new Company(3), { code } = company.room
+  for (const name of [code, code.toUpperCase(), `${code.slice(0, 3)} ${code.slice(3)}`]) {
+    company.tell({ kind: 'rename', name }, 1)
+    company.wait(1)
+    const names = company.room.seats.map(({ name }) => name)
+    assert.ok(names.every(name => !name.toLowerCase().replaceAll(' ', '').includes(code)), names.join(', '))
+  }
+})
+
 test('whoever stands in for the host for some seconds cannot do what cannot be taken back', () => {
   const company = new Company(3)
   company.tell({ kind: 'move', from: 0, to: SLOTS })

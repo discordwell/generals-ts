@@ -48,6 +48,13 @@ const SIGN = 2
 /** Whether a path is that of a room, or of none, and not that of a file. */
 export const isOfRoom = (path: string): boolean => /^\/[a-z0-9]*(?:%[0-9a-f]{2}|[^a-z0-9/%])*$/i.test(path)
 
+/** Without the code of a room, however it is written. Whoever reads the line is in there already, and a host who films his screen would show it to everybody, also with "Hide link". */
+export function withoutCode(text: string, code: string): string {
+  if (code === '') return text
+  const letters = [...code].map((letter, i) => (i >= SIGN && letter === '0' ? '[0o]' : letter))
+  return text.replace(new RegExp(letters.join('[^a-z0-9]*'), 'gi'), '***')
+}
+
 /** Small letters of other alphabets, and numbers, that look like one of ours, in small or as a capital: the ones of a row stand for the first. */
 const ALIKE = ['aаα', 'bвьβ', 'cсϲ', 'dԁđ', 'eеε', 'hнһηħ', 'iіιıl1ӏł|', 'jј', 'kкκ', 'mмμ', 'nпν', 'oо0οø', 'pрρ', 'qԛ', 'rг', 'sѕ', 'tтτ', 'uυ', 'wԝω', 'xхχ', 'yу', 'zζ']
 const FIRST_OF = new Map(ALIKE.flatMap(row => [...row].map(letter => [letter, row[0]!] as const)))

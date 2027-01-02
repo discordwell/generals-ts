@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dice } from '../judge/lines.ts'
-import { cleanLine, cleanName, codeIn, cut, isOfRoom, looks } from '../src/net/words.ts'
+import { cleanLine, cleanName, codeIn, cut, isOfRoom, looks, withoutCode } from '../src/net/words.ts'
 
 test('what people write in their own letters stays as it is', () => {
   for (const text of ['Jägermeister', 'Łukasz', 'Дмитрий', 'محمد', 'שלום', '将軍', '장군', 'สวัสดี', 'नमस्ते', 'می‌خواهم', '👍🏽', '👨‍👩‍👧', '❤️', '<b>&amp;', '%s %d {0}', 'C:\\x\\y']) {
@@ -57,4 +57,11 @@ test('a link that somebody has typed from a screen or by ear leads into the room
   }
   assert.equal(codeIn('/'), '')
   for (const path of ['/go/page.js', '/robots.txt', '/favicon.ico', '/.env', '/go/../x', '/%2e%2e/x']) assert.ok(!isOfRoom(path) || codeIn(path) === '', path)
+})
+
+// A streamer had "Hide link" on, and a guest wrote the link into the chat: there it stood in the film of his screen.
+test('a line has no code of the room in it, however somebody writes it, and every other line stays as it is', () => {
+  const code = 'goab0defgh23jk'
+  for (const [written, shown] of [[`come: https://example.org/${code}`, 'come: https://example.org/***'], ['GOAB-ODEF GH23 JK!', '***!'], [`${code}${code}`, '******'], ['goab0defgh23j', 'goab0defgh23j'], ['go ab', 'go ab']] as const) assert.equal(withoutCode(written, code), shown)
+  assert.equal(withoutCode('hi all', ''), 'hi all')
 })

@@ -34,7 +34,7 @@ import { startsIn } from '../net/beside.ts'
 import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { RUNS, runnerOf, STANDS_BY, standsByWords } from '../net/runs.ts'
-import { cleanLine } from '../net/words.ts'
+import { cleanLine, withoutCode } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
 import { type Army, type Closed, CREW, FILM, isSameWaiting, PARTS, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, isStopped, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, OTHER_GAME, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
 import type { Ending } from '../net/record.ts'
@@ -1555,7 +1555,7 @@ export class LANRoom {
   OnChat(place: number, name: string, text: string): void {
     const slot = this.m_currentGame.getSlot(place)
     // Do the language filtering. In a game the original leaves that to whoever sends it.
-    const line = `[${withoutBadWords(name)}] ${withoutBadWords(text)}`
+    const line = `[${withoutBadWords(name)}] ${withoutBadWords(withoutCode(text, this.m_room?.code ?? ''))}`
     if (G.TheNetwork?.isInGame() && !G.TheShell!.isShellActive()) return this.OnChatInGame(place, line)
     if (slot?.isMuted()) return
     const color = slot ? G.TheMultiplayerSettings!.getColor(slot.getColor())?.getColor() : undefined
@@ -1580,7 +1580,7 @@ const slotOf = (player: Player): number => Array.from({ length: MAX_SLOTS }, (_,
 /** Who only watches, as somebody who films his screen, sees the beacons of all. So they go by what he wants to hear of each. */
 export const hearsOfBeacon = (player: Player): boolean => G.TheLAN?.hearsOfBeacon(slotOf(player)) ?? true
 /** What stands at a beacon. Anybody can have written it, as a line of the chat. */
-export const textOfBeacon = (player: Player, text: string): string => (G.TheLAN && !G.TheLAN.hears(slotOf(player)) ? '' : cleanLine(text, text.length))
+export const textOfBeacon = (player: Player, text: string): string => (G.TheLAN && !G.TheLAN.hears(slotOf(player)) ? '' : withoutCode(cleanLine(text, text.length), G.TheLAN?.m_lobby.room?.code ?? ''))
 
 /** Puts the camera over the base of whoever sits in this slot, or else over whatever he has, and shows in the bar of those who look on what he is. */
 export function lookAtPlayer(slot: number): void {

@@ -18,7 +18,7 @@ import { ANTI_MAPHACK, ARMIES, type Army, CREW, LATECOMERS, downLetter, downPack
 import { ALL, COULD_RUN, GOES_OVER, NOBODY, RUNS, SERVER, STANDS_BY, THINKERS, wantsOne } from './runs.ts'
 import { Results } from './results.ts'
 import { beginning, Memory, Saves } from './saves.ts'
-import { cleanLine, cleanName, looks } from './words.ts'
+import { cleanLine, cleanName, looks, withoutCode } from './words.ts'
 import type { Streamed } from './streaming.ts'
 import { HEAD } from './streams.ts'
 
@@ -583,7 +583,8 @@ export class RelayRoom {
     return may
   }
   /** No two look the same. '' when nothing is left of it. */
-  private nameFor(wanted: string, member: Member | null): string {
+  private nameFor(said: string, member: Member | null): string {
+    const wanted = withoutCode(said, this.code)
     const others = new Set(this.members.filter(other => other !== member).map(({ seat }) => looks(seat.name)))
     let own = cleanName(wanted, MOST.player)
     for (let count = 2; own !== '' && others.has(looks(own)); ++count) own = `${cleanName(wanted, MOST.player - 3)} ${count}`
