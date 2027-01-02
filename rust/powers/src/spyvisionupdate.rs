@@ -190,7 +190,7 @@ pub fn setVisionSpied(w: &mut Now, this: Obj, setting: bool, byWhom: u8) {
     let Some(more) = w[this].m_more else { return };
     let it = &mut w[more];
     if spies(&mut it.m_visionSpiedBy, &mut it.m_visionSpiedMask, setting, byWhom) {
-        Object_handlePartitionCellMaintenance(w, this)
+        looksAnew(w, this)
     }
 }
 /// Whether this is the first one or the last

@@ -25,6 +25,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::RTS;
 use object::*;
+use powers::setShroudClearingRange;
 use weapons::isKindOfMulti;
 
 fields! {
@@ -149,13 +150,6 @@ impl CrateCollide {
     }
 }
 
-/// Object::setShroudClearingRange
-pub fn setShroudClearingRange(w: &mut Now, this: Obj, newShroudClearingRange: Real) {
-    if newShroudClearingRange != w[this].m_shroudClearingRange {
-        w[this].m_shroudClearingRange = newShroudClearingRange;
-        Object_handlePartitionCellMaintenance(w, this)
-    }
-}
 /// The colour of a number that rises from something of his: cashText
 pub fn cashColor(w: &W, player: Idx<Player>) -> u32 {
     w[player].m_color as u32 | 230 << 24

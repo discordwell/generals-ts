@@ -228,9 +228,15 @@ pub(crate) fn randomOffsetWithin(w: &mut W, shape: &GeometryInfo) -> Coord3D {
     }
 }
 /// Object::setShroudClearingRange: and what it sees is worked out anew.
-pub(crate) fn setShroudClearingRange(w: &mut Now, this: Obj, range: Real) {
+pub fn setShroudClearingRange(w: &mut Now, this: Obj, range: Real) {
     if w[this].m_shroudClearingRange != range {
         w[this].m_shroudClearingRange = range;
+        looksAnew(w, this)
+    }
+}
+/// Whoever is being made stands at 0,0,0 until somebody puts him somewhere. He does not look there: with a battle plan for more sight each new unit would show that corner of the map.
+pub(crate) fn looksAnew(w: &mut Now, this: Obj) {
+    if *w[this].getPosition() != Coord3D::default() {
         Object_handlePartitionCellMaintenance(w, this)
     }
 }

@@ -663,6 +663,29 @@ fn a_second_plan_leaves_the_first_one() {
     }
 }
 
+/// Somebody new stands at 0,0,0 until he has his place. With a plan for more sight, or while an enemy spies on his player, that corner of the map was seen for five seconds with each of them.
+#[test]
+fn who_is_made_does_not_look_before_he_has_a_place() {
+    for way in GAMES {
+        let mut game = field(way, &GAME.replace("Object Truck\n", "Object Truck\n  VisionRange = 200\n  ShroudClearingRange = 200\n"));
+        let (first, all) = (game.put(b"Truck", 1, 900.0, 900.0), KindOfMaskType::of([KindOfType::KINDOF_VEHICLE]));
+        let [mine, theirs] = [1, 2].map(|at| game.w.the::<PlayerList>().getNthPlayer(at));
+        let mut more = BattlePlanBonuses { m_searchAndDestroy: 1, m_armorScalar: 1.0, m_sightRangeScalar: 1.5, m_validKindOf: all, ..Default::default() };
+        game.w.now(first, |w| powers::changeBattlePlan(w, mine, BattlePlanStatus::PLANSTATUS_SEARCHANDDESTROY, 1, &mut more));
+        game.w[theirs].m_spies.push(Spy { m_whichUnits: all, m_byWhom: 1 });
+        let sees = |game: &mut Field, x: Real| {
+            game.w.ask(|w| PartitionManager_getShroudStatusForPlayer(w, 1, &Coord3D { x, y: x, z: 0.0 })) == CellShroudStatus::CELLSHROUD_CLEAR
+        };
+        for (player, x) in [(1, 1500.0), (2, 400.0)] {
+            let truck = game.put(b"Truck", player, x, x);
+            run(&mut game, 0.2);
+            assert!(!sees(&mut game, 20.0), "{player} {way:?}");
+            assert!(sees(&mut game, x), "{player} {way:?}");
+            assert_eq!(game.w[truck].m_shroudClearingRange, if player == 1 { 300.0 } else { 200.0 })
+        }
+    }
+}
+
 /// A hacker at work who is told to hack goes on. In the original he packs up first, and unpacks again.
 #[test]
 fn a_hacker_goes_on() {
