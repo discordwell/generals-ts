@@ -52,15 +52,15 @@ const isThere = (...args: string[]): boolean => {
   }
 }
 
-/** With this commit everybody plays the engine in Rust. Whoever changed a rule before it was asked for no reason, and a copy whose `origin/main` is an old one still has those commits before it. */
-const THE_DAY = 'bedac8e7d3ac948b350c508676da29244561db05'
+/** Up to this commit whoever changed a rule was not asked for a reason: what had been written before the day came onto main in the hour after it. A copy whose `origin/main` is an old one has those commits before it, and they are not its own. */
+const ASKED_SINCE = '2ab415d7c3807c98fd18b61b16802f79c352ffa5'
 
 /** All that is not on main yet, each commit by itself. Without git, as in a ZIP, nobody is asked. */
 function notOnMain(): { what: string, files: string[], message: string }[] {
   if (!isThere('rev-parse', 'HEAD')) return []
   const open = { what: 'Not committed yet', files: [...lines(git('diff', '--name-only', 'HEAD')), ...lines(git('ls-files', '--others', '--exclude-standard', '--full-name'))], message: '' }
   if (!isThere('rev-parse', '--verify', 'origin/main')) return [open]
-  const commits = git('log', '--no-merges', '--name-only', '--format=%x00%h %s%x01%B%x01', 'origin/main..HEAD', ...(isThere('rev-parse', '--verify', `${THE_DAY}^{commit}`) ? [`^${THE_DAY}`] : [])).split('\0').slice(1)
+  const commits = git('log', '--no-merges', '--name-only', '--format=%x00%h %s%x01%B%x01', 'origin/main..HEAD', ...(isThere('rev-parse', '--verify', `${ASKED_SINCE}^{commit}`) ? [`^${ASKED_SINCE}`] : [])).split('\0').slice(1)
   return [...commits.map(commit => {
     const [what, message, files] = commit.split('\x01') as [string, string, string]
     return { what, message, files: lines(files) }
