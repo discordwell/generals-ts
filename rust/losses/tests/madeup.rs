@@ -20,8 +20,9 @@ fn war(leaves: impl Fn(u32) -> f32, lives: impl Fn(u32) -> f32) -> Count {
             x: placeAt(i, time),
             y: 0.0,
             isHome: false,
+            shoots: false,
         });
-        let his = (20..40).map(|id| Stand { id, owner: 1, kind: Kind::Soldier, cost: 100.0, range: 150.0, x: 3000.0, y: 0.0, isHome: true });
+        let his = (20..40).map(|id| Stand { id, owner: 1, kind: Kind::Soldier, cost: 100.0, range: 150.0, x: 3000.0, y: 0.0, isHome: true, shoots: false });
         count.second(time, &falls, mine.chain(his))
     }
     assert_eq!(count.total(0).lost[0], 2000.0);
@@ -55,8 +56,17 @@ fn who_stays_when_most_have_fallen_is_left_over() {
 fn a_company_of_a_large_army_is_no_few() {
     for (many, strays, few) in [(100, 0.0, 0.0), (20, 1.0, 0.0), (2, 1.0, 1.0)] {
         let mut count = Count::default();
-        let stand =
-            |id: u32| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range: 150.0, x: if id < many { 3000.0 } else { 0.0 }, y: 0.0, isHome: false };
+        let stand = |id: u32| Stand {
+            id,
+            owner: 0,
+            kind: Kind::Soldier,
+            cost: 100.0,
+            range: 150.0,
+            x: if id < many { 3000.0 } else { 0.0 },
+            y: 0.0,
+            isHome: false,
+            shoots: false,
+        };
         count.second(0.0, &[], (0..300).map(stand));
         count.second(1.0, &[(0, By::Player(1))], (1..300).map(stand));
         let it = count.total(0);
@@ -74,7 +84,17 @@ fn an_army_that_is_never_there_is_no_excuse() {
         let living = (0..60).filter(|i| i * every <= second && second < i * every + 80);
         let falls: Vec<(u32, By)> = (0..60).filter(|i| i * every + 80 == second).map(|i| (i, By::Player(1))).collect();
         let stands: Vec<Stand> = living
-            .map(|id| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range: 150.0, x: (second - id * every) as f32 * 30.0, y: 0.0, isHome: false })
+            .map(|id| Stand {
+                id,
+                owner: 0,
+                kind: Kind::Soldier,
+                cost: 100.0,
+                range: 150.0,
+                x: (second - id * every) as f32 * 30.0,
+                y: 0.0,
+                isHome: false,
+                shoots: false,
+            })
             .collect();
         count.second(time, &falls, stands)
     }
@@ -92,7 +112,7 @@ fn guards_at_home_do_not_make_strays_of_an_army() {
 fn who_fires_from_behind_is_not_alone() {
     for (range, strays) in [(300.0, 0.0), (150.0, 1.0)] {
         let mut count = Count::default();
-        let stand = |id, x, range| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range, x, y: 0.0, isHome: false };
+        let stand = |id, x, range| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range, x, y: 0.0, isHome: false, shoots: false };
         let all: Vec<Stand> = (1..10).map(|id| stand(id, 1000.0, 150.0)).chain([stand(0, 580.0, range)]).collect();
         count.second(0.0, &[], all.iter().copied());
         count.second(1.0, &[(0, By::Player(1))], all[..9].iter().copied());
@@ -104,7 +124,7 @@ fn who_fires_from_behind_is_not_alone() {
 fn who_holds_ground_with_his_company_is_no_stray() {
     for (stay, leftOver) in [(4, 0.0), (1, 100.0)] {
         let mut count = Count::default();
-        let stand = |id: u32, x| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range: 150.0, x, y: 0.0, isHome: false };
+        let stand = |id: u32, x| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range: 150.0, x, y: 0.0, isHome: false, shoots: false };
         count.second(0.0, &[], (0..4).map(|id| stand(id, 3000.0)));
         let later = |from: u32| (from..stay).map(move |id| stand(id, 3000.0)).chain((10..50).map(move |id| stand(id, 0.0)));
         count.second(30.0, &[], later(0));
@@ -131,8 +151,17 @@ fn a_fight_says_who_was_there_and_who_came() {
         let isDead = |id: u32| id < 10 && time >= 50.0 + 4.0 * id as f32;
         let falls: Vec<(u32, By)> = (0..10).filter(|id| 50.0 + 4.0 * *id as f32 == time).map(|id| (id, By::Player(1))).collect();
         let at = |id: u32| if id < 20 || time > 60.0 { 1000.0 } else { 0.0 };
-        let stand =
-            |id: u32| Stand { id, owner: (id % 20 / 10) as u8, kind: Kind::Soldier, cost: 100.0, range: 100.0, x: at(id), y: 0.0, isHome: id % 20 >= 10 };
+        let stand = |id: u32| Stand {
+            id,
+            owner: (id % 20 / 10) as u8,
+            kind: Kind::Soldier,
+            cost: 100.0,
+            range: 100.0,
+            x: at(id),
+            y: 0.0,
+            isHome: id % 20 >= 10,
+            shoots: false,
+        };
         // 0 to 9 and 10 to 19 are there, 20 to 24 and 30 come at second 61.
         count.second(time, &falls, (0..25).chain([30]).filter(|id| !isDead(*id)).map(stand))
     }
@@ -142,4 +171,20 @@ fn a_fight_says_who_was_there_and_who_came() {
     assert_eq!((fight.began, fight.last, fight.size()), (50.0, 86.0, 1000.0));
     assert_eq!((away.there, away.came, away.lost, away.took, away.isHome), (1000.0, 500.0, 1000.0, 0.0, false));
     assert_eq!((home.there, home.came, home.lost, home.took, home.isHome), (1000.0, 100.0, 0.0, 1000.0, true));
+}
+
+/// Two tanks at a house and eight men of its owner around it, of whom two shoot, and two more too far away
+#[test]
+fn while_somebody_stands_at_a_house_it_counts_who_shoots() {
+    let mut count = Count::default();
+    let stand = |id, owner, kind, x, cost, shoots| Stand { id, owner, kind, cost, range: 150.0, x, y: 0.0, isHome: true, shoots };
+    for second in 0..10 {
+        let house = [stand(0, 0, Kind::Building, 0.0, 1000.0, false)];
+        let tanks = (1..3).map(|id| stand(id, 1, Kind::Soldier, if second < 5 { 2000.0 } else { 300.0 }, 800.0, id == 1));
+        let men = (3..13).map(|id| stand(id, 0, Kind::Soldier, if id < 11 { 700.0 } else { -900.0 }, 100.0, id < 5));
+        count.second(second as f32, &[], house.into_iter().chain(tanks).chain(men))
+    }
+    let door = count.fights.doors[&0];
+    assert_eq!((door.seconds, door.others, door.othersShot, door.own, door.ownShot), (5.0, 8000.0, 4000.0, 4000.0, 1000.0));
+    assert!(!count.fights.doors.contains_key(&1))
 }

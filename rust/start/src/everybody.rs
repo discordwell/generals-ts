@@ -358,6 +358,17 @@ impl Watch {
             let all = count.total(player);
             println!("TRADE {} took {:.0} lost {:.0}", self.number(player), all.taken.iter().sum::<f32>(), all.lost.iter().sum::<f32>() + all.spent)
         }
+        for (player, door) in self.losses.iter().flat_map(|losses| &losses.count.fights.doors) {
+            let (number, seconds) = (self.number(*player), door.seconds);
+            let of = |part: f32, all: f32| if all > 0.0 { 100.0 * part / all } else { 0.0 };
+            println!(
+                "DOOR {number} for {seconds:.0} s: {:.0} of others at its houses, of 100 {:.0} shoot; {:.0} of its own at hand, of 100 {:.0} shoot",
+                door.others / seconds,
+                of(door.othersShot, door.others),
+                door.own / seconds,
+                of(door.ownShot, door.own)
+            )
+        }
         for fight in self.losses.iter().flat_map(|losses| losses.count.fights.all()).filter(|fight| fight.size() >= A_FIGHT) {
             for (player, side) in &fight.sides {
                 let (number, place, long) = (self.number(*player), if side.isHome { "home" } else { "away" }, fight.last - fight.began);

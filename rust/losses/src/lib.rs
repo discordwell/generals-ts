@@ -19,7 +19,7 @@
 mod fights;
 mod look;
 
-pub use fights::{Fight, Fights, Side};
+pub use fights::{Door, Fight, Fights, Side};
 pub use look::Losses;
 use std::collections::BTreeMap;
 
@@ -66,6 +66,8 @@ pub struct Stand {
     pub range: f32,
     /// In the base of its owner
     pub isHome: bool,
+    /// It has fired in the last seconds.
+    pub shoots: bool,
 }
 /// By whom somebody has fallen
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

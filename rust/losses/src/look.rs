@@ -99,10 +99,24 @@ fn standsOf(w: &W, players: Players) -> Vec<Stand> {
             let at = w[obj].getPosition();
             let isHome = base.is_some_and(|base| (at.x - base.x) * (at.x - base.x) + (at.y - base.y) * (at.y - base.y) < HOME * HOME);
             let cost = Object::getTemplate(w, obj).m_buildCost as f32;
-            stands.push(Stand { id: w.getID(obj).0 as u32, owner: index, kind, cost, x: at.x, y: at.y, range: rangeOf(w, obj), isHome })
+            stands.push(Stand {
+                id: w.getID(obj).0 as u32,
+                owner: index,
+                kind,
+                cost,
+                x: at.x,
+                y: at.y,
+                range: rangeOf(w, obj),
+                isHome,
+                shoots: hasFired(w, obj),
+            })
         }
     }
     stands
+}
+/// In the last two seconds
+fn hasFired(w: &W, obj: Obj) -> bool {
+    w[obj].m_weaponSet.m_weapons.iter().flatten().any(|weapon| w[*weapon].m_lastFireFrame > 0 && w[*weapon].m_lastFireFrame + 2 * w.steps() > w.getFrame())
 }
 /// Of what he has in hand or could take into it
 fn rangeOf(w: &W, obj: Obj) -> f32 {

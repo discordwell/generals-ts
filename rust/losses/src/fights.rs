@@ -48,10 +48,25 @@ impl Fight {
         }
     }
 }
+/// How near to a house of his somebody stands at it, and how near to such a one his own are at hand
+const AT_A_HOUSE: f32 = 400.0;
+const AT_HAND: f32 = 900.0;
+/// Fewer, in money, than these at his houses are no wave.
+const A_WAVE: f32 = 1000.0;
+/// What was there while a wave stood at his houses, one second added to the other: of the others and of his own, and of both those who shot
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Door {
+    pub seconds: f32,
+    pub others: f32,
+    pub othersShot: f32,
+    pub own: f32,
+    pub ownShot: f32,
+}
 #[derive(Default)]
 pub struct Fights {
     running: Vec<Fight>,
     pub over: Vec<Fight>,
+    pub doors: BTreeMap<u8, Door>,
 }
 impl Fights {
     /// `before`: how all stood a second ago, and who has fallen since then
@@ -76,7 +91,29 @@ impl Fights {
         for fight in &mut self.running {
             fight.look(now.values(), false)
         }
+        self.look(now);
         self.over.extend(self.running.extract_if(.., |fight| fight.last + QUIET < time))
+    }
+    /// Who stands at whose houses
+    fn look(&mut self, now: &BTreeMap<u32, Stand>) {
+        let owners: BTreeSet<u8> = now.values().map(|it| it.owner).collect();
+        for owner in owners {
+            let houses: Vec<&Stand> = now.values().filter(|it| it.owner == owner && it.kind == Kind::Building).collect();
+            let isAt = |it: &&Stand| houses.iter().any(|house| isNear(it.x, it.y, house.x, house.y, AT_A_HOUSE));
+            let others: Vec<&Stand> = now.values().filter(|it| it.owner != owner && it.kind == Kind::Soldier).filter(isAt).collect();
+            let sum = |all: &[&Stand], isOne: fn(&Stand) -> bool| all.iter().filter(|it| isOne(it)).map(|it| it.cost).sum::<f32>();
+            if sum(&others, |_| true) < A_WAVE {
+                continue;
+            }
+            let isAtHand = |it: &&Stand| others.iter().any(|other| isNear(it.x, it.y, other.x, other.y, AT_HAND));
+            let own: Vec<&Stand> = now.values().filter(|it| it.owner == owner && it.kind == Kind::Soldier).filter(isAtHand).collect();
+            let door = self.doors.entry(owner).or_default();
+            door.seconds += 1.0;
+            door.others += sum(&others, |_| true);
+            door.othersShot += sum(&others, |it| it.shoots);
+            door.own += sum(&own, |_| true);
+            door.ownShot += sum(&own, |it| it.shoots)
+        }
     }
     /// Also those that go on
     pub fn all(&self) -> impl Iterator<Item = &Fight> {

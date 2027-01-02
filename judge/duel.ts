@@ -13,8 +13,8 @@ export const ARMIES: [side: string, name: string][] = [
 ]
 export const NATIONS: Record<string, string[]> = { 'The four of America': ['2', '5', '6', '7'], 'The four of China': ['3', '8', '9', '10'], 'The four of the GLA': ['4', '11', '12', '13'] }
 
-/** How everybody stood in a minute, and whether his level is the first one. `money` is in his hand, and `field` what all his units have cost. */
-export interface Stand { minute: number; isFirst: boolean; units: number; buildings: number; money: number; trained: number; built: number; lost: number; fallen: number; field: number }
+/** How everybody stood in a minute, and whether his level is the first one. `money` is in his hand, `field` what all his units have cost, and `worth` all that he has. */
+export interface Stand { minute: number; isFirst: boolean; units: number; buildings: number; money: number; trained: number; built: number; lost: number; fallen: number; worth: number; field: number }
 /** In money, units and buildings together: what the first level has taken from the other one, and lost to it */
 export interface Trade { took: number; lost: number }
 /** One in which soldiers for 1,000 or more fell, as the first level had it: in his own base or not, how long from the first one who fell to the last, what of his stood there then and what came afterwards (rust/losses/src/fights.rs) */
@@ -58,11 +58,11 @@ export async function play(program: string, env: NodeJS.ProcessEnv, match: Match
   const isFirst = (player: number): boolean => player % 2 === (isSwapped ? 0 : 1)
   let minute = 0
   const stands = text.split('\n').flatMap((line): Stand[] => {
-    const time = /^([\d.]+) min, frame/.exec(line), m = /^ {4}(\d+) \S+ at .*: (\d+) units, (\d+) buildings, (\d+) dollars, .*built (\d+) and (\d+), lost (\d+) and (\d+), .*units (\d+)$/.exec(line)
+    const time = /^([\d.]+) min, frame/.exec(line), m = /^ {4}(\d+) \S+ at .*: (\d+) units, (\d+) buildings, (\d+) dollars, .*built (\d+) and (\d+), lost (\d+) and (\d+), .*worth (\d+), units (\d+)$/.exec(line)
     if (time) minute = Number(time[1])
     if (!m) return []
-    const [player, units, buildings, money, trained, built, lost, fallen, field] = m.slice(1).map(Number) as [number, number, number, number, number, number, number, number, number]
-    return [{ minute, isFirst: isFirst(player), units, buildings, money, trained, built, lost, fallen, field }]
+    const [player, units, buildings, money, trained, built, lost, fallen, worth, field] = m.slice(1).map(Number) as [number, number, number, number, number, number, number, number, number, number]
+    return [{ minute, isFirst: isFirst(player), units, buildings, money, trained, built, lost, fallen, worth, field }]
   })
   const trade = { took: 0, lost: 0 }
   for (const [, player, took, lost] of text.matchAll(/^TRADE (\d+) took (\d+) lost (\d+)/mg)) if (isFirst(Number(player))) { trade.took += Number(took); trade.lost += Number(lost) }
@@ -109,6 +109,12 @@ export function fightsOf(all: Battle[], isHome: boolean): string[] {
   const fights = all.flatMap(it => it.fights).filter(it => it.isHome === isHome), sum = (key: 'there' | 'came' | 'took' | 'lost'): number => fights.reduce((sum, it) => sum + it[key], 0)
   if (!fights.length) return ['0', '', '', '']
   return [(fights.length / all.length).toFixed(1), middle(fights.map(it => it.seconds)).toFixed(0), (100 * sum('came') / Math.max(1, sum('there') + sum('came'))).toFixed(0), (sum('took') / Math.max(1, sum('lost'))).toFixed(2)]
+}
+/** Of 100 of all that both have at minute 10 the first one has so many, and 100 or 0 when it is over before. Who has more then wins nearly always: of 1,080 battles of Brutal against Hard 52 of 89 with .8 to 1.25 times his worth, 70 of 74 above, 65 of
+ * 675 below. So it says of a change what it is worth in a third of the time of whole battles, and with fewer of them. */
+export function standing(it: Battle): number {
+  const [own, his] = [true, false].map(isFirst => it.stands.find(stand => stand.minute === 10 && stand.isFirst === isFirst)?.worth)
+  return own !== undefined && his !== undefined ? 100 * own / Math.max(1, own + his) : it.winner === 0 ? 100 : 0
 }
 export function table(rows: string[][]): string {
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map(row => row[i]!.length)))

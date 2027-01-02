@@ -46,6 +46,14 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 
   In whole battles neither wins anything. Plain America, 60 battles each against Hard and against the one who presses, as it is and with the distance kept: 27:32 and 31:28, 32:28 and 28:31. With riding too: 10:48 and 18:42. A soldier who rides cannot lock his rockets on to anybody, and that is half of his fire and much of his reach; and in a whole battle most of the others shoot at buildings and do not come for the vehicles. It is there for whoever plays against people, who do come for them.
 
+**What was tried and thrown away,** each in 112 whole battles of China's four armies against Hard, held against the same without it:
+
+- **Who waits at home waits nearer to where others come from:** at the edge of its base (`RALLY:1`) -2 ± 4 of 100, half as far again outside -4 ± 4.
+- **Each group of others at its houses gets as many as beat it, and whoever is on his way elsewhere turns:** 0 ± 3. While a wave stands at its houses 22 of 100 of its own soldiers near by shoot, and 49 of the others. Most of the rest are on their way, and with this 26 shoot.
+- **Quick guns on wheels count three times only against men and aircraft,** not against tanks: -2 ± 3, and America against the GLA -1 ± 3, though these vehicles take .3 to .6 from tanks for 1 that they lose.
+
+**Where a battle is decided:** between minute 3 and 10. Of 1,080 battles against Hard it won 52 of 89 when at minute 10 it had .8 to 1.25 times of what Hard had, houses and all, 70 of 74 when it had more, and 65 of 675 when it had less. Nothing is missing at the end: whoever is ahead ends it. But what makes one larger at minute 10 need not win.
+
 ## How strong it is
 
 `node judge/levels.ts GAME --levels BH --maps 1-15 --steps 30`, without a picture, until one has won or an hour is over: all twelve armies of Brutal against all twelve of Hard, on fifteen maps for two, with both seats, 90 battles for each army (2 January 2027). Behind each number stands how far it may be off by chance: in two of three cases it is less.
@@ -93,7 +101,7 @@ Its numbers had been chosen on the first five of these fifteen maps; on the othe
 
 **How it plays beside people:** with `--write FOLDER` judge/levels.ts writes each battle down second by second: who stands where, in what, who hurts whom and who falls by whom. `node judge/port.ts ... --watch FILE` writes the same lines of a recording of people. So one can ask both the same questions: when the first gun stands, how many gather, when somebody goes out for the first time and with how much, who sits in a house and who walks.
 
-**Before a change of Brutal comes in,** `node judge/gate.ts GAME` holds it against Brutal as it was, and both against these five: Hard, Hard without gifts, the one who waits, the one who presses, and Medium. First in macro mode ([macro.md](macro.md)) and then in whole battles. It comes in when it is better in all together and worse against nobody. `--ways "HOLD:5;HOLD:8,GUARDS:1"` tries numbers in place of those of `ways.rs`, so many sets as one likes, and the best of them goes on to whole battles. It plays on the open maps, and with `--closed` on the others, once, when a piece is finished.
+**Before a change of Brutal comes in,** `node judge/gate.ts GAME` holds it against Brutal as it was, and both against these five: Hard, Hard without gifts, the one who waits, the one who presses, and Medium. Of several it first takes the one of whose side the most stands at minute 10, and then plays whole battles. It comes in when it is better in all together and worse against nobody. `--ways "HOLD:5;HOLD:8,GUARDS:1"` tries numbers in place of those of `ways.rs`, so many sets as one likes, and the best of them goes on to whole battles. It plays on the open maps, and with `--closed` on the others, once, when a piece is finished.
 
 **What it costs,** scripts and turns of all computers together in each step, in milliseconds of one processor, at 60 steps a second (`plans=yes`, or `--costs` of the gate; the first ten minutes of the war of 64, twenty of the others):
 
