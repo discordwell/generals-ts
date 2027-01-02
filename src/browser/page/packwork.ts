@@ -5,7 +5,7 @@ import { type Changes, G, GetRegistryLanguage, MapUtilFile, mountFolder, type Pa
 import { readOwnModel } from '../../formats/ownmodel.ts'
 import { type PictureSize, pictureSize } from '../../formats/picturesize.ts'
 import { mostSamples, soundSeconds } from '../../formats/soundlength.ts'
-import { linesFor, withTable } from '../../formats/traitstable.ts'
+import { withTable } from '../../formats/traitstable.ts'
 import { CHANGES } from '../../editor/changes.ts'
 import { encodeWav, isOurs, parseWav } from '../../formats/wav.ts'
 import type { OwnAddress } from '../cratemodels.ts'
@@ -146,7 +146,7 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
   })
   const models = new Map<string, OwnAddress>()
   for (const file of named(changes, 'model')) await attempt(file, async bytes => {
-    const { carries, treads, pictures: skins, traits } = readOwnModel(bytes, file), lines = linesFor(pack.traits, file)
+    const { carries, treads, pictures: skins, traits } = readOwnModel(bytes, file), lines = pack.traits.get(file) ?? []
     const points = skins.map(skin => {
       if ('beside' in skin) throw new Error(`its picture ${skin.beside} lies beside it: in a pack it has to lie in the file of the model`)
       return sizeOf(skin.bytes)

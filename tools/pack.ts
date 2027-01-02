@@ -11,13 +11,17 @@
 import { existsSync, lstatSync, mkdirSync, openAsBlob, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
+import { readOwnModel } from '../src/formats/ownmodel.ts'
 import { sha256 } from '../src/formats/sha256.ts'
+import type { Drawn } from '../src/formats/traits.ts'
+import { checkTable, readTraitsTable } from '../src/formats/traitstable.ts'
 import { readShelf, SHELF, shelve, weightOf } from '../src/packs/address.ts'
+import { isAsset } from '../src/packs/assets.ts'
 import { brandIn } from '../src/packs/brand.ts'
 import { TheirMaps, printOf } from '../src/editor/alike.ts'
 import { readMap } from '../src/formats/map.ts'
 import { printArchive, theirsIn } from '../src/browser/page/edit/theirprints.ts'
-import { type Files, LARGEST, NAMES, namesFile, openPack, packFile, type Said, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
+import { type Files, LARGEST, NAMES, namesFile, openPack, type Pack, packFile, type Said, sumOf, TRAITS, unpackFile, whereIs } from '../src/packs/pack.ts'
 
 /** What lies in a folder, by its path with / in it. A link is no file of it, wherever that leads. */
 export function filesOf(folder: string): Map<string, Uint8Array<ArrayBuffer>> {
@@ -61,6 +65,20 @@ async function whose(files: Files, game: string): Promise<Said[]> {
   return theirsIn(maps, async map => theirs.behind(printOf(readMap(map))))
 }
 
+/** What does not fit in its table of traits. With it the game goes by the names of the meshes, or nobody ever has something. */
+function wrongTraits(files: Files, { assets }: Pack): Said[] {
+  const own = files.get(TRAITS), said: Said[] = [], models = new Map<string, readonly Drawn[]>()
+  if (!own) return []
+  for (const [name, bytes] of assets) if (isAsset(name, 'model')) {
+    try {
+      models.set(name, readOwnModel(bytes, name).traits)
+    } catch (error) {
+      said.push({ file: `assets/${name}`, line: 1, text: (error as Error).message })
+    }
+  }
+  return said.length > 0 ? said : checkTable(readTraitsTable(new TextDecoder().decode(own)).table, models).map(word => ({ file: TRAITS, ...word }))
+}
+
 const shown = ({ file, line, text }: Said, kind = ''): string => `${file}:${line}: ${kind}${text}`
 
 async function check(path: string, game: string | undefined, generals: boolean): Promise<boolean> {
@@ -69,6 +87,9 @@ async function check(path: string, game: string | undefined, generals: boolean):
   for (const said of notes) console.error(shown(said, 'note: '))
   if (!pack) return false
   console.log(`${pack.name} ${pack.version} by ${pack.author}, for ${pack.for}: ${pack.assets.size} models, pictures and sounds, ${new Set([...pack.maps.keys()].map(name => name.split('/')[0])).size} maps, ${pack.texts.size} more languages, ${(packFile(files).length / 1024).toFixed(0)} KB, ${sumOf(files)}`)
+  const wrong = wrongTraits(files, pack)
+  for (const said of wrong) console.error(shown(said))
+  if (wrong.length > 0) return false
   if (game === undefined) {
     console.log('With the folder of the game behind it this looks at the rules and events too.')
     return true

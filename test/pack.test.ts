@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { writeZip } from '../src/formats/zip.ts'
-import { linesFor } from '../src/formats/traitstable.ts'
 import { LARGEST, NAMES, namesFile, openPack, packFile, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
 import { filesOf } from '../tools/pack.ts'
 
@@ -30,7 +29,7 @@ test('a line of its one text is a line of one of its files', () => {
 
 test('a pack has a table of its own for who wears what of its models, and what is wrong in it is told by its line', () => {
   const table = `{\n kinds: { mage: "wizard" },\n traits: { mage: { hat: { mesh: "b:1", often: "1 in 12" } } } }`, { pack } = openPack(files({ 'traits.json5': table, 'assets/Wizard.glb': '1' }))
-  assert.deepEqual(linesFor(pack!.traits, 'Wizard.glb').map(({ name, shares }) => [name, shares]), [['hat', [1 / 12]]])
+  assert.deepEqual(pack!.traits.get('Wizard.glb')!.map(({ name, shares }) => [name, shares]), [['hat', [1 / 12]]])
   assert.equal(pack!.set.includes('hat'), false)
   assert.match(said({ 'traits.json5': table }).join(), /^traits\.json5:2: mage: there is no model wizard\.glb in assets\/$/)
   assert.match(said({ 'traits.json5': 'traits: { wizard: {\n hat: { mesh: "b:1", speed: 7 } } }', 'assets/wizard.glb': '1' }).join(), /^traits\.json5:2: a trait has mesh, often, needs, excludes, moves, kind, when, [a-z, ]+, and no speed$/)
@@ -79,6 +78,13 @@ test('a pack that builds on another one has what that has, and its own behind it
   assert.deepEqual(pack!.set.split('\n').filter(line => line.startsWith('"')), ['"somebody/wizards:rules/a.json5":', '"rules/a.json5":'])
   assert.deepEqual(whereIs(pack!.set, pack!.set.split('\n').findIndex(line => line.includes('price: 8')) + 1), { file: 'rules/a.json5', line: 2 })
   assert.match(openPack(files({}, '{ name: "More", author: "another", on: "somebody/wizards" }')).mistakes[0]!.text, /that is not here: put the folder/)
+})
+
+test('a pack that builds on another one keeps what that says of who wears what, but not for a model that it has made anew', () => {
+  const table = (...rows: string[]): string => `traits: { ${rows.map(row => `${row.split(' ')[0]}: { ${row.split(' ')[1]}: { mesh: "b:1" } }`).join(', ')} }`, below = { 'traits.json5': table('wizard hat', 'witch broom', 'cat bell'), 'assets/wizard.glb': '1', 'assets/witch.glb': '1', 'assets/cat.glb': '1' }
+  const first = openPack(files(below)).pack!, { pack, mistakes } = openPack(files({ 'traits.json5': table('goblin club', 'wizard crown'), 'assets/goblin.glb': '1', 'assets/witch.glb': '2' }, '{ name: "More", author: "another", on: "somebody/wizards" }'), first)
+  assert.deepEqual(mistakes, [])
+  assert.deepEqual(['goblin', 'wizard', 'witch', 'cat'].map(name => pack!.traits.get(`${name}.glb`)!.map(({ name }) => name)), [['club'], ['crown', 'hat'], [], ['bell']])
 })
 
 test('a folder is read as it lies there, without what is hidden', () => {

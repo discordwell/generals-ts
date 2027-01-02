@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { before, test } from 'node:test'
 import { applyChanges, type EventLine, G, isEventWord, readChanges, writeChanges } from '../src/engine/all.ts'
 import { pictureSize } from '../src/formats/picturesize.ts'
+import { traitsIn } from '../src/formats/traits.ts'
+import { byTable } from '../src/formats/traitstable.ts'
 import { Dice } from '../judge/dice.ts'
 import { eventsBy, NUMBERS, STRANGE } from '../judge/spoils.ts'
 import { NO_BRAND, readBrand } from '../src/packs/brand.ts'
@@ -155,8 +157,12 @@ test('both engines take the same lists of events from a stranger', () => {
 
 const HEAD = '{ name: "Hill", author: "somebody", version: 2, says: "One hill", players: [2, 8], money: 5000, map: "Hill", brand: { logo: "logo.png", colors: { mark: "#7fd1ff", ink: "#ffffff", back: "#000000" }, music: ["a.ogg"] } }'
 const PACK: Files = new Map(Object.entries({
-  'pack.json5': HEAD, 'rules/a.json5': '// one\n{ "Soldier": { price: 7 } }', 'rules/b.json5': '"Archer": { price: 9 }', 'events/c.json5': 'places: { a: [1, 2] }', 'assets/logo.png': 'x', 'assets/a.ogg': 'x', 'maps/Hill/Hill.map': 'x', 'text/de.json5': '{ "Hill": "Berg" }',
+  'pack.json5': HEAD, 'rules/a.json5': '// one\n{ "Soldier": { price: 7 } }', 'rules/b.json5': '"Archer": { price: 9 }', 'events/c.json5': 'places: { a: [1, 2] }', 'assets/logo.png': 'x', 'assets/a.ogg': 'x', 'maps/Hill/Hill.map': 'x', 'text/de.json5': '{ "Hill": "Berg" }', 'assets/man.glb': 'x',
+  'traits.json5': 'kinds: { men: "man" }, traits: { men: { hat: { mesh: "c:2", often: "1 in 20", excludes: "ace", moves: "hat", kind: "Rock" }, ace: { mesh: "b:1", often: { veteran: "1 in 9", heroic: "all" }, needs: "helmet" }, helmet: { mesh: "c:1" } } }',
 }).map(([path, text]) => [path, utf8.encode(text)]))
+
+/** So its model might be, if it were one. */
+const MAN: Parameters<typeof byTable>[0] = { meshes: [], traits: traitsIn(['a:1 head', 'a:2 head', 'b:1/12 ace', 'c:1 helmet', 'c:2/60 hat']), brings: [], asks: [] }
 
 /** The same on another one that lies in it */
 const ON_PACK: Files = new Map([...PACK].map(([path, bytes]) => [path, path === 'pack.json5' ? utf8.encode(HEAD.replace('{', '{ on: "some-body/hill",')) : bytes] as const).concat([...PACK].map(([path, bytes]) => [`on/${path}`, bytes] as const)))
@@ -179,6 +185,14 @@ test('a folder in which anything stands is a pack, or its writer hears which fil
     // An archive may have ./rules and on//rules in it.
     const there = new Set([...files.keys()].map(path => path.replace(/(^|\/)\.?\/+/g, '$1')))
     pack.set.split('\n').forEach((line, i) => assert.ok(there.has(whereIs(pack.set, i + 1).file.replace(/^.*:/, 'on/')), `${where}, ${JSON.stringify(line)}`))
+    // What its table says goes over the names of the meshes, or the reason is told in words.
+    for (const lines of pack.traits.values()) for (const thing of ['', 'Rock']) {
+      try {
+        assert.ok(byTable(MAN, lines, thing).traits.length <= MAN.traits.length, where)
+      } catch (error) {
+        assert.ok(error instanceof Error && /^[\w' ,.:;-]{10,400}$/.test(error.message), `${where}: ${String(error)}`)
+      }
+    }
     const told: Mistake[] = [], brand = pack.head.find(({ name }) => name === 'brand')
     if (brand?.value.is === 'group') readBrand(brand.value, mistake => void told.push(mistake))
   }

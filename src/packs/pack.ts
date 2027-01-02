@@ -2,7 +2,7 @@
 // understand, rooms, recordings and saved games know nothing new. It may come from a stranger: paths, sizes and depths have ends, and nothing in it runs. This file needs neither the engine nor a browser.
 
 import { sha256 } from '../formats/sha256.ts'
-import { readTraitsTable, type TraitsTable } from '../formats/traitstable.ts'
+import { linesFor, readTraitsTable, type TraitLine, type TraitsTable } from '../formats/traitstable.ts'
 import { readZip, storeZip } from '../formats/zip.ts'
 import { sortOf, SORTS } from './assets.ts'
 import { type Campaign, readCampaign, unreached } from './campaign.ts'
@@ -50,8 +50,8 @@ export interface Pack {
   names: ReadonlyMap<string, readonly string[]>
   /** What the texts of the pack are in other languages: by 'de', and then as they stand in the rules and events */
   texts: ReadonlyMap<string, ReadonlyMap<string, string>>
-  /** traits.json5: who of a kind wears what of its own models. For the picture alone, and nothing else reads it. */
-  traits: TraitsTable
+  /** What traits.json5 says of each of its models: who of a kind wears what. For the picture alone, and nothing else reads it. */
+  traits: ReadonlyMap<string, readonly TraitLine[]>
   /** campaign.json5: its missions, when it has some */
   campaign: Campaign | null
 }
@@ -167,7 +167,7 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
       return null
     }
   }
-  const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), names: new Map(), texts: new Map(), traits: on?.traits ?? { kinds: new Map(), traits: [] }, campaign: on?.campaign ?? null }
+  const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), names: new Map(), texts: new Map(), traits: new Map(), campaign: on?.campaign ?? null }
   // The pack on which it builds lies in it as a whole, so nobody has to get a second one, and no new version of that changes this one.
   const below = new Map([...files].filter(([path]) => path.startsWith(ON)).map(([path, bytes]) => [path.slice(ON.length), bytes]))
   if (below.size > 0 && !on) {
@@ -182,7 +182,7 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
   }
   if (!files.has(HEAD)) return { pack: null, mistakes: [{ file: HEAD, line: 1, text: 'there is no pack.json5 in it, which says what the pack is called' }], notes }
 
-  let size = 0
+  let size = 0, table: TraitsTable = { kinds: new Map(), traits: [] }
   const seen = new Map<string, string>()
   if (files.size > LARGEST.files) tell(HEAD, `a pack has ${LARGEST.files} files at most, and not ${files.size}`)
   const assets = new Map(on?.assets), maps = new Map(on?.maps), texts = new Map(on?.texts), names = new Map(on?.names), sets: string[] = []
@@ -200,9 +200,9 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
     if (path === HEAD || path === CAMPAIGN) isSmaller(LARGEST.text)
     else if (path === TRAITS) {
       if (!isSmaller(LARGEST.text)) continue
-      const { table, mistakes } = readTraitsTable(textOf(bytes))
-      pack.traits = table
-      for (const { line, text } of mistakes) tell(path, text, line)
+      const read = readTraitsTable(textOf(bytes))
+      table = read.table
+      for (const { line, text } of read.mistakes) tell(path, text, line)
     }
     else if (path === NAMES) {
       const node = isSmaller(4 * LARGEST.text) ? reads(path) : null
@@ -246,15 +246,17 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
   }
   const models = new Set([...assets.keys()].map(name => name.toLowerCase())), hasModel = (name: string): boolean => models.has(`${name}.glb`)
   if (pack.on !== '' && !on) tell(HEAD, `it builds on ${pack.on}, and that is not here: put the folder of that pack into this one, as on/`)
-  for (const [word, { files, line }] of pack.traits === on?.traits ? [] : pack.traits.kinds) for (const file of files) if (!hasModel(file)) tell(TRAITS, `${word}: there is no model ${file}.glb in assets/`, line)
-  for (const { of, line } of pack.traits === on?.traits ? [] : pack.traits.traits) if (!pack.traits.kinds.has(of) && !hasModel(of)) tell(TRAITS, `${of} is no word of kinds, and there is no model ${of}.glb in assets/`, line)
+  for (const [word, { files, line }] of table.kinds) for (const file of files) if (!hasModel(file)) tell(TRAITS, `${word}: there is no model ${file}.glb in assets/`, line)
+  for (const { of, line } of table.traits) if (!table.kinds.has(of) && !hasModel(of)) tell(TRAITS, `${of} is no word of kinds, and there is no model ${of}.glb in assets/`, line)
+  // Of a model of the pack below that table counts on behind this one, and of one that stands here in its place it does not.
+  const traits = new Map([...assets.keys()].filter(name => sortOf(name) === 'model').map(name => [name, [...linesFor(table, name), ...(files.has(`assets/${name}`) ? [] : on?.traits.get(name) ?? [])]]))
   const story = (files.get(CAMPAIGN)?.length ?? Infinity) <= LARGEST.text ? reads(CAMPAIGN) : null
   if (story) {
     const folders = new Set([...maps.keys()].map(path => path.slice(0, path.indexOf('/') + 1)))
     pack.campaign = readCampaign(story, (text, line) => tell(CAMPAIGN, text, line), path => path.startsWith('maps/') ? folders.has(path.slice('maps/'.length)) : assets.has(path.slice('assets/'.length)))
     for (const key of pack.campaign ? unreached(pack.campaign) : []) notes.push({ file: CAMPAIGN, line: 1, text: `nobody ever comes to the mission "${key}"` })
   }
-  Object.assign(pack, { assets, maps, names, texts, set: joined(pack, sets.map(path => [path, textOf(files.get(path)!)]), on) } satisfies Partial<Pack>)
+  Object.assign(pack, { assets, maps, names, texts, traits, set: joined(pack, sets.map(path => [path, textOf(files.get(path)!)]), on) } satisfies Partial<Pack>)
   const length = new TextEncoder().encode(pack.set).length
   if (length > LARGEST.text) tell(HEAD, `its rules and events have ${Math.ceil(length / KB)} KB together, and ${LARGEST.text / KB} is the most`)
   mistakes.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1))

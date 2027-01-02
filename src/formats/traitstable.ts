@@ -83,6 +83,7 @@ function readLine({ name, line, value }: Entry): TraitLine {
     else if (WITH_VALUE.includes(word)) own.when.push(conditionIn(word as ConditionName, said.is === 'number' ? String(said.number) : wordsOf(said, word).join(', '), line))
     else wrong(line, `a trait has mesh, often, needs, excludes, moves, kind, when, ${WITH_VALUE.join(', ')}, and no ${word}`)
   }
+  if (own.kind !== '' && own.number === null) wrong(line, 'kind is for one thing with its number, as mesh: "b:1"')
   return own.letter === '' ? wrong(line, `${name} does not say which meshes it has, as mesh: "b:1"`) : own
 }
 
@@ -172,14 +173,22 @@ export function linesOfThing(lines: readonly TraitLine[], thing: string): TraitL
 /** One of our models with what the table says of it, for a thing of this name. `asks`: what the row of such a thing answers. Of several things that bring movements those further up go first, and only the weapon of an upgrade may stand before them. */
 export function byTable<Own extends Pick<OwnModel, 'meshes' | 'traits' | 'brings' | 'asks'>>(whole: Own, lines: readonly TraitLine[], thing = ''): Own {
   if (lines.length === 0) return whole
-  // What only other kinds have is not there for this one.
-  const its = linesOfThing(lines, thing), isOthers = (key: string): boolean => its.some(({ letter, number }) => key.startsWith(`${letter}:`) && key !== `${letter}:${number}`)
-  const own = { ...whole, asks: asksOf(lines), meshes: whole.meshes.filter(({ trait }) => trait === null || !isOthers(trait)), traits: whole.traits.filter(one => !isOthers(keyOf(one))).map(one => (its.some(({ letter }) => letter === one.letter) ? { ...one, shares: [1] } : one)) }
-  lines = lines.filter(({ letter, number }) => number === null || !isOthers(`${letter}:${number}`)).map(line => (its.includes(line) ? { ...line, shares: null } : line))
-  const traits = withTable(own.traits, lines), said = new Map<string, string>()
+  const traits = ofThing(withTable(whole.traits, lines), lines, thing), there = new Set(traits.map(keyOf)), said = new Map<string, string>()
   for (const { letter, number, movements } of lines) for (const one of traits) if (movements !== '' && one.movements === movements && one.letter === letter && one.number === (number ?? one.number)) said.set(keyOf(one), movements)
-  const rest = own.brings.filter(({ by }) => !said.has(by)), before = rest[0]?.by === 'armed' ? 1 : 0
-  return { ...own, traits, brings: [...rest.slice(0, before), ...[...said].map(([by, carries]) => ({ by, carries })), ...rest.slice(before)] }
+  const rest = whole.brings.filter(({ by }) => !said.has(by)), before = rest[0]?.by === 'armed' ? 1 : 0
+  return { ...whole, asks: asksOf(lines), meshes: whole.meshes.filter(({ trait }) => trait === null || there.has(trait)), traits, brings: [...rest.slice(0, before), ...[...said].map(([by, carries]) => ({ by, carries })), ...rest.slice(before)] }
+}
+/** What a thing of this name can have: of a letter in which something is meant for it that alone, and nothing that needs what others have. */
+function ofThing(traits: readonly Drawn[], lines: readonly TraitLine[], thing: string): Drawn[] {
+  const its = new Map(linesOfThing(lines.filter(({ letter, number }) => traits.some(one => one.letter === letter && one.number === number)), thing).map(({ letter, number }) => [letter, number]))
+  if (its.size === 0) return [...traits]
+  const gone = new Set<string>(), byName = new Map(traits.map(one => [one.name, one])), isThere = (name: string): boolean => !gone.has(name)
+  // Each stands behind those that it needs.
+  for (const { name, letter, number, needs } of traits) {
+    const lacks = needs.some(need => !needs.some(other => isThere(other) && byName.get(other)!.letter === byName.get(need)!.letter))
+    if (lacks || (its.has(letter) && its.get(letter) !== number)) gone.add(name)
+  }
+  return settle(traits.filter(({ name }) => isThere(name)).map(one => ({ ...one, needs: one.needs.filter(isThere), excludes: one.excludes.filter(isThere), shares: its.has(one.letter) ? [1] : one.shares })))
 }
 
 /** So many are asked to see how many wear it: of what is rarest, one in 100 that needs another one in 100, there are ten then. */

@@ -1,4 +1,4 @@
-// The table of traits (models/traits.json5) as the tools have it: that of a folder with models, or ours if none lies there.
+// The table of traits (models/traits.json5) as the tools have it: that of a folder with models, or of the pack in whose assets/ they lie, or else ours.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -11,8 +11,8 @@ export const TABLE = 'traits.json5'
 const OURS = fileURLToPath(new URL('../../models', import.meta.url))
 
 export function tableIn(folder = OURS): { table: TraitsTable; mistakes: TableSaid[] } {
-  const own = join(folder, TABLE)
-  return readTraitsTable(readFileSync(existsSync(own) ? own : join(OURS, TABLE), 'utf8'))
+  const isOfPack = existsSync(join(folder, '../pack.json5')), own = join(folder, isOfPack ? '..' : '', TABLE)
+  return readTraitsTable(existsSync(own) ? readFileSync(own, 'utf8') : isOfPack ? 'traits: {}' : readFileSync(join(OURS, TABLE), 'utf8'))
 }
 /** For one file, as the page gets it */
 export function traitsFor(table: TraitsTable, file: string): { traits?: TraitLine[] } {

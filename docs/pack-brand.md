@@ -59,7 +59,8 @@ New things and those of the game alike, in `rules/`:
       kinds: { wizard: "wizard.glb" },
       traits: { wizard: { hat: { mesh: "b:1", often: { recruit: "1 in 12", heroic: "all" }, excludes: "hood" }, hood: { mesh: "c:1", often: "1 in 3" } } },
 
-  It is for the picture alone: no rule knows who has a hat, and everybody in a room sees the same.
+  It is for the picture alone: no rule knows who has a hat, and everybody in a room sees the same. A pack that builds on another one keeps what that one's table says of its models, behind what its own says of them. `node tools/pack.ts check FOLDER` says by the line what does not fit, and `node tools/models/forty.ts FOLDER/assets/wizard.glb` draws
+  forty of them side by side.
 - **Pictures:** 5 to 4, and 640 by 512 points are enough. One does for the button and the portrait.
 - **Sounds:** 20 seconds at most, as OGG, MP3 or WAV. Of several one is heard by chance. Safari from before 2025 plays no OGG: whoever has it hears the game's own.
 - **Maps** in `maps/NAME/NAME.map`. What a map has for starts and supplies is read out of it, and a `MapCache.ini` beside it is not. One that is called like a map of the game stays out. A map that was made out of one of the game's cannot go out to others: `tools/pack.ts` with the folder of the game says so, and the page of such a pack has no rooms. [A campaign](campaigns.md) hands on only what you have changed.

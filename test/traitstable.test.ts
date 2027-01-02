@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { type OwnMesh, readOwnModel } from '../src/formats/ownmodel.ts'
-import { type Drawn, settle, traitOf, traitsIn, wornBy } from '../src/formats/traits.ts'
+import { type Drawn, keyOf, settle, traitOf, traitsIn, wornBy } from '../src/formats/traits.ts'
 import { byTable, checkTable, linesFor, readTraitsTable, sharesOf, withTable } from '../src/formats/traitstable.ts'
 
 const TABLE = `{
@@ -71,6 +71,20 @@ test('of a model that several things have, one whose name the table knows has wh
   }
   assert.deepEqual([of('MobManRock02'), of('MobManBottle01'), of('')], [[['c:1'], ['stone']], [['c:3'], ['bottle']], [['c:1', 'c:3', 'c:2'], ['c:2', 'stone', 'bottle']]])
   for (let outfit = 0; outfit < 1000; outfit++) assert.ok(wornBy(outfit, byTable(own, lines, 'MobManRock02').traits).some(({ name }) => name === 'stone'))
+})
+
+test('what needs something that only another kind has is not there for this one, and all else in the table counts', () => {
+  const meshes = [...MESHES, 'e:1/12 rag', 'f:1 match'], lines = linesFor(readTraitsTable(`traits: { man_a: {
+    stone: { mesh: "c:1", kind: "Rock" }, bottle: { mesh: "c:3", kind: "bottle" }, sling: { mesh: "c:9", kind: "Sling" }, rag: { mesh: "e:1", needs: "bottle" }, match: { mesh: "f:1", needs: "rag" }, ace: { mesh: "b:1", often: "1 in 2", needs: "c" } } }`).table, 'man_a')
+  const own = { meshes: meshes.map(name => ({ name, trait: traitOf(name) }) as OwnMesh), traits: traitsIn(meshes), brings: [], asks: [] }
+  const of = (thing: string): string => {
+    const { meshes, traits } = byTable(own, lines, thing)
+    assert.deepEqual(new Set(meshes.flatMap(({ trait }) => trait ?? [])), new Set(traits.map(keyOf)))
+    return traits.filter(({ letter }) => letter !== 'a' && letter !== 'd').map(({ name, shares }) => `${name} ${shares.join()}`).sort().join('; ')
+  }
+  assert.deepEqual([of('MobManRock02'), of('MobManBottle01')], ['ace 0.5; stone 1', `ace 0.5; bottle 1; match ; rag ${1 / 12}`])
+  assert.equal(of('ManWithSling'), of('Man'), 'a file that has no sling')
+  assert.match(readTraitsTable('traits: { man_a: {\n stone: { mesh: "c", kind: "Rock" } } }').mistakes.map(({ line, text }) => `${line}: ${text}`).join(), /^2: kind is for one thing with its number/)
 })
 
 test('what waits for something keeps its lot, and the row of a thing is asked for what the match says', () => {
