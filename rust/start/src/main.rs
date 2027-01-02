@@ -11,6 +11,7 @@
 //!         trace=OUT        each script that was asked and what it said, and each action that was done
 //!         every=300        says how everybody stands, each so many frames, and the sum of the whole state: on other machines and threads it has to be the same
 //!         balance=FILE     a balance set, as `judge/balance.ts --line` writes it
+//!         ways=NAME:1,..   numbers of rust/computer/src/ways.rs, by which the level Brutal plays, as somebody wants to try them: for all who play at that level in this match
 //!         memory=yes       who holds the memory at the peak, and at the end (src/memory.rs)
 //!         maps=FOLDER      maps of one's own: a folder for each, as in maps/ of this repository
 //!
@@ -65,6 +66,9 @@ fn play(words: &[String]) -> Result<(), String> {
     if settings == "where" {
         println!("{}", std::env::current_exe().map_err(|error| error.to_string())?.display());
         return Ok(());
+    }
+    if let Some(line) = word("ways") {
+        computer::tryWays(line)?
     }
     let isEverybody = settings == "everybody";
     let isWatched = word("memory").is_some();

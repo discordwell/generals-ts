@@ -155,6 +155,10 @@ impl Fighter {
     pub fn isArmed(&self) -> bool {
         self.guns.iter().any(|gun| gun.damage > 0.0)
     }
+    /// He has a weapon of which he does not die. Who can blow himself up beside that is no bomb.
+    fn shoots(&self) -> bool {
+        self.guns.iter().any(|gun| gun.once.is_none() && gun.damage > 0.0)
+    }
     /// The share of this one's health that the best of my weapons takes away in a second, and how far that one reaches
     fn bite(&self, w: &W, other: &Fighter) -> (Real, Real) {
         let mask = match (other.flies, other.isInfantry) {
@@ -163,7 +167,8 @@ impl Fighter {
             (true, true) => WeaponAntiMaskType::WEAPON_ANTI_AIRBORNE_INFANTRY,
         };
         let mut best: (Real, Real) = (0.0, 0.0);
-        for gun in self.guns.iter().filter(|gun| gun.antiMask & mask.0 as u32 != 0) {
+        let shoots = self.shoots();
+        for gun in self.guns.iter().filter(|gun| gun.antiMask & mask.0 as u32 != 0 && !(shoots && gun.once.is_some())) {
             let damage = if other.armor.is_some() { rules(w).TheArmorStore[other.armor].adjustDamage(gun.kind, gun.damage) } else { gun.damage };
             // Soldiers stand close together.
             let several = 1.0 + within(gun.radius, 0.0, 50.0) / if other.isInfantry { 80.0 } else { 20.0 };
@@ -187,7 +192,7 @@ impl Fighter {
     /// What I take from the other one for what he takes from me, in money, when both have spent the same: 1 is even. Its form is Lanchester's law, and its numbers are those that come nearest to what every kind has taken from every other one in
     /// 480 battles of computers with all twelve armies.
     pub fn exchange(&self, w: &W, other: &Fighter) -> Real {
-        if let Some((gun, once)) = self.guns.iter().find_map(|gun| Some((gun, gun.once?))) {
+        if let Some((gun, once)) = self.guns.iter().find_map(|gun| Some((gun, gun.once?))).filter(|_| !self.shoots()) {
             if other.flies {
                 return 0.0;
             }
@@ -239,6 +244,10 @@ impl Fighter {
     }
 }
 
+/// What one of these takes from one of those for what he loses, when both have cost the same: for whoever asks from outside
+pub fn exchangeOf(w: &W, one: ThingTemplateRef, other: ThingTemplateRef) -> Real {
+    fighter(w, one).exchange(w, &fighter(w, other))
+}
 /// It fights, goes where it is told, and is neither a building nor somebody who only works.
 pub(crate) fn isSoldierKind(thing: &ThingTemplate) -> bool {
     let works = KindOfMaskType::of([

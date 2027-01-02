@@ -86,6 +86,18 @@ impl AISkirmishPlayer {
         Coord3D { x: base.x + (there.x - base.x) * share, y: base.y + (there.y - base.y) * share, z: 0.0 }
     }
 
+    /// Somebody has him already: he is out with a troop, looks around, captures something or is being repaired. Whoever wants soldiers asks here first, and puts those whom he takes into a troop with his duty.
+    pub(crate) fn isTaken(w: &W, this: Idx<AISkirmishPlayer>, id: ObjectID) -> bool {
+        let brutal = &w[this].m_brutal;
+        id == brutal.m_scout
+            || brutal.m_captures.iter().any(|(who, _)| *who == id)
+            || brutal.m_patients.contains(&id)
+            || brutal.m_troops.iter().any(|troop| troop.m_soldiers.contains(&id))
+    }
+    /// Those of them whom nobody has: they are at home, or on their way there.
+    pub(crate) fn free(w: &W, this: Idx<AISkirmishPlayer>, all: &[Obj]) -> Vec<Obj> {
+        all.iter().copied().filter(|it| !Self::isTaken(w, this, w.getID(*it))).collect()
+    }
     pub(crate) fn leadTroops(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let (player, now) = (w[this].m_player, w.getFrame());
         let front = Self::frontOf(w, this);
@@ -97,14 +109,7 @@ impl AISkirmishPlayer {
         troops.retain(|troop| !troop.m_soldiers.is_empty());
         w[this].m_brutal.m_troops = troops;
         Self::mend(w, this, &all);
-        let isBusy = |w: &Now, it: Obj| {
-            let (id, brutal) = (w.getID(it), &w[this].m_brutal);
-            id == brutal.m_scout
-                || brutal.m_captures.iter().any(|(who, _)| *who == id)
-                || brutal.m_patients.contains(&id)
-                || brutal.m_troops.iter().any(|troop| troop.m_soldiers.contains(&id))
-        };
-        let reserve: Vec<Obj> = all.iter().copied().filter(|it| !isBusy(w, *it)).collect();
+        let reserve = Self::free(w, this, &all);
         // Among more than eight war.rs leads the soldiers of every computer. Two who lead them would send them to and fro.
         let isLedByWar = isManyPlayers(w);
         if !isLedByWar && !Self::defend(w, this, &reserve) {
@@ -276,7 +281,12 @@ impl AISkirmishPlayer {
         let ours: Real = ready.iter().map(|it| mightOf(w, *it)).sum();
         let ids: Vec<ObjectID> = ready.iter().map(|it| w.getID(*it)).collect();
         // More for those who are out already
-        let out = w[this].m_brutal.m_troops.iter().find(|troop| !troop.m_isComingHome && !troop.m_isOnItsWay && !troop.m_isRaid).map(|troop| troop.m_goal);
+        let out = w[this]
+            .m_brutal
+            .m_troops
+            .iter()
+            .find(|troop| !troop.m_isComingHome && !troop.m_isOnItsWay && troop.m_duty == Duty::Strike)
+            .map(|troop| troop.m_goal);
         if let Some(goal) = out {
             if ours > ways::SMALLEST_ATTACK() * 0.4 {
                 attackMove(w, &ready, &goal);
@@ -309,7 +319,7 @@ impl AISkirmishPlayer {
     fn raid(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
         let (now, base) = (w.getFrame(), w[this].m_baseCenter);
         if now < seconds(w, (60.0 * ways::RAIDS_FROM()) as i32) as u32
-            || w[this].m_brutal.m_troops.iter().filter(|troop| troop.m_isRaid).count() as Real >= ways::RAIDS()
+            || w[this].m_brutal.m_troops.iter().filter(|troop| troop.m_duty == Duty::Raid).count() as Real >= ways::RAIDS()
         {
             return;
         }
@@ -343,7 +353,7 @@ impl AISkirmishPlayer {
         });
         attackMove(w, &soldiers, &goal);
         let m_soldiers = soldiers.iter().map(|it| w.getID(*it)).collect();
-        w[this].m_brutal.m_troops.push(Troop { m_soldiers, m_goal: goal, m_target: id, m_isRaid: true, m_since: now, ..Default::default() })
+        w[this].m_brutal.m_troops.push(Troop { m_soldiers, m_goal: goal, m_target: id, m_duty: Duty::Raid, m_since: now, ..Default::default() })
     }
     /// What hurts an enemy most where the fewest guns stand, and is not too far away. When it knows no building, a place that it has not seen yet
     fn weakSpot(w: &W, this: Idx<AISkirmishPlayer>, from: &Coord3D) -> Option<(Coord3D, ObjectID)> {
@@ -392,6 +402,11 @@ impl AISkirmishPlayer {
     /// One troop's next second
     fn leadOne(w: &mut Now, this: Idx<AISkirmishPlayer>, i: usize, front: &Coord3D) {
         let mut troop = w[this].m_brutal.m_troops[i].clone();
+        // Guards and crews are led by whoever has called them.
+        if !matches!(troop.m_duty, Duty::Strike | Duty::Raid) {
+            return;
+        }
+        let isRaid = troop.m_duty == Duty::Raid;
         let soldiers: Vec<Obj> = troop.m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
         if soldiers.is_empty() {
             return;
@@ -411,7 +426,7 @@ impl AISkirmishPlayer {
                 others.iter().filter(|it| within2D(w[**it].getPosition(), &at, TOGETHER * 1.3)).map(|it| mightOf(w, *it)).sum::<Real>()
             })
             .sum();
-        if theirs > if troop.m_isRaid { 300.0 } else { 1000.0 } && ours + friends < theirs * if troop.m_isRaid { 1.2 } else { ways::COURAGE() } {
+        if theirs > if isRaid { 300.0 } else { 1000.0 } && ours + friends < theirs * if isRaid { 1.2 } else { ways::COURAGE() } {
             troop.m_isComingHome = true;
             goTo(w, &soldiers, front);
             w[this].m_brutal.m_troops[i] = troop;
@@ -421,7 +436,7 @@ impl AISkirmishPlayer {
             // Has it found the one that it follows? Then it is one with it.
             let first = (0..w[this].m_brutal.m_troops.len()).find(|j| {
                 let troop = &w[this].m_brutal.m_troops[*j];
-                !troop.m_isOnItsWay && !troop.m_isComingHome && !troop.m_isRaid
+                !troop.m_isOnItsWay && !troop.m_isComingHome && troop.m_duty == Duty::Strike
             });
             let Some(j) = first else {
                 troop.m_isOnItsWay = false;
@@ -452,13 +467,13 @@ impl AISkirmishPlayer {
             }
             target => w[this].m_brutal.m_known.binary_search_by_key(&target, |it| it.m_id).is_err(),
         };
-        if Self::isLost(w, this) && !troop.m_isRaid {
+        if Self::isLost(w, this) && !isRaid {
             (troop.m_target, troop.m_isGathering) = (ObjectID::INVALID_ID, false);
             w[this].m_brutal.m_troops[i] = troop;
             return Self::searchMap(w, this, &soldiers);
         }
         if isGone {
-            match Self::weakSpot(w, this, &at).filter(|_| !troop.m_isRaid) {
+            match Self::weakSpot(w, this, &at).filter(|_| !isRaid) {
                 Some((goal, target)) => {
                     (troop.m_goal, troop.m_target) = (goal, target);
                     attackMove(w, &soldiers, &goal)

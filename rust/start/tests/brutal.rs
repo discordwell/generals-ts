@@ -25,11 +25,15 @@ fn beginAt(level: &str, steps: u32) -> (World, [Idx<Player>; 2]) {
 }
 /// Whoever plays on these slots, in their order
 fn beginOf(slots: &str, steps: u32) -> (World, Vec<Idx<Player>>) {
+    beginWith("", slots, steps)
+}
+/// The same, with more things in the rules
+fn beginWith(more: &str, slots: &str, steps: u32) -> (World, Vec<Idx<Player>>) {
     let mut files = FileSystem::default();
     files.mount(b"Maps\\field", Arc::new(OneFile("field.map", map(true))));
     let mut rules = Rules::default();
     rules.TheGlobalData.m_partitionCellSize = 40.0;
-    INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+    INI::new(format!("{THINGS}{more}").as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
     let line = format!("US=1;O=N;M=07maps/field;MC=0;MS=0;SD=5;C=100;SR=0;SC=5000;S={slots}:;");
     let mut game = GameInfo::parse(&line, &rules).expect("a line of settings");
@@ -185,4 +189,177 @@ fn in_macro_mode_brutal_plays_at_every_place() {
             assert!(w[ai].m_brutal.m_hasBegun, "{steps} steps: number {} has not had a turn in three seconds", w[player].m_playerIndex)
         }
     }
+}
+
+/// A man with rockets who can lock on to vehicles: then he reaches twice as far.
+const ROCKETMAN: &str = "
+SpecialPower Locks
+  Enum = SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES
+  ReloadTime = 0
+End
+Locomotor Walks
+  Surfaces = GROUND
+  Speed = 20
+  TurnRate = 360
+  Acceleration = 100
+  Braking = 100
+  Appearance = TWO_LEGS
+End
+Weapon Rocket
+  PrimaryDamage = 1
+  AttackRange = 90
+  DamageType = EXPLOSION
+  WeaponSpeed = 999999
+  DelayBetweenShots = 1000
+End
+Weapon LockedRocket
+  PrimaryDamage = 1
+  AttackRange = 300
+  DamageType = EXPLOSION
+  WeaponSpeed = 999999
+  DelayBetweenShots = 500
+End
+Object Rocketman
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  BuildCost = 300
+  VisionRange = 400
+  ShroudClearingRange = 400
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
+  GeometryHeight = 10
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Rocket
+    Weapon = SECONDARY LockedRocket
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = AIUpdateInterface ModuleTag_02
+  End
+  Locomotor = SET_NORMAL Walks
+  Behavior = PhysicsBehavior ModuleTag_03
+    Mass = 5
+  End
+  Behavior = SpecialAbility ModuleTag_04
+    SpecialPowerTemplate = Locks
+    UpdateModuleStartsAttack = Yes
+  End
+  Behavior = SpecialAbilityUpdate ModuleTag_05
+    SpecialPowerTemplate = Locks
+    StartAbilityRange = 200
+    AbilityAbortRange = 250
+    PreparationTime = 1000
+    PersistentPrepTime = 500
+  End
+End
+Object Tank
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  BuildCost = 600
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+End
+";
+/// Left alone such a man never locks on to anybody: somebody has to press the button for him.
+#[test]
+fn brutal_has_its_rocketmen_lock_on_to_vehicles() {
+    let (mut w, all) = beginWith(ROCKETMAN, "CB,-1,-1,0,-1:CE,-1,-1,1,-1:X:X:X:X:X:X", 30);
+    let [brutal, other] = [all[0], all[1]];
+    seconds(&mut w, 1);
+    let home = w.now(brutal, |w| Player::objects(w, brutal).next().map(|it| *w[it].getPosition()).expect("its house"));
+    let put = |w: &mut World, whose: Idx<Player>, name: &[u8], x: f32, aside: f32| {
+        w.now(whose, |w| {
+            let kind = w.rules::<Rules>().TheThingFactory.iter().find(|(_, it)| *it.m_nameString == *name).map(|it| it.0).expect("a kind");
+            let team = w[whose].m_defaultTeam;
+            let it = TheThingFactory_newObject(w, kind, team);
+            setPosition(&mut w.be(it), &Coord3D { x, y: home.y + aside, ..home });
+            it
+        })
+    };
+    // One of the two goes to look around.
+    let men = [0.0, 30.0].map(|aside| put(&mut w, brutal, b"Rocketman", home.x + 60.0, aside));
+    let tank = put(&mut w, other, b"Tank", home.x + 240.0, 0.0);
+    seconds(&mut w, 4);
+    let (far, health) = w.now(brutal, |w| {
+        let body = Object::getActiveBody(w, tank).expect("a body");
+        let far = men.map(|man| w[tank].getPosition().x - w[man].getPosition().x);
+        (far, w[body].m_currentHealth)
+    });
+    assert!(health < 100.0, "nobody has shot at the tank");
+    assert!(far.into_iter().any(|far| far > 150.0), "they went as near as they have to without the lock: {far:?}");
+}
+
+/// Two tanks that differ in nothing but that one can also blow himself up
+const TANKS: &str = "
+Weapon Cannon
+  PrimaryDamage = 20
+  AttackRange = 150
+  DamageType = ARMOR_PIERCING
+  WeaponSpeed = 999999
+  DelayBetweenShots = 1000
+End
+Weapon Blast
+  PrimaryDamage = 200
+  PrimaryDamageRadius = 20
+  AttackRange = 1
+  DamageType = EXPLOSION
+  WeaponSpeed = 999999
+  DelayBetweenShots = 1000
+  DamageDealtAtSelfPosition = Yes
+End
+Object Plain
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  BuildCost = 600
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Cannon
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 300
+    InitialHealth = 300
+  End
+End
+Object Loaded
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  BuildCost = 600
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Cannon
+    Weapon = TERTIARY Blast
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 300
+    InitialHealth = 300
+  End
+End
+Object Bomb
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  BuildCost = 600
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Blast
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 300
+    InitialHealth = 300
+  End
+End
+";
+/// It took each of them for a bomb that does nothing else, worth next to nothing against anybody, and a whole army was trained without a look at the enemy.
+#[test]
+fn for_brutal_a_tank_that_can_also_blow_himself_up_is_a_tank() {
+    let (mut w, all) = beginWith(TANKS, "CB,-1,-1,0,-1:CE,-1,-1,1,-1:X:X:X:X:X:X", 30);
+    let worth = w.now(all[0], |w| {
+        let kind = |name: &[u8]| w.rules::<Rules>().TheThingFactory.iter().find(|(_, it)| *it.m_nameString == *name).map(|it| it.0).expect("a kind");
+        [b"Plain".as_slice(), b"Loaded", b"Bomb"].map(|name| computer::exchangeOf(w, kind(name), kind(b"Plain")))
+    });
+    assert!((worth[0] - 1.0).abs() < 0.01, "against his like a tank is even: {worth:?}");
+    assert_eq!(worth[1], worth[0], "the one who can blow himself up shoots just as well");
+    assert!(worth[2] < 0.5, "a bomb alone is another thing: {worth:?}");
 }

@@ -1,10 +1,11 @@
 /**
  * Which level of the computer players is the better one: many battles in the Rust engine, natively, by the rules Optimized, and a table of who has won.
  *
- *   node judge/levels.ts <folder of Zero Hour, with Generals in ZH_Generals> --levels BH [--maps 5] [--sides 2,3,4] [--against 2,3,4] [--games 10] [--count 2] [--minutes 60] [--steps 60] [--jobs 8] [--cash 10000] [--seed 1] [--long] [--to FOLDER]
+ *   node judge/levels.ts <folder of Zero Hour, with Generals in ZH_Generals> --levels BH [--maps 5] [--sides 2,3,4] [--against 2,3,4] [--games 10] [--count 2] [--minutes 60] [--steps 60] [--jobs 8] [--cash 10000] [--seed 1] [--long] [--to FOLDER] [--ways NAME:1,OTHER:0.5]
  *
  * The first letter plays against the second one (E, M, H, and B for Brutal). Each side of `--sides` plays so many games on each map, against those of `--against` in turn, and every second game both change places. With `--count 16` they take turns on the
  * places of a map for so many, everybody against everybody, and the one who is left at the end has won for his level. Who has not won when the time is over has not won.
+ * `--ways` sets numbers of rust/computer/src/ways.rs, by which Brutal plays, for whoever tries others.
  * `--maps 5` are the first five maps for so many players in the order of their names, or `--maps "NAME,NAME"`. Sides are those of the rules, 2 to 13: USA, China, GLA and their generals.
  */
 import { execFile, execFileSync } from 'node:child_process'
@@ -16,7 +17,7 @@ import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
   levels: { type: 'string', default: 'BH' }, maps: { type: 'string', default: '5' }, sides: { type: 'string', default: '2,3,4' }, against: { type: 'string', default: '2,3,4' }, games: { type: 'string', default: '10' }, count: { type: 'string', default: '2' },
-  minutes: { type: 'string', default: '60' }, steps: { type: 'string', default: '60' }, jobs: { type: 'string', default: '8' }, cash: { type: 'string', default: '10000' }, seed: { type: 'string', default: '1' }, long: { type: 'boolean', default: false }, to: { type: 'string' },
+  minutes: { type: 'string', default: '60' }, steps: { type: 'string', default: '60' }, jobs: { type: 'string', default: '8' }, cash: { type: 'string', default: '10000' }, seed: { type: 'string', default: '1' }, long: { type: 'boolean', default: false }, to: { type: 'string' }, ways: { type: 'string' },
 } })
 if (!game) throw new Error('usage: node judge/levels.ts <folder of Zero Hour> --levels BH')
 const count = Number(values.count), steps = Number(values.steps), [one, other] = values.levels as unknown as [string, string]
@@ -35,7 +36,7 @@ async function play({ map, side, number }: typeof battles[number]): Promise<Batt
   const isSwapped = number % 2 === 1, his = count === 2 ? against[(number >> 1) % against.length]! : against.join(','), pair = <T>(a: T, b: T): T[] => isSwapped ? [b, a] : [a, b]
   // Everybody against everybody: the sides go round too, each level having the same ones.
   const who = count === 2 ? pair(side, his) : Array.from({ length: count }, (_, i) => against[(i >> 1) % against.length]!)
-  const words = ['everybody', `count=${count}`, `map=${map}`, `levels=${pair(one, other).join('')}`, `sides=${who.join(',')}`, ...count === 2 ? ['places=0,1'] : [], `seed=${Number(values.seed) + (number >> 1)}`, `cash=${values.cash}`, `steps=${steps}`, `last=${Number(values.minutes) * 60 * steps}`, `every=${60 * steps}`, 'long=yes', 'sums=no', ...values.to ? ['deaths=yes'] : []]
+  const words = ['everybody', `count=${count}`, `map=${map}`, `levels=${pair(one, other).join('')}`, `sides=${who.join(',')}`, ...count === 2 ? ['places=0,1'] : [], `seed=${Number(values.seed) + (number >> 1)}`, `cash=${values.cash}`, `steps=${steps}`, `last=${Number(values.minutes) * 60 * steps}`, `every=${60 * steps}`, 'long=yes', 'sums=no', ...values.ways ? [`ways=${values.ways}`] : [], ...values.to ? ['deaths=yes'] : []]
   const name = `${map.replaceAll(' ', '-')}-${side}-${number}`
   const text = await promisify(execFile)(program, words, { env, maxBuffer: 1 << 28 }).then(({ stdout }) => stdout, (error: { stdout?: string; stderr?: string }) => `${error.stdout ?? ''}\n${error.stderr ?? String(error)}`)
   if (values.to) { mkdirSync(values.to, { recursive: true }); writeFileSync(join(values.to, `${name}.txt`), `${words.join(' ')}\n${text}`) }

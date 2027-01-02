@@ -1,9 +1,30 @@
 //! Not in the original: the numbers by which a computer player of the level Brutal plays, in one place. They are out of some thousand battles against Hard on five maps for two, with each of the three sides (judge/levels.ts). Minutes and
 //! seconds are those of the game, whatever number of steps a second it has; what is in money is by what things cost.
 
+use std::sync::OnceLock;
+
+/// What a program that tries something has set instead of the numbers below. Nobody who plays gets there: neither the page nor a host calls `tryWays`.
+static TRIED: OnceLock<Vec<(String, f32)>> = OnceLock::new();
+/// "NAME:1,OTHER:0.5", once, before a game begins
+pub fn tryWays(line: &str) -> Result<(), String> {
+    let one = |it: &str| {
+        let (name, number) = it.split_once(':').ok_or(format!("{it} is not NAME:NUMBER"))?;
+        if !NAMES.contains(&name) {
+            return Err(format!("there is no {name} in ways.rs"));
+        }
+        Ok((name.to_string(), number.parse::<f32>().map_err(|_| format!("{number} is no number"))?))
+    };
+    let all = line.split(',').filter(|it| !it.is_empty()).map(one).collect::<Result<Vec<_>, String>>()?;
+    TRIED.set(all).map_err(|_| "the ways are set already".to_string())
+}
+fn tried(name: &str) -> Option<f32> {
+    TRIED.get()?.iter().find(|it| it.0 == name).map(|it| it.1)
+}
+
 macro_rules! ways {
     ($($(#[$doc:meta])* $name:ident = $number:expr;)*) => {
-        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { $number })*
+        const NAMES: &[&str] = &[$(stringify!($name)),*];
+        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { tried(stringify!($name)).unwrap_or($number) })*
     };
 }
 ways! {
@@ -71,6 +92,8 @@ ways! {
     INCOME = 3.0;
     /// The same in the first minutes. Who gathers comes before all shares.
     INCOME_EARLY = 1.0;
+    /// Above 0: who can lock his weapon on to a vehicle does so.
+    LOCK = 1.0;
     /// The share for factories as long as it has fewer soldiers than is wise
     LOW_BASE = 0.2;
     /// The share for income then

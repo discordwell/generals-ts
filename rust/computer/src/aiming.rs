@@ -36,6 +36,17 @@ impl Kinds {
     }
 }
 
+/// The power by which he locks his weapon on to somebody who drives
+fn lockOf(w: &W, it: Obj) -> Option<SpecialPowerTemplateRef> {
+    const LOCKS: SpecialPowerType = SpecialPowerType::SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES;
+    if !w[it].m_specialPowerBits.test(LOCKS) || w[it].m_containedBy.is_some() {
+        return None;
+    }
+    let modules = w[it].m_behaviors.iter().filter_map(|module| w.down::<BehaviorModule, SpecialPowerModule>(*module));
+    let mut powers = modules.map(|module| data::<SpecialPowerModuleData>(w, module).m_specialPowerTemplate);
+    powers.find(|power| power.is_some() && rules(w).specialPower(*power).m_type == LOCKS)
+}
+
 #[members(Aims)]
 impl AISkirmishPlayer {
     pub(crate) fn aim(w: &mut Now, this: Idx<AISkirmishPlayer>) {
@@ -113,6 +124,12 @@ impl AISkirmishPlayer {
             }
         }
         for (shooter, whom) in orders {
+            // Who can lock on to a vehicle does so: he reaches farther then, and fires twice as fast.
+            let lock = lockOf(w, shooter).filter(|_| ways::LOCK() > 0.0 && Object::isKindOf(w, whom, KindOfType::KINDOF_VEHICLE));
+            if let Some(power) = lock.filter(|power| SpecialPowerModule_isReady(w, shooter, *power)) {
+                AIGroup_groupDoSpecialPowerAtObject(w, &[shooter], rules(w).specialPower(power).m_id, whom, 0);
+                continue;
+            }
             AIGroup_groupAttackObject(w, &[shooter], whom, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
         }
         w[this].m_brutal.m_aims = aims

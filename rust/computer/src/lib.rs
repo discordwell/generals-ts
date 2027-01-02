@@ -57,6 +57,8 @@ pub use superweapon::*;
 pub use supplies::*;
 pub use troops::*;
 pub use war::*;
+pub use ways::tryWays;
+pub use worth::exchangeOf;
 use worth::*;
 
 use ai::AIUpdateInterfaceMembers as _;

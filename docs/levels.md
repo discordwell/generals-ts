@@ -31,6 +31,7 @@ It gives the orders that a player can give, at most once a second to one and the
 - It gathers first: whoever gathers has brought what he has cost after a minute or two.
 - It attacks from the third minute on and does not stop. The teams of the other levels come one after the other, and whoever presses on meets them one after the other.
 - It trains what is best against those whom it has seen, and against whoever has taken the most from it (`worth.rs`). It knows no thing by its name and asks each for its weapons, armour and price, so it plays all twelve armies and those of a pack.
+- It says who shoots at whom, and whoever can lock his rockets on to a vehicle does so: he reaches farther then and fires twice as fast. Left alone no soldier does that by himself.
 - It buys an upgrade when that is worth more to its soldiers than it costs, repairs what is hurt, captures oil, and uses what its general has learned where it knows the most of an enemy.
 - When it knows no building of an enemy any more, its soldiers part and look through the whole map.
 
@@ -48,6 +49,8 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 | Brutal against Medium, 90 battles | 13:14 | 22:7 | 26:4 | 61:25 |
 | Hard against Medium, 90 battles | 30:0 | 29:1 | 30:0 | 89:1 |
 | Medium against Easy, 90 battles | 30:0 | 30:0 | 30:0 | 90:0 |
+
+That was before America's rockets locked on to vehicles. With the lock plain America won 29 of 120 battles against Hard that nobody had turned a number on, and 12 of the same 120 without it.
 
 With the nine generals on both sides, 90 battles against Hard: those of America 1:29, of China 18:12, of the GLA 24:6, together 43:47.
 

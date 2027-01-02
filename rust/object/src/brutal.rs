@@ -36,6 +36,30 @@ fields! {
         m_taken: Real, state;
     }
 }
+/// What soldiers are out for, and so which piece of the computer leads them. One who is in no troop is at home.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Duty {
+    /// Against an enemy's base (troops.rs)
+    #[default]
+    Strike,
+    /// For what stands open
+    Raid,
+    /// Beside something of its own
+    Guard,
+    /// A vehicle and those who shoot out of it
+    Crew,
+}
+impl xfer::State for Duty {
+    fn put(&self, to: &mut Vec<u8>) {
+        to.push(*self as u8)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        let mut number = 0u8;
+        number.take(from)?;
+        *self = [Duty::Strike, Duty::Raid, Duty::Guard, Duty::Crew].into_iter().find(|it| *it as u8 == number).unwrap_or_default();
+        Ok(())
+    }
+}
 fields! {
     /// Soldiers who do one thing together
     #[derive(Clone)]
@@ -50,8 +74,8 @@ fields! {
         m_isGathering: bool, state;
         /// It brings more to the one that is at the front.
         m_isOnItsWay: bool, state;
-        /// A few for what nobody guards
-        m_isRaid: bool, state;
+        /// What they are out for, and so which piece of the computer leads them
+        m_duty: Duty, state;
         m_since: u32, state;
     }
 }
