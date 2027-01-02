@@ -8,23 +8,25 @@ export interface TreeFacts {
   cuts: number[]
   /** How far the colour of one may be from that of the next: red, green and blue, as parts of it */
   hue: [number, number, number]
-  /** How much its clumps sway by themselves, from 0 to 1 */
+  /** How much its boughs sway by themselves, from 0 to 1 */
   loose: number
   /** So many points of its picture lie along a unit of length. */
   fine: number
+  /** Below so many points of the screen for a unit of length it has its simpler form. */
+  afar: number
 }
 /** `OwnHead` in trees.rs */
-const CUTS = 12, HEAD = 1 + 4 + 3 + 1 + 1 + CUTS, CORNER = 9
+const CUTS = 12, HEAD = 1 + 4 + 3 + 1 + 1 + 1 + CUTS, CORNER = 9
 /** A wood of these is drawn in one call, and has to be light: about 120 triangles near by, 40 for afar. */
 export const MOST_OF_TREE = { near: 400, far: 120 }
 
 const within = (value: unknown, low: number, high: number, usual: number): number => (typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : usual)
 /** Null: the file is none of a tree. */
 export function treeIn(said: readonly { tree?: unknown }[]): TreeFacts | null {
-  const tree = said.map(({ tree }) => tree).find(tree => typeof tree === 'object' && tree !== null) as { cuts?: unknown; hue?: unknown; loose?: unknown; fine?: unknown } | undefined
+  const tree = said.map(({ tree }) => tree).find(tree => typeof tree === 'object' && tree !== null) as { cuts?: unknown; hue?: unknown; loose?: unknown; fine?: unknown; afar?: unknown } | undefined
   if (!tree) return null
   const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []), cuts = list(tree.cuts).slice(0, CUTS).map(cut => within(cut, 0.02, 0.98, 0.4)), hue = list(tree.hue)
-  return { cuts: cuts.length ? cuts : [0.4], hue: [0, 1, 2].map(i => within(hue[i], 0, 0.5, 0)) as [number, number, number], loose: within(tree.loose, 0, 1, 0), fine: within(tree.fine, 1, 1000, 20) }
+  return { cuts: cuts.length ? cuts : [0.4], hue: [0, 1, 2].map(i => within(hue[i], 0, 0.5, 0)) as [number, number, number], loose: within(tree.loose, 0, 1, 0), fine: within(tree.fine, 1, 1000, 20), afar: within(tree.afar, 0.1, 20, 2) }
 }
 
 const isFar = ({ name }: OwnMesh): boolean => name.toLowerCase() === 'far'
@@ -37,7 +39,7 @@ export function wordsOfTree(model: OwnModel, skin: number, [x, y, z]: readonly [
   if (counts[0]![1] > MOST_OF_TREE.near || (far.length > 0 && counts[1]![1] > MOST_OF_TREE.far)) throw new Error(`It has ${counts[0]![1]} triangles and ${counts[1]![1]} for afar. ${MOST_OF_TREE.near} and ${MOST_OF_TREE.far} are the most of a tree.`)
   const words = new Uint32Array(HEAD + counts.reduce((sum, [corners, triangles]) => sum + CORNER * corners + 3 * triangles, 0)), numbers = new Float32Array(words.buffer)
   words.set([skin, ...counts.flat()])
-  numbers.set([...tree.hue, tree.loose, tree.fine, ...Array.from({ length: CUTS }, (_, i) => tree.cuts[Math.min(i, tree.cuts.length - 1)]!)], 5)
+  numbers.set([...tree.hue, tree.loose, tree.fine, tree.afar, ...Array.from({ length: CUTS }, (_, i) => tree.cuts[Math.min(i, tree.cuts.length - 1)]!)], 5)
   let at = HEAD
   for (const form of forms) {
     for (const { places, normals, coordinates, colours } of form) {

@@ -186,3 +186,17 @@ export function unitsInSight(Engine: EngineType): number[] {
   }
   return counts.filter((_, index) => G.ThePlayerList!.getNthPlayer(index)!.isPlayableSide())
 }
+
+/** The camera to where the most trees stand near each other, from its usual height or from as high as it goes. How many there are within 300 steps */
+export function lookAtWood(Engine: EngineType, isHigh: boolean): number {
+  const { Coord3D, G } = Engine, view = G.TheTacticalView!, { m_trees, m_numTrees } = G.TheTerrainRenderObject!.m_treeBuffer!, REACH = 300
+  const cells = new Map<string, number>(), trees = m_trees.slice(0, m_numTrees).filter(({ treeType }) => treeType >= 0).map(({ location }) => location)
+  const cellOf = ({ X, Y }: { X: number; Y: number }): string => `${Math.floor(X / REACH)} ${Math.floor(Y / REACH)}`
+  for (const place of trees) cells.set(cellOf(place), (cells.get(cellOf(place)) ?? 0) + 1)
+  const [thickest] = [...cells].sort(([, a], [, b]) => b - a)[0] ?? [''], here = trees.filter(place => cellOf(place) === thickest)
+  if (here.length === 0) return 0
+  const [x, y] = (['X', 'Y'] as const).map(axis => Math.fround(here.reduce((sum, place) => sum + place[axis], 0) / here.length)) as [number, number]
+  view.lookAt(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
+  view.setZoom(isHigh ? 100 : 1)
+  return trees.filter(({ X, Y }) => Math.hypot(X - x, Y - y) < REACH).length
+}

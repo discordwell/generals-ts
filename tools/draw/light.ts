@@ -20,6 +20,7 @@
 //   --of models what our own models take (docs/own-models.md), 1,000 a side, in place of the steps: with the game's own, without the light of explosions, without gloss and the picture of their normals, with their depth drawn first, without their light,
 //               and with their corners alone, of which nothing is drawn
 //   --after 600 so many frames of the fight more before it stands still: the armies are in the thick of it then, and more of them in the picture
+//   --of trees  what our own trees take, where the map shows the most of them, without any units: the game's own, and ours. --high: from as far up as the camera ever goes
 //   --models FOLDER  these in place of our own
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -28,8 +29,9 @@ import { parseArgs } from 'node:util'
 import type { Player } from '../../src/browser/d3d8play.ts'
 import type { Device } from '../../src/browser/d3d8.ts'
 import { BEST } from '../../src/browser/page/settings.ts'
+import { MOST_REACH } from '../../src/engine/reach.ts'
 import { enhanceFrom, WITHOUT } from '../../src/rust/enhance.ts'
-import { lookAtFight, middleOfMap, placeArmies, unitsInSight } from '../armies.ts'
+import { lookAtFight, lookAtWood, middleOfMap, placeArmies, unitsInSight } from '../armies.ts'
 import { openGame } from '../play.ts'
 import { describePasses, recordPicture } from './passes.ts'
 
@@ -37,7 +39,7 @@ const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     card: { type: 'boolean', default: false }, size: { type: 'string', default: '2880x1800' }, ratio: { type: 'string', default: '2' }, map: { type: 'string', default: 'Tournament Desert' }, units: { type: 'string' },
-    seconds: { type: 'string', default: '2' }, out: { type: 'string', default: '.audit/light' }, art: { type: 'string' }, count: { type: 'boolean', default: false }, plant: { type: 'string' }, base: { type: 'string' }, only: { type: 'string' }, of: { type: 'string', default: 'light' }, models: { type: 'string' }, after: { type: 'string', default: '0' },
+    seconds: { type: 'string', default: '2' }, out: { type: 'string', default: '.audit/light' }, art: { type: 'string' }, count: { type: 'boolean', default: false }, plant: { type: 'string' }, base: { type: 'string' }, only: { type: 'string' }, of: { type: 'string', default: 'light' }, high: { type: 'boolean', default: false }, models: { type: 'string' }, after: { type: 'string', default: '0' },
   },
 })
 if (!folder) throw new Error('usage: node tools/draw/light.ts FOLDER --card, see the head of this file')
@@ -47,8 +49,10 @@ type Planted = 'worker' | 'card' | 'programs'
 interface Line { name: string; number: number; planted?: Planted }
 const busy = Number(values.plant)
 const without = (...parts: (keyof typeof WITHOUT)[]): number => parts.reduce((sum, part) => sum | WITHOUT[part], 0)
-const isOfModels = values.of === 'models', units = Number(values.units ?? (isOfModels ? 1000 : 300))
-const base = enhanceFrom(values.base ?? (isOfModels ? '324' : '320')), BASE: Line = { name: isOfModels ? 'ours' : values.base ?? '320 no light', number: base }
+const isOfModels = values.of === 'models', isOfTrees = values.of === 'trees', isOfOurs = isOfModels || isOfTrees, units = isOfTrees ? 0 : Number(values.units ?? (isOfModels ? 1000 : 300))
+const base = enhanceFrom(values.base ?? (isOfOurs ? '324' : '320'))
+// The first line builds the programs of all that there is: so with trees that is the game's own, and what stands behind ours is what theirs take.
+const BASE: Line = isOfTrees ? { name: "the game's own", number: base | without('ours') } : { name: isOfModels ? 'ours' : values.base ?? '320 no light', number: base }
 const OF_MODELS: Line[] = [
   { name: "the game's own", number: base | without('ours') },
   { name: 'no explosions', number: base | without('lamps') },
@@ -77,7 +81,7 @@ const OF_LIGHT: Line[] = [
   { name: '324 one sample', number: 0x324 | without('samples') },
 ]
 const LINES: Line[] = [
-  ...(isOfModels ? OF_MODELS : OF_LIGHT), ...(values.plant ? [
+  ...(isOfModels ? OF_MODELS : isOfTrees ? [{ name: 'ours', number: base }] : OF_LIGHT), ...(values.plant ? [
     { name: 'planted: worker', number: base, planted: 'worker' as const }, { name: 'planted: card', number: base, planted: 'card' as const }, { name: 'planted: programs', number: base, planted: 'programs' as const },
   ] : []),
 ].filter(({ name }) => !values.only || name.startsWith(values.only))
@@ -224,19 +228,23 @@ const say = (line: string): void => {
 mkdirSync(values.out, { recursive: true })
 const game = await openGame(folder, {
   width, height, ratio: Number(values.ratio), isDrawn: true, draw: 'new', enhance: '320', hasCard: values.card, pictures: 60, art: values.art, models: values.models, settings: { ...BEST, pictures: 60 }, words: ['-quickstart'],
-  skirmish: { map: values.map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: (await import('../../src/engine/large.ts')).RULES_LARGE_BATTLES, proRules: '' },
+  skirmish: { map: values.map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: (await import('../../src/engine/large.ts')).RULES_LARGE_BATTLES, proRules: '', ...(values.high && { reach: MOST_REACH }) },
   onMessage: text => { if (/graphics card|rror/.test(text)) say(text.slice(0, 300)) },
 })
 try {
   await game.until(2)
-  await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${units}, middle), Engine.G.TheTacticalView.lookAt(middle)))((${middleOfMap})(Engine))`)
+  if (!isOfTrees) await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${units}, middle), Engine.G.TheTacticalView.lookAt(middle)))((${middleOfMap})(Engine))`)
   await game.evaluate('Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())')
-  await game.until((await game.frame()) + 200)
-  for (let left = Number(values.after); left > 0; left -= 60) {
+  let wood = ''
+  if (isOfTrees) wood = `, ${await game.evaluate(`(${lookAtWood})(Engine, ${values.high})`) as number} trees in the picture${values.high ? ', from as high as one gets' : ''}`
+  else {
+    await game.until((await game.frame()) + 200)
+    for (let left = Number(values.after); left > 0; left -= 60) {
+      await game.evaluate(`(${lookAtFight})(Engine)`)
+      await game.until((await game.frame()) + Math.min(left, 60))
+    }
     await game.evaluate(`(${lookAtFight})(Engine)`)
-    await game.until((await game.frame()) + Math.min(left, 60))
   }
-  await game.evaluate(`(${lookAtFight})(Engine)`)
   await game.until((await game.frame()) + 10)
   const screen = game.screen()!, lights = await screen.evaluate(holdFrame)
   await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(true, false)')
@@ -246,7 +254,7 @@ try {
   for (const line of all) firsts.set(line, await screen.evaluate(measure, { busy, number: line.number, planted: null, milliseconds: 1, isAlone: true }))
   const waiting = (): Promise<number> => screen.evaluate(() => { const { player } = self as unknown as { player: Player }; return (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0) })
   for (const end = performance.now() + (values.card ? 60_000 : 1); performance.now() < end && await waiting() > 0;) await screen.evaluate(measure, { busy, number: BASE.number, planted: null, milliseconds: 500, isAlone: false })
-  say(`${values.map}, ${units} units a side, ${values.size}; ready after ${passed()}, ${await waiting()} larger pictures are still to come; in sight ${await game.evaluate<string>(`(${unitsInSight})(Engine).filter(Boolean).join(' and ')`)} units, ${lights} lights of shots and explosions`)
+  say(`${values.map}, ${units} units a side${wood}, ${values.size}; ready after ${passed()}, ${await waiting()} larger pictures are still to come; in sight ${await game.evaluate<string>(`(${unitsInSight})(Engine).filter(Boolean).join(' and ')`)} units, ${lights} lights of shots and explosions`)
 
   if (values.count) {
     for (const { name, number } of all) {

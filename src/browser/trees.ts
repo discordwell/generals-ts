@@ -139,7 +139,7 @@ export class CrateTrees implements TreeRows {
   /** Where a tree of ours lies that takes the place of this kind, and how far the game moves its own: `m_offset` */
   private ownOf({ m_data, m_mesh, m_offset }: TTreeType): TreeWish | null {
     const own = m_mesh ? this.ours.get(m_data.m_modelName.toLowerCase()) : undefined
-    return own ? { address: own.address, pictures: own.pictures ?? {}, offset: [m_offset.X, m_offset.Y, m_offset.Z] } : null
+    return own?.isTree ? { address: own.address, pictures: own.pictures ?? {}, offset: [m_offset.X, m_offset.Y, m_offset.Z] } : null
   }
 
   private tellTrees(trees: W3DTreeBuffer, from: number, to: number): void {

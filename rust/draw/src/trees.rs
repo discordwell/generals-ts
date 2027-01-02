@@ -98,9 +98,10 @@ const NONE: u16 = u16::MAX;
 
 /// Near by and for afar
 const FORMS: usize = 2;
-/// Below so many points of the picture for a unit of length a tree of ours has its simpler form, each at a size of its own, by up to so much beside that
-const AFAR: f32 = 2.0;
+/// Each tree of ours changes to its simpler form at a size of its own, by up to so much beside `OwnHead::afar`,
 const ASTRAY: f32 = 0.16;
+/// and bit by bit, from so much above that size to so much below.
+const FADE: f32 = 0.1;
 /// So many smaller forms of its picture have a border of their own between leaf and hole.
 const CUTS: usize = 12;
 
@@ -113,10 +114,12 @@ struct OwnHead {
     forms: [[u32; 2]; FORMS],
     /// How far the colour of one may be from that of the next: red, green and blue
     hue: Vector,
-    /// How much its clumps sway by themselves
+    /// How much its boughs sway by themselves
     loose: f32,
     /// So many points of its picture lie along a unit of length.
     fine: f32,
+    /// Below so many points of the screen for a unit of length it has its simpler form.
+    afar: f32,
     /// Below so much alpha is a hole, for each smaller form of the picture: trees would grow thicker or thinner with distance.
     cuts: [f32; CUTS],
 }
@@ -156,8 +159,8 @@ impl Kind {
 pub struct Seen {
     list: Vec<Tree>,
     runs: Vec<[[u32; 2]; FORMS]>,
-    /// Kind, form, whether it has no spot, and how far away it is: in this order they come
-    keyed: Vec<((u16, usize, bool, u32), Tree)>,
+    /// Kind, form, whether it has no spot, and how far away it is: in this order they come. Then its number, and how much of it has this form
+    keyed: Vec<((u16, usize, bool, u32), u32, f32)>,
     /// The list on the card
     buffer: u32,
 }
@@ -181,7 +184,8 @@ pub struct Trees {
     buffers: [u32; 2],
     /// For the trees, and for the spots
     arrays: [u32; 2],
-    seen_by: Option<[[f32; 4]; 4]>,
+    /// The camera that saw them, and how large half a point was for it
+    seen_by: Option<([[f32; 4]; 4], [f32; 4])>,
     /// So many points of the picture a unit of length has for this camera, one unit away
     points: f32,
     seen: Seen,
@@ -192,7 +196,7 @@ pub struct Trees {
     /// For the game's and for ours, with and without `is_sampled`
     programs: [[Option<Program>; 2]; 2],
     /// Those of our own stand in the place of the game's: the better graphics are on, and the card has their pictures.
-    pub shows_ours: bool,
+    shows_ours: bool,
     own_corners: Vec<Corner>,
     own_triangles: Vec<u32>,
     own_buffers: [u32; 2],
@@ -279,15 +283,15 @@ fn chances([x, y, _]: Vector) -> [f32; 4] {
 }
 
 /// A tree of ours as it has grown there: turned, every second one its own mirror image, a little slimmer and lower than the others, never larger, and leaning. So a kind has as many crowns as it has trees, for the price of one.
-/// Its light goes by its rows, and in the place of its turn stands how far its colour is from that of the others, from -1 to 1.
-fn grown(tree: Tree) -> Tree {
+/// Its light goes by its rows, and in the place of its turn stand how far its colour is from that of the others, from -1 to 1, and `part`: how much of it has the form that is drawn, 0 if that is all.
+fn grown(tree: Tree, part: f32) -> Tree {
     let [a, b, c, d] = chances(tree.place);
-    let part = |k: f32| k - k.floor();
+    let rest = |k: f32| k - k.floor();
     let (sin, cos) = (a * std::f32::consts::TAU).sin_cos();
-    let (side, wide, high) = (if b < 0.5 { -1.0 } else { 1.0 }, 1.0 - 0.08 * part(7.0 * b), 1.0 - 0.12 * part(5.0 * c));
-    let (lean_x, lean_y) = (0.05 * (part(11.0 * d) - 0.5), 0.05 * (part(13.0 * a) - 0.5));
+    let (side, wide, high) = (if b < 0.5 { -1.0 } else { 1.0 }, 1.0 - 0.05 * rest(7.0 * b), 1.0 - 0.09 * rest(5.0 * c));
+    let (lean_x, lean_y) = (0.05 * (rest(11.0 * d) - 0.5), 0.05 * (rest(13.0 * a) - 0.5));
     let rows = tree.rows.map(|[x, y, z, w]| [side * wide * (x * cos + y * sin), wide * (y * cos - x * sin), x * lean_x + y * lean_y + z * high, w]);
-    Tree { rows, turn: [((2.0 * d - 1.0) * 32767.0) as i16, 0], ..tree }
+    Tree { rows, turn: [((2.0 * d - 1.0) * 32767.0) as i16, (part * 32767.0) as i16], ..tree }
 }
 
 impl Trees {
@@ -400,10 +404,11 @@ impl Trees {
 
     /// Finds those in sight, kind by kind.
     fn look(&mut self, camera: &[[f32; 4]; 4], half: [f32; 4]) {
-        if self.seen_by.as_ref() == Some(camera) {
+        let now = Some((*camera, half));
+        if self.seen_by == now {
             return;
         }
-        self.seen_by = Some(*camera);
+        self.seen_by = now;
         let mut seen = std::mem::take(&mut self.seen);
         // So many points a unit of length has, one unit away. Half a point is one part of `half` of the height, which goes from -1 to 1.
         self.points = 0.5 * (camera[1][0] * camera[1][0] + camera[1][1] * camera[1][1] + camera[1][2] * camera[1][2]).sqrt() / half[1].abs().max(1e-6);
@@ -423,28 +428,41 @@ impl Trees {
         let is_seen =
             |[x, y, z, radius]: [f32; 4], more: f32| planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius - more);
         let is_there = |tree: &Tree| tree.kind != NONE && reaches[tree.kind as usize].is_some_and(|more| is_seen(tree.ball, more));
-        // Of ours which form, and how far away: those in front come first, so what stands behind them is not worked out.
-        let way = camera[3];
-        let form = |tree: &Tree| {
-            let (Some(points), Some(_)) = (points, self.kinds[tree.kind as usize].own(self.shows_ours)) else { return (points.is_none() as usize, 0) };
-            let far = (way[0] * tree.ball[0] + way[1] * tree.ball[1] + way[2] * tree.ball[2] + way[3]).max(1.0);
-            ((points < far * AFAR * (1.0 + ASTRAY * (2.0 * chances(tree.place)[1] - 1.0))) as usize, (far * 0.25) as u32)
-        };
         keyed.clear();
-        keyed.extend(self.trees.iter().enumerate().filter(|(_, tree)| is_there(tree)).map(|(number, tree)| {
-            let (form, far) = form(tree);
-            // Below 0: it has lost its snow.
-            let tree = Tree { shade: if self.bare.contains(&(number as u32)) { -tree.shade } else { tree.shade }, ..*tree };
-            ((tree.kind, form, tree.has_spot == 0, far), if self.kinds[tree.kind as usize].own(self.shows_ours).is_some() { grown(tree) } else { tree })
-        }));
-        keyed.sort_by_key(|(key, _)| *key);
+        for (number, tree) in self.trees.iter().enumerate().filter(|(_, tree)| is_there(tree)) {
+            let mut take =
+                |form: usize, far: f32, part: f32| keyed.push(((tree.kind, form, tree.has_spot == 0 || part < 0.0, (far * 0.25) as u32), number as u32, part));
+            let (Some(points), Some(own)) = (points, self.kinds[tree.kind as usize].own(self.shows_ours)) else {
+                take(points.is_none() as usize, 0.0, 0.0);
+                continue;
+            };
+            // Of ours those in front come first, so what stands behind them is not worked out.
+            let [x, y, z, _] = tree.ball;
+            let far = (camera[3][0] * x + camera[3][1] * y + camera[3][2] * z + camera[3][3]).max(1.0);
+            // While one changes its form it has both, each in the points that the other leaves free. Below 0: what the form for afar has of them
+            let border = own.head.afar * (1.0 + ASTRAY * (2.0 * chances(tree.place)[1] - 1.0));
+            let near = 0.5 + 0.5 * (points / (far * border) - 1.0) / FADE;
+            if near >= 1.0 || near <= 0.0 {
+                take((near <= 0.0) as usize, far, 0.0);
+            } else {
+                take(0, far, near);
+                take(1, far, near - 1.0);
+            }
+        }
+        keyed.sort_by_key(|(key, ..)| *key);
         runs.clear();
         runs.resize(self.kinds.len(), Default::default());
-        for (at, ((kind, form, ..), _)) in keyed.iter().enumerate().rev() {
+        for (at, ((kind, form, ..), ..)) in keyed.iter().enumerate().rev() {
             let run = &mut runs[*kind as usize][*form];
             *run = [at as u32, run[1] + 1];
         }
-        list.extend(keyed.iter().map(|(_, tree)| *tree));
+        list.extend(keyed.iter().map(|&(_, number, part)| {
+            let tree = self.trees[number as usize];
+            // Below 0: it has lost its snow.
+            let tree =
+                Tree { shade: if self.bare.contains(&number) { -tree.shade } else { tree.shade }, has_spot: tree.has_spot * (part >= 0.0) as u8, ..tree };
+            if self.kinds[tree.kind as usize].own(self.shows_ours).is_some() { grown(tree, part) } else { tree }
+        }));
         if *buffer == 0 {
             *buffer = gl::create_buffer();
         }
@@ -506,11 +524,11 @@ impl Trees {
         }
     }
 
-    /// Has the programs built that draw them so, and their spots. Those for ours too: nobody knows yet whether a file comes, and the first picture with it waits for nothing.
-    pub fn prepare(&mut self, is_sampled: bool) {
+    /// Has the programs built that draw them so, and their spots. `is_better`: those for ours too, before anybody knows whether a file comes, so the first picture with it waits for nothing.
+    pub fn prepare(&mut self, is_sampled: bool, is_better: bool) {
         self.spot_program.get_or_insert_with(|| build(SPOT, SPOT_PIXEL));
         let sampled = if is_sampled { "#define SAMPLED\n" } else { "" };
-        for (programs, ours) in self.programs.iter_mut().zip(["", "#define OURS\n"]) {
+        for (programs, ours) in self.programs.iter_mut().zip(["", "#define OURS\n"]).take(1 + is_better as usize) {
             programs[is_sampled as usize].get_or_insert_with(|| {
                 build(&format!("{ours}{}", VERTEX.replace("SAID", &SAID.to_string()).replace("SWAYS", &SWAYS.to_string())), &format!("{ours}{sampled}{PIXEL}"))
             });
@@ -524,8 +542,8 @@ impl Trees {
             return;
         }
         let is_sampled = self.is_sampled;
-        self.prepare(is_sampled);
-        let [Some(theirs), Some(ours)] = &self.programs.each_ref().map(|programs| programs[is_sampled as usize].as_ref()) else { return };
+        self.prepare(is_sampled, self.shows_ours);
+        let programs = self.programs.each_ref().map(|programs| programs[is_sampled as usize].as_ref());
         if is_sampled {
             gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE);
         }
@@ -541,7 +559,7 @@ impl Trees {
         said.extend(sways[..6 * SWAYS].chunks_exact(3).map(|sway| [sway[0], sway[1], sway[2], 0.0]));
         gl::active_texture(gl::TEXTURE0);
         // The game's first, and then those of ours: what is said for all of them is said to each program once.
-        for (program, is_ours) in [(theirs, false), (ours, true)] {
+        for (program, is_ours) in programs.into_iter().zip([false, true]).filter_map(|(program, is_ours)| Some((program?, is_ours))) {
             let mut is_first = true;
             for (kind, runs) in self
                 .kinds
@@ -575,7 +593,7 @@ impl Trees {
         if self.seen.list.is_empty() {
             return;
         }
-        self.prepare(self.is_sampled);
+        self.prepare(self.is_sampled, self.shows_ours);
         let Some(program) = &self.spot_program else { return };
         gl::use_program(program.number);
         let head = &ground.head;
@@ -644,8 +662,8 @@ out vec2 at;
 out vec2 under;
 out vec4 shine;
 #ifdef OURS
-uniform vec4 ours[5]; // how far the colour of one is from the next, how much its clumps sway by themselves; `cuts`; points of its picture for a point of the screen, one unit away
-flat out float cut; // what has less alpha is a hole
+uniform vec4 ours[5]; // how far the colour of one is from the next, how much its boughs sway by themselves; `cuts`; points of its picture for a point of the screen, one unit away
+flat out vec2 cut; // what has less alpha is a hole, and how much of it has this form, 0: all
 #endif
 void main() {
   vec4 o = vec4(place, 1.);
@@ -663,7 +681,7 @@ void main() {
   int way = 15 + int(sway);
 #ifdef OURS
   shine.rgb *= 1. + ours[0].rgb * turn.x;
-  // Each clump goes its own way a little, by the way of another tree.
+  // Each bough goes its own way a little, by the way of another tree.
   int other = 15 + (int(sway) + 1 + int(colour.a * 255. + .5)) % SWAYS;
   vec3 swing = mix(mix(said[way].xyz, said[way + SWAYS].xyz, said[14].x), mix(said[other].xyz, said[other + SWAYS].xyz, said[14].x), colour.a < 1. ? ours[0].w : 0.);
   o = vec4(world + (world.z - foot.z) * swing, 1.);
@@ -675,7 +693,7 @@ void main() {
   // Of the forms of its picture the card takes the one whose points are as large as those of the screen: about the same one for all of a tree.
   float level = clamp(log2(max(ours[4].x * P.w, 1.)), 0., 11.);
   int low = int(level), high = min(low + 1, 11);
-  cut = mix(ours[1 + low / 4][low % 4], ours[1 + high / 4][high % 4], fract(level));
+  cut = vec2(mix(ours[1 + low / 4][low % 4], ours[1 + high / 4][high % 4], fract(level)), turn.y);
 #endif
   P.xy = vec2(P.x + V.x * P.w, V.w * (P.y - V.y * P.w));
   P.z = 2. * P.z - P.w - V.z * P.w;
@@ -687,7 +705,7 @@ const PIXEL: &str = "
 uniform sampler2D skin;
 uniform sampler2D shroud;
 #ifdef OURS
-flat in float cut;
+flat in vec2 cut;
 #endif
 in vec2 at;
 in vec2 under;
@@ -700,17 +718,23 @@ void main() {
   c.rgb *= shine.rgb;
 #ifdef SAMPLED
 #ifdef OURS
-  c.a = clamp((c.a - cut) / max(fwidth(c.a), .004) + .5, 0., 1.);
+  c.a = clamp((c.a - cut.x) / max(fwidth(c.a), .004) + .5, 0., 1.);
 #else
   c.a = clamp((c.a - 96. / 255.) / max(fwidth(c.a), .004) + .5, 0., 1.);
 #endif
   if (c.a == 0.) discard;
 #else
 #ifdef OURS
-  if (c.a < cut) discard;
+  if (c.a < cut.x) discard;
 #else
   if (floor(c.a * 255. + .5) < 96.) discard;
 #endif
+#endif
+#ifdef OURS
+  if (cut.y != 0.) {
+    float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
+    if (cut.y > 0. ? grain >= cut.y : grain < 1. + cut.y) discard;
+  }
 #endif
   c.rgb *= texture(shroud, under).rgb;
   pixel = c;
@@ -778,7 +802,7 @@ mod tests {
     const CAMERA: [[f32; 4]; 4] = [[0.0, -2.0, 0.0, 0.0], [0.0, 0.0, 2.0, 0.0], [0.99, 0.0, 0.0, -1.0], [1.0, 0.0, 0.0, 0.0]];
     const HALF: [f32; 4] = [0.001, 0.001, 0.0, 1.0];
     fn own(near: u32, far: u32) -> Vec<u32> {
-        let head = OwnHead { skin: 9, forms: [[3, near], [3, far]], fine: 20.0, cuts: [0.4; CUTS], ..OwnHead::default() };
+        let head = OwnHead { skin: 9, forms: [[3, near], [3, far]], fine: 20.0, afar: 2.0, cuts: [0.4; CUTS], ..OwnHead::default() };
         let form = |triangles: u32| [words(&[Corner::default(); 3]), [0, 1, 2].repeat(triangles as usize)].concat();
         [words(&[head]), form(near), form(far)].concat()
     }
@@ -799,13 +823,42 @@ mod tests {
         trees.dress(true, |_| 0);
         assert_eq!(drawn(&mut trees), (2, 20));
         trees.dress(true, |_| 7);
+        // Ten have the form for near by or the one for afar, or, one or two of them, both for a while.
         let (draws, triangles) = drawn(&mut trees);
         assert_eq!(draws, 3);
-        let far = (10 * 101 - triangles) / 70;
-        assert_eq!(triangles, 10 + 100 * (10 - far) + 30 * far);
-        assert!((4..=6).contains(&far), "{far} of ten stand so far away that they are small");
+        let [near, far] = trees.seen.runs[1].map(|run| run[1] as u64);
+        assert_eq!(triangles, 10 + 100 * near + 30 * far);
+        assert!((10..=12).contains(&(near + far)) && (4..=7).contains(&far), "{near} {far}");
         trees.dress(false, |_| 7);
         assert_eq!(drawn(&mut trees), (2, 20));
+    }
+
+    #[test]
+    fn a_tree_of_ours_changes_its_form_bit_by_bit_and_no_two_at_once() {
+        let mut trees = wood();
+        trees.take_own(1, &own(100, 30)).unwrap();
+        trees.dress(true, |_| 7);
+        let (mut was, mut changing) = (vec![None; 20], Vec::new());
+        for step in 0..1000 {
+            // It flies away from them: each is a little farther in each picture.
+            let mut camera = CAMERA;
+            camera[3][3] = step as f32;
+            trees.look(&camera, HALF);
+            let mut near = [[0.0; FORMS]; 20];
+            for (form, [first, count]) in trees.seen.runs[1].into_iter().enumerate() {
+                for tree in &trees.seen.list[first as usize..(first + count) as usize] {
+                    let part = tree.turn[1] as f32 / 32767.0;
+                    near[(tree.place[0] / 50.0) as usize - 2][form] = if part == 0.0 { 1.0 } else { part.abs() };
+                }
+            }
+            for (now, was) in near.iter().zip(&mut was).step_by(2) {
+                assert!((now[0] + now[1] - 1.0).abs() < 0.001, "the two forms have {now:?} of a tree");
+                assert!(was.is_none_or(|was: f32| now[0] <= was && was - now[0] < 0.06), "{was:?} > {now:?}");
+                *was = Some(now[0]);
+            }
+            changing.push(near.iter().step_by(2).filter(|part| part[0] > 0.0 && part[1] > 0.0).count());
+        }
+        assert!(was.iter().step_by(2).all(|near| *near < Some(1.0)) && changing.iter().all(|&count| count < 5), "{changing:?}");
     }
 
     #[test]
@@ -818,7 +871,7 @@ mod tests {
         assert!(theirs.iter().all(|one| one.rows == tree(one.place[0], 0).rows && one.turn == [32767, 0]));
         // Those of ours have all grown in another way, none is larger than it was made, and each stands where the game has it.
         for (i, one) in ours.iter().enumerate() {
-            assert!(ours[..i].iter().all(|other| other.rows[0][..3] != one.rows[0][..3]));
+            assert!(ours[..i].iter().all(|other| other.place == one.place || other.rows[0][..3] != one.rows[0][..3]));
             let [x, y, z] = [0, 1, 2].map(|k| one.rows.iter().map(|row| row[k] * row[k]).sum::<f32>().sqrt());
             assert!(x <= 1.0001 && y <= 1.0001 && z <= 1.001, "{x} {y} {z}");
             assert_eq!([one.rows[0][3], one.rows[1][3], one.rows[2][3]], [one.place[0], 0.0, 0.0]);

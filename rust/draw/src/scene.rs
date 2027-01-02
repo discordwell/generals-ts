@@ -664,7 +664,7 @@ impl Scene {
             ground.prepare(*enhance);
         }
         if let Some(trees) = &mut self.trees {
-            trees.prepare(is_sampled);
+            trees.prepare(is_sampled, enhance.shapes > 0);
         }
         self.effects.prepare(enhance.pictures >= 1);
         if enhance.pictures >= 2 {
@@ -1137,6 +1137,7 @@ impl Scene {
 
     /// Before a picture begins: what vehicles have pressed into the ground that this camera sees
     pub fn press_tracks(&mut self, view: &View) {
+        self.dress_trees();
         let sun = self.sun_place();
         let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return };
         let way = flattened(view, ground);
@@ -1155,20 +1156,24 @@ impl Scene {
             let Green { windows, lit, .. } = &mut self.green;
             windows.of((group.model, is_ours), group.all().map(|at| self.frames.unit(at)), walls, &self.skins, lit);
         }
-        if let Some(trees) = &mut self.trees {
-            trees.dress(self.enhance.shapes > 0 && !self.ours.is_away, |number| self.skins.get(&number).map_or(0, |skin| skin.texture));
-        }
         ground.grown = Pressed { texture: self.green.draw(self.trees.as_ref(), &mut self.tracks, ground, view, way, sun), way };
     }
 
     /// The trees as `turn` sees them, with those of our own where the better graphics have them.
     pub fn draw_trees(&mut self, turn: &ground::Turn, sways: &[f32]) {
+        self.dress_trees();
         let (is_cold, is_clear) = (self.is_cold(), self.is_clear());
         let Some(trees) = &mut self.trees else { return };
         trees.is_sampled = self.light.is_sampled();
         (trees.is_cold, trees.is_clear) = (is_cold, is_clear);
-        trees.dress(self.enhance.shapes > 0 && !self.ours.is_away, |number| self.skins.get(&number).map_or(0, |skin| skin.texture));
         trees.draw(turn, sways);
+    }
+    /// Those of our own where they are wanted and the card has their pictures
+    fn dress_trees(&mut self) {
+        let wants_ours = self.enhance.shapes > 0 && !self.ours.is_away && self.enhance.has(0, Without::Ours);
+        if let Some(trees) = &mut self.trees {
+            trees.dress(wants_ours, |number| self.skins.get(&number).map_or(0, |skin| skin.texture));
+        }
     }
 
     /// The shade of trees, over the ground and its roads

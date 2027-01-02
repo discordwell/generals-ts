@@ -22,6 +22,8 @@ test('a rider is none of our men, and our vehicles ask for no soldier', () => {
   const own = { address: 'rebel.glb', men: 'men.glb', treads: [] }, soldier = { isKindOf: () => true }, bike = { isKindOf: () => false }
   assert.ok(fits(own, soldier) && !fits(own, bike) && !fits(own, null))
   assert.ok(fits({ address: 'tank.glb', men: null, treads: [] }, bike))
+  // In the first game a tree is a thing like all others, and our file has all of its leaves twice, for near by and for afar.
+  assert.ok(!fits({ address: 'fir.glb', men: null, treads: [], isTree: true }, bike))
 })
 test('a rider has a file of his own, and nobody on foot gets it', () => {
   const file = (address: string, men: string | null) => ({ address, men, treads: [] }), kind = (isSoldier: boolean) => ({ isKindOf: () => isSoldier, getName: () => '' })

@@ -103,14 +103,14 @@ file as it always was. A head that makes no sense is an error, and the game's ow
 
 Leaf trees, firs, bushes and high grass are not drawn as units are but all of a kind in one call ([rust-draw.md](rust-draw.md)), since a map has up to 32,000 of them. A file for one of these has `tree` in the extras of its scene, beside `replaces`, and no bones:
 
-- **Two objects, `near` and `far`.** About 120 triangles near by, 40 at most for afar; the reader refuses more than 400 and 120. Each tree changes from one to the other at a size of its own, when a unit of length has about 2 points of the picture, so no line goes through a wood. Both have to cover as many points and have the same
-  colour there, or one sees them change.
+- **Two objects, `near` and `far`.** About 120 triangles near by, 40 at most for afar; the reader refuses more than 400 and 120. Each tree changes from one to the other at a size of its own, when a unit of length has about `afar` points of the picture, so no line goes through a wood, and bit by bit: for a while it has both,
+  each in the points that the other leaves free. Both have to cover as many points and have the same colour there.
 - **What costs is not the triangles but the points that the card works out:** each sheet with leaves costs all of its surface, its holes too, and so does what stands behind it. `trees.py` says how many that are for each point that the tree covers. The boards of the game's own have 3 to 5, and ours should have no more.
 - **Never larger than the game's, and never more points covered,** seen from where one plays and from all sides: units stand behind trees.
-- **One picture, which lies beside the file,** 512 by 512 points for a whole family of kinds. The colour of the corners is multiplied with it: a pale leaf becomes gold or green by it, and what lies deep in the crown dark. Its alpha is 255 for wood; for leaves it is the number of their clump, from 0 to 9, and each clump sways a little by itself.
+- **One picture, which lies beside the file,** 512 by 512 points for a whole family of kinds. The colour of the corners is multiplied with it: a pale leaf becomes gold or green by it, and what lies deep in the crown dark. Its alpha is 255 for wood; for leaves it is the number of their bough, from 0 to 9, and each bough sways a little by itself.
 - **Normals** look away from the middle of the crown and not from the sheet, so the crown is lit as a round thing.
 - **In `tree`:** `cuts`, below how much alpha a point is a hole, for the picture and then for each of its smaller forms, so that as large a share of it stays leaf (else a tree grows thicker or thinner with distance); `fine`, so many points of the picture lie along a unit of length; `hue`, how far red, green and blue of one tree may be from those of the next, as parts of 1; `loose`,
-  how much the clumps sway by themselves.
+  how much the boughs sway by themselves; `afar`, below how many points of the screen for a unit of length it has its simpler form, 2 if it is not said.
 - **What comes for nothing:** each tree is turned by an angle of its own, every second one is its own mirror image, and each is a little slimmer, lower and more aslant than the next (`grown` in `rust/draw/src/trees.rs`). So a kind needs one crown. It sways, falls, makes room, burns and loses its snow as the game's does, and throws the shade of its own leaves.
 - **Palms** are ordinary models in Zero Hour, and so are ours: a part with the name of the game's, and no `tree`.
 

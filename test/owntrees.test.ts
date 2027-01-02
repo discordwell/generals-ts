@@ -9,7 +9,7 @@ import type { Drawing } from '../src/rust/drawing.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
 /** So many triangles near by and afar, each with a picture that lies beside the file. Y is up in it. */
-function file({ near = 2, far = 1, tree = { cuts: [0.4, 0.5], hue: [0.1, 0, 9], loose: 0.5, fine: 24 } as unknown, pictures = ['leaf.webp'] } = {}): Uint8Array<ArrayBuffer> {
+function file({ near = 2, far = 1, tree = { cuts: [0.4, 0.5], hue: [0.1, 0, 9], loose: 0.5, fine: 24, afar: 3 } as unknown, pictures = ['leaf.webp'] } = {}): Uint8Array<ArrayBuffer> {
   const json: Gltf = {
     asset: { version: '2.0' }, scenes: [{ nodes: [0, 1], extras: { tree } }], nodes: [{ name: 'near', mesh: 0 }, { name: 'far', mesh: 1 }], meshes: [], images: pictures.map(uri => ({ uri })), textures: pictures.map((_, source) => ({ source })),
     materials: pictures.map((_, index) => ({ name: 'leaves', alphaMode: 'MASK', pbrMetallicRoughness: { baseColorTexture: { index } } })),
@@ -22,13 +22,13 @@ function file({ near = 2, far = 1, tree = { cuts: [0.4, 0.5], hue: [0.1, 0, 9], 
   json.meshes!.push(mesh(near, 0), mesh(far, pictures.length - 1))
   return glb.end() as Uint8Array<ArrayBuffer>
 }
-const HEAD = 22
+const HEAD = 23
 
 test('a tree has both its forms, its light and its colours in the words for the crate, counted from the bone of the game\'s', () => {
   const words = wordsOfTree(readOwnModel(file()), 77, [1, 2, 3]), numbers = new Float32Array(words.buffer)
   assert.deepEqual([...words.subarray(0, 5)], [77, 3, 2, 3, 1])
   // Nobody makes a wood of all colours by a number that is too large, and what is missing behind the last border is as that one.
-  assert.deepEqual([...numbers.subarray(5, HEAD)].map(value => Math.round(100 * value)), [10, 0, 50, 50, 2400, 40, ...Array<number>(11).fill(50)])
+  assert.deepEqual([...numbers.subarray(5, HEAD)].map(value => Math.round(100 * value)), [10, 0, 50, 50, 2400, 300, 40, ...Array<number>(11).fill(50)])
   assert.equal(words.length, HEAD + 2 * 3 * 9 + 3 * 3)
   // Z is up in the game.
   assert.deepEqual([...numbers.subarray(HEAD + 18, HEAD + 24)].map(value => Math.round(value) + 0), [-1, 0, 31, 0, 0, 1])

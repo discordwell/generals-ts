@@ -150,8 +150,8 @@ export function modelFiles(own?: string, elsewhere = '', store = own === undefin
   /** Where it stands in the list of the pictures */
   const among = (address: string): number => (pictures.includes(address) ? pictures.indexOf(address) : pictures.push(address) - 1)
   for (const one of store) {
-    const { name, replaces, isMan = false, treads = [], pictures: beside = [] } = one
-    if (replaces) models.push({ replaces, address: addressOf(one), isMan, treads, pictures: Object.fromEntries(beside.map(picture => [picture, among(addressOf(besideOf(store, name, picture)))])), ...traitsFor(table, name) })
+    const { name, replaces, isMan = false, isTree, treads = [], pictures: beside = [] } = one
+    if (replaces) models.push({ replaces, address: addressOf(one), isMan, ...(isTree && { isTree }), treads, pictures: Object.fromEntries(beside.map(picture => [picture, among(addressOf(besideOf(store, name, picture)))])), ...traitsFor(table, name) })
   }
   const put = (path: string): string => {
     const content = readFileSync(join(folder, path)), end = extname(path), address = `model-${basename(path, end).replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}${end.toLowerCase()}`
@@ -162,7 +162,7 @@ export function modelFiles(own?: string, elsewhere = '', store = own === undefin
   for (const name of existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []) {
     try {
       const model = readOwnModel(readFileSync(join(folder, name)), name), beside = Object.fromEntries(picturesBeside(model).map(picture => [picture, among(put(picture))]))
-      models.push({ replaces: model.replaces, address: put(name), isMan: model.carries !== '', treads: model.treads, pictures: beside, ...traitsFor(table, name) })
+      models.push({ replaces: model.replaces, address: put(name), isMan: model.carries !== '', ...(model.tree && { isTree: true }), treads: model.treads, pictures: beside, ...traitsFor(table, name) })
     } catch (error) {
       console.warn(`models/${name} is left out, and the game's own stays: ${(error as Error).message}`)
     }

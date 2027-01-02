@@ -133,7 +133,7 @@ function look(name: string, content: Buffer): Stored {
   const model = readOwnModel(content, name), pictures = picturesBeside(model)
   for (const picture of model.pictures) if (!('beside' in picture)) known(picture.bytes)
   const traits = model.traits.map(({ letter, number, shares: [share] }) => `${letter}:${number}${share === undefined ? '' : `/${Math.round(1 / share)}`}`)
-  return { ...one, replaces: model.replaces, ...(pictures.length && { pictures }), ...(model.carries && { isMan: true }), ...(model.treads.length && { treads: model.treads }), ...(traits.length && { traits }) }
+  return { ...one, replaces: model.replaces, ...(pictures.length && { pictures }), ...(model.carries && { isMan: true }), ...(model.tree && { isTree: true }), ...(model.treads.length && { treads: model.treads }), ...(traits.length && { traits }) }
 }
 
 async function putAll(game: string, paths: readonly string[]): Promise<string[]> {

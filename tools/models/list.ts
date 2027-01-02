@@ -24,6 +24,7 @@ export interface Stored {
   /** The pictures beside it that it needs */
   pictures?: string[]
   isMan?: boolean
+  isTree?: boolean
   treads?: OwnTread[]
   /** The letters before the names of its meshes, each once, as `b:1/12`: who checks the table of traits has not the file */
   traits?: string[]
