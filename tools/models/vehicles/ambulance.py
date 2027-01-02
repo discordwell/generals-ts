@@ -97,3 +97,5 @@ def make(hurt=False):
     v.box((-.95, .95), (-.78, .78), (-.55, .5), metal, at=[put((2.35, 0, 12.1))], w=.14)
     v.gun((2.5, 0, 12.1), (6.9, 0, 12.15), [(0, .56), (.5, .48), (.53, .64), (.66, .64), (.69, .46), (.82, .46), (1, .8)], metal, bore=.74, cols=12)
     return v
+
+def various(hurt=False): from vehicles import brought; return brought.ambulance(make(hurt), hurt)

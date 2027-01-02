@@ -96,3 +96,5 @@ def make(hurt=False, king=False, size=1., shift=0., part=None, singed=.35, charr
     v.on('HOUSECOLOR01')
     v.round([(18.8, .2), (20, .1), (21.5, .04), (21.6, 0)], put((0, 0, -.15)), army, 6, w=0); v.round([(-13.2, 0), (-13, .16), (-10.2, .36), (-9.4, .36)], put((0, 0, .2)), army, 6, w=0)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.jet(rank_finds.raptor(make(hurt), hurt), hurt, (5.7, 12.5))

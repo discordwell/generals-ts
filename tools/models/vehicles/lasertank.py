@@ -127,3 +127,5 @@ def make(hurt=False, wreck=False):
         c.lay(front * band(1.05, 1.68, q, .05) * step(.2, .15, np.abs(turn)), DARK); c.lay(front * step(.74, .68, q), DARK); c.lay((c.a < .32) * 1., DARK * 1.2); c.spared = .85 * wreck
     v.round([(0, .62), (.3, .66), (.34, .8), (.75, 1.45), (1.05, 1.95), (1.24, 2), (1.32, 1.88), (1.12, 1.2), (1.06, .62), (1.04, 0)], put((5.75, 0, H), np.diag([1, 1.22, .9])), dish, 24, w=.06); lens(v, (6.86, 0, H), (9, 0, H), .52)
     return v
+
+def various(hurt=False): from vehicles import finds, rank_finds; return finds.dealt(rank_finds.lasertank(make(hurt), hurt))

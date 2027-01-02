@@ -142,8 +142,8 @@ def panel(v, M, size, colour, seed=3):
     def skin(c): paint(c); q = np.minimum(a - np.abs(c.a), b - np.abs(c.b)); way = np.where(a - np.abs(c.a) < b - np.abs(c.b), c.b, c.a); c.col = c.col * (1 - .4 * step(.1, .05, np.hypot(q - .2, (way / .5 % 1 - .5) * .5)))[:, None]
     v.add(slab((-a, a), (-b, b), (-.1, .07), .05), skin, M, fine=1.2)
 
-def asleep(v, x, hurt=False):
-    """A silver folding shade over the canopy that lies between x[0] and x[1] along the jet, and printed on it two closed eyes with long lashes, one on each side. It lies on the panes as a skin of its own. Hit: one side of it is gone."""
+def asleep(v, x, hurt=False, tone=1.):
+    """A silver folding shade over the canopy that lies between x[0] and x[1] along the jet, and printed on it two closed eyes with long lashes, one on each side. tone: how bright it is, less for a black jet. It lies on the panes as a skin of its own. Hit: one side of it is gone."""
     def size(p): P = np.concatenate([sh.at for sh in p.sheets]); return P.min(0), P.max(0)
     below = [p for p in v.pieces if size(p)[0][0] > x[0] - .5 and size(p)[1][0] < x[1] + .5 and np.abs(size(p)[1][1]) < 2.8 and np.abs(size(p)[0][1]) < 2.8 and size(p)[0][2] > (x[2] if len(x) > 2 else -9)]
     if len(x) < 3: below = [max(below, key=lambda p: np.prod(np.maximum(size(p)[1] - size(p)[0], .1)))]          # one bubble of glass; or, with a third number, all the flat panes that lie higher than that
@@ -157,7 +157,7 @@ def asleep(v, x, hurt=False):
         c.lay(inside * step(.13, .08, np.abs(side - low)), ink)
         for i in range(5): a = -.8 + .4 * i; c.lay(step(.09, .055, np.abs(u - a - (side - low) * a * .55)) * step(-.02, .02, side - low) * step(.46, .42, side - low), ink)
         if hurt: c.lay(step(.02, -.02, c.b + .15 + .2 * np.sin(c.a * 3)) * step(.05, .12, t), DARK * .8)
-        c.lies -= 1
+        c.lies -= 1; c.col = c.col * tone
     for q in made: q.paint = skin
     v.pieces += made
 
@@ -260,7 +260,10 @@ def resting(v, *parts):
     return Skin(one)
 
 # ---------------------------------------------------------------- who has what
-MATCH = bool(os.environ.get('MATCH'))          # what comes out of the match itself (a snowy map, a car that was crushed, a house that was built, a long rest, a parked jet). Off until models/traits.json5 has the words for it, or all of them would have it from the start
+READS = {'parked', 'stood', 'snow'}          # the words about the match itself that models/traits.json5 knows
+def told(word):
+    """What waits for such a word (a car that was crushed, a house that was built) is made when the table knows it, or everybody would have it from the start. MATCH=1 in the environment makes all of it, to look at."""
+    return word in READS or bool(os.environ.get('MATCH'))
 def crusader(v, hurt):
     """One letter for the turret (chair, net), one for the front of the hull (bag, cans, the bear), one for its rear (cool box, plate): three things at most, and one in four has none."""
     L = v.leans; on = lambda part, lean: v.on(part, turns=lean == 'turret', lean=L[lean])
@@ -273,11 +276,13 @@ def crusader(v, hurt):
     with choice(v, 'c:2/7'): cans(v, put((9.3, -7.0, 5.6), turned(('z', 90))), 3, CAN, (1.05, 2.1, 1.95))
     with choice(v, 'd:2/6'): other_plate(v, [(-11.75, 5.5), (-11.75, 3.45), (-11.2, 2.95), (-4.65, 2.95), (-4.15, 3.45), (-4.15, 5.5)], (8.2, 8.56))
     with choice(v, 'c:3/24'): bear(v, put((11.3, -7.0, 5.62)), hurt)
-    if MATCH:
+    if told('snow'):
         on('TURRET', 'turret')
         with choice(v, 'b:3/10'): snowman(v, put((-9.55, .5, 7.6), turned(('z', 155))), hurt)          # snow
+    if told('stood'):
         on('CHASSIS', 'hull')
         with choice(v, 'c:4/12'): cat(v, put((-12.6, 1.9, 7.58), turned(('z', 40))), hurt)          # stood: 60
+    if told('crushed'):
         on('CHASSIS', 'hull')
         with choice(v, 'c:5/3'): bumper(v, put((14, 6.05, 4.05), turned(('x', -13), ('z', 4))), hurt)          # crushed
     return dealt(v)
@@ -294,10 +299,13 @@ def paladin(v, hurt):
     with choice(v, 'c:2/7'): cans(v, put((13.4, 7.2, 6.55 if not hurt else 6.35), turned(('z', 90))), 3, CAN, (1.1, 2.3, 2.1))
     with choice(v, 'c:3/24'): bear(v, put((13.6, -7.2, 6.55)), hurt)
     with choice(v, 'd:2/6'): [other_plate(v, [(a, 5.45), (a, 3.9), (a + .45, 3.45), (b - .45, 3.45), (b, 3.9), (b, 5.45)], (8.35, 8.83), seed=3 + i) for i, (a, b) in enumerate(((1.85, 5.95), (6.05, 10.15)))]
-    if MATCH:
+    if told('snow'):
         on('TURRET01', 'turret')
         with choice(v, 'b:3/10'): snowman(v, put((-14.7, 0, 11.85), turned(('z', 150))), hurt)          # snow
+    if told('stood'):
+        on('TURRET01', 'turret')
         with choice(v, 'c:4/12'): cat(v, put((-12.4, 3.05, 12), turned(('z', 40))), hurt)          # stood: 60
+    if told('crushed'):
         on('CHASSIS', 'hull')
         with choice(v, 'c:5/3'): bumper(v, put((15.55, 6.2, 3.7), turned(('x', -13), ('z', 4))), hurt)          # crushed
     return dealt(v)
@@ -307,7 +315,7 @@ def ambulance(v, hurt):
     from vehicles.ambulance import WHEELS
     s = resting(v, 'CHASSIS', 'HOUSECOLOR01'); v.on('CHASSIS')
     with choice(v, 'b:1/5'): chair(v, s.on('z', -9.4, -2.1, (2.2, 1), 90), hurt, 5, 2.5, 14)
-    with choice(v, 'b:2/6'): duffel(v, s.on('z', -4.4, -4.75, (1.5, .4)), hurt, 4.4, .55)
+    with choice(v, 'b:2/6'): duffel(v, s.on('z', -4.4, -4.75, (1.5, .4)), hurt, 4.2, .46)
     with choice(v, 'c:1/6'): cooler(v, s.on('z', 10.3, -4.75, (1.1, .7)), hurt, (2.5, 1.7, 1.5))
     with choice(v, 'd:1/24'): bear(v, s.on('z', 9.4, 4.7, (.5, .5)), hurt, .85, True)
     with choice(v, 'd:2/24'): duck(v, put((6.1, -2.4, 8.95), turned(('y', -14))) @ np.diag([.3, 1, 1, 1]) @ put(turn=turned(('z', 76))), hurt, .92, .78)
@@ -330,7 +338,7 @@ def humvee(v, hurt):
     wheel(v, 'TIRE03', WHEELS['TIRE03'], 'd:1/6')
     v.on('CHASSIS')
     with choice(v, 'd:4/15'):
-        v.add(slab((-1.95, 1.95), (-.84, .84), (0, .05), .02), lambda c: (c.lay(c.all, DARK * .45), np.subtract(c.lies, 1, out=c.lies), c.rough.fill(1)), facing((2.8, 6.42, 9.4), (0, 1, .09), (1, 0, 0))); dog(v, put((2.8, 7.0, 9.1), turned(('z', 14))) @ np.diag([1.2, 1.1, 1.2, 1]), hurt)
+        v.add(slab((-1.95, 1.95), (-.84, .84), (0, .05), .02), lambda c: (c.lay(c.all, DARK * .45), np.subtract(c.lies, 1, out=c.lies), c.rough.fill(1)), facing((2.8, 6.42, 9.4), (0, 1, .09), (1, 0, 0))); dog(v, put((2.8, 7 if not hurt else 6.6, 9.1), turned(('z', 14))) @ np.diag([1.2, 1.1, 1.2, 1]), hurt)
     return dealt(v)
 
 def tomahawk(v, hurt):
@@ -341,10 +349,10 @@ def tomahawk(v, hurt):
     with choice(v, 'd:1/24'): v.on('MISSILE', turns=True, extra=True); bear(v, put((4.4, -3.9, 12.45)), False, .88)
     v.on('CHASSIS')
     with choice(v, 'b:2/6'): net_roll(v, hull.on('z', 2.3, 6.45, (2, .5)), hurt, 5, .95, 1.8)
-    with choice(v, 'c:1/6'): duffel(v, hull.on('z', 11.2, 5.8, (1.4, .6), 8), hurt, 4.4)
+    with choice(v, 'c:1/6'): duffel(v, hull.on('z', 11.5, 5.8, (1.3, .6), 8), hurt, 4, .84)
     with choice(v, 'c:2/6'): cooler(v, hull.on('z', 11.4, -5.8, (1, .7), 90), hurt, (2.7, 1.8, 1.7))
     with choice(v, 'd:2/8'): v.on('TURRET', turns=True); drawing(v, facing((-8.78, 4, 8.35), (-1, 0, .02), (0, -1, 0)), (2.75, 1.55), 0, hurt)
-    if MATCH:
+    if told('stood'):
         with choice(v, 'b:3/12'): v.on('TURRET', turns=True); cat(v, top.on('z', -7, 2.6, (.9, .9), 40), hurt)          # stood: 60
     return dealt(v)
 
@@ -383,7 +391,7 @@ def dozer(v, hurt):
     with choice(v, 'c:2/6'): chair(v, s.on('z', -12.5, 1.6, (1.8, .9)), hurt, 4.6, 2.5)
     with choice(v, 'd:1/6'): hat(v, s.on('z', -11.35, -.65, (.4, .4), 115), hurt)
     with choice(v, 'd:2/24'): bear(v, s.on('z', .75, 2.5, (.4, .4)), hurt)
-    if MATCH:
+    if told('built'):
         with choice(v, 'c:3/4'): house_door(v, s.on('z', -2, 0, (2.9, 1.3), 90), hurt)          # built
     return dealt(v)
 
@@ -400,7 +408,7 @@ def chinook(v, hurt, air=False):
 def comanche(v, hurt):
     """One in twenty has flown too low over a village."""
     v.on('CHASSIS')
-    with choice(v, 'b:1/20'): long_johns(v, put((-20.3, 0, .35), turned(('y', -4))), hurt)
+    with choice(v, 'b:1/20'): long_johns(v, put((-20.1, 0, .86)), hurt)
     return dealt(v)
 
 def sentry(v, hurt):
@@ -409,8 +417,14 @@ def sentry(v, hurt):
     with choice(v, 'b:1/5'): collar(v, put((-.15, 0, 12.1)), 2.75, 1.32, hurt); v.on('CHASSIS'); toy(v, put((5.3, 1.25, 4.6)), hurt)
     return dealt(v)
 
-def jet(v, hurt, x):
-    """One in eight sleeps while it is parked."""
-    if MATCH:
-        with choice(v, 'b:1/8'): asleep(v, x, hurt)          # part: as long as its engines' flames are hidden
+def sentry_wreck(v):
+    """Of the one that wore a collar the ball is left, beside it on the ground."""
+    v.on('CHASSIS')
+    with choice(v, 'b:1/5'): toy(v, put((8.6, 4.4, 0)))
+    return dealt(v)
+
+def jet(v, hurt, x, tone=1.):
+    """One in eight sleeps while it is parked, and its shade goes the moment it has an order."""
+    if told('parked'):
+        with choice(v, 'b:1/8'): asleep(v, x, hurt, tone)          # parked
     return dealt(v)

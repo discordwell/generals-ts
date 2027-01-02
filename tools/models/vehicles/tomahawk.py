@@ -95,3 +95,5 @@ def make(hurt=False):
         for t in (45, 135, 225, 315):
             M = fly @ put(turn=about('x', t)); v.add(raised(solid([[(x, y, z) for x, z in shape] for y in (-.07, .07)], 0), .6 if t in (135, 315) else .25, M), vane, M)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.tomahawk(rank_finds.tomahawk(make(hurt), hurt), hurt)

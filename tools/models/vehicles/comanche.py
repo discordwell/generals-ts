@@ -112,3 +112,5 @@ def make(hurt=False):
     v.on('PROPELLER01', turns=True); M = put(MAST, turned(('y', 4.5))); head(v, M, [(-.4, 0), (-.4, 1.5), (-.2, 2.15), (.05, 2.25), (.3, 1.7), (.47, .8), (.5, 0)], 5, (7.6, 4, 5.8, 3.4, 6.6) if hurt else 6.2, 1.15, 27, -1, root, cap, IRON * .55, 15)
     v.round([(-1.2, .55), (-.1, .55)], M @ put((0, 0, 0), UP), IRON * .6, 8)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.comanche(rank_finds.comanche(make(hurt), hurt), hurt)

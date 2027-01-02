@@ -101,3 +101,5 @@ def make(hurt=False):
     up = lambda n, z: V(*BODY[n]) + V(0, 0, z); E1, F1, F2, E2 = (up(n, 0) for n in ('E1', 'F1', 'F2', 'E2')); plan = [E1 + (-.05, .08, 0), F1 + (-.05, -.08, 0), F2 + (.9, -.08, 0), (F2 + E2) / 2 + (-.1, 0, .02), E2 + (.9, .08, 0)]
     for s in (1, -1): v.add(solid([[p * V(1, s, 1) + V(0, 0, z) for p in plan] for z in (-.1, .2)], .07), lambda c: enamel(c, [c.x - 4.4, c.x - .6]))
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.jet(rank_finds.stealth(make(hurt), hurt), hurt, (8.9, 13.9, 1.55), .74)

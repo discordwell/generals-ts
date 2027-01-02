@@ -21,7 +21,7 @@ def gattling(v): replaced(v, 'z', (-8.6, 7.4), (1.9, .9)); links(v, 'z', (3.2, -
 def dragon(v): replaced(v, 'z', (1.3, 9.1), (1.9, 1.2)); links(v, 'z', (1.3, -9.1))
 def overlord(v): fender(v, (20.5, 24.6), (4.6, 8.5), (4.8, 6.8)); links(v, 'z', (13.6, -9.0))
 def inferno(v): fender(v, (9.4, 15.8), (4.5, 7.8), (2.4, 7.8)); links(v, 'y-', (-7.6, 6.9))
-def nukecannon(v): replaced(v, 'z', (26.0, 2.4), (1.4, 1.5)); links(v, 'z', (-4.2, -8.6))
+def nukecannon(v): replaced(v, 'z', (-12.5, 8.5), (1.8, 1.2)); links(v, 'z', (-4.2, -8.6))
 def ecm(v): replaced(v, 'z', (-4.4, 7.3), (1.9, 1.0), 'CHASIS'); links(v, 'z', (4.6, -7.2), 'CHASIS')
 def troopcrawler(v): replaced(v, 'y+', (9.6, 7.0), (2.3, 1.1), 'BOX01')
 def dozer_china(v): replaced(v, 'z', (-6.1, 5.3), (1.9, 1.2))

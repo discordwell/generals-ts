@@ -18,6 +18,7 @@ def make(hurt=False):
         v.blazes = [((X + 1, -4.2, 11.1), 3.5, (-1, .42, .05), 18), (out(back, 0, .6), 3.2, (.35, .1, 1), 7), (out(cheek, 1.6, .2), 2.2, (-1, .15, .05), 8)]          # the lid that has blown open, its smoke drawn over the spine to the rear block; the hole behind; the shell in the left cheek
         v.dents = [(out(back, 0, 0), 1.9), (out(cheek, .2, .1), 1.45)]
         turret = hull @ askew((-1.1, 0, 8), (0, 0, 0), ('x', -1.5)); laser = turret @ askew((-10.2, 0, 12), (0, .3, -.35), ('x', -12), ('y', -5))
+    v.leans = dict(hull=hull, turret=turret)                             # for what its crew brings along
     def studs(c, *places, r=.23): rivets(c, [(X + x, s * y, z) for x, y, z in places for s in (1, -1)], r)
 
     def wear(c, pale, rub, stain, *more, **k): worn(c, pale, rub, stain * (.3 if hurt else 1), *more, **k)          # brown stains beside soot look like camouflage
@@ -94,3 +95,5 @@ def make(hurt=False):
     v.on('HOUSECOLOR02', turns=True, lean=hull)
     v.gun(*gun, [(.735, .8), (.74, 1.2), (.9, 1.25), (1, .9)], lambda c: (army(c), c.lay(band(.3, .8, (c.a - 20.9) / 1.6 % 1, .08) * band(20.9, 24.1, c.a) * step(.5, .68, np.abs(c.b)) * step(-.75, -.5, c.c), DARK * .8), c.lay(.6 * step(25.3, 26.1, c.a), DARK)))
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.paladin(rank_finds.paladin(make(hurt), hurt), hurt)

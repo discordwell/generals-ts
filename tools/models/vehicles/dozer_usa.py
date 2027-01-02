@@ -136,3 +136,5 @@ def make(hurt=False):
     def rib(c): wall(c); c.col = c.col * 1.35; c.bare = c.all
     v.box((11.3, 12), (-.35, .35), (10.9, 13.3), rib, at=[put((0, y, 0)) for y in (-3.95, 3.95, -2.75, 2.75)]); v.box((11.5, 12), (-5.6, 5.6), (13, 13.7), rib)
     return v
+
+def various(hurt=False): from vehicles import brought; return brought.dozer(make(hurt), hurt)

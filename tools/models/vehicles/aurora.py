@@ -114,3 +114,5 @@ def make(hurt=False, general=False):
     v.add(body([(10.4, .1, -.95, .1, .1, 2, 2), (9.2, .85, -1, .5, .62, 2.4, 2.4), (6, 1.3, -1.05, .7, .98, 2.8, 2.6), (0, 1.4, -1.05, .72, 1.05, 2.8, 2.6), (-3, 1, -1, .55, .8, 2.4, 2.4), (-4.1, .5, -.95, .32, .42, 2, 2)], 12, 14), casing, fine=.7)
     v.add(Wing([(.6, -1.8, -4.1, 0, .14), (1.7, -3, -4.1, 0, .06)], Wing.FLAT).sheets, T['cone'], put((0, 0, -1)), both=True, fine=.6); pylon(v, (1.6, 8.6), 0, (-.5, .6), .3, GREY * .7, both=False)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.jet(rank_finds.aurora(make(hurt), hurt), hurt, (8.9, 17.2))

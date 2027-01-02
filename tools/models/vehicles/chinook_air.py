@@ -3,3 +3,4 @@ from vehicles import chinook
 
 REPLACES, DAMAGED = 'avchinookag', 'avchinookag_d'
 def make(hurt=False): return chinook.make(hurt, air=True)
+def various(hurt=False): from vehicles import brought; return brought.chinook(make(hurt), hurt, air=True)

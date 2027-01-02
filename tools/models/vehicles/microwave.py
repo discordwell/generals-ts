@@ -128,3 +128,5 @@ def make(hurt=False):
     v.add(solid([[(x - .9 * (z - 8.5) / 2.3 if i else x, y, z) for y, z in ((4.7, 8.45), (5.75, 8.45), (5.65, 10.2), (5.1, 10.78), (4.2, 10.78), (4.2, 9.9))] for i, x in ((0, -6.1), (1, -.6))]), armour_, both=True)
     v.round([(-1.4, 0), (-1.35, .55), (-.3, 1), (.9, .82), (1.2, .45), (1.2, 0)], put((1.5, -3.75, 9.3), turned(('z', -8))), lambda c: (army(c), c.lay(step(1.05, 1.12, c.a), DARK * .6)), 8, w=.06)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.microwave(rank_finds.microwave(make(hurt), hurt), hurt)

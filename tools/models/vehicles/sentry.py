@@ -122,3 +122,5 @@ def make(hurt=False, wreck=False):
     v.box((-3.4, .6), (-.85, .85), (5.7, 8.2), ammo, w=.12)
     on('HOUSECOLOR04', turns=True, lean=gun, extra=True); v.gun((9.9, 0, 8.92), (14.1, 0, 8.86), [(0, .46), (.04, .7), (.34, .7), (.37, .6), (.42, .6), (.45, .76), (.78, .76), (1, .5)], pierced((2.35, 2.95), .2, .2, 5), bore=.7, cols=12)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.sentry(rank_finds.sentry(make(hurt), hurt), hurt)

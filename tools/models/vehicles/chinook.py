@@ -160,3 +160,5 @@ def make(hurt=False, air=False):
     for part, at, way, lean in (('PROPELLER01', V(*FORE) + V(.065, .015, 0) * air, 1, 5), ('PROPELLER02', AFT, -1, 0)):
         M = put(at, turned(('y', lean))); up = M[:3, 2]; v.on(part, turns=True); head(v, M, [(-.42, 0), (-.42, 1.15), (-.25, 1.55), (.06, 1.62), (.3, 1.1), (.44, .55), (.46, 0)], 3, (5.9, 3.2, 4.4) if hurt else 4.6, 1.15, 0, way, root, cap)
     return v
+
+def various(hurt=False): from vehicles import brought; return brought.chinook(make(hurt), hurt)

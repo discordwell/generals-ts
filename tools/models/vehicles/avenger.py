@@ -98,3 +98,5 @@ def make(hurt=False):
 
     laser(v, ('TURRET01', *(('HOUSECOLOR02_TU', 'BARREL') if hurt else ('HOUSECOLOR04', 'BARREL01')), 'HOUSECOLOR03'), SEAT, 45, hurt, .36)
     return v
+
+def various(hurt=False): from vehicles import brought, rank_finds; return brought.avenger(rank_finds.avenger(make(hurt), hurt), hurt)
