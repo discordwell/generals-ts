@@ -305,6 +305,8 @@ export class LANRoom {
   private m_offeredMap = ''
   private m_wantedMap = ''
   private m_isMapHere = false
+  /** The one that this page has had in its list last. */
+  private m_hadMap = ''
   /** The balance sets that this machine has seen here, by what the room says of them, and as for a map the one that it gives and the one that it has asked for. */
   private readonly m_sets = new Map([['', '']])
   private m_offeredSet = ''
@@ -586,6 +588,7 @@ export class LANRoom {
     const isForMachine = this.isHosted() && this.AmIHost() && isMapOfPack(map)
     if (!name || !packMap || !unpackMap || !(isForMachine || isPathInDirectory(map, G.TheMapCache!.getUserMapDir()))) return
     if (this.m_hasMap) {
+      this.m_hadMap = name
       if (!this.AmIHost() || name === this.m_offeredMap) return
       const old = this.m_offeredMap
       this.m_offeredMap = name
@@ -594,6 +597,10 @@ export class LANRoom {
         const file = map.slice(map.lastIndexOf('\\') + 1)
         this.say(error instanceof RangeError ? `${file} is too large to send. Choose another map.` : `${file} did not reach the others. Choose it once more.`)
       })
+    } else if (name === this.m_hadMap) {
+      // Seen once, after a match: then nobody could begin the next one, and nobody knew why. It is asked for like one that was never here.
+      console.warn(`The map that came from the host is not in the list any more, and ${G.TheFileSystem!.doesFileExist(map) ? 'its file is there' : 'nor is its file there'}. It is fetched again.`)
+      this.m_hadMap = this.m_wantedMap = ''
     } else if (name !== this.m_wantedMap) {
       this.m_wantedMap = name
       this.m_isMapHere = false

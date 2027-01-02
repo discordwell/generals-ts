@@ -562,3 +562,29 @@ test('a campaign of a pack is chosen with its pack, which the room gives to ever
     LANRoomFile.pack = pack
   }
 })
+
+test('a map that came from the host and is gone from the list again is fetched once more', () => {
+  const asked: string[] = [], MAPS = 'C:\\user\\Maps\\', lan = Object.create(LANRoom.prototype) as LANRoom, { packMap, unpackMap } = LANRoomFile, { TheMapCache, TheFileSystem } = G, { warn } = console
+  Object.assign(G, { TheMapCache: { getUserMapDir: () => MAPS.slice(0, -1) }, TheFileSystem: { doesFileExist: () => false } })
+  Object.assign(LANRoomFile, { packMap: async () => new Uint8Array(1), unpackMap: async () => {} })
+  console.warn = () => {}
+  const has = (is: boolean): void => {
+    Object.assign(lan, { m_hasMap: is })
+    lan['moveMap']()
+  }
+  try {
+    Object.assign(lan, {
+      m_currentGame: { getMap: () => `${MAPS}hill\\hill.map` }, m_room: { values: new Map([['mapCRC', '7 7 7']]) }, m_lobby: { file: null, fetch: (name: string) => void asked.push(name) },
+      m_wantedMap: '', m_hadMap: '', m_isMapHere: false, moveSet: () => true, movePack: () => true, isHosted: () => false, AmIHost: () => false,
+    })
+    for (let round = 0; round < 3; round++) has(false)
+    assert.deepEqual(asked, ['7 7 7'], 'once for each time that it is missing')
+    has(true)
+    for (let round = 0; round < 4; round++) has(false)
+    assert.deepEqual(asked, ['7 7 7', '7 7 7'])
+  } finally {
+    Object.assign(G, { TheMapCache, TheFileSystem })
+    Object.assign(LANRoomFile, { packMap, unpackMap })
+    console.warn = warn
+  }
+})
