@@ -11,6 +11,7 @@ permissions:
 jobs:
   safari:
     # These Macs have no graphics card of their own, and Safari refuses there to put a picture onto one that it has unpacked itself. So this is also the trial of what happens when the card gives no answer.
+    # When GitHub has no Mac free the run is red without having begun, and nothing is wrong with the colours.
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
