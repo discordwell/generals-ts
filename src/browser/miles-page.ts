@@ -486,6 +486,20 @@ export class MilesPage implements Desk {
     if (context && context.state !== 'running' && context.state !== 'closed') (context as AudioContext).resume?.()?.catch(() => {}) // It fails when the game ends before.
   }
 
+  private murmur: ConstantSourceNode | null = null
+  /**
+   * Safari lets a tab that is hidden sleep after four minutes, 18 of each 20 seconds, unless one could hear it, and in a room the others would wait for it. So it gets a sound that nobody hears. Silence does not do
+   * (tools/guests/safari.ts).
+   */
+  hum(is: boolean): void {
+    this.murmur?.stop()
+    this.murmur = null
+    if (!is || !this.context) return
+    this.murmur = new ConstantSourceNode(this.context, { offset: 1e-5 })
+    this.murmur.connect(this.context.destination)
+    this.murmur.start()
+  }
+
   /** Other devices are there. The browser itself goes over to another one, but not to another number of channels. */
   async hearDevices(): Promise<void> {
     const fresh = this.open()
