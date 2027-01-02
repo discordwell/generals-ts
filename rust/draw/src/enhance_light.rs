@@ -932,12 +932,12 @@ float less(vec3 light, float most) { float k = max(light.r, max(light.g, light.b
 
 /// The lights of explosions. By night a fire is orange: by day nobody sees that the rules have most of them nearly white.
 pub fn fires(lights: &[Lamp], is_night: bool) -> Vec<Lamp> {
-    let warm = |[r, g, b]: Vector| if is_night && r >= b { [r, 0.78 * g, 0.5 * b] } else { [r, g, b] };
+    let warm = |[r, g, b]: Vector| if is_night && r >= b { [1.15 * r, 0.9 * g, 0.55 * b] } else { [r, g, b] };
     lights.iter().map(|light| Lamp { diffuse: warm(light.diffuse), ambient: warm(light.ambient), ..*light }).collect()
 }
 
-/// That, for the light of all explosions on one place
-const NEAR: &str = ".9";
+/// That, for the light of all explosions on a place of the ground, and on a unit: it is found by its outline, dark before bright ground.
+const NEAR: [&str; 2] = ["1.2", ".7"];
 
 /// How deep the darkest place of a picture of the ground lies below the brightest one, in the world
 pub const DEEP_GROUND: &str = "2.2";
@@ -1103,12 +1103,12 @@ vec3 onGround(vec3 light, float beside, float above) {
 
 /// What `UNIT` in shader.rs needs of this file, with all light for each point or with that of the corners
 pub fn lit(is_each: bool) -> String {
-    format!("{}{}", REACH.replace("TOGETHER", TOGETHER), if is_each { LIT.to_string() } else { LAMPS.replace("SHINE", SHINE) }).replace("NEAR", NEAR)
+    format!("{}{}", REACH.replace("TOGETHER", TOGETHER), if is_each { LIT.to_string() } else { LAMPS.replace("SHINE", SHINE) }).replace("NEAR", NEAR[1])
 }
 
 /// The same for ground.rs, which has room for so many lights
 pub fn on_ground(lights: usize) -> String {
-    format!("{BENT}{}", ON_GROUND.replace("LIGHTS", &lights.to_string()).replace("DEEP", DEEP_GROUND).replace("TOGETHER", TOGETHER).replace("NEAR", NEAR))
+    format!("{BENT}{}", ON_GROUND.replace("LIGHTS", &lights.to_string()).replace("DEEP", DEEP_GROUND).replace("TOGETHER", TOGETHER).replace("NEAR", NEAR[0]))
 }
 
 #[cfg(test)]
@@ -1120,7 +1120,7 @@ mod tests {
         let lamp = |diffuse| Lamp { diffuse, ambient: diffuse, outer: 90.0, ..Lamp::default() };
         let (fire, flash) = (lamp([1.0, 1.0, 0.9]), lamp([0.3, 0.4, 1.0]));
         let [[r, g, b], blue] = [0, 1].map(|k| fires(&[fire, flash], true)[k].diffuse);
-        assert!(r == 1.0 && g < 0.85 && b < 0.5 && blue == flash.diffuse);
+        assert!(g < 0.85 * r && b < 0.5 * r && blue == flash.diffuse);
         assert_eq!(fires(&[fire], false)[0].diffuse, fire.diffuse);
     }
 }

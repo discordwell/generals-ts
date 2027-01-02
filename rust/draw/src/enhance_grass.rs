@@ -22,9 +22,11 @@ pub fn by_night(colour: [f32; 3], middle: [f32; 3]) -> [f32; 3] {
     let bright = |[r, g, b]: [f32; 3]| 0.3 * r + 0.59 * g + 0.11 * b;
     let part = bright(colour) / bright(middle).max(0.01);
     let dim = part.min(0.5 + 0.5 * part);
-    std::array::from_fn(|k| dim * middle[k] + APART * (colour[k] - dim * middle[k]))
+    std::array::from_fn(|k| (dim * middle[k] + APART * (colour[k] - dim * middle[k])) * GREEN[k])
 }
 const APART: f32 = 0.45;
+/// By night units are blue, and are told from a meadow by its colour more than by how bright it is. (tools/draw/outline.ts)
+const GREEN: [f32; 3] = [0.97, 1.04, 0.88];
 
 /// The colour of a class of grass is as of the others, its third row ends with the layer of the earth below it, as -1 - layer.
 pub fn pixel() -> String {
