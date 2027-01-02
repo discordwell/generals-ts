@@ -2,8 +2,10 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ASLEEP, Coord3D, Drawable, DrawableTable, G, GameClient, KindOfType, Large, REMEMBERED, Region3D } from '../src/engine/all.ts'
+import { ASLEEP, Coord3D, Crate, Drawable, DrawableTable, G, GameClient, KindOfType, Large, type Object as Thing, ObjectStatusTypes, REMEMBERED, Region3D } from '../src/engine/all.ts'
+import { IN_SIGHT } from '../src/engine/drawabletable.ts'
 import { Eyes } from '../src/rust/eyes.ts'
+import { seeStatus, shimmer } from '../src/rust/small.ts'
 
 /** A camera that stands at x and sees 400 by 300 before it. */
 const view = { x: 1000, getCameraLock: () => 77, get3DCameraPosition: () => ({ x: view.x, y: 900, z: 300 }), getScreenCornerWorldPointsAtZ(...corners: Coord3D[]) {
@@ -86,4 +88,33 @@ test('whom the engine in Rust draws is still there for whoever asks who is in th
   region.hi.set_Real_Real_Real(100, 100, 100)
   GameClient.prototype.iterateDrawablesInRegion.call({ m_table: table } as GameClient, region, draw => void found.push((draw as unknown as { name: string }).name), null)
   assert.deepEqual(found, ['drawn by Rust', 'drawn here'])
+})
+
+// Who is hidden and stands still was asked in each fourth frame only how he looks: his shimmer went in steps.
+test('a hidden building that Rust draws shimmers in each picture, and one that only stands there is left alone', () => {
+  setUp()
+  G.ThePlayerList = { getLocalPlayer: () => ({}) } as unknown as typeof G.ThePlayerList
+  const table = G.TheGameClient!.m_table, asked: string[] = [], { lender } = Crate
+  const [hidden, plain] = ['hidden', 'plain'].map(name => {
+    const it: Drawable = Object.assign(Object.create(Drawable.prototype), { name, isKindOf: () => false, getDrawModulesNonDirty: () => [], setStealthLook() {}, updateShroud() {}, updateDrawable() {} })
+    it.m_row = table.add(it)
+    it.setLent(true, true)
+    table.shown[it.m_row] = IN_SIGHT
+    return it
+  }) as [Drawable, Drawable]
+  Crate.lender = { goesOn: (draw: Drawable) => {
+    asked.push((draw as unknown as { name: string }).name)
+    table.touched[draw.m_row] = 0
+    return true
+  } } as unknown as typeof Crate.lender
+  seeStatus({ getDrawable: () => hidden, getStealth: () => ({ calcStealthedStatusForPlayer: () => 0 }), testStatus: (status: ObjectStatusTypes) => status === ObjectStatusTypes.OBJECT_STATUS_STEALTHED, isKindOf: () => false, getBehaviorModules: () => [], isDestroyed: () => false, getID: () => 5 } as unknown as Thing)
+  const client = { m_table: table, m_frame: 0 } as GameClient
+  for (; client.m_frame < 8; client.m_frame++) {
+    shimmer(client.m_frame)
+    GameClient.prototype.updateDrawables.call(client, 0)
+  }
+  Crate.lender = lender
+  const times = (name: string): number => asked.filter(it => it === name).length
+  assert.ok(times('hidden') >= 8 && times('plain') < 5, `${times('hidden')} and ${times('plain')}`)
+  assert.equal(plain.isLent(), true)
 })

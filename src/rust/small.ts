@@ -221,7 +221,10 @@ export function shimmer(frame: number): void {
   for (const thing of hiding) {
     const draw = thing.getDrawable()
     if (thing.isDestroyed()) hiding.delete(thing)
-    else if (draw && !draw.isAsleep()) draw.setEffectiveOpacity(0.5 + Sin((thing.getID() + frame * 0.2) % (2 * Math.PI)) * 0.5)
+    else if (draw && !draw.isAsleep()) {
+      draw.setEffectiveOpacity(0.5 + Sin((thing.getID() + frame * 0.2) % (2 * Math.PI)) * 0.5)
+      draw.touch()
+    }
   }
 }
 
