@@ -7,6 +7,7 @@
 # Tractor and trailer are parts of their own, CAB and TRAILER, since the game lets them swing against each other in a bend, and so is each wheel that it rolls. The trucks and buses of the towns are one stiff thing there, and have `CHASSIS` alone.
 import os, sys, time
 if __name__ == '__main__': sys.dont_write_bytecode = True; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:1] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), 'men')]           # so `kit` is that of the men, and ours is `vehicles.kit`
+import smaller
 from vehicles.lorry_parts import *
 
 BLUE, FIRE, GREEN, TEAL, MOSS, PLUM, INK, OLD = rgb(38, 54, 118), rgb(178, 36, 24), rgb(64, 118, 52), rgb(40, 128, 158), rgb(74, 126, 72), rgb(112, 50, 52), rgb(68, 72, 78), rgb(116, 94, 86)
@@ -50,6 +51,23 @@ def field(wreck=False):
         for name, home in FIELD.items(): at, *turn = askew.get(name, (None,)); v.round([(-1.05, 0), (-1.05, 2.1), (-.78, 2.48), (.78, 2.48), (1.05, 2.15), (1.0, 1.49), (.6, 1.2), (.85, 0)], put(at or home, turned(('z', 90 if home[1] > 0 else -90), *turn)), skin, 12, w=0)
     return draw
 
+POISON = {'TIRE03': (-12.7, 5.4, 2.65), 'TIRE04': (-12.7, -5.4, 2.65), 'TIRE01': (8.4, 5.9, 2.65), 'TIRE02': (8.4, -5.9, 2.65)}
+def toxic(wreck=False):
+    """It carries drums of poison to the GLA. BOX04 is its load, which the game shows while it has one."""
+    def draw(v):
+        v.on('CHASSIS', lean=put((-.3, .4, -.9), turned(('x', -5), ('y', 2.5))) if wreck else None); lean = v.lean; slopecab(v, rgb(84, 102, 90)); poison_bed(v, rgb(84, 102, 90), team, wreck); r, long = DRUM; v.on('BOX04', lean=lean)
+        stack_ = [(-17.75, y * 2.34, 6.5 + r + k * 2 * r * .97) for k in (0, 1) for y in (-2, 0, 2)]
+        for i, at in enumerate(stack_[:3] if wreck else stack_): drums(v, at, 4, i, .8 * wreck or .35 * v.hurt)
+        if not wreck: return v.wheels_(POISON, 2.65, 2.3, rgb(150, 130, 92), skew={'TIRE02': -7} if v.hurt else {})
+        # its load has come down: some lie across each other on the bed, two have rolled away to the left
+        for i, (at, *turn) in enumerate((((-15.5, -4.9, 13.3), ('z', 9), ('y', 4)), ((-9.6, .6, 13.5), ('z', -28), ('y', 7)))): drums(v, put(at, turned(*turn)), 2, 11 + i, .8)
+        v.on('BOX04', lean=NOTHING); [drums(v, put(at, turned(*turn)), 1, 21 + i, .7) for i, (at, *turn) in enumerate((((-15.6, 15.9, 2.2), ('z', 64)), ((1.2, 11.2, 2.2), ('z', -38))))]
+        v.on('CHASSIS', lean=NOTHING); skin = tyre_skin(2.65, 2.3, rgb(140, 120, 84)); askew = {'TIRE01': ((9.2, 7.3, 1.2), ('x', 78), ('z', 15)), 'TIRE02': (None, ('z', -9)), 'TIRE04': (None, ('x', 6))}
+        for name, home in POISON.items():
+            if name == 'TIRE03': continue          # it has flown off
+            at, *turn = askew[name]; v.on(name, lean=NOTHING); v.round([(-1.15, 0), (-1.15, 2.25), (-.85, 2.65), (.85, 2.65), (1.15, 2.3), (1.1, 1.6), (.65, 1.3), (.9, 0)], put(at or home, turned(('z', 90 if home[1] > 0 else -90), *turn)), skin, 12, w=0)
+    return draw
+
 
 # ---------------------------------------------------------------- those of one part
 ROTTEN = [(rgb(114, 74, 58), .52, .17), (rgb(70, 52, 50), .6, .2), (rgb(160, 150, 148), .56, .23)]          # what has come through its paint: rust, dark old rust, bare metal
@@ -83,6 +101,8 @@ ALL = {
     'cvtruck02': Made(work(INK, BLEAK, rgb(164, 84, 70), junk), 'cvtruck02_d', ('MIRRORS', 'WHEELS'), None, [(11.4, -1, 7, 4.2), (-9.6, -6.6, 9.4, 4.6), (5.6, 3, 10.6, 3)], .08, 1, 1.073, lift=24, burns=dict(top=[((5, 2.4), 1.5, .9, 30, 5)], left=[((5.6, 6.4), 1.5, 1.0, 60, 6)], right=[((5.4, 6.2), 1.6, .8, -20, 7)])),
     'cvspplytrk': Made(field(), 'cvspplytrk_d', (), None, [(11.6, 2.6, 8.2, 3.0), (-9.8, 3, 12.4, 4.4)], .22, lift=18, burns=dict(left=[((-10.5, 9.6), 2.6, 1.3, 30, 3), ((7.4, 6.9), 1.3, .8, 50, 4)], right=[((-3, 9.4), 2.4, 1.4, -35, 6)])),
     'cvspplytrk_d1': Made(field(True), None, ('03', '05', '01', '02', '06', '04'), None, [(11.6, 2.6, 7.8, 3.6), (-14, -2, 12.4, 4.6), (-1, 4, 11, 3.6)], .25, 0, lift=18, burns=dict(left=[((-10.5, 9.6), 3.4, 1.8, 30, 3), ((7.4, 6.9), 1.7, 1.2, 50, 4), ((-1, 8.6), 2.6, 1.5, -20, 8)], right=[((-3, 9.4), 3.2, 1.9, -35, 6), ((-12, 9), 2.6, 1.6, 20, 9)], top=[((8, 1.5), 1.9, 1.1, 20, 7)])),
+    'cvtoxspplytk': Made(toxic(), 'cvtoxspplytk_d', (), None, [(11.2, 2.2, 8.2, 3.0), (-9, 5, 9, 4.), (3.6, -3, 12.7, 2.6)], .22, lift=18, burns=dict(left=[((4.8, 6.6), 1.4, .9, 40, 3)], top=[((3.4, -2.6), 1.6, 1., 30, 4)])),
+    'cvtoxspplytk_d1': Made(toxic(True), None, ('HOUSECOLOR01',), None, [(11.2, 2.2, 7.8, 3.8), (-14, 3, 9.5, 5.), (3.6, -2, 12.2, 3.6)], .25, 0, lift=18, burns=dict(left=[((4.8, 6.6), 1.9, 1.2, 40, 3)], top=[((3.4, -2.2), 2.2, 1.4, 30, 4)])),
     'cvfiretck': Made(lambda v: (v.on('CHASSIS'), fire_engine(v), v.on('LADDER'), ladder(v, (-5.9, 14.7), (25.9, 17.0))), 'cvfiretck_d', (), None, [(-19, -2, 13, 4.6), (2.6, -6, 8, 4.2), (24.6, 4, 8, 3.6)], .25, 1, lift=44, burns=dict(left=[((-7.2, 10.2), 2.8, 1.5, 12, 2), ((9, 7), 2.0, 1.1, 70, 3), ((-18.6, 8), 1.8, 1.1, -40, 4)], right=[((-13, 10.2), 3.0, 1.5, -8, 5), ((15.6, 10.6), 2.2, 1.2, 25, 7), ((-2.4, 6.6), 1.8, 1.2, 60, 8)], top=[((-19.4, -1.6), 2.6, 1.6, 35, 4), ((12.5, 5), 2.2, .8, 5, 8)], ahead=[((2.6, 8.4), 1.8, 1.1, 30, 9)])),
     'cvtourbus': Made(lambda v: (v.on('CHASSIS'), coach(v)), 'cvtourbus_d', (), None, [(17.5, 1.8, 14, 4.4), (-19, -3, 13.4, 5.0), (1, 5, 13, 3.6)], .3, 1, burns=dict(top=[((17.6, 1.6), 2.8, 1.6, 20, 3), ((-20.5, -2), 3.0, 1.8, -15, 5)], left=[((-8.5, 7.4), 3.2, 1.7, 10, 2), ((11.5, 6), 2.2, 1.3, -25, 4), ((1, 12.6), 2.2, 1.1, 0, 8)], right=[((-14, 7.6), 3.0, 1.8, -12, 6), ((6, 8.6), 2.6, 1.3, 30, 7)], ahead=[((-3.6, 5.4), 1.9, 1.0, 15, 9)])),
     'cvdblbus': Made(lambda v: (v.on('CHASSIS' if v.hurt else 'CBDBLBUS'), double_decker(v)), 'cvdblbus_d', (), None, [(21.5, -1, 9, 4.2), (8.5, -1.2, 27, 4.0), (-17, 6, 16, 4.4)], .08, 0, lift=25, burns=dict(top=[((8.5, -1.2), 3.6, 2.1, 20, 5), ((-18, 1.8), 2.4, 1.2, -30, 6)], left=[((-14, 18.4), 3.8, 2.2, 15, 2), ((2.4, 9.2), 2.6, 1.5, -20, 3), ((12.4, 20.4), 2.4, 1.3, 35, 4)], right=[((-4, 17.8), 3.8, 2.1, -15, 7), ((9, 9.4), 2.6, 1.6, 25, 8)], ahead=[((3.2, 19.8), 1.9, 1.3, 20, 9)], behind=[((1.6, 9), 2.0, 1.6, 50, 4)])),
@@ -108,4 +128,4 @@ if __name__ == '__main__':
     for name, hurt in [(n, h) for n, m in ALL.items() for h in (False, True) if not h or m.hit]:
         called = ALL[name].hit if hurt else name
         if only and called not in only: continue
-        start, path = time.time(), os.path.join(folder, f'{called}.glb'); v, m = make(name, hurt); triangles, lo, hi, parts = finish(v, m, path, called, '--grey' in sys.argv); print(f'{called}: {triangles} triangles, from {lo} to {hi}, {os.path.getsize(path)} bytes, {time.time() - start:.1f} s, {parts}', flush=True)
+        start, path = time.time(), os.path.join(folder, f'{called}.glb'); v, m = make(name, hurt); triangles, lo, hi, parts = finish(v, m, path, called, '--grey' in sys.argv); smaller.file(path); print(f'{called}: {triangles} triangles, from {lo} to {hi}, {os.path.getsize(path)} bytes, {time.time() - start:.1f} s, {parts}', flush=True)

@@ -61,15 +61,15 @@ def shoes(man, colour, team=False):
 
 class Rider:
     """who: the module of our man. bones: what the names of the game's bones begin with. off: parts he has not got here. slung: what he shoots with hangs on his back, a matrix in the space of the man at rest. without: parts of the game's that go. few: a skeleton without elbows, knees, spine and neck. fix: f(man), what is other about him here than on foot.
-    grasp: so far his fists, the left and the right one, lie from where his hands end, and are turned there about z and then y, so that the handlebar goes through them. up: his head is so many degrees further back than the game's, whose face is a flat one that is seen from everywhere. pose, below: for whoever does not ride: how he stands most of the time, and the triangles of what stands beside him (`gunner.py` of the small things)."""
-    def __init__(s, who, bones, size, off=(), slung=None, without=(), few=False, fix=None, grasp=((0, 0, 0, 0, 0),) * 2, up=0, pose=None, below=None):
+    grasp: so far his fists, the left and the right one, lie from where his hands end, and are turned there about z and then y, so that the handlebar goes through them. up: his head is so many degrees further back than the game's, whose face is a flat one that is seen from everywhere. pose, below: for whoever does not ride: how he stands most of the time, and the triangles of what stands beside him (`gunner.py` of the small things). whole: he turns over in the air, so no face of him goes."""
+    def __init__(s, who, bones, size, off=(), slung=None, without=(), few=False, fix=None, grasp=((0, 0, 0, 0, 0),) * 2, up=0, pose=None, below=None, whole=False):
         man = who.make(); fix and fix(man); s.bones, s.size, s.without, s.few, s.grasp, s.up, s.parts = bones, size, list(without), few, dict(zip((1, -1), grasp)), up, []
         for p in man.parts:
             held = p.space in ('weapon', 'load')
             if p.name.startswith(tuple(off)) or p.space == 'other' or p.only and not p.only.endswith(':1') or held and slung is None: continue
             if held: p.places = [(p.places[0][0], slung @ inv(men.REST['weapon']) @ men.REST[p.space], '_l')]; p.bones = men.solid('chest')
             s.parts.append(p)
-        s.pose, s.below = pose or seated(), below; s.pose['head'] = s.pose['head'] @ place((0, 0, 0), about('y', -up))
+        s.pose, s.below, s.whole = pose or seated(), below, whole; s.pose['head'] = s.pose['head'] @ place((0, 0, 0), about('y', -up))
 
     def sits(s, p, P):
         """Places of a part, given in its own space, where he sits; and for each the turn that his bones have made."""
@@ -114,7 +114,7 @@ def body(s):
     if s.under is None: from vehicles import bike; under = bike.make(load=''); s.under = np.concatenate([(sh.at @ m[:3, :3].T + m[:3, 3])[sh.tri] for p in under.pieces for sh in p.sheets for m in p.places])
     def seen_in(pose):
         sits, turned = M.posed(pose); T = sits[M.tri]; flat = unit(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])); flat *= np.sign((flat * turned[M.tri].sum(1)).sum(1))[:, None]; return Light(T).of(see(sits), np.repeat(flat, len(b), 0), 120, -.45, .02, np.inf).reshape(len(T), -1).max(1) > 0
-    seen = np.any([seen_in(q) for q in looks(s.pose)], 0)
+    seen = np.ones(len(M.tri), bool) if s.whole else np.any([seen_in(q) for q in looks(s.pose)], 0)
     M.tri = M.tri[seen]; use, tri = np.unique(M.tri, return_inverse=True); M.tri = tri.reshape(-1, 3); M.co, M.normal, M.uv, M.weight = M.co[use], M.normal[use], M.uv[use], M.weight[use]; s.sitting = sits[use]
     M.co, M.normal = M.posed(closed(s.up)); return fitted(s, M)
 

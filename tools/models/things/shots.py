@@ -1,5 +1,6 @@
 # What flies: shells, missiles and rockets, and the bottle of the angry mob. One sees each for a second, fast and from above: a clear form, its fins, its tip. All of them share one picture of 128 points, each file has it inside.
 # The army's colour is where the game has it: on the fins of most, on the nose of the Patriot's missile and the small rocket. Fire and smoke behind them are the game's.
+import smaller
 from things import things
 from things.hung import File
 from things.things import *
@@ -11,7 +12,7 @@ SIZE = 128
 
 class Shot:
     """One of them, X ahead. fine: points of the picture for a length, against the others. What throws its shadow (`casts`) is plainer than what one sees: closed, with no two faces that lie nearly in one plane, or dark lines run from it down to the ground."""
-    def __init__(s, fine): s.fine, s.calls, s.casts, s.bodies = fine, [], [], set()
+    def __init__(s, fine, replaces=None): s.fine, s.calls, s.casts, s.bodies, s.replaces = fine, [], [], set(), replaces
     def body(s, part, profile, paint, cols=10, w=.05):
         if not s.casts: x, r = np.array(profile).T; s.casts = lathe([(x.min(), 0), (x.min(), .8 * r.max()), (x.max() - 1.6 * r.max(), .8 * r.max()), (x.max(), 0)], 6, 0.)
         s.bodies.add(part); s.calls.append((part, lathe(profile, cols, w), paint, [np.eye(4)], 1.))
@@ -79,24 +80,26 @@ class Open(kit.Sky):
     """Nothing stands beside what flies, and nothing below it."""
     def of(s, at, *a, **k): return np.ones(len(at))
 
-def lit(part, mesh):
-    """A fin in the army's colour on the upper half is seen from above nearly along its edge, often its lower side, and by its own light it would be a black slot in the back. So both its sides take the light of what lies flat."""
-    at, normal, uv, tri = mesh; return (at, unit(normal + V(0, 0, 2.4) * ((at[:, 2:] > 0) | (normal[:, 2:] > 0))), uv, tri) if 'HOUSECOLOR' in part and part.split()[1] not in KEPT[part.split()[0]].bodies else mesh
-
-KEPT = {}
-def painted():
-    """All of them in one picture, and the faces of each: {name: {part: mesh}}."""
-    if not KEPT:
-        v = Thing(size=SIZE, side=.78, deep=.5, rim=.1, dusty=0.)
-        for name, make in SHOTS.items():
-            s = KEPT[name] = make()
-            for part, sheets, paint, at, fine in s.calls: v.on(f'{name} {part}'); v.add(sheets, things.swept(paint), at, fine=fine * s.fine / 8)
-        before = kit.SIZE, kit.PAD, kit.Sky, kit.drop_hidden; kit.SIZE, kit.PAD, kit.Sky, kit.drop_hidden = SIZE, 2, Open, lambda v, sky: None; KEPT['picture'], KEPT['facts'] = kit.finish(v); KEPT['meshes'] = {part: lit(part, m) for part, m in kit.meshes(v).items()}; kit.SIZE, kit.PAD, kit.Sky, kit.drop_hidden = before
-    return KEPT
-def finish(name, path, name_, replaces, grey=False):
-    """What make.py calls in place of things.finish."""
-    q = painted(); parts = {part.split(' ', 1)[1]: m for part, m in q['meshes'].items() if part.startswith(f'{name} ')}; at = np.concatenate([m[0] for m in parts.values()])
-    picture = q['picture'] if not grey else np.dstack([q['picture'][..., :3] * 0 + .55, q['picture'][..., 3]]); kit.write(path, parts, picture, q['facts'], name, dict(replaces=replaces, lies='red')); things.recast(path, False, True)
-    if q[name].casts: f = File(path); f.J['nodes'].append(dict(name='ROOTTRANSFORM')); on = len(f.J['nodes']) - 1; f.J['scenes'][0]['nodes'].append(on); f.J['skins'] = [dict(joints=[on])]; f.shadow('ROOTTRANSFORM', (0, 0, 0), q[name].casts); f.save()
-    return sum(len(m[3]) for m in parts.values()), np.ptp(at, axis=0).round(1)
-ALL = {name: lambda name=name: name for name in SHOTS}
+class Family:
+    """All of one family in one picture, and the faces of each. size: points of the picture."""
+    def __init__(f, shots, size=SIZE): f.shots, f.size, f.kept, f.all = shots, size, {}, {name: lambda name=name: name for name in shots}
+    def lit(f, part, mesh):
+        """A fin in the army's colour on the upper half is seen from above nearly along its edge, often its lower side, and by its own light it would be a black slot in the back. So both its sides take the light of what lies flat."""
+        at, normal, uv, tri = mesh; return (at, unit(normal + V(0, 0, 2.4) * ((at[:, 2:] > 0) | (normal[:, 2:] > 0))), uv, tri) if 'HOUSECOLOR' in part and part.split(' ', 1)[1] not in f.kept[part.split()[0]].bodies else mesh
+    def painted(f):
+        """{name: shot}, and under `meshes` {name and part: mesh}."""
+        if not f.kept:
+            v = Thing(size=f.size, side=.78, deep=.5, rim=.1, dusty=0.)
+            for name, make in f.shots.items():
+                s = f.kept[name] = make()
+                for part, sheets, paint, at, fine in s.calls: v.on(f'{name} {part}'); v.add(sheets, things.swept(paint), at, fine=fine * s.fine / 8)
+            before = kit.SIZE, kit.PAD, kit.Sky, kit.drop_hidden; kit.SIZE, kit.PAD, kit.Sky, kit.drop_hidden = f.size, 2, Open, lambda v, sky: None; f.kept['picture'], f.kept['facts'] = kit.finish(v); f.kept['meshes'] = {part: f.lit(part, m) for part, m in kit.meshes(v).items()}; kit.SIZE, kit.PAD, kit.Sky, kit.drop_hidden = before
+        return f.kept
+    def finish(f, name, path, name_, replaces, grey=False):
+        """What make.py calls in place of things.finish."""
+        q = f.painted(); parts = {part.split(' ', 1)[1]: m for part, m in q['meshes'].items() if part.startswith(f'{name} ')}; at = np.concatenate([m[0] for m in parts.values()])
+        picture = q['picture'] if not grey else np.dstack([q['picture'][..., :3] * 0 + .55, q['picture'][..., 3]]); kit.write(path, parts, picture, q['facts'], name, dict(replaces=q[name].replaces or replaces, lies='red')); things.recast(path, False, True)
+        if q[name].casts: g = File(path); g.shadow(g.root(), (0, 0, 0), q[name].casts); g.save()
+        smaller.file(path)
+        return sum(len(m[3]) for m in parts.values()), np.ptp(at, axis=0).round(1)
+FAMILY = Family(SHOTS); ALL, finish = FAMILY.all, FAMILY.finish

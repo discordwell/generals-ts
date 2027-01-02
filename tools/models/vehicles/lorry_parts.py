@@ -743,3 +743,42 @@ def field_lorry(v, colour, cloth_, seed=91, wreck=False, lean=NOTHING):
         for a, b, tip in (((-16.1, -6.6, 12.5), (-15.2, -4.0, 13.5), (-16.9, -5.9, 8.8)), ((-15.1, 3.1, 13.7), (-16.0, 5.6, 13.0), (-16.6, 4.3, 10.3))): v.shape([[a, b, tip], [tuple(V(*q) + V(-.12, 0, .05)) for q in (a, b, tip)]], lambda c, tip=tip: (kit.cloth(c, cloth_ * .75), c.lay(step(2.2, .6, np.linalg.norm(c.L - V(*tip), axis=1)) * .85, NIGHT)), .02)
     for x, s in ((-16.33, -1), (4.48, 1))[wreck:]: v.add([face(np.array([(x, y, z) for y, z in across])[::-s], V(s, 0, 0))], end)
     v.lean = v.sag()
+
+
+# ---------------------------------------------------------------- the lorry with poison
+def slopecab(v, colour, seed=51):
+    """The cab of a newer lorry: windscreen and bonnet fall away in two slopes, a wide grille between two square lamps, a broad pale bumper. Its front axle lies at 8.4."""
+    main = lacquer(colour, seed, .4, .5, 5.5, .25, .3)
+    def cabin(c):
+        main(c); ahead, behind, beside, up = faces(c); slope = step(.6, .7, c.LN[:, 0]) * (c.c > 8.9); hood = step(.3, .4, c.LN[:, 0]) * (1 - slope) * step(.5, .7, c.LN[:, 2])
+        leaf_door(c, beside, 2.1, 7.3, 4.4, 12.1, (3., 7.9)); window(c, beside, c.a + .55 * (c.c - 9.2) * (c.a > 5.6), c.c, (2.5, 7.4, 9., 11.8), .4, 'gone' if v.hurt else None, seed=3); c.lay(beside * step(3.45, 3.3, np.hypot(c.a - 8.4, c.c - 2.65)), NIGHT); line(c, beside, np.hypot(c.a - 8.4, c.c - 2.65) - 3.7, .1, .5)
+        window(c, slope, c.b, c.c, (-5.1, 5.1, 9.5, 11.95), .45, 'gone' if v.hurt else None, seed=5, wide=1.6, shine=.6); line(c, slope, c.b, .1, .6)
+        line(c, hood, np.abs(c.b) - 4.4, .12, .6); [c.lay(hood * step(.05, -.05, rounded(c.a, np.abs(c.b), (x, x + .45, .5, 3.3), .15)), SILVER * 1.15) for x in (11.2, 12.2)]; line(c, up, np.abs(c.b) - 3.8, .12, .4)
+        nose = ahead * (c.c < 7.3); slats(c, nose, c.c, c.b, (4.7, 6.7, -3.2, 3.2), 5, SILVER * .9, share=.5); c.lay(nose * step(.1, 0, rounded(np.abs(c.b), c.c, (3.55, 5.3, 5., 6.7), .2)), NIGHT); c.lay(nose * step(-.15, -.25, rounded(np.abs(c.b), c.c, (3.55, 5.3, 5., 6.7), .2)) * (1. if not v.hurt else (c.b > 0)), rgb(250, 238, 190) * 1.25, .3)
+    v.add(tapered([(.2, 3.3), (.2, 12.1), (.9, 12.75), (6.5, 12.75), (7.5, 12.2), (10.3, 9.1), (13.2, 7.6), (13.8, 6.9), (13.8, 3.3)], [(3.3, 6.35), (9.1, 6.3), (12.1, 5.7), (12.75, 5.2)], .3, (10.3, 13.8, 5.7)), cabin)
+    v.box((5.6, 6.1), (-4.6, 4.6), (12.7, 13.05), lambda c: (main(c), c.lay(step(.5, .8, c.LN[:, 0]) * (np.abs(np.abs(c.b) - 2.3) < 1.1), AMBER)), w=.06, fine=.7)
+    def pale(c): steel(SILVER * 1.25, .35, 8)(c); line(c, 1., c.c - 3.5, .12, .5); c.lay(step(.5, .7, c.LN[:, 0]) * step(.05, -.05, rounded(c.b, c.c, (-1.5, 1.5, 2.8, 3.3), .1)), TAR)
+    bar(v, 14.9, 7.7, (2.5, 4.5), 1.1, 1.7, pale, hinge((13.5, 6, 3.4), ('x', -5), ('z', 4)) if v.hurt else None, w=.2); mirror(v, 7.6, 6.2, 9.2, 11.6, .9, .4)
+    frame(v, -17.4, 13.6, 2.4, 2.9, 4.7); axles(v, (-12.7, 8.4), 5.6, 2.65); v.box((-7.6, -2.2), (4.2, 7.), (2.4, 5.), lambda c: (main(c), line(c, step(.5, .8, np.abs(c.LN[:, 1])), rounded(c.a, c.c, (-7.1, -2.7, 2.8, 4.7), .2), .12, .6)), both=True, w=.12); chimney(v, .75, 6.9, 4.5, 11.5, 15.4, .6, .36, turned(('x', -7), ('y', -5)) if v.hurt else None)
+
+DRUM = 2.33, 4.28          # how thick and how long a drum is
+def drums(v, at, rows=4, seed=1, burnt=0.):
+    """Drums one behind the other along X from `at` on: pale steel, each of another tone, with a belt in poisonous yellow-green."""
+    r, long = DRUM; tones = rgb(196, 200, 206), rgb(184, 200, 206), rgb(212, 208, 190), rgb(190, 192, 204); path = [(0, 0)]
+    for i in range(rows): x = i * long; path += [(x + .02, r * .84), (x + .16, r), (x + long - .16, r), (x + long - .02, r * .84)]
+    def skin(c):
+        n = np.clip((c.a / long).astype(int), 0, rows - 1); t = c.a - n * long; c.lay(c.all, np.array(tones)[(n * 3 + seed) % 4] * (.9 + .2 * cloud(c.L, .5, seed, 2))[:, None], .5); end = step(.6, .8, np.abs(c.LN[:, 0])); q = np.hypot(c.b, c.c)
+        c.lay((1 - end) * band(1.82, 2.5, t, .05) * .85, rgb(178, 188, 72)); [line(c, 1 - end, t - x, .1, .5) for x in (1.2, 3.1)]; line(c, end, q - r * .74, .12, .6); c.lay(end * step(.3, .22, np.hypot(c.b - 1.1, c.c)), TAR); c.lay((1 - end) * step(.16, .06, np.minimum(t, long - t)), TAR)
+        if burnt: c.lay(min(1, burnt * 1.2) * step(.36, .54, cloud(c.P, .4, seed + 5, 3)), rgb(46, 46, 50))
+    v.round(path + [(rows * long, 0)], at if np.shape(at) == (4, 4) else put(at), skin, 11, w=0)
+def poison_bed(v, colour, team, wreck=False):
+    """A flat bed with a low rim, and on each side two rails between posts, in the colour of whoever owns it."""
+    main = lacquer(colour, 57, .5, .5, 5.5, .2, .3, .1); x0, x1 = -18., -.5
+    def side(c): main(c); ahead, behind, beside, up = faces(c); line(c, beside, (c.a / 4.3 % 1 - .5) * 4.3, .12, .5); line(c, beside + behind, c.c - 6.9, .1, .5); dot(c, behind, np.abs(c.b), c.c, (6.1, 5.9), .42, RED * 1.25); dot(c, behind, np.abs(c.b), c.c, (4.9, 5.9), .32, AMBER); spot(c, behind, rounded(c.b, c.c, (-1.1, 1.1, 5.5, 6.3), .08), WHITE, .85)
+    v.box((x0, x1), (-7.1, 7.1), (4.9, 6.5), side, w=.12); v.box((x0 + .2, x1 - .2), (-6.9, 6.9), (6.4, 6.62), lambda c: weathered_planks(c, c.b, 1.3, 5), w=0); rim = lambda c: (main(c), c.lay(.4 * step(.5, .65, cloud(c.L, .6, 9, 3)), TAR))
+    v.box((x0, x1), (6.8, 7.25), (6.4, 7.5), rim, both=True, w=.08); v.box((x0, x0 + .4), (-6.8, 6.8), (6.4, 7.5), rim, w=.08); v.box((x1 - .4, x1), (-6.8, 6.8), (6.4, 13.), rim, w=.08)
+    for s in (1, -1):
+        M = hinge((x0, 7. * s, 7.2), ('x', -62 if wreck else -7), ('z', 2)) if v.hurt and s > 0 else np.eye(4)
+        v.on('CHASSIS'); v.box((-.28, .28), (-.2, .2), (7.2, 13.7), flat(TAR * 1.7), at=[M @ put((x, 7. * s, 0)) for x in np.linspace(x0 + .6, x1 - .8, 4)], w=.03, fine=.6)
+        if not wreck: v.on('HOUSECOLOR01')
+        for k, z in enumerate((9.1, 11.9)): N = M @ (hinge((x1, 7 * s, z), ('y', -6)) if v.hurt and k and s < 0 else np.eye(4)); v.box((x0 + .1, x1 - .1), (7.1 * s - .2, 7.1 * s + .2), (z, z + 1.25), team if not wreck else rim, at=[N], w=.06)

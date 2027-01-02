@@ -327,6 +327,7 @@ ALL = {
     'nvssupplytk_d5': pipe(.9, 10, IRON * .9),
     'nvbanshee_d2': off('ecm', ('TURRET01',), (-6, 0, 9), at=(-5.2, .2, 4.8), size=256, most=400, black=0.4, bright=1.9),
     'nvloutpost_d2': off('outpost_dish', only('BOX31 HOUSECOLOR03'), (-20, -6, 18), size=256, most=300, scale=0.88),
+    'nvloutpost_d3': off('outpost', lambda p, m, s: p.startswith(('CHASSIS', 'HOUSECOLOR02')) and m[0] > 9.5 and (m[0] > 16 or m[2] > 2.9), (8.8, 0, 8), at=(.1, 0, 2.), size=256, most=700, black=.36, kept=1.15, bright=1.42, left=.9, field=1.1, soot=((10.4, 3.6, 13.6, 3.2), (15.6, -3.4, 13.4, 2.2), (12.2, -5.4, 6.4, 2.6), (14.8, 5.3, 8.6, 2.2), (18., 2.6, 5.4, 2.4))),          # the whole cab without its wheels, its mudguards still in the army's colour: it lies where it falls, and sinks
     'nvloutpost_d4': off('outpost_dish', only('ARM05'), (0, -4, 3.5), way=(('z', 45),), bright=1.6),
     'nvloutpost_d5': off('outpost_dish', only('TURRET01 LINE27'), (-16, 0, 14.5), at=(-30.2, -.4, 1), most=300, bright=1.6),
     'nvmig_d2': off('mig', only('CHASSIS', x=(-12, -10), y=(3.6, 4.3), z=(3, 6)), (-9, 3.5, 3), black=.35, bright=1.5),

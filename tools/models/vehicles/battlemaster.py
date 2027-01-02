@@ -3,7 +3,7 @@ from vehicles.kit import *
 from vehicles.battlemaster_parts import Hit, bent, dome, lens, mouth, oval, red_star, rings, smeared, straps, through, torn
 from vehicles.crusader_parts import hinged, panel, rivets, worn
 
-REPLACES, DAMAGED = 'nvbtmstr', 'nvbtmstr_d'
+REPLACES, DAMAGED = ['nvbtmstr', 'cine_bttlmstr'], 'nvbtmstr_d'          # the second one is the same tank in the films, where its tracks are parts of their own
 GREEN, PALE, DEEP = rgb(146, 154, 106), rgb(182, 186, 138), rgb(108, 118, 80)
 LIT, PIPE, SAND, GUN, IRON = rgb(226, 242, 182), rgb(236, 236, 226), rgb(212, 192, 146), rgb(204, 194, 162), rgb(58, 59, 56)
 ROAD = [(x, 1.84) for x in (-7.9, -4, -.1, 3.8, 7.7)]; IDLER, DRIVE = (11.35, 3.6, 1.2), (-10.9, 3.6, 1.2)
@@ -144,4 +144,4 @@ def make(hurt=False, nuclear=False):
     v.gun((13.9, 0, 9), (18.8, 0, 9), [(0, .7), (0.02, 1.13), (.98, 1.13), (1, .7)], sleeve, bore=0, cols=16)
     return v
 
-def various(hurt=False, nuclear=False): from vehicles import china_mended, finds, rank_finds; v = rank_finds.battlemaster(make(hurt, nuclear), hurt, nuclear); china_mended.battlemaster(v); return finds.dealt(v)
+def various(hurt=False, nuclear=False): from vehicles import china_mended, finds, rank_finds; v = rank_finds.battlemaster(make(hurt, nuclear), hurt, nuclear); china_mended.battlemaster(v); v.without += [] if hurt or nuclear else ['TREADSL01', 'TREADSL02', 'TREADSR01', 'TREADSR02']; return finds.dealt(v)

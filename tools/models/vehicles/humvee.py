@@ -5,8 +5,9 @@ REPLACES, DAMAGED = 'avhummer', 'avhummer_d'
 WHEELS = {'TIRE01': (10.4, 5.85, 2.9), 'TIRE02': (10.4, -5.85, 2.9), 'TIRE03': (-7.1, 5.85, 2.9), 'TIRE04': (-7.1, -5.85, 2.9)}
 RING = (-1.2, 0); GUNS = ('TURRET', 'TURRETUP01')
 
-def make(hurt=False):
-    main, dark, side, top = coat(CREAM, CREAM * 1.08, SAND), coat(OLIVE, SAND * .9, OLIVE * .85), coat(SAND * .92, SAND, OLIVE), coat(COOL, COOL * 1.1, COOL * .84)
+def make(hurt=False, tones=(CREAM, SAND, OLIVE, COOL)):
+    """tones: its two lighter and two darker colours (humvee_un.py has others)."""
+    CREAM, SAND, OLIVE, COOL = tones; main, dark, side, top = coat(CREAM, CREAM * 1.08, SAND), coat(OLIVE, SAND * .9, OLIVE * .85), coat(SAND * .92, SAND, OLIVE), coat(COOL, COOL * 1.1, COOL * .84)
     v = Vehicle(main, ring=RING); v.look['side'] = .5; v.look['bright'] = 1.19 if hurt else 1.13
     if hurt:                                                           # the louvre has burnt out, a shell has gone through the roof behind the gun, one into the right door, and the left rear corner has burnt
         v.fires = [(8.2, -3.2, 8.2, 2.8), (11, -2.2, 7.8, 1.3), (-2.6, 4, 11, 4.3), (-7.6, .9, 9.6, 2.7), (3, -6.6, 9, 3.4), (-4, 6.6, 6, 3)]; v.holes = [(-2.9, 4.3, 10.95, 1.1)]

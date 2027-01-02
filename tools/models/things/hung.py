@@ -13,6 +13,10 @@ class File:
         lay = lambda P: np.stack([P[:, 0], P[:, 2], -P[:, 1]], -1).astype('<f4'); n = np.cumsum([0] + [len(sh.at) for sh in sheets]); P = lay(np.concatenate([sh.at for sh in sheets]) - V(*at)); N = lay(np.concatenate([sh.normal for sh in sheets])); T = np.concatenate([sh.tri + k for sh, k in zip(sheets, n)])
         f.J['meshes'].append(dict(name='shadow', primitives=[dict(attributes=dict(POSITION=f.store(P, 'VEC3', 5126, min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=f.store(N, 'VEC3', 5126), TEXCOORD_0=f.store(np.zeros((len(P), 2), '<f4'), 'VEC2', 5126)), indices=f.store(T.ravel().astype('<u2'), 'SCALAR', 5123), material=0)]))
         on = [i for i, q in enumerate(f.J['nodes']) if q['name'] == bone][-1]; f.J['nodes'].append(dict(name='shadow', mesh=len(f.J['meshes']) - 1)); f.J['nodes'][on].setdefault('children', []).append(len(f.J['nodes']) - 1)
+    def root(f):
+        """The bone at its foot, which every model of the game has."""
+        if not any(q['name'] == 'ROOTTRANSFORM' for q in f.J['nodes']): f.J['nodes'].append(dict(name='ROOTTRANSFORM')); on = len(f.J['nodes']) - 1; f.J['scenes'][0]['nodes'].append(on); f.J['skins'] = [dict(joints=[on])]
+        return 'ROOTTRANSFORM'
     def put_in(f, path):
         """All that another file has, with its own pictures, beside what is here."""
         g = File(path); J, K = f.J, g.J; f.B.extend(bytes(-len(f.B) % 4)); n = {k: len(J.get(k, [])) for k in ('nodes', 'meshes', 'materials', 'textures', 'images', 'accessors', 'bufferViews', 'skins')}; up = lambda d, k, by: d.update({k: d[k] + n[by]}) if k in d else None

@@ -1,7 +1,7 @@
 # The man at the gun of the Technical, and his guns: uitech_skn, which the game draws on top of the three bodies of the Technical (tools/models/vehicles/technical.py). He is a part of it and no soldier of his own, so the game's own movements move him by the game's bones, as those who ride the
 # combat bike (vehicles/rider_parts.py). He is our rebel. Of the guns the game shows one: the plain machine gun, with one upgrade the heavy one, with two the launcher. Each turns and rises on its post, and shots leave from its end.
 import os
-import rebel
+import rebel, smaller
 from things import things
 from things.hung import File
 from things.things import *
@@ -68,10 +68,15 @@ def carries(man):
         def paint(c, old=man.part(n).paint): old(c); k = c.col.mean(-1, keepdims=True) / .47; on = np.abs(np.abs(c.y) - .55) > .1; c.team = 1. * on; c.col = np.where(on[..., None], kit.ARMY * np.clip(k, .7, 1.), man.look['web'])
         man.part(n).paint = paint
 
-def finish(name, path, name_, replaces, grey=False):
-    """The man out of the toolbox of the men, the guns out of this one, in one file with two pictures."""
-    v = Thing(size=256, loose=True, side=.62, deep=.5, rim=.3, dusty=0., snow=0.); [f(v) for f in (machine_gun, heavy_gun, launcher, post)]; v.whole = ('20CAL', '50CAL', 'RPG', 'TUR_POLE'); guns = path[:-4] + '-guns.glb'; n, size = things.finish(v, guns, name, replaces, grey)
+def man(path, name, replaces, grey, pose, points=0, **k):
+    """Our rebel on the game's bones. points: of his picture, if it is to be smaller than a soldier's."""
     from vehicles import rider_parts as riders          # not before the guns stand: what it brings along changes the toolbox
-    man = riders.Rider(rebel, 'UITECH', riders.measure(**JOINTS), pose=standing(), below=np.zeros((0, 3, 3)), fix=carries, grasp=GRASP); picture, facts = riders.finish(man, grey); riders.write(man, path, None, picture, facts, name, dict(replaces=replaces)); f = File(path); f.put_in(guns); f.save(); os.remove(guns); return n + len(man.mesh.tri), np.ptp(man.mesh.co, axis=0).round(1)
+    if points: riders.FINER = .17          # he is seen for two seconds
+    him = riders.Rider(rebel, 'UITECH', riders.measure(**JOINTS), pose=pose, below=np.zeros((0, 3, 3)), fix=carries, grasp=GRASP, **k); picture, facts = riders.finish(him, grey); k = len(picture) // points if points else 1; picture, facts = ((q.reshape(len(q) // n, n, len(q) // n, n, -1).mean((1, 3))) for q, n in ((picture, k), (facts, k))); riders.write(him, path, None, picture, facts, name, dict(replaces=replaces)); return him.mesh
+def finish(name, path, name_, replaces, grey=False):
+    """The man out of the toolbox of the men, the guns out of this one, in one file with two pictures. Or the man alone, as the explosion throws him off (the rider of the combat bike goes the same way)."""
+    if name == 'uitech_man_skn': from vehicles import rider_parts as riders; mesh = man(path, name, replaces, grey, {b: M.copy() for b, M in riders.men.REST.items()}, 256, whole=True); smaller.file(path); return len(mesh.tri), np.ptp(mesh.co, axis=0).round(1)
+    v = Thing(size=256, loose=True, side=.62, deep=.5, rim=.3, dusty=0., snow=0.); [f(v) for f in (machine_gun, heavy_gun, launcher, post)]; v.whole = ('20CAL', '50CAL', 'RPG', 'TUR_POLE'); guns = path[:-4] + '-guns.glb'; n, size = things.finish(v, guns, name, replaces, grey)
+    mesh = man(path, name, replaces, grey, standing()); f = File(path); f.put_in(guns); f.save(); os.remove(guns); return n + len(mesh.tri), np.ptp(mesh.co, axis=0).round(1)
 GRASP = ((0, 0, 0, 0, 0), (0, 0, 0, 0, 0))
-ALL = {'uitech_skn': lambda: 'uitech_skn'}
+ALL = {name: lambda name=name: name for name in ('uitech_skn', 'uitech_man_skn')}

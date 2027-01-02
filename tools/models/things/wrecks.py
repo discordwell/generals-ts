@@ -1,4 +1,4 @@
-# Cars that nobody drives any more: a saloon that has burnt and is being taken to pieces, and the low sports car that a fire leaves of one in a match.
+# Cars that nobody drives any more: a saloon that has burnt and is being taken to pieces, the low sports car that a fire leaves of one in a match, and a burnt pickup by the road.
 from things.things import *
 
 BLACK, CHAR, ASH, BROWN = rgb(30, 29, 28), rgb(66, 71, 68), rgb(118, 120, 112), rgb(92, 60, 42)
@@ -79,4 +79,35 @@ def hulk():
     v.add(block(4.9, 5.9, .25, .06), soot(15), put((3., 0, .75), turned(('y', -40))) @ put((2.5, 0, 0)))
     tyres(v, [(5.4, -1.15), (-6.5, -1.15)], .98, .8, 3.35, lambda c: (wheel(c), c.__setattr__('col', c.col * .8))); return v
 
-ALL = {'cvscrpcar1': scrap, 'cvcarhulk': hulk}
+def pickup():
+    """A pickup that burnt out where it stood, down on its rims: grey ash on all that lies flat, rust on its doors, its bonnet flung up, and rubble of its load in the open bed. Its nose looks towards -X."""
+    v = Thing(size=256, side=.8, deep=.36, rim=.1, bright=1.36, snow=.3); v.on('PMBRNTTRK'); ASHEN, NAVY = rgb(176, 168, 150), rgb(52, 56, 64)
+    def skin(seed, rusty=.55, ashen=.8, arch=True):
+        def paint(c):
+            wall = charred(c, NAVY, BROWN, seed, rusty); flat = step(.55, .85, c.N[:, 2]); c.lay(ashen * flat * step(.4, .54, cloud(c.P, .3, seed + 2, 3)), ASHEN); c.lay(.85 * wall * step(.46, .56, cloud(c.P * V(.8, 1, .7), .34, seed + 7, 3)), ASHEN * .92); c.lay(.5 * wall * step(1.6, .5, c.z), rgb(96, 74, 56))
+            if arch:
+                for x in (8.1, -8.4): c.lay(wall * step(2.75, 2.5, np.hypot(c.x - x, c.z - 1.5)), BLACK)
+        return paint
+    def doors(c):
+        skin(5)(c); wall = np.abs(c.N[:, 1]) > .6
+        c.lay(.8 * wall * step(1.5, .3, np.hypot((c.x + 2.6) / 1.5, c.z - 2.6) + .8 * (cloud(c.P, .7, 9, 2) - .5)), rgb(122, 66, 50))          # where the fire was hottest the door is bare and has rusted red
+        for x in (.9, -5.4): c.col = c.col * (1 - .6 * wall * np.exp(-((c.x - x) / .15) ** 2))[:, None]
+    # built with its nose ahead and turned round at the end, so what is painted by its place has the other sign
+    bed = [(-12.9, 5.1, .3, 2.6, 5.1, .3), (-1., 5.3, .2, 2.6, 5.2, .3)]; cab = [(-1., 5.3, .2, 2.6, 5.2, .3), (6.4, 5.3, .2, 2.6, 5.1, .4)]; nose = [(6.4, 5.3, .2, 2.6, 5.1, .4), (11.2, 5.1, .3, 2.5, 4.3, .4), (12.7, 4.5, .6, 2.3, 3.6, .4)]
+    [v.add(side(bed, s, 4.55), skin(3)) for s in (1, -1)]; v.add(body(cab), doors); [v.add(side(nose, s, 4.1), skin(7)) for s in (1, -1)]
+    v.add(block(.7, 9.6, 4.6, .15), skin(9, arch=False), put((-12.5, 0, .4), turned(('y', -4)))); v.add(block(11.6, 9.4, 1.9, .05), skin(11, .3, .9, False), put((-6.9, 0, 0)))
+    def front(c): skin(13, arch=False)(c); ahead = c.N[:, 0] < -.6; c.lay(ahead * band(1.5, 3., c.z, .1) * (np.abs(c.y) < 4.), BLACK); c.col = c.col * (1 + 1.6 * ahead * band(1.6, 2.9, c.z, .05) * (np.abs(c.y) < 2.5) * (np.abs((c.y / .8) % 1 - .5) < .15))[:, None]
+    v.add(solid([[(x, y, z) for y, z in ((-4.3, .5), (4.3, .5), (4.1, 3.3 + u), (-4.1, 3.3 + u))] for x, u in ((11.7, .4), (12.9, 0.))], .2), front); v.add(block(5.4, 8.4, 1.6, .05), lambda c: c.lay(c.all, BLACK), put((9., 0, .2)))
+    iron = lambda k, seed: lambda c: (c.lay(c.all, k * (1 + .6 * (cloud(c.P, .6, seed, 2)[:, None] - .5))), c.lay(.6 * step(.5, .8, c.N[:, 2]) * step(.45, .6, cloud(c.P, .6, seed + 4, 2)), ASHEN * .9))
+    v.add(block(3.9, 3.2, 1.9, .3, .3), iron(rgb(76, 66, 60), 4), put((9., 0, 1.7))); v.round([(0, 1.05), (.5, 1.05), (.6, 0)], put((8.6, 0, 3.6), UP), iron(rgb(92, 80, 70), 6), 8, .1); v.add(block(1.2, 1.5, 1.4, .15), iron(rgb(60, 58, 58), 8), put((9.6, 2.9, 1.7)))
+    # the cabin: empty black windows between its posts, a roof of ash
+    ring = lambda x0, x1, y, z: [(x1, y, z), (x0, y, z), (x0, -y, z), (x1, -y, z)]
+    def holes(c): c.lay(c.all, rgb(16, 15, 15)); c.lay(.5 * step(6., 5.2, c.z), rgb(66, 54, 46)); c.rough[:] = .9
+    v.add(solid([ring(-.7, 6.2, 4.75, 5.), ring(.5, 3.9, 3.95, 7.2)], .12), holes); v.add(solid([ring(.2, 4.2, 4.15, 7.), ring(.6, 3.7, 3.7, 7.55)], .2), lambda c: (skin(17, .4, 1., False)(c), c.lay(.85 * step(.5, .6, cloud(c.P, .45, 41, 3)), NAVY)))
+    rod(v, [q for s in (1, -1) for q in (((6.2, s * 4.75, 5.), (4., s * 3.95, 7.2)), ((2.3, s * 4.8, 5.), (2.2, s * 3.95, 7.2)), ((-.7, s * 4.75, 5.), (.4, s * 3.95, 7.2)))] + [((6.3, 0, 5.05), (4., 0, 7.25))], .3, skin(19, .4, .3, False))
+    v.add(solid([[(6.9, -4.1, 4.7 + u), (6.9, 4.1, 4.7 + u), (11.6, 3.8, 8.6 + u), (11.6, -3.8, 8.6 + u)] for u in (0, .28)], .08), skin(23, .35, 1., False))
+    for i, (x, y, z, a, b, c_, turn) in enumerate(((-4.2, 2., 1.8, 3.2, 2.6, 1.5, 20), (-8.6, -1.6, 1.8, 3.6, 2.2, 1.1, -35), (-5.1, -2.6, 1.8, 2.2, 2.2, 1.9, 8), (-10., 2.4, 1.8, 2.4, 3., 1.2, 60))): v.add(block(a, b, c_, .25, .2), iron(rgb(104, 96, 88) if i % 2 else rgb(70, 64, 60), 30 + i), put((x, y, z), turned(('z', turn), ('x', 9 * (-1) ** i))))
+    for p in v.pieces: p.places = [put((0, 0, 0), turned(('z', 180))) @ M for M in p.places]
+    return v
+
+ALL = {'cvscrpcar1': scrap, 'cvcarhulk': hulk, 'pmbrnttrk': pickup}
