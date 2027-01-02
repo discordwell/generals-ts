@@ -659,6 +659,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   signal.addEventListener('abort', () => stayAwake(false))
   document.addEventListener('visibilitychange', () => {
     link.send('hidden', document.hidden)
+    if ('GestureEvent' in window) miles.hum(document.hidden && wasInRoom()) // Safari
     if (document.hasFocus()) link.send('focus', true)
     if (awake && !document.hidden) stayAwake(true) // A hidden page loses it.
   }, { signal })

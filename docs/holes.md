@@ -103,7 +103,7 @@ Each was tried in the page by machine, in Chromium on Linux with a graphics card
 - Typing with a real input method. The tests hand over the finished sign.
 - Whether the screen really stays on.
 - Speed on a real graphics card.
-- Safari itself. Its engine on Linux has no WebGL 2 in a worker.
+- The game in Safari itself. Its engine on Linux has no WebGL 2 in a worker. What Safari does otherwise than the others is asked of a real one, without the game: [safari.md](safari.md).
 
 ## Sound
 

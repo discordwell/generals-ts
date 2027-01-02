@@ -34,7 +34,7 @@ Steam puts the games into one of these unless you tell it otherwise. If the brow
 
 ## Browsers
 
-Chrome, Edge or Firefox from 2024 or later, on a computer. Opera, Brave and Vivaldi are made of the same engine as Chrome, and should do as well; nobody has tried them. Safari should work from macOS 14 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. LibreWolf, and a Firefox with `privacy.resistFingerprinting`, hide from a page what it has drawn: turn that off, or the game has no readable text. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
+Chrome, Edge or Firefox from 2024 or later, on a computer. Opera, Brave and Vivaldi are made of the same engine as Chrome, and should do as well; nobody has tried them. Safari should work from macOS 14 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files, and [what it does otherwise](safari.md) than the others. While you sit in a room and look at another tab, Safari shows a loudspeaker on that of the game: a sound that nobody hears keeps it awake, or the others would wait for you. LibreWolf, and a Firefox with `privacy.resistFingerprinting`, hide from a page what it has drawn: turn that off, or the game has no readable text. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
 
 **On a phone or a tablet** there is no game: it needs a mouse and your copy of the game. The page says so there, and has a button that sends its link to your computer, or copies it.
 
