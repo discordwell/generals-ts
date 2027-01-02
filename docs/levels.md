@@ -74,6 +74,8 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 - **The second supply center nearer to its own base,** since most of who gathers and is lost falls at one that lies toward the other: no farther than .9 of the way that he has to it -9 ± 6, .7 -13 ± 6. Until the seventh minute 1.15 of them fall in a battle, and in 70 of 112 battles none.
 - **Who builds and who gathers counts more when soldiers choose whom to shoot at:** -2 to -4 ± 1, 240 battles each in macro mode.
 
+- **It asks whom it has before it:** whether he breaks himself on it or waits, by what of his has fallen at its houses from the fourth minute on, and against one who waits it strikes only when it is stronger. In 168 battles of all twelve armies each against the one who waits +1 ± 4, against Hard -5 ± 4. At minute 5 of Hard's 1,400 have fallen there in the middle and of his who waits 450, but a quarter of Hard's armies has lost less than 300 and a quarter of the others more than 1,650: by then one cannot tell, and the strike that costs the battle has set out before.
+
 **Where a battle is decided:** between minute 3 and 10. Of 1,080 battles against Hard it won 52 of 89 when at minute 10 it had .8 to 1.25 times of what Hard had, houses and all, 70 of 74 when it had more, and 65 of 675 when it had less. Nothing is missing at the end: whoever is ahead ends it. But what makes one larger at minute 10 need not win.
 
 ## How strong it is

@@ -32,7 +32,7 @@ if (!maps.length) throw new Error(`the game has no map for ${count}: name some, 
 const program = programOf(join(import.meta.dirname, '..'), env)
 const sides = count === 2 ? (values.sides ?? ALL).split(',') : ['all'], against = (values.against ?? ALL).split(','), games = Number(values.games)
 const battles = maps.flatMap((map, i) => sides.flatMap((side, j) => Array.from({ length: games }, (_, number) => (
-  { map, side, his: against[((number >> 1) + i * (games >> 1) + (games < 2 * against.length ? j : 0)) % against.length]!, number }))))
+  { map, side, his: against[((number >> 1) + i * Math.ceil(games / 2) + (games < 2 * against.length ? j : 0)) % against.length]!, number }))))
 
 try {
   if (values.write) mkdirSync(values.write, { recursive: true })

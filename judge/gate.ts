@@ -2,9 +2,9 @@
  * Whether a change of the computer player Brutal is a gain. Who only learns to beat Hard learns to wait for somebody who breaks himself on him, and loses to a person who does not. So five play against it, all twelve armies on both sides, with both seats:
  * Hard, Hard without the money that its scripts hand it, one that waits and comes late with all, one that presses and does not stop (rust/computer/src/ways.rs), and Medium.
  *
- *   node judge/gate.ts <folder of Zero Hour> [--ways "HOLD:5;HOLD:5,GUARDS:1"] [--base origin/main] [--early 48] [--full 48] [--seed 1] [--closed] [--costs] [--jobs 8] [--to FOLDER]
+ *   node judge/gate.ts <folder of Zero Hour> [--ways "HOLD:5;HOLD:5,GUARDS:1"] [--both WAYS] [--base origin/main] [--early 48] [--full 48] [--seed 1] [--closed] [--costs] [--jobs 8] [--to FOLDER]
  *
- * It holds Brutal as the sources here have it against Brutal of `--base`. With `--ways` each set of numbers in place of those of ways.rs is somebody who wants to come in, and the sources as they are are what each has to beat, unless `--base` says otherwise.
+ * It holds Brutal as the sources here have it against Brutal of `--base`. With `--ways` each set of numbers in place of those of ways.rs is somebody who wants to come in, and the sources as they are are what each has to beat, unless `--base` says otherwise. What `--both` says of numbers is so for the base too: that asks what one more is worth on top of a setting.
  * Of several the best is chosen by how much of all that stands is theirs at minute 10 (standing in duel.ts), in `--early` battles of ten minutes against each of the five. Then it and the base play `--full` whole battles against each, the same ones for both. It
  * comes in when it is better in all together and worse against nobody and with none of the three nations, each by more than chance makes: GAIN and LOSS, in errors. Only the whole battles say so, since of many who are all alike one always looks better. It
  * ends with 0 then, with 1 when it is worse against somebody, and with 3 when so few battles cannot tell. With `--full 0` it ends behind the first ones.
@@ -29,7 +29,7 @@ const FOES = ['H', 'N', 'W', 'P', 'M']
 const WHOLE = 60, EARLY = 10
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
-  ways: { type: 'string' }, base: { type: 'string' }, early: { type: 'string', default: '48' }, full: { type: 'string', default: '48' }, seed: { type: 'string', default: '1' }, closed: { type: 'boolean', default: false }, costs: { type: 'boolean', default: false }, jobs: { type: 'string', default: '8' }, to: { type: 'string' },
+  ways: { type: 'string' }, both: { type: 'string', default: '' }, base: { type: 'string' }, early: { type: 'string', default: '48' }, full: { type: 'string', default: '48' }, seed: { type: 'string', default: '1' }, closed: { type: 'boolean', default: false }, costs: { type: 'boolean', default: false }, jobs: { type: 'string', default: '8' }, to: { type: 'string' },
 } })
 if (!game) throw new Error('usage: node judge/gate.ts <folder of Zero Hour> [--ways "HOLD:5;HOLD:8"] [--base origin/main]')
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(game), env = places(folder), maps = mapsOf(rulesOf(game, false).maps, 2, values.closed ? 'closed' : 'open', 0)
@@ -77,12 +77,12 @@ const losses = (base: Played[], now: Played[], counts: Counts): string[] =>
 const beside = mkdtempSync(join(tmpdir(), 'gate-'))
 try {
   const here = programOf(root, env), ref = values.base ?? (values.ways === undefined ? 'origin/main' : undefined)
-  let base: Brutal = { name: 'base', program: here, words: [] }
+  let base: Brutal = { name: 'base', program: here, words: values.both ? [`ways=${values.both}`] : [] }
   if (ref) {
     execFileSync('git', ['-C', root, 'worktree', 'add', '-q', '--detach', join(beside, 'base'), ref], { stdio: 'inherit' })
     base = { ...base, program: programOf(join(beside, 'base'), env) }
   }
-  const wanted: Brutal[] = values.ways === undefined ? [{ name: 'here', program: here, words: [] }] : values.ways.split(';').filter(ways => ways).map(ways => ({ name: ways, program: here, words: [`ways=${ways}`] }))
+  const wanted: Brutal[] = values.ways === undefined ? [{ name: 'here', program: here, words: base.words }] : values.ways.split(';').filter(ways => ways).map(ways => ({ name: ways, program: here, words: [`ways=${[values.both, ways].filter(it => it).join(',')}`] }))
   const full = Number(values.full)
   let best = wanted[0]!, counts: Counts = won, before: Played[] = [], now: Played[] = []
   if (wanted.length > 1 || !full) {

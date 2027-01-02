@@ -10,6 +10,8 @@ use members::members;
 
 /// Farther than this from those whom he goes with he follows them.
 const BESIDE: Real = 120.0;
+/// As long as it has fewer soldiers each is worth more than somebody who finds.
+const AN_ARMY: usize = 15;
 /// So many seconds somebody looks at a place at which a hidden house may have fallen while he was away.
 const DOUBTS: u32 = 20;
 
@@ -49,13 +51,13 @@ impl AISkirmishPlayer {
         let isOne = |it: &Obj| w[*it].m_ai.is_some() && findsHidden(w, w[*it].m_template) && !w[*it].isEffectivelyDead() && w[*it].m_containedBy.is_none();
         Player::objects(w, w[this].m_player).filter(isOne).collect()
     }
-    /// The next one to train: one when a house has hidden from it, and several when it looks for the last ones of somebody whom it cannot find
+    /// The next one to train: one when a house has hidden from it and it has an army that he can go with, and several when it looks for the last ones of somebody whom it cannot find
     pub(crate) fn finderToTrain(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<(Obj, ThingTemplateRef)> {
         let brutal = &w[this].m_brutal;
         let wanted = if brutal.m_isSearched && Self::isLost(w, this) {
             ways::FINDERS() as usize
         } else {
-            usize::from(ways::FINDERS() > 0.0 && brutal.m_known.iter().any(|it| it.m_watched > 0))
+            usize::from(ways::FINDERS() > 0.0 && brutal.m_known.iter().any(|it| it.m_watched > 0) && Self::soldiers(w, w[this].m_player).len() >= AN_ARMY)
         };
         if wanted == 0 {
             return None;

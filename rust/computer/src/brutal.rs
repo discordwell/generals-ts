@@ -674,8 +674,15 @@ impl AISkirmishPlayer {
         }
         let has: Vec<String> = has.iter().map(|(name, count)| format!("{count} {}", String::from_utf8_lossy(name))).collect();
         format!(
-            "knows {} things, {} places unseen; troops: {}; {} are repaired; spent {:?}\n        has {}",
+            "knows {} things, soldiers for {:.0} and guns for {:.0}, {} places unseen; troops: {}; {} are repaired; spent {:?}\n        has {}",
             brutal.m_known.len(),
+            brutal.m_known.iter().filter(|it| isSoldierKind(rules(w).thing(it.m_thing))).map(|it| rules(w).thing(it.m_thing).m_buildCost as Real).sum::<Real>(),
+            brutal
+                .m_known
+                .iter()
+                .filter(|it| isKnownAs(w, it, KindOfType::KINDOF_FS_BASE_DEFENSE))
+                .map(|it| rules(w).thing(it.m_thing).m_buildCost as Real)
+                .sum::<Real>(),
             brutal.m_unseenPlaces.len(),
             troops.join(", "),
             brutal.m_patients.len(),
