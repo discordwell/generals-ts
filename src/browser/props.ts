@@ -42,8 +42,11 @@ export class CrateProps implements PropRows {
     // The light of the map without that of lamps and fires, and no shadow: as the game draws them. The shroud darkens them twice (`Unit::sun` of format.rs).
     const shown: Shown = { set: SET.MAP, marks, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: -1 }
     writer.begin()
-    props.m_props.forEach(({ m_robj: robj, isShown }, number) => {
-      if (robj && isShown) writer.add(robj, rows.models.know(robj, null), number + 1, shown)
+    // Those out of sight too, or it would be told of all again in each picture in which the camera comes to another one.
+    props.m_props.forEach((prop, number) => {
+      const { m_robj: robj } = prop
+      prop.isShown = robj !== null && this.has(props.m_propTypes[prop.propType]!) && props.isOpen(prop)
+      if (robj && prop.isShown) writer.add(robj, rows.models.know(robj, null), number + 1, shown)
     })
     if (writer.count === 0 && rows.standing === 0) return
     rows.standing = writer.count

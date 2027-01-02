@@ -35,9 +35,9 @@ function map(names: readonly string[], ours: readonly string[]) {
     },
   } as unknown as Recorder
   const rows = { models, standing: 0 }, crate = new CrateProps(tape, rows, new Map(ours.map(name => [name, { address: `${name}.glb`, men: null, treads: [] } satisfies OwnAddress])))
-  const draw = (isMirror = false): void => {
+  const draw = (isMirror = false, isInSight = (_x: number): boolean => true): void => {
     drawn.length = 0
-    for (const prop of props.m_props) prop.visible = true
+    for (const prop of props.m_props) prop.visible = isInSight(prop.location.x)
     const inverted = ShaderClass.Is_Backface_Culling_Inverted()
     ShaderClass.Invert_Backface_Culling(isMirror)
     try {
@@ -87,6 +87,10 @@ test('one that is built over goes in the same picture, and one in the dark is th
     dark.add(10)
     draw()
     assert.deepEqual(told, [[0, 20]])
+    // The camera comes to others: they are told already.
+    draw(false, x => x === 20)
+    draw(false, x => x === 0)
+    assert.equal(told.length, 1)
     dark.clear()
     props.notifyShroudChanged()
     draw()

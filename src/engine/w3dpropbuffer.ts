@@ -43,7 +43,7 @@ export class TProp {
   ss: ObjectShroudStatus = OBJECTSHROUD_INVALID
   /** Visible flag, updated each frame. */
   visible = false
-  /** For the crate: when it was in sight last the shroud did not hide it. */
+  /** For the crate: when it was told last the shroud did not hide it. */
   isShown = false
   /** Bounding sphere for culling to set the visible flag. */
   readonly bounds = new SphereClass()
@@ -182,6 +182,15 @@ export class W3DPropBuffer extends Snapshot {
     for (const prop of this.m_props) prop.ss = G.ThePartitionManager ? OBJECTSHROUD_INVALID : OBJECTSHROUD_CLEAR
   }
 
+  /** Whether the shroud does not hide it. */
+  isOpen(prop: TProp): boolean {
+    if (prop.ss === OBJECTSHROUD_INVALID) {
+      const localPlayerIndex = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
+      prop.ss = G.ThePartitionManager!.getPropShroudStatusForPlayer(localPlayerIndex, prop.location)
+    }
+    return prop.ss < OBJECTSHROUD_SHROUDED && prop.ss > OBJECTSHROUD_INVALID
+  }
+
   /** Draws the props.  Uses camera to cull. */
   drawProps(rinfo: RenderInfoClass): void {
     if (this.m_doCull && !ShaderClass.Is_Backface_Culling_Inverted()) this.cull(rinfo.Camera)
@@ -211,18 +220,12 @@ export class W3DPropBuffer extends Snapshot {
     for (const prop of this.m_props) {
       if (!prop.visible) continue
       if (prop.m_robj === null) continue
-      if (prop.ss === OBJECTSHROUD_INVALID) {
-        const localPlayerIndex = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
-        prop.ss = G.ThePartitionManager!.getPropShroudStatusForPlayer(localPlayerIndex, prop.location)
-      }
+      const isShown = this.isOpen(prop)
       if (crate?.has(this.m_propTypes[prop.propType]!)) {
-        const isShown = prop.ss > OBJECTSHROUD_INVALID && prop.ss < OBJECTSHROUD_SHROUDED
         if (isShown !== prop.isShown) this.m_version++
-        prop.isShown = isShown
         continue
       }
-      if (prop.ss >= OBJECTSHROUD_SHROUDED) continue
-      if (prop.ss <= OBJECTSHROUD_INVALID) continue
+      if (!isShown) continue
       // The C++ also asks for ss != CELLSHROUD_CLEAR, which is 0 and always true here.
       if (shroud) {
         rinfo.Push_Material_Pass(this.m_propShroudMaterialPass)
