@@ -1,7 +1,7 @@
 # The GLA's barracks: a court in a whitewashed wall with a small house of clay whose golden dome, six flat faces and a spire, one sees from afar. Out of its wide door come the rebels. In the court they train: a large dark wing painted on the flat stones, targets, rows of tyres, a well, an orange cloth on four poles over the crates. A store and a hut at the gate have roofs of tiles, a shed one of sheet; two striped awnings, two pillars.
 # States: whole, damaged, ruin; and `fort`, `fort_damaged`, `fort_ruin`, the same with sandbags and wire.
 from buildings.gla_parts import *
-from buildings.palace_parts import sacks
+from buildings.palace_parts import gilt_frost, sacks
 
 def models(kind, end): return [f'ubbarr{kind}{f"_{end}{n}" if end else f"_{n}" if n else ""}' for n in ('', 's', 'n', 'ns')]
 REPLACES = {f'{fort}{state}'.strip('_') or 'whole': models('kseg' if fort else 'acks', end) for fort in ('', 'fort') for state, end in (('', ''), ('_damaged', 'd'), ('_ruin', 'e'))}
@@ -58,7 +58,7 @@ def golden(b, at, r, broken=()):
     def skin(c):
         u = np.arctan2(c.L[:, 1] - y, c.L[:, 0] - x) / (np.pi / 3) - .5; side = np.floor(u + 1e-4) % 6; f = np.abs(u - np.round(u)); up = c.L[:, 2] - z; row = np.floor(up / 2.25); who = chances(5, side * 3.7, row); out = f * np.maximum(r * np.interp(up, h, q), .1); c.lay(c.all, GOLD, .42)
         c.col = c.col * (np.array([.84, 1.10, .92, 1.16, .88, 1.04])[side.astype(int)] * (.93 + .14 * who))[:, None]; c.col = mix(c.col, rgb(250, 222, 132), .6 * step(.50, .74, cloud(c.P, .20, 15, 3))); c.col = mix(c.col, rgb(140, 92, 40), .72 * step(.50, .72, cloud(c.P * V(1, 1, .6), .30, 8, 3) + .10 * step(2.2, 0, up)))
-        c.col = c.col * (1 + .24 * (cloud(c.P, .9, 4, 2) - .5) - .20 * np.exp(-((up / 2.25 - row) * 2.25 / .13) ** 2) * (row > 0) - .34 * np.exp(-((out - .22) / .15) ** 2) + .30 * np.exp(-(out / .13) ** 2))[:, None]; c.lies += 1.05 * step(2.2, 3.4, up + 2.2 * (cloud(c.P, .35, 23, 2) - .5)) - .5          # on its crown snow stays: so one knows it in winter
+        c.col = c.col * (1 + .24 * (cloud(c.P, .9, 4, 2) - .5) - .20 * np.exp(-((up / 2.25 - row) * 2.25 / .13) ** 2) * (row > 0) - .34 * np.exp(-((out - .22) / .15) ** 2) + .30 * np.exp(-(out / .13) ** 2))[:, None]; gilt_frost(c, c.L, np.clip(up / 8., 0, 1), 7, .85)          # in winter a veil, through which the gold shines: so one knows it
     def torn(sh, grow=0):
         p = sh.at[sh.tri].mean(1); sh.tri = sh.tri[~np.any([np.linalg.norm(p - V(*q[:3]), axis=1) < (q[3] + grow) * (.72 + .56 * cloud(p, .45, 5 + i, 2)) for i, q in enumerate(broken)], 0)] if broken else sh.tri; return sh
     lay = lambda k, s: [side(a, e, k, s) for a, e in zip(corners, corners[1:])]; b.add(lay(1, 1), skin)
@@ -100,6 +100,7 @@ def court(b, H):
         if H['ash']: c.bare = np.maximum(c.bare, ashes(c, H['ash']) * .9)
         pool(c, 0, 0, 8, 17, .75); pool(c, 23.6, 30, 11, 12, .5)
         for x, y in ((-1.3, -34),): pool(c, x, y, 3, 6, .5, rgb(255, 150, 60))
+        frosty(c)
     b.slab(box(-36.3, 35.9, -42.6, 43), LOW, 3, paint, fine=.9)
     y = np.linspace(-9, 10.8, 9); g = np.random.default_rng(3); b.add([grid(np.stack([np.c_[y * 0 + 35.7, y, y * 0 + LOW], np.c_[37.2 + g.uniform(-.3, .3, 9), y * 1.02, y * 0 - .5]]), np.broadcast_to(unit(V(.7, 0, 1)), (2, 9, 3)))], paint, fine=.8)          # trodden earth goes up to it in the gate
     n = len(b.pieces); worn(b, [(36.2, 11.4), (36.2, 43.5), (-36.7, 43.5), (-36.7, -43.1), (36.2, -43.1), (36.2, -9.5)], (-2.5, 6), 2.3, .5, .7, .35, False, H['wall'], paint=crowned(mud(WHITED * (1 if not b.hurt else .88 if not H['ruin'] else .74), 6, bare=0, brick=rgb(204, 182, 140), gain=1.38, flakes=.62 + .1 * b.hurt, coarse=.55, splash=2.2, amount=.2)), seed=2); leeward(b.pieces[n:])

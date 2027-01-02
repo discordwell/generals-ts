@@ -77,6 +77,9 @@ def mosaic(c, mask, u, v, wide, seed=5, tones=(rgb(172, 208, 190), rgb(98, 154, 
 def lay_snow(c, want):
     """How much snow, or sand on a desert map, comes to lie at each point, 0 to 1, in place of what the toolbox's rule gives on all that looks up"""
     c.lies = want - .8 * step(.55, .92, c.N[:, 2])
+def gilt_frost(c, P, h, seed=3, much=1.):
+    """Snow on a dome of gold, as on the game's: a white veil that is thickest at the crown, frays into grains further down and lets the gold shine through all over. No closed cap with a hard rim, which makes a beach ball of it. P: the place in its own space, h: how high on the dome, 0 to 1"""
+    n = .42 * cloud(P, .15, seed + 15, 3) + .36 * cloud(P, .5, seed + 17, 3) + .22 * cloud(P, 1.5, seed + 19, 2); lay_snow(c, np.clip(much * (.33 + .26 * step(.15, .9, h)) + 1.9 * (n - .5), 0, .85) * step(.02, .18, h))
 def inlaid(plan, field=TARRED, middle=None, seed=5, gone=.35):
     """A flat roof over the rectangle `plan`: dark, with a border of brick red and cream, and a field in the middle, of the colour `middle`. Feet and rain have taken a part of it. Snow and sand lie along its walls and in thin streaks, and leave the field dark: it is what sets the roofs off from the desert."""
     (x0, y0), (x1, y1) = np.min(plan, 0), np.max(plan, 0); cx, cy, hx, hy = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
@@ -140,7 +143,7 @@ def beaten(at, low, high, bright=0., seed=3, sunk=LEVEL, size=1.):
         x, y = c.L[:, 0] - at[0], c.L[:, 1] - at[1]; a = np.arctan2(y, x); q = np.hypot(x, y); z = c.L[:, 2] + sunk(c.x, c.y); h = (z - low) / (high - low); P = np.c_[x, y, z] / size; big, mid, hand, flake = cloud(P, .085, seed, 2), cloud(P, .21, seed + 4, 3), cloud(P * size, 1.0, seed + 8, 2), cloud(P * size, .62, seed + 11, 3); side = np.cos(a - math.radians(bright)) * step(0, .35, q / max(q.max(), 1e-6))
         k = .64 + 1.9 * (big - .5) + .8 * (mid - .5) + .3 * (hand - .5) + .40 * side + .10 * np.exp(-((h - .6) / .22) ** 2); k = np.where(k > .8, .8 + .4 * (k - .8), k); k = np.clip(k, 0, .94) * 5; i = k.astype(int); c.lay(c.all, mix(ramp[i], ramp[i + 1], k - i), .52)
         c.lay(.72 * step(.32, .05, h + .6 * (mid - .5)), rgb(50, 32, 17)); c.lay(.7 * step(2.5, 1.3, q + 2.2 * (mid - .5)) * (h > .5), rgb(52, 34, 18)); c.bare = c.all * .62          # gold shines through soot: that is how one knows the ruin
-        lay_snow(c, step(-.10, .10, h - .25 + 1.15 * (flake - .5) + .4 * (mid - .5)) * (1 - .75 * step(.60, .68, cloud(P * size, .8, seed + 15, 2)) * step(.95, .7, h)))          # a cap that lies thick round the needle and comes apart in flakes further down; no streaks, which from above are rays. Gold through it in small spots
+        gilt_frost(c, P * size, h, seed)
     return paint
 def needle(b, at, high, r=1., lean=None):
     """A small bright foot and a long slender thorn, nearly black: from where one plays the sharpest thing in the outline of the whole house. at: (x, y, z), where the dome ends; high: in all"""

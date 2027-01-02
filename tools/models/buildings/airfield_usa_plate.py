@@ -11,7 +11,7 @@ RED, GREY, EARTH, CINDER = rgb(98, 14, 20), rgb(108, 106, 94), rgb(86, 76, 62), 
 
 # ---------------------------------------------------------------- snow and sand
 def strewn(c, much):
-    """Snow and sand lie as `much` says, 0 to 1, and not by the toolbox's own rule. The drawing multiplies it with soft patches of its own: .3 is a thin frost through which one sees what is below, and sand is hardly seen then"""
+    """Snow and sand lie as `much` says, 0 to 1, and not by the toolbox's own rule. The drawing multiplies it with soft patches of its own: .25 to .3 is a thin frost through which one sees what is below, and sand is hardly seen then; above .5 snow is closed"""
     c.lies += much - .75 * step(.55, .92, c.N[:, 2])
 def rime(c, much, along=1, loose=1.5, seed=3):
     """On a roof: a soft veil of snow in icy streaks that run down its slope (along=1: along Y, 0: along X), lines and windows to be seen through it, none on what is steep. much: in the middle. Goes with evenly.py. Sand takes a third of it."""
@@ -81,7 +81,7 @@ def tarmac(c, state='whole'):
     c.lay(.95 * worn_ * yellow, YELLOW); c.lay(worn_ * white, WHITE)
     # Swept where wheels roll: snow and sand lie along the low walls, in the middle of the turning circle, and as a thin frost drawn out between the traces of the wheels
     wall = np.minimum.reduce([np.where((x > -79) & ((x < -36) | (x > 25)), np.abs(y - 3.6), 99), np.where(x > 28, np.abs(y - MIDDLE) - .9, 99), np.abs(y + 65.6)]); soft_ = cloud(c.P, .11, 15, 3) - .5; drawn = lambda way: step(.40, .66, cloud(c.P * way, .22, 18, 3)); free = 1 - np.clip(1.15 * marks, 0, 1)
-    thin = .36 * step(30, 44, x) * drawn(V(.16, 1, 1)) + .34 * (r < 34) * step(.44, .7, cloud(c.P, .10, 23, 3)) + .34 * step(-34, -46, x) * drawn(V(.2, 1, 1)); ways = np.min([np.abs(x - q) for q in (-35.6, -5.5, 24.6)], 0); thin = np.maximum(thin, (y > 3) * (y < 40) * .55 * step(5.2, .6, ways + 5 * soft_) * step(40, 26, y)); thin = np.maximum(thin * free, .62 * step(11.5, 7.4, r + 7 * soft_) * (.35 + 1.1 * step(.3, .7, cloud(c.P, .32, 27, 3))))
+    thin = .36 * step(30, 44, x) * drawn(V(.16, 1, 1)) + .34 * (r < 34) * step(.44, .7, cloud(c.P, .10, 23, 3)) + .34 * step(-34, -46, x) * drawn(V(.2, 1, 1)); ways = np.min([np.abs(x - q) for q in (-35.6, -5.5, 24.6)], 0); thin = np.maximum(thin, (y > 3) * (y < 40) * .55 * step(5.2, .6, ways + 5 * soft_) * step(40, 26, y)); thin = np.maximum(thin * free, .27 * step(12.5, 5.5, r + 7 * soft_) * (.75 + .5 * cloud(c.P, .9, 27, 3)))
     strewn(c, np.maximum(thin, .9 * step(3.4, .9, wall + 3.4 * soft_))); hit(c, state)
 def helipad(c, state='whole'):
     """A border of slanting stripes, deep red and grey, between two pale lines, a yellow circle, a pale cross whose arms point at the four lamps"""

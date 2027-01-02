@@ -323,6 +323,10 @@ def hedgehog(b, at, size=3.4, turn=0, paint=RUSTY * .8):
     for i in range(3): d = V(*(about('z', turn + i * 120)[:2, 0] * .75), .66) * size; p = V(*at) + up_ * size * .62; b.bar(p - d, p + d, [(-.45, -.45), (.45, -.45), (.45, .45), (-.45, .45)], paint, w=.1, fine=.5)
 
 
+def frosty(c, most=.27, seed=31, free=0.):
+    """Ground on which people walk, in winter: a thin grey frost that frays into grains, more of it here than there, and never a closed cover. Snow is closed from .5 on and a frost at .2 to .4 (rust/draw/src/enhance_lain.rs); free: where it may lie thick all the same, 0 to 1"""
+    n = .6 * cloud(c.P, .10, seed, 3) + .4 * cloud(c.P, .5, seed + 1, 2); c.most = np.clip(most * np.clip(1 + 3.4 * (n - .5), .1, 1.6) + free, 0, 1)
+
 # ---------------------------------------------------------------- what lies about
 def tyres(b, at, n=3, r=2.6, wide=1.5, lean=None, rims=False):
     """A stack of them, or, with lean (a matrix), as one stands or lies. What one sees in the middle is painted."""

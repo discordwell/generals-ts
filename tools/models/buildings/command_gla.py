@@ -28,7 +28,7 @@ def court(b, H):
         back = step(-29.5, -31, c.x); c.lay(back, TILED * .78, .9); c.col = c.col * (1 - back * (.34 * np.exp(-((np.abs((c.y / 2.6 + .5) % 1 - .5) * 2.6) / .2) ** 2) + .16 * (men.noise(np.c_[np.floor(c.y / 2.6 + .5), c.y * 0, c.y * 0] * 1., 1.3, 2) - .3)))[:, None]
         d = np.hypot(c.x - 6.7, c.y - 42.8) / 7 + .7 * (cloud(c.P, .35, 7, 2) - .5); c.lay(.7 * step(1.05, .5, d), SOOT * 1.6)
         if H['ash']: c.bare = np.maximum(c.bare, ashes(c, H['ash']) * .9)
-        lies = c.lies.copy(); drifts = step(.50, .62, .6 * cloud(c.P, .12, 17, 3) + .4 * cloud(c.P, .5, 19, 2)); lay_snow(c, (.10 + .62 * drifts) * (1 - .8 * c.bare)); c.lies = np.minimum(c.lies, lies + .8)
+        lies = c.lies.copy(); drifts = step(.50, .62, .6 * cloud(c.P, .12, 17, 3) + .4 * cloud(c.P, .5, 19, 2)); lay_snow(c, (.10 + .62 * drifts) * (1 - .8 * c.bare)); c.lies = np.minimum(c.lies, lies + .8); frosty(c, .30)
         for x, y, r, k in ((40, 0, 15, .2), (44, 46, 10, .3), (44, -46, 10, .3), (26, 46, 9, .3), (4, 48, 9, .3), (-18, 50, 9, .3)): pool(c, x, y, 1, r, k)
     b.slab(box(-48.4, 55.2, -55.7, 56.3), GROUND, 3, paint, fine=.7); coat = sunned(mud(CHALK * (.74, .72, .64) if b.hurt else CHALK, 9, bare=.0, flakes=.7, gain=1.5), much=.4)
     for i, (a, e) in enumerate((((34.5, 55.8), (-27.8, 55.8)), ((-48.8, 36.9), (-48.8, -36.3)), ((-27.8, -55.3), (34.5, -55.3)), ((55.7, -36.3), (55.7, -17.5)), ((55.7, 17.5), (55.7, 36.9)))):
@@ -57,13 +57,13 @@ def ours(b):
     def paint(c): sign(c); c.bare = c.all * (.85 if b.hurt else .45)
     return paint
 def gold(b):
-    """Gold that shines from every side, for by it one finds one's base: warm and bright over its whole round, hardly a stain, dark only in short folds above the ring; the thorn has burnt it black round its foot. Snow lies on it in patches of all sizes and not in tongues from the tip."""
+    """Gold that shines from every side, for by it one finds one's base: warm and bright over its whole round, hardly a stain, dark only in short folds above the ring; the thorn has burnt it black round its foot. In winter it shines through the snow (`gilt_frost`)."""
     ramp = np.array([rgb(78, 38, 9), rgb(150, 80, 15), rgb(214, 134, 24), rgb(244, 178, 46), rgb(255, 216, 98), rgb(255, 242, 196)])
     def paint(c):
         x, y = c.x - MID[0], c.y - MID[1]; q, a = np.hypot(x, y), np.arctan2(y, x); mid, big, hand = cloud(c.P, .34, 23, 3), cloud(c.P, .13, 29, 3), cloud(c.P, 1., 31, 2); h = (c.z - 35) / 16.4; fold = cloud(np.c_[np.cos(a) * 9, np.sin(a) * 9, c.z * .09], .55, 41, 3) - .5
         wide = cloud(c.P, .055, 11, 2); k = .56 + .65 * (wide - .5) + .42 * (big - .5) + .18 * (mid - .5) + .10 * (hand - .5) + .08 * np.cos(a - math.radians(95)) + np.clip(.27 + 1.0 * (wide - .5) + .5 * (big - .5), 0, .36) * np.exp(-((h - .64 - .5 * (big - .5)) / .25) ** 2) - .30 * step(.46, .0, h + 1.1 * fold); k = np.clip(k, .04, .96) * 5; i = k.astype(int); c.lay(c.all, mix(ramp[i], ramp[i + 1], k - i), .40); c.lay(.30 * step(.52, .68, cloud(c.P, .11, 37, 3)), rgb(240, 206, 62)); c.bare = c.all * .62          # here and there it shines yellow, as brass where it is new
         c.lay(.93 * step(4.8, 2.9, q + 1.8 * (mid - .5)) * (c.z > 47), rgb(30, 22, 17)); c.lay(.92 * step(4.8, .2, c.z - 35.3 + 6.5 * fold + 3.5 * (mid - .5)), rgb(30, 20, 13))
-        lay_snow(c, step(.34, .60, .5 * big + .5 * mid + .07 * step(36, 44, c.z)) * (.35 + .65 * step(.08, .42, h + .4 * (mid - .5))) * step(.1, .9, c.z - 35.4 + 2. * (mid - .5)) * step(3.2, 4.2, q))          # thinner where it is steep: the drawing lays its snow from above, and there it is drawn out into ribs
+        gilt_frost(c, c.P, h, 23); c.lies -= step(4.2, 3.2, q)
     return paint
 def dome(b, H):
     """The drum with its frieze of roses, the ring of the army's colour, the dome, and the thorn on it."""

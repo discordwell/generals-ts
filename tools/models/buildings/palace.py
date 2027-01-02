@@ -16,6 +16,7 @@ def court(b, H):
     def over(c):
         """What lies on all of it: snow blown over it in streaks, thick at the walls (in the desert sand does the same), ashes, by night the light of the lamps"""
         y = np.abs(c.y + .3); t = step(-2.6, -2.3, c.x) * step(25.8, 25.5, c.x) * step(34.6, 34.3, np.abs(c.y)); wind = .6 * cloud(np.c_[(c.x + c.y) * .07, (c.x - c.y) * .24, c.x * 0], 1., 12, 3) + .4 * cloud(c.P * V(1, 1, 0), .34, 13, 3); wall = np.minimum(np.minimum(c.x + 38.4, 51.6 - np.abs(c.y + .5)), 99); lay_snow(c, np.maximum(.95 * step(4.5, 1.5, wall + 8 * (wind - .5)), .14 + .80 * step(.47 + .05 * t, .57 + .05 * t, wind)))
+        frosty(c, .28, free=.5 * step(3.5, .8, wall + 6 * (wind - .5)))
         if H['ashes']: ashes(c, H['ashes'])
         for x, v, r, k in ((9, 33, 12, .55), (9, -32, 12, .55), (18, 0, 13, .25), (-10, 17, 8, .4), (-10, -16.5, 8, .4)): pool(c, x, v, 1, r, k)
     def paint(c):

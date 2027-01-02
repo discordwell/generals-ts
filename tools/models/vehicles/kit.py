@@ -99,7 +99,7 @@ class Piece:
 
 class Canvas(men.Canvas):
     """The points of the picture on one piece. x, y, z: place on the vehicle; N: where it looks; a, b, c and LN: the same in the shape's own space; edge: way to the next hard edge; col, team (the army's share) and rough are painted, with `lay`.
-    lies: where snow, dust and mud stay is found by a rule (`lying`); `c.lies -= mask` keeps a place bare that the rule would cover (glass, an exhaust), `+=` covers it."""
+    lies: where snow, dust and mud stay is found by a rule (`lying`); `c.lies -= mask` keeps a place bare that the rule would cover (glass, an exhaust), `+=` covers it. c.most, if a paint sets it: never more than that."""
     def __init__(c, M, own, normal, edge):
         c.L, c.LN, c.edge = own, unit(normal), edge; c.P, c.N = own @ M[:3, :3].T + M[:3, 3], unit(normal @ M[:3, :3].T); c.x, c.y, c.z = c.P.T; c.a, c.b, c.c = own.T; c.col = np.zeros_like(own) + .5; c.team, c.H, c.bare, c.lies = np.zeros((4, len(own))); c.rough = np.full(len(own), .8); c.all = np.ones(len(own))
 
@@ -271,7 +271,7 @@ def pack(v, top):
 
 def lying(c, a):
     """Where snow, dust and mud come to lie and stay, 0 to 1: on what is flat and sees the sky, more in corners, less on edges, where they are rubbed off."""
-    flat = step(.55, .92, c.N[:, 2]) * step(.25, .6, a); return np.clip(flat * (.75 + .25 * step(.95, .7, a)) * (1 - .5 * np.exp(-(c.edge / .22) ** 2)) + c.lies, 0, 1)
+    flat = step(.55, .92, c.N[:, 2]) * step(.25, .6, a); return np.minimum(np.clip(flat * (.75 + .25 * step(.95, .7, a)) * (1 - .5 * np.exp(-(c.edge / .22) ** 2)) + c.lies, 0, 1), getattr(c, 'most', 1))
 
 def links(h, v):
     """The strip with the links of all tracks, over all the width of the picture, h points high."""

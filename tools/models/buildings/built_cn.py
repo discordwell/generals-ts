@@ -68,9 +68,9 @@ def papers(b, i):
     drawn, there, (w, h) = built_cn_papers.cluster(i); k = built_cn_papers.POINTS; M = on_wall((w / 2, .16, 0), (0, 1))
     def paint(c):
         u, v = w - c.a, c.c; y, x = np.clip(((h - v) * k).astype(int), 0, drawn.shape[0] - 1), np.clip((u * k).astype(int), 0, drawn.shape[1] - 1); sheaf(3)(c); on = there[y, x]; c.col = c.col * .6; c.lay(on, np.minimum(drawn[y, x] ** .8 * 1.2, .97), .9); c.lay(.35 * step(2.6, .6, v + 2 * (cloud(c.P, .4, i, 2) - .5)), rgb(120, 98, 70)); c.lies -= 1; c.bare = c.all * .6
-        c.glow = c.col * (V(.1, .09, .1) if WINTER[0] else V(.055, .04, .04))
+        c.glow = c.col * (V(.05, .045, .05) if WINTER[0] else 0.)
         if WINTER[0]: c.col = mix(c.col, FROST, .1) * 1.08
-    sh = panel(M, built_cn_papers.outline(i) - (w / 2, 0)); sh.normal = unit(sh.normal + V(0, 0, 1.6)); b.add([sh], paint, fine=1.)           # they look up a little: the sky lights them on a fence that stands in its own shade, where as an upright wall they would be black
+    sh = panel(M, built_cn_papers.outline(i) - (w / 2, 0)); sh.normal = unit(sh.normal + V(0, 0, .6)); b.add([sh], paint, fine=1.)           # they look up a little, or on a fence that stands in its own shade they would be black by day; farther up the moon makes them the palest thing of the night
 def coping(b): plain(b, (0, 15), (-.6, .6), (17.5, 18.3), planked(rgb(216, 192, 146), 1.3, cut=7.5), 'ew', fine=.7)
 def fence_post(b): plain(b, (-.65, .65), (-1.05, 1.05), (-2, 19.2), toned(planked(WOOD, 1.1, cut=90), .62), fine=.6)
 def container(base):

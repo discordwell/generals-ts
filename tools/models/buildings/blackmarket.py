@@ -34,7 +34,7 @@ def yard(b, H):
         stone = STONE * (.98, .92, .76) * (.78 + .40 * who)[:, None] * (1 + .44 * (fine - .5) + .3 * (mid - .5))[:, None] * (1 - .58 * joint)[:, None]; c.col = mix(c.col, stone, .86 * there); crack = cells(c, 2.1, 9, .10)[0] * (chances(8, who * 61) > .62) * there; c.col = c.col * (1 - .40 * crack)[:, None]
         for i, (x, y, rx, ry) in enumerate(SPILLS): k = step(1.1, .35, np.hypot((c.x - x) / rx, (c.y - y) / ry) + 1.5 * (mid - .5) + .5 * (fine - .5)); c.lay((.64 if i % 3 else .78) * k * up, rgb(64, 48, 34) if i % 2 else rgb(74, 50, 30)); c.lies -= .3 * k
         c.lay(.44 * step(.56, .68, cloud(c.P, .21, 17, 3)) * up, rgb(88, 66, 44)); c.lay(.55 * step(2.4, .1, near + 2.8 * (mid - .5)) * up, rgb(92, 70, 46)); c.col = c.col * (1 - .34 * up * step(.60, .68, cloud(c.P, 1.1, 29, 2)) * step(.62, .48, wide))[:, None]; c.lay(.5 * (1 - up) * step(.45, .6, mid), rgb(92, 72, 50))
-        k = step(.50, .60, cloud(c.P, .14, 23, 3) + .10 * step(4, 0, near)); c.lies += .62 * k * up - .60
+        k = step(.50, .60, cloud(c.P, .14, 23, 3) + .10 * step(4, 0, near)); c.lies += .62 * k * up - .40; frosty(c, .30)
         if H['ash']: c.bare = np.maximum(c.bare, ashes(c, H['ash']) * .9)
         for x, y, r, k in ((-9, -24, 11, .75), (4, -12, 9, .7), (17, 1, 9, .6), (4, 14, 9, .5), (23.5, 9.5, 9, .6), (-13, 23, 8, .6), (4, 1, 8, .5))[:7 if not b.hurt else 2]: pool(c, x, y, 1, r, k * .35)
     b.slab(plan, LOW, 3, paint, fine=.8)

@@ -42,7 +42,7 @@ def ground(b, H):
         if H['ash']: c.bare = np.maximum(c.bare, ashes(c, H['ash']) * .9)
         indoors = (c.x > -15) & (c.x < 22.5) & (c.y > -18.8) & (c.y < 11); c.col = c.col * (1 - .52 * step(23.5, 15, c.x) * step(-19.5, -14, c.y) * ((c.x > -15) & (c.y < 11)))[:, None]; b.hurt or pool(c, 6, -4, 2, 24, .7); c.glow = c.glow * np.where(indoors, 1, .45)[:, None]
         for x, y in H['lamps']: pool(c, x, y, 1, 11, .4)
-        under(c, [TOWER]); c.lies -= indoors * b.hurt
+        under(c, [TOWER]); c.lies -= indoors * b.hurt; frosty(c, .31)
     b.slab(bitten(PLOT, [(31.3, 9, 2.4), (22, 40.4, 2.), (-9.1, 30, 1.8)], 3), LOW, 3, paint, fine=.75, w=.15)
     b.slab(bitten(box(-28.6, 4, -42, -23.3), [(4, -42, 3.2), (-28.6, -30, 1.4)] + H['plate'], 4), 1.3, 4, lambda c: (concrete(rgb(164, 142, 104), (8, 8), 1.3, 6)(c), under(c, [HUT])), w=.25, fine=.9)
     worn(b, [(30.4, 41.5), (-31.5, 41.5), (-31.5, -25.8)], (-2.5, 9.7), 1.7, .25, .4, .25, False, H['wall'], r=.5, paint=mud(rgb(232, 218, 176), 9.4, bare=.2, brick=SPOTS, gain=1.45, flakes=.85, splash=2.5), seed=2)

@@ -78,6 +78,7 @@ def ground(c, hurt=False):
     c.lay(.42 * step(.50, .66, cloud(c.P, .085, 35, 3) + .35 * (cloud(c.P, .9, 37, 2) - .5)), rgb(64, 52, 38)); c.lay(.7 * step(1.75, 1.0, np.hypot(c.x - LID[0], c.y - LID[1]) / LID[2] + .9 * (cloud(c.P, .35, 39, 3) - .5)), SOOT)          # dirt that was trodden in, oil round the lid
     for x, y, q in ((-33, 30, 5), (47, -12, 4), (-8, -52, 4.5), (20, 40, 4), (-52, -14, 5)): c.lay(.5 * step(1.1, .5, np.hypot(c.x - x, c.y - y) / q + .9 * (cloud(c.P, .3, int(x + 60), 2) - .5)), SOOT * 1.4)
     c.lay(deep, PIT); c.lies -= deep * 2 + 1 - .9 * step(.45, .66, cloud(c.P, .055, 27, 2) + .14 * step(15, 1, edge) + .05 * step(9, 2, far) - .25 * step(25, 16, r))          # snow and sand lie in wide soft drifts, most of them along the edge and beside the ramps, and none about the tank
+    frosty(c, .31, free=.4 * step(7, 1, edge + 8 * (n - .5)))
     # By night a weak light comes out of the pits where they are nearest to the tank, and from about its foot, as if people worked below; nobody does when it has been hit, and there the game's own planes of light lie in the pits
     if not hurt: c.glow = c.glow + LIGHT_ * (.42 * deep * step(46, 21, r) * step(18, 24, r) + .10 * step(3, 0, far) * step(46, 21, r) * (1 - deep) + .45 * step(15, 8, r))[:, None]
     x, y, a, e = GRATE; u, v = c.x - x, c.y - y; on = step(.1, -.1, np.maximum(np.abs(u) - a, np.abs(v) - e)); bars = np.minimum(np.abs((u + 1) % 2 - 1), np.abs((v + 1) % 2 - 1)); c.lay(on, DARK * .5); c.lay(on * step(.42, .24, bars), IRON * .8); c.lies -= on * 1.5

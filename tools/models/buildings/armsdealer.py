@@ -23,7 +23,7 @@ def yard(b, H):
         for y in (-18.4, -7.8): d = np.abs(c.y - y + wob); c.col = c.col * (1 - .10 * lane * step(2., 1., d) * (.6 + .4 * ridges(c.x, 2.1)))[:, None]
         for x, y, r in ((19, -13, 4.2), (27, -10, 2.4), (-3, -12, 4.5), (4, 14, 2.6)) if not b.hurt else ((-3, -12, 4.5),): d = np.hypot(c.x - x, (c.y - y) * 1.3) / r + .9 * (cloud(c.P, .35, int(x + 50), 2) - .5); c.lay(.5 * step(1.1, .55, d), SOOT * 1.5)
         if H['ash']: c.bare = np.maximum(c.bare, ashes(c, H['ash']) * .9)          # the ash is painted as sharp as it lies; fire (b.soot) is for walls and roofs
-        pool(c, -6, -13, 2, 26, .5); c.glow = c.glow * np.where((c.x < 8) & (c.y < 5) & (c.y > -31) & (c.x > -33), 1, .4 * step(40, 9, c.x))[:, None]
+        frosty(c, .28); pool(c, -6, -13, 2, 26, .5); c.glow = c.glow * np.where((c.x < 8) & (c.y < 5) & (c.y > -31) & (c.x > -33), 1, .4 * step(40, 9, c.x))[:, None]
         for x, y in H['lamps']: pool(c, x + 1, y, 1, 11, .3)
     b.slab(box(-39.9, 38.1, -54.2, 56), LOW, 3, paint, fine=.75)
     worn(b, [(36.8, 56.2), (-40.1, 56.2), (-40.1, -54.3), (36.8, -54.3)], (-2.5, 6), 2.7, .35, .4, .3, False, H['wall'], r=.6, paint=mud(rgb(226, 216, 184), 6, bare=0, brick=rgb(212, 176, 104), gain=1.4, flakes=.9, splash=1.5), seed=2, fine=.56 if H['fort'] else 1)
