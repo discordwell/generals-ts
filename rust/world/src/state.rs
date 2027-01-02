@@ -421,6 +421,10 @@ impl World {
 
     /// Against the state of another machine behind the same frame: of each row, and of each thing that is there once, the first field that differs. Of each part at most so many rows.
     pub fn differences(&self, state: &[u8], most: usize) -> Result<Vec<Difference>> {
+        self.differencesBut(state, most, &[])
+    }
+    /// The same, when some fields may be others: those whose names have one of these in them
+    pub fn differencesBut(&self, state: &[u8], most: usize, but: &[&str]) -> Result<Vec<Difference>> {
         // What its rows look like needs a row of each class, and nothing else of a world.
         let mut its = World::new(self.order, 0, self.rules.clone(), self.threads.clone());
         its.knows(&self.pools.iter().flatten().map(|pool| pool.info).collect::<Vec<_>>());
@@ -442,14 +446,14 @@ impl World {
             let rows = (0..mine.owners.len().max(its_.owners.len())).filter_map(|place| {
                 let whose = [(self, mine), (&its, its_)].map(|(w, pool)| w.number_at(pool, place)).into_iter().find(|number| *number != 0);
                 let whose = whose.map_or(format!("at {place}"), |number| format!("of {number}"));
-                difference(mine.info.name, whose, &row(self, mine, place), &row(&its, its_, place).0)
+                difference(mine.info.name, whose, &row(self, mine, place), &row(&its, its_, place).0, but)
             });
             all.extend(rows.take(most))
         }
         for entry in self.ones.iter().flatten() {
             let (mut bytes, mut names) = (Vec::new(), Names::default());
             (entry.show)(&*entry.one, &mut bytes, &mut names);
-            all.extend(difference(entry.name, String::new(), &(bytes, names), part(&mut from)?))
+            all.extend(difference(entry.name, String::new(), &(bytes, names), part(&mut from)?, but))
         }
         Ok(all)
     }
@@ -472,12 +476,16 @@ pub struct Difference {
     pub mine: String,
     pub its: String,
 }
-fn difference(part: &'static str, whose: String, (mine, names): &(Vec<u8>, Names), its: &[u8]) -> Option<Difference> {
+fn difference(part: &'static str, whose: String, (mine, names): &(Vec<u8>, Names), its: &[u8], but: &[&str]) -> Option<Difference> {
     if mine == its {
         return None;
     }
-    let at = mine.iter().zip(its).position(|(a, b)| a != b).unwrap_or(mine.len().min(its.len()));
-    let (field, begins) = names.of(at);
+    let mut all = (0..mine.len().min(its.len())).filter(|at| mine[*at] != its[*at]).map(|at| (at, names.of(at)));
+    let (at, (field, begins)) = match all.find(|(_, (field, _))| !but.iter().any(|name| field.contains(name))) {
+        Some(found) => found,
+        None if mine.len() == its.len() => return None,
+        None => (mine.len().min(its.len()), names.of(mine.len().min(its.len()))),
+    };
     // Of a long field that has no names inside the place at which it differs.
     let from = if at - begins < 16 { begins } else { at };
     let text = |bytes: &[u8]| bytes[from.min(bytes.len())..bytes.len().min(from + 16)].iter().map(|byte| format!("{byte:02x}")).collect();

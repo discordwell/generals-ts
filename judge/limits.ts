@@ -2,11 +2,12 @@
  * How many there can be at full speed: of those who sit and earn, who stand on guard, who drive, who fight, and of a mix of them, as many as the rules work out in the time that they have, also in the worst ten seconds.
  * It writes docs/limits.md. Natively, as on the machine that plays a match for others, and nothing else may be at work there.
  *
- *   node judge/limits.ts <folder of Zero Hour, with Generals in ZH_Generals> [--only sits,guards,drives,fights,mix] [--threads 4,8,16,32] [--steps 60,30] [--seconds 30] [--map Meridian] [--file ROWS] [--write]
+ *   node judge/limits.ts <folder of Zero Hour, with Generals in ZH_Generals> [--only sits,guards,drives,fights,mix] [--threads 4,8] [--steps 60,30] [--seconds 30] [--map Meridian] [--file ROWS] [--write]
  *
  * --threads: with more than the machine has the work is done by one, and laid out on so many (`laid` of rust/limit): worked out and not measured, and it does not know that they share one memory.
+ *   For 8 it came out a tenth better than 8 real ones, where nothing else was at work; with others beside it, it is worth nothing.
  * A rented machine loses time to others on the same hardware, and no program is told. A run from which more than 2 % of what it wanted was taken is played again, up to three times; where none was better the table says so.
- * When other programs use more than a twentieth of this machine it ends: threads that wait for a processor make a third of the true number.
+ * So is one while which other programs used more than a twentieth of this machine, and when that goes on it ends: threads that wait for a processor make a third of the true number.
  * --file: a line for each number that was found, and those that stand there already are not looked for again: so the scenes can be measured on several machines. --write puts them into docs/limits.md.
  */
 import { spawnSync } from 'node:child_process'
@@ -16,7 +17,7 @@ import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
-  only: { type: 'string', default: 'sits,guards,drives,fights,mix' }, threads: { type: 'string', default: '4,8,16,32' }, steps: { type: 'string', default: '60,30' }, seconds: { type: 'string', default: '30' }, map: { type: 'string', default: 'Meridian' },
+  only: { type: 'string', default: 'sits,guards,drives,fights,mix' }, threads: { type: 'string', default: '4,8' }, steps: { type: 'string', default: '60,30' }, seconds: { type: 'string', default: '30' }, map: { type: 'string', default: 'Meridian' },
   file: { type: 'string', default: '.audit/limits.tsv' }, write: { type: 'boolean', default: false },
 } })
 const root = resolve(import.meta.dirname, '..'), file = resolve(values.file), docs = join(root, 'docs/limits.md')
@@ -64,11 +65,16 @@ if (game) {
     const first = join(folder, 'ZH_Generals'), env = { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: existsSync(first) ? first : '' }, has = availableParallelism()
     /** Milliseconds of a step in the worst ten seconds, and how much was taken from the machine meanwhile: of up to three runs the one that lost least */
     const measure = (scene: string, steps: number, threads: number, count: number): [ms: number, taken: number] => {
-      const runs: [number, number][] = []
-      while (runs.length < 3 && !runs.some(([, taken]) => taken <= MOST_TAKEN)) runs.push(play(scene, steps, threads, count))
-      return runs.sort((a, b) => a[1] - b[1])[0]!
+      const runs: [ms: number, taken: number][] = []
+      for (let tries = 0; tries < 3 && !runs.some(([, taken]) => taken <= MOST_TAKEN); tries++) {
+        const [ms, taken, others] = play(scene, steps, threads, count)
+        if (others <= MOST_OTHERS) runs.push([ms, taken])
+      }
+      const best = runs.sort((a, b) => a[1] - b[1])[0]
+      if (!best) throw new Error(`others are at work on this machine, with more than ${MOST_OTHERS} % of it: no figure can be had here now`)
+      return best
     }
-    const play = (scene: string, steps: number, threads: number, count: number): [ms: number, taken: number] => {
+    const play = (scene: string, steps: number, threads: number, count: number): [ms: number, taken: number, others: number] => {
       const isLaid = threads > has
       const words = ['limit', `map=${values.map}`, `steps=${steps}`, `seconds=${values.seconds}`, 'slow=0', ...(isLaid ? [`laid=${threads}`] : []), ...SCENES[scene]!.words(count)]
       const before = processors()
@@ -79,8 +85,7 @@ if (game) {
       const after = processors(), taken = 100 * (after.taken - before.taken) / Math.max(1, after.wanted - before.wanted)
       const others = 100 * ((after.wanted - after.taken - after.ours) - (before.wanted - before.taken - before.ours)) / Math.max(1, after.all - before.all)
       console.log(`  ${scene}, ${count}, ${steps} steps, ${threads} threads: ${worst[1]} ms of ${(1000 / steps).toFixed(1)}; ${taken.toFixed(1)} % taken, ${others.toFixed(1)} % of the machine used by others`)
-      if (others > MOST_OTHERS) throw new Error(`others are at work on this machine (${others.toFixed(0)} % of it): no figure can be had here now`)
-      return [Number(worst[1]), taken]
+      return [Number(worst[1]), taken, others]
     }
     for (const scene of values.only.split(',')) {
       for (const threads of values.threads.split(',').map(Number)) {
@@ -88,7 +93,9 @@ if (game) {
           if (rows().some(row => row.scene === scene && row.threads === threads && row.steps === steps)) continue
           // What a step costs grows a little faster than how many there are, so each try begins where the last two would meet the line.
           const most = 1000 / steps, tried: [count: number, ms: number][] = []
-          let count = Math.round(SCENES[scene]!.guess * most * Math.min(threads, 8) / 8), best: [count: number, ms: number, taken: number] = [0, 0, 0]
+          // Where fewer threads have been measured, more of them carry somewhat more.
+          const fewer = rows().filter(row => row.scene === scene && row.steps === steps && row.threads < threads && row.count > 0).sort((a, b) => b.threads - a.threads)[0]
+          let count = Math.round(fewer ? fewer.count * (threads / fewer.threads) ** 0.4 : SCENES[scene]!.guess * most * Math.min(threads, 8) / 8), best: [count: number, ms: number, taken: number] = [0, 0, 0]
           for (let tries = 0; tries < 6; tries++) {
             const [ms, taken] = measure(scene, steps, threads, count)
             tried.push([count, ms])

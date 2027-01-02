@@ -333,7 +333,7 @@ fn goForGood(w: &mut World, object: Obj) {
     w.end(object)
 }
 
-/// A sum over who is where, how he is and what he is at, and how much everybody has. The sums of the state say too when who has his next turn, which is another frame for whoever dozes (`W::dozes`): this one is the same.
+/// A sum over who is where, how he is and whether he counts as alive, what he is at, and how much everybody has. The sums of the state say too when who has his next turn, which is another frame for whoever dozes (`W::dozes`): this one is the same.
 pub fn seen(w: &mut World) -> u64 {
     w.ask(|w| {
         let mut all = Vec::new();
@@ -341,7 +341,7 @@ pub fn seen(w: &mut World) -> u64 {
             let (me, state) = (&w[it], w[it].m_ai.map_or(0, |ai| w[ai].getCurrentStateID()));
             ((w.getID(it), *me.getPosition()), me.getOrientation()).put(&mut all);
             (Object::getActiveBody(w, it).map_or(0.0, |body| w[body].m_currentHealth), state).put(&mut all);
-            ((me.m_modelCondition, me.m_status), me.m_disabledMask).put(&mut all)
+            ((me.m_modelCondition, me.m_status), (me.m_disabledMask, me.isEffectivelyDead())).put(&mut all)
         }
         w.the::<PlayerList>().m_players.iter().for_each(|player| w[*player].m_money.countMoney().put(&mut all));
         all.iter().fold(0, |sum: u64, byte| (sum ^ *byte as u64).wrapping_mul(0x100_0000_01b3))

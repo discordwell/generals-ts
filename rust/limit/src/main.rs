@@ -9,7 +9,7 @@
 //!         slow=12                                   the longest frames by name: when, how long, and the three stages that took most of it; with deep=1 the six classes and functions too
 //!         sums=600                                  the state of each part as a number, each so many frames: where the lines of two runs differ first they have parted
 //!         beside=8 from=5000                        the same game once more on so many threads: from this frame on both are compared after each step, and it ends where they part, with the fields that differ. It measures nothing
-//!         beside=dozing                             the same with one on which nobody dozes: it ends where something looks another way, and says who
+//!         beside=dozing                             the same with one on which nobody dozes: it ends where something looks another way, or in the whole state every 300 steps another field differs than may, and says who and which
 //!         order=exact                               by the rules Original, with no more than eight
 //!         hackers=10000 armies=1000 aside=1500      in place of computers who build: so many who sit in the middle and earn, and a battle of so many against so many, so far beside them. An easy computer plays against somebody who does nothing
 //!         guards=5000 drives=1000                   so many more who guard the spot where they stand, and no enemy is near, and so many who drive from one place to another and back, a new order every 20 seconds
@@ -211,11 +211,20 @@ fn compare(worlds: [World; 2], from: u32, last: u32, areDozing: bool) -> Result<
                 println!("frame {}", one.frame)
             }
             if areDozing {
-                if logic::seen(&mut one) != logic::seen(&mut other) {
-                    let (mine, its) = (looks(&mut one), looks(&mut other));
-                    let differ = mine.iter().zip(&its).filter(|(a, b)| a != b).take(8);
-                    differ.for_each(|(a, b)| println!("{a}\n  and where nobody dozes\n{b}"));
-                    result = Err(format!("they have parted in frame {}: {} things and {}", one.frame, mine.len(), its.len()))
+                // All that there is every ten seconds of thirty frames, and what can be seen in each step
+                let (isSame, isWhole) = (logic::seen(&mut one) == logic::seen(&mut other), one.frame % 300 == 0);
+                if one.frame >= from && (!isSame || isWhole) {
+                    let mut state = Vec::new();
+                    other.put_state(&mut state);
+                    let all = one.differencesBut(&state, 100_000, &MAY_DIFFER).unwrap_or_default();
+                    if !isSame || !all.is_empty() {
+                        let (mine, its) = (looks(&mut one), looks(&mut other));
+                        let differ = mine.iter().zip(&its).filter(|(a, b)| a != b).take(8);
+                        differ.for_each(|(a, b)| println!("{a}\n  and where nobody dozes\n{b}"));
+                        all.iter().take(40).for_each(|it| println!("  {} {}: {}: {} and {}", it.part, it.whose, it.field, it.mine, it.its));
+                        let what = if isSame { "nobody sees it yet, but all is not the same" } else { "they have parted" };
+                        result = Err(format!("{what} in frame {}: {} things and {}", one.frame, mine.len(), its.len()))
+                    }
                 }
             } else if one.frame >= from && one.sumsOf(isSmall) != other.sumsOf(isSmall) {
                 let mut state = Vec::new();
@@ -229,6 +238,9 @@ fn compare(worlds: [World; 2], from: u32, last: u32, areDozing: bool) -> Result<
         }
     })
 }
+/// What is another where somebody dozes: when he has his next turn; what a hacker counts, as the frame in which he is done in place of the turns until then; when he would brake, which each order to walk sets anew; and a speed that is worked
+/// out when somebody asks for it
+const MAY_DIFFER: [&str; 5] = ["nextCallFrame", "sleepTill", "framesRemaining", "donutTimer", "velMag"];
 /// How each thing looks, in words
 fn looks(w: &mut World) -> Vec<String> {
     w.ask(|w| {
