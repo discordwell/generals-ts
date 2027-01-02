@@ -615,7 +615,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     open.hidden = now.code === '' || now.isPlaying || now.isBeside || !now.isHost
     ofBattle.hidden = now.battle === null || now.isPlaying
     ofBattle.lastElementChild!.toggleAttribute('hidden', !now.isHost)
-    if (now.battle) ofBattle.firstChild!.nodeValue = `A saved battle goes on from ${now.battle.time}. ${now.battle.missing.length === 0 ? 'All are here.' : `Not here: ${some(now.battle.missing, MOST_MISSING)}. ${now.battle.missing.length === 1 ? 'A computer plays' : 'Computers play'} for them.`} `
+    if (now.battle) ofBattle.firstChild!.nodeValue = `A saved battle goes on from ${now.battle.time}. ${now.battle.missing.length === 0 ? 'All are here.' : `Not here: ${some(now.battle.missing, MOST_MISSING)}. ${now.isCrew ? 'The others go on without them.' : `${now.battle.missing.length === 1 ? 'A computer plays' : 'Computers play'} for them.`}`} `
     // After a game it is rarely needed, and when everything has fallen down nobody looks for a menu.
     if (now.isPlaying && now.isDown) without.before(back.element)
     else (now.isPlaying ? menu : plate).append(back.element)

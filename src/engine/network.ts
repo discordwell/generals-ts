@@ -224,7 +224,8 @@ export class Network extends SubsystemInterface {
         // The others lead the army on. Where he was alone with one of his own it stands still, and when he does not come back it goes to them.
         const isForGood = entry.change === 'left' || entry.change === 'lost'
         msg = !G.TheCrew ? messageOfChange(entry.change) : isForGood && G.TheCrew.isAlone(entry.slot) ? messageOfChange('allies') : null
-        if (entry.change === 'stands') this.m_standing.add(entry.slot)
+        // A battle from another day to which he has not come gives his place to a computer; here the others lead on.
+        if (entry.change === 'stands' || G.TheCrew && entry.change === 'computer') this.m_standing.add(entry.slot)
         else this.m_standing.delete(entry.slot)
         if (msg?.getType() === GameMessage_Type.MSG_SELF_DESTRUCT || (G.TheCrew && (entry.change === 'left' || entry.change === 'lost'))) this.m_isConnected[entry.slot] = false
         this.onChange?.(entry)

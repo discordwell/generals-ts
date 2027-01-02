@@ -51,7 +51,7 @@ test('orders of all seats go to the one army, each with its seat, and nobody giv
   move.appendLocationArgument(new Coord3D(1, 2, 3))
   giveUp.appendBooleanArgument(true)
   const order = orderToBytes(move)!
-  const network = begin(0, [[{ slot: 0, bytes: order }, { slot: 1, bytes: order }, { slot: 1, bytes: orderToBytes(giveUp)! }], [{ slot: 1, change: 'stands' }, { slot: 1, bytes: order }], [{ slot: 1, change: 'back' }, { slot: 1, bytes: order }], [{ slot: 3, change: 'back' }, { slot: 3, bytes: order }]])
+  const network = begin(0, [[{ slot: 0, bytes: order }, { slot: 1, bytes: order }, { slot: 1, bytes: orderToBytes(giveUp)! }], [{ slot: 1, change: 'stands' }, { slot: 1, bytes: order }], [{ slot: 1, change: 'back' }, { slot: 1, bytes: order }], [{ slot: 3, change: 'back' }, { slot: 3, bytes: order }], [{ slot: 1, change: 'computer' }, { slot: 0, bytes: order }], [{ slot: 1, change: 'back' }, { slot: 1, bytes: order }]])
   const seats = [1, 2, 3, 4].map(() => {
     network.update()
     const all = ordersOf().map(msg => [msg.getPlayerIndex(), msg.m_seat])
@@ -60,6 +60,13 @@ test('orders of all seats go to the one army, each with its seat, and nobody giv
   })
   assert.deepEqual(seats, [[[2, 0], [2, 1]], [], [[2, 1]], [[2, 3]]], 'who is gone gives no orders and takes nothing with him, and who comes late has a seat')
   assert.deepEqual(network.seatsHere(), [0, 1, 3])
+  // A battle goes on on another day, and he does not come. No computer takes the army that the others lead, and nobody waits for him to read a window.
+  network.update()
+  assert.deepEqual(ordersOf().map(msg => [msg.getType(), msg.m_seat]), [[GameMessage_Type.MSG_DO_MOVETO, 0]])
+  assert.deepEqual(network.seatsHere(), [0, 3])
+  G.TheCommandList = new CommandList()
+  network.update()
+  assert.deepEqual([ordersOf().length, network.seatsHere()], [1, [0, 1, 3]])
 })
 
 test('each has his own choice and his own groups, and what has gone goes from all hands', () => {

@@ -10,7 +10,8 @@
  *   --armies 2       each has an army of his own (docs/own-armies.md), so many there have to be then; in a battle of the Challenge the second one that of the general with this --side
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
  *   --late           a friend comes in the middle of the mission
- *   --save           behind that the host saves it, all leave, and they go on with it in a new room
+ *   --save           behind that the host saves it, all leave, and they go on with it in a new room. The file stays in --out as battle.generals
+ *   --battle FILE    they go on with one that was saved so, in place of a mission from its beginning
  *   --robot FILE     a program for the pages, as esbuild makes it: `self.lead(part, people)` in the worker, called when the mission runs, leads that part of the army. It plays until the end, and then the next mission until --missions are done.
  *                    With --lose or --late that happens after --after rounds of --every seconds, and whoever comes leads along
  *
@@ -24,7 +25,7 @@ import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   armies: { type: 'string', default: '1' }, optimized: { type: 'boolean', default: false }, pack: { type: 'string', default: '' }, file: { type: 'string', default: '' }, packs: { type: 'string' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
-  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, after: { type: 'string', default: '3' }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
+  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, battle: { type: 'string' }, late: { type: 'boolean', default: false }, after: { type: 'string', default: '3' }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
 const folder = resolve(given), out = resolve(values.out), people = Number(values.people), begun = performance.now(), robot = values.robot && readFileSync(values.robot, 'utf8')
@@ -245,8 +246,22 @@ async function isGone(seconds: number): Promise<void> {
   say(`${last.name} is back after ${await last.until('the mission', () => hasCaughtUp(last), 400)}`)
   await last.watches()
 }
-
-try {
+/** In a new room, with a battle that somebody has saved. Each has his place in it by his name. */
+async function goesOn(battle: string): Promise<void> {
+  await makeRoom()
+  const [host] = all as [Member]
+  await host.ask(name => Engine.G.TheLAN!.RequestNameChange(name), NAMES[0]!)
+  await sleep(1000)
+  await host.ask(battle => Engine.G.TheLAN!.RequestBattle(Uint8Array.from(battle, letter => letter.charCodeAt(0))), battle)
+  await host.until('the mission in the room', () => host.page.locator('.crew').isVisible(), 30)
+  await come()
+  await sleep(2000)
+  say(`Fred reads: ${await host.reads('.crew')}`)
+  await begin(false)
+  await sleep(5000)
+  await areTogether('on another day')
+}
+async function beginsAnew(): Promise<void> {
   await makeRoom()
   const [host] = all as [Member]
   say(`the room stands. ${await host.reads('.beside')}`)
@@ -273,6 +288,12 @@ try {
   for (const it of all) await it.shot('room')
   await begin()
   await areTogether('at the beginning')
+}
+
+try {
+  if (values.battle) await goesOn(readFileSync(values.battle, 'latin1'))
+  else await beginsAnew()
+  const [host] = all as [Member]
   check((await Promise.all(all.map(it => it.ask(() => Engine.Large.on)))).every(isOptimized => isOptimized === values.optimized), `everybody plays by the rules ${values.optimized ? 'Optimized' : 'Original'}`)
   for (const it of all) await it.shot('begins')
   // A mission of a pack need not have an opening, and then each looks at his own people by himself.
@@ -363,19 +384,11 @@ try {
       })
       await host.until('the file', () => host.ask(() => 'battle' in self), 60)
       const battle = await host.ask(() => (self as unknown as { battle: string }).battle)
+      writeFileSync(join(out, 'battle.generals'), battle, 'latin1')
       say(`it is saved: ${Math.round(battle.length / 1024)} KB. All go, and on another day:`)
       for (const it of all.splice(0)) await it.close()
-      await makeRoom()
-      const [again] = all as [Member]
-      await again.ask(battle => Engine.G.TheLAN!.RequestBattle(Uint8Array.from(battle, letter => letter.charCodeAt(0))), battle)
-      await again.until('the mission in the room', () => again.page.locator('.crew').isVisible(), 30)
-      await come()
-      await sleep(2000)
-      say(`Fred reads: ${await again.reads('.crew')}`)
-      await begin(false)
-      await sleep(5000)
-      await areTogether('on another day')
-      const now = await again.now()
+      await goesOn(battle)
+      const now = await all[0]!.now()
       check(now.frame > 1500 && now.frame < before.frame + 600 && now.units + now.buildings > 0, `it goes on at ${now.frame}, where ${before.frame} was the last frame seen`)
     }
     const [first] = all as [Member]
