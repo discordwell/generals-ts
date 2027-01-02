@@ -61,9 +61,12 @@ test('mouse and keyboard of the page', async context => {
   if (!browser) return
   try {
     const { outputFiles } = await build({ stdin: { contents: both, resolveDir: fileURLToPath(new URL('.', import.meta.url)) }, bundle: true, format: 'iife', target: 'es2022', write: false })
+    const attach = async (page: import('playwright').Page): Promise<void> => {
+      await page.setContent('<!doctype html><style>body { margin: 0 } canvas { display: block; object-fit: contain }</style><canvas width="800" height="600" tabindex="0"></canvas>')
+      await page.addScriptTag({ content: outputFiles[0]!.text })
+    }
     const page = await browser.newPage()
-    await page.setContent('<!doctype html><style>body { margin: 0 } canvas { display: block; object-fit: contain }</style><canvas width="800" height="600" tabindex="0"></canvas>')
-    await page.addScriptTag({ content: outputFiles[0]!.text })
+    await attach(page)
     const keys = (): Promise<string[]> => page.evaluate('keys()')
     const wheel = (): Promise<number> => page.evaluate('wheel()')
     /** Turns the wheel, and waits until the page has heard it. */
@@ -173,6 +176,18 @@ test('mouse and keyboard of the page', async context => {
       deepEqual(await keys(), ['KEY_MINUS down', 'KEY_MINUS up', 'KEY_EQUAL down', 'KEY_EQUAL up', 'KEY_EQUAL down', 'KEY_EQUAL up'])
       await page.keyboard.up('Control')
       await keys()
+    })
+    await context.test('who speaks French is not taken for somebody with a French keyboard when his letters say otherwise', async () => {
+      const quebec = await browser.newPage({ locale: 'fr-CA' })
+      await quebec.addInitScript(`Object.defineProperty(navigator, 'keyboard', { value: undefined })`) // Firefox and Safari
+      await quebec.goto('about:blank')
+      await attach(quebec)
+      await quebec.evaluate('americanKeyboard(); document.querySelector("canvas").focus()')
+      await quebec.keyboard.press('q')
+      deepEqual(await quebec.evaluate('keys()'), ['KEY_Q down', 'KEY_Q up'])
+      const french = { key: 'a', code: 'KeyQ', bubbles: true }
+      await quebec.evaluate(init => ['keydown', 'keyup'].forEach(kind => document.activeElement!.dispatchEvent(new KeyboardEvent(kind, init))), french)
+      deepEqual(await quebec.evaluate('keys()'), ['KEY_Q down', 'KEY_Q up']) // As in the original, which goes by the place.
     })
   } finally {
     await browser.close()

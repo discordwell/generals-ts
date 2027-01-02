@@ -50,6 +50,9 @@ const Keys: Readonly<Record<string, number>> = {
   ...(isMac ? { MetaLeft: K.KEY_LCTRL, MetaRight: K.KEY_RCTRL } : {}),
 }
 
+/** What these keys write in France and Belgium. Those who speak French in Quebec and Switzerland have other keyboards, and only Chromium says which one it is. */
+const AZERTY: Readonly<Record<string, string>> = { KeyQ: 'a', KeyW: 'z', KeyA: 'q' }
+
 const Signs: Readonly<Record<string, string>> = { '+': 'Equal', '-': 'Minus' }
 
 /** The browser's own: full screen, and the tools of who works on this page. */
@@ -300,12 +303,19 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
     return event.ctrlKey ? event.altKey && !isMac : !event.altKey || isMac || event.getModifierState('AltGraph')
   }
 
+  const isFrenchSpoken = navigator.language.startsWith('fr')
+  let isFrench: boolean | null = null
+  const tellLayout = (is: boolean): void => {
+    if (is !== isFrench) send({ kind: 'layout', language: (isFrench = is) ? 0x040c : 0x0409 })
+  }
+
   const keyDown = (event: KeyboardEvent): void => {
     // The browser is putting a sign together, and it comes with the end of the composition.
     if (isTyping && (event.isComposing || event.key === 'Dead' || event.key === 'Process')) return
     const { code } = event
     if (!isBrowsers(event)) event.preventDefault()
     look(event)
+    if (isFrenchSpoken && code in AZERTY && /^[a-z]$/i.test(event.key)) tellLayout(event.key.toLowerCase() === AZERTY[code])
     // Before the key, as Windows has it: a game over a network hears each key at once, and the Enter that opens the line for words would be written into it and shut it.
     if (isTyped(event) || event.key === 'Enter') send({ kind: 'text', text: event.key === 'Enter' ? '\r' : event.key, time: timeOf(event) })
     if (code in Keys && !event.repeat) {
@@ -518,9 +528,8 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
   full()
 
   // GetKeyboardLayout: the C++ knows the French one, where the letters have other places.
-  const tellLayout = (isFrench: boolean): void => send({ kind: 'layout', language: isFrench ? 0x040c : 0x0409 })
-  tellLayout(navigator.language.startsWith('fr'))
-  keyboard?.getLayoutMap?.().then(map => tellLayout(map.get('KeyQ') === 'a'), () => {})
+  tellLayout(isFrenchSpoken)
+  keyboard?.getLayoutMap?.().then(map => tellLayout(map.get('KeyQ') === AZERTY.KeyQ), () => {})
 
   if (seen) point(seen)
   send({ kind: 'move', x, y, time: performance.timeOrigin + performance.now() })
