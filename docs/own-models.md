@@ -173,6 +173,8 @@ A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first
 
 A player fetches each file whole, as it is, while his match has begun. So
 
+**The letters of a match go before the models** (`src/net/errands.ts`). In a game over a line one file comes after the other, and none begins while letters are 200 ms later than over the free line. When they are late for a second the file is broken off and nothing is fetched for 15 seconds, and after the third time nothing until the match is over. A page that came with less than 4,000 kbit/s fetches nothing beside a match. What was asked for comes when everybody is in the room again, and is there for the next match; until then the game's own model stands there, or what the browser has kept from an earlier visit. The enlarged pictures go by the same rule. Somebody with 512 kbit/s, whose page fetched 6.3 MB in 48 files before, stood still for 54 seconds of his first match and 11 of the second; now for 9, when his computer had slept, and for half a second.
+
     python3 tools/models/smaller.py FILE.glb ...
 
 writes finished files anew in their place, a fifth smaller, and nobody sees a difference. The `make.py` of each kit does it at its end, and so does `men/write.py`; for a file out of Blender or somebody else's program one calls it. Twice is the same as once. It needs numpy, and Pillow for the pictures: Blender's own Python

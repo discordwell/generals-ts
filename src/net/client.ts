@@ -316,6 +316,7 @@ export class Client implements Line, States {
     return this.have === this.hasRun ? Infinity : this.pace.until(this.hasRun + 1, now)
   }
   until(frame: number, now: number): number { return this.pace.until(frame, now) }
+  behind(now: number): number { return this.pace.behind(now) }
   private called(now: number): void {
     if (now - this.calledAt > STUCK) this.busy(this.calledAt)
     this.calledAt = now

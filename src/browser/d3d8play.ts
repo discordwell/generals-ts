@@ -8,6 +8,7 @@ import {
 import { formatInfo } from '../engine/d3dformat.ts'
 import { giveBack } from '../engine/giveback.ts'
 import { ref } from '../engine/ref.ts'
+import type { Errand } from '../net/errands.ts'
 import { type Device, Direct3D8, type Screen } from './d3d8.ts'
 import { makeLayers, type Texture, VertexBuffer } from './d3d8resources.ts'
 import type { Cut } from './cuts.ts'
@@ -33,6 +34,8 @@ export interface CrateHere {
   isUnseen: boolean
   /** How many pictures it still waits for. Until they are there the game's own are shown. */
   readonly waiting: number
+  /** What it may fetch now beside a match: src/net/errands.ts */
+  errand: Errand
   /** Puts one texture in the place of another that it has. */
   swapTexture(from: WebGLTexture, to: WebGLTexture): void
   /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. `kept`: the bits of the stencil buffer that are not for shadows. */

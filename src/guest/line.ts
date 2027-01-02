@@ -113,6 +113,7 @@ export class GuestLine implements Line {
   }
   wait(now: number): number { return this.letters.wait(now) }
   time(now: number): number { return this.letters.time(now) }
+  behind(now: number): number { return this.letters.behind(now) }
 
   send(...orders: Uint8Array[]): void {
     for (const bytes of orders) {

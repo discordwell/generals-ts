@@ -28,6 +28,7 @@ import { KeptFiles } from '../stored.ts'
 import { isUnseen, shownOf, Sparing, TELLS } from '../sparing.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
+import { Errands } from '../../net/errands.ts'
 import { addressesOf, Ways } from '../../net/either.ts'
 import { reached } from '../../net/reach.ts'
 import { Looker } from '../../net/looker.ts'
@@ -345,6 +346,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
         return drawn === before || quiet * STEP > LONG_UNSEEN ? 1 : rehearsed
       }
     }
+    tellErrand = () => way.send('errand', errands.is satisfies ToPainter['errand'])
     tellSpared = () => {
       G.TheFramePacer!.m_isSparing = sparing.now.isFew
       way.send('spared', sparing.now satisfies ToPainter['spared'])
@@ -534,6 +536,7 @@ function besideMatch(guest: GuestMatch): void {
 /** The line of a room runs from here to the relay. */
 function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads, fell } = rooms
+  errands = new Errands(loads)
   hasMachines = rooms.hasMachines || rooms.canHost
   asksPass = rooms.asksPass
   hasSecond = rooms.second !== ''
@@ -907,6 +910,7 @@ function frame(now: number, screenStep: number): boolean {
   stage?.passed()
   keep(times.frames, performance.now() - begun)
   faults.round()
+  if (errands.hear(begun, G.TheNetwork?.hasGame() ? G.TheNetwork.getLate() : null)) tellErrand()
   tellPage()
   if (running.getQuitting()) {
     engine = null
@@ -944,6 +948,8 @@ function runDue(): void {
 /** What gives way while the processors have not enough time for all. */
 let sparing = new Sparing()
 let tellSpared = (): void => {}
+/** What is fetched beside a match over a line, and how the worker that draws hears of it */
+let errands = new Errands(0), tellErrand = (): void => {}
 /** The engine in Rust, whose rules may have a thread and a clock of their own. */
 let rules: RustLogic | null = null
 const again = new MessageChannel()

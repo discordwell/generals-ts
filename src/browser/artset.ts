@@ -2,6 +2,7 @@
 // or comes later, and until then the game plays with the player's own.
 
 import { ArtIndex, type ArtPicture, INDEX, Large, nameOf, pathOf, pictureIn, type Sum } from './artform.ts'
+import { Turn } from '../net/errands.ts'
 import { checksum } from './checksum.ts'
 
 /** Why a file did not come. */
@@ -17,7 +18,7 @@ export class LineError extends Error {
   }
 }
 /** The net. Throws LineError. `most`: so many bytes and no more, and then `onBytes` hears how many have come. */
-export type Line = (path: string, how: { isUrgent: boolean; isNew: boolean; most?: number; onBytes?: (have: number) => void }) => Promise<ArrayBuffer>
+export type Line = (path: string, how: { isUrgent: boolean; isNew: boolean; most?: number; onBytes?: (have: number) => void; stop?: AbortSignal }) => Promise<ArrayBuffer>
 /** What is kept on this machine. It never throws. */
 export interface Store {
   read(name: string): Promise<ArrayBuffer | null>
@@ -51,6 +52,8 @@ interface Job {
 export class ArtSet {
   private readonly line: Line
   private readonly store: Store
+  /** Beside a match that comes over the same line. */
+  readonly turn = new Turn()
   private index: ArtIndex | null = null
   private opening: Promise<void> | null = null
   /** Without an index, not before then */
@@ -94,7 +97,7 @@ export class ArtSet {
       job.waiting.push(resolve)
       this.next()
     })
-    if (!bytes) this.chosen.set(nameOf(sum) + large, null)
+    if (!bytes && this.turn.is !== 'stop') this.chosen.set(nameOf(sum) + large, null)
     return bytes && pictureIn(bytes, sum)
   }
 
@@ -177,7 +180,8 @@ export class ArtSet {
     for (let tried = 0; tried < TRIES && performance.now() >= this.restsUntil; tried++) {
       if (tried > 0) await new Promise(resolve => setTimeout(resolve, AGAIN))
       try {
-        const bytes = await this.over(pathOf(name), { isUrgent: waiting.length > 0, isNew })
+        // Who waits for it makes one himself when it does not come in this match.
+        const bytes = await this.turn.take(stop => this.over(pathOf(name), { isUrgent: waiting.length > 0, isNew, stop }), true)
         this.failed = 0
         if (isWhole(bytes)) {
           this.store.write(name, bytes)
@@ -185,6 +189,7 @@ export class ArtSet {
         }
         isNew = true // Something on the way keeps a broken one.
       } catch (error) {
+        if (this.turn.is === 'stop') return null
         const { status, rest } = error instanceof LineError ? error : new LineError(0)
         if (status === 404) return null // The set is newer than the index, which the next visit has anew.
         if (rest !== null || ++this.failed >= FAILED) {

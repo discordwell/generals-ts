@@ -2,6 +2,7 @@
 
 import type { Player } from '../d3d8play.ts'
 import { type FromLarger, type LargerWorkers, needsNet, type ToLarger } from '../larger.ts'
+import type { Errand } from '../../net/errands.ts'
 import { type Link, linkTo } from '../link.ts'
 import type { ToArt } from './art.ts'
 import { Hand } from './hand.ts'
@@ -20,12 +21,13 @@ export function largerWorkers(player: () => Player, crate: Promise<WebAssembly.M
   // It is there before anybody asks: the engine begins behind it.
   let program: WebAssembly.Module | null = null
   void crate.then(module => (program = module))
-  let art: Link | null = null
+  let art: Link | null = null, errand: Errand = 'free'
   const wayToArt = (): MessagePort | null => {
     if (addresses().length === 0 || savesData()) return null
     if (!art) {
       art = linkTo(new Worker(artScript, { type: 'module' }))
       art.send('open', { addresses: addresses() } satisfies ToArt['open'])
+      art.send('errand', errand)
     }
     const { port1, port2 } = new MessageChannel()
     art.send('port', port1, [port1])
@@ -56,6 +58,10 @@ export function largerWorkers(player: () => Player, crate: Promise<WebAssembly.M
       if (maker === 0) return false
       hands[maker]?.end()
       return true
+    },
+    errand(is) {
+      errand = is
+      art?.send('errand', is)
     },
     expect: (sum, large) => art?.send('expect', { sum, large } satisfies ToArt['expect']),
     get isWeak() { return isWeak() },

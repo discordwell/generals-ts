@@ -131,6 +131,8 @@ export class Network extends SubsystemInterface {
   /** The time of the game that a picture shows, in frames, and the last frame that has run. */
   getTime(): number { return this.m_line.time(Clock.QueryPerformanceCounter()) }
   getLastFrame(): number { return this.m_lastFrame }
+  /** So many milliseconds what comes over the line is later than it would be if nothing else came. */
+  getLate(): number { return this.m_line.behind?.(Clock.QueryPerformanceCounter()) ?? 0 }
   /** Whoever comes back runs thousands of frames in a hurry, and nobody wants to hear them. A machine that is only too slow is not so far behind: the relay slows the clock for it. */
   isCatchingUp(): boolean { return this.m_due > 3 * LOGICFRAMES_PER_SECOND }
   /** For whom the clock of the game stands still, or null. */

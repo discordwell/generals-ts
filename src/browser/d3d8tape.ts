@@ -3,6 +3,7 @@
 // The engine draws as ever, on a Direct3D 8 that has no card (d3d8record.ts): it writes each call onto a tape. The other worker plays the newest tape on the card (d3d8play.ts), as often as the screen wants a picture, and
 // moves what is on its way between two tapes. It knows nothing of the game.
 
+import type { Errand } from '../net/errands.ts'
 import type { Spared } from './sparing.ts'
 
 /**
@@ -203,6 +204,8 @@ export interface ToPainter {
 export interface ToPainter {
   /** What gives way from now on, since the processors have not enough time. */
   spared: Spared
+  /** What may be fetched beside the match from now on */
+  errand: Errand
 }
 
 /** Letters to the engine's worker. */

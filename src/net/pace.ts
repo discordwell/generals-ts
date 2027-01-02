@@ -6,6 +6,8 @@ import { BRIDGED } from './line.ts'
 import { FRAMES_PER_SECOND } from './protocol.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
+/** A host sends 15 letters a second where there are many, and more rarely one is lost. */
+const SILENCE = 250
 /** Milliseconds. What is later than the longest cushion is a line that has broken off, and nobody plays that much later for it. */
 const SHORTEST = 5
 const LONGEST = 500
@@ -88,6 +90,10 @@ export class Pace {
   /** What comes now has waited for a line that had broken off, and says nothing about the line as it is. */
   private isBroken = false
 
+  private heardAt: number = Infinity
+  /** So many milliseconds the last packet was longer on its way than the quickest, or the next one is by now if nothing comes. */
+  behind(now: number): number { return Math.max(this.way - this.quickest.value, now - this.heardAt - SILENCE, 0) }
+
   /** The way is another one now. */
   restart(): void {
     this.quickest.forget()
@@ -101,6 +107,7 @@ export class Pace {
     if (closed < this.closed) return cameAt - stamp + early - this.way > LOST
     this.way = cameAt - stamp + early
     this.quickest.add(now - stamp + early, now)
+    this.heardAt = now
     Object.assign(this, { closed, stamp, speed: speed / 100 })
     if (first === 0) return false
     const late = cameAt - this.comes(first)

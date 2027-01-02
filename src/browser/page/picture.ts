@@ -67,13 +67,14 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   }
   /** Known with the first look at the card, before anybody asks. */
   let isLittle = false
+  const larger = largerWorkers(() => player, crate, () => chosen.art, () => isLittle)
   let player: Player
   try {
     player = new Player({ canvas, present, lost: isLost => {
       if (isLost) graphics.lost()
       player.isHeld = true
       engine.send('lost', isLost)
-    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player, crate, () => chosen.art, () => isLittle))
+    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), larger)
   } catch (error) {
     console.warn(error)
     return engine.send('card', null)
@@ -127,6 +128,10 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   engine.on<ToPainter['spared']>('spared', now => {
     spared = now
     graphics.spare(now.graphics)
+  })
+  engine.on<ToPainter['errand']>('errand', is => {
+    if (player.crate) player.crate.errand = is
+    larger?.errand(is)
   })
   engine.on('read screen', () => {
     if (!isAsked) player.draw(1)

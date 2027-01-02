@@ -93,4 +93,6 @@ export interface Line {
   events(): LineEvent[]
   /** Milliseconds from an order to the frame in which it counts, as measured over the last orders. */
   readonly delay: number
+  /** So many milliseconds what comes now is longer on its way than over the line when it is free. */
+  behind?(now: number): number
 }

@@ -264,6 +264,27 @@ test('the store has packed models beside plain ones: one that is damaged on its 
   })
 })
 
+test('on a line that the letters of a match need the models are asked for behind it, and the next match has them', async () => {
+  const house = file(), name = `${sumOf(house)}.glb`, wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+  await withLine({ [name]: house }, async asked => {
+    const models = new OwnModels({} as WebGL2RenderingContext, [0], 0), taken: number[] = [], drawing = { setOwn: (number: number) => taken.push(number) > 0 } as unknown as Drawing
+    const plays = async (): Promise<void> => {
+      models.restart()
+      models.want(1, { address: `https://example.com/files/${name}`, men: null, ...theirs })
+      for (let i = 0; i < 10; i++, await wait(1)) models.look(drawing)
+    }
+    models.turn.is = 'stop'
+    await plays()
+    assert.deepEqual([asked, taken], [[], []])
+    models.turn.is = 'free' // They sit in the room again.
+    await wait(5)
+    assert.deepEqual([asked, taken], [[name], []])
+    models.turn.is = 'stop'
+    await plays()
+    assert.deepEqual([asked, taken], [[name], [1]])
+  })
+})
+
 test('a model names a picture beside it by a plain name, and nothing in it leads anywhere else', () => {
   assert.deepEqual(readOwnModel(file({ hasPicture: true, beside: 'walls.webp' })).pictures, [{ beside: 'walls.webp' }])
   for (const beside of ['https://example.com/a.png', '../a.png', 'a/b.png', 'data:image/png;base64,AAAA', 'a.svg']) assert.throws(() => readOwnModel(file({ hasPicture: true, beside })), /plain name/, beside)

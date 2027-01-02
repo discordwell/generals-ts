@@ -2,6 +2,7 @@
 // workers beside this one (page/larger.ts), and comes by and by. Until then, and when the better graphics are off, the game's own is bound: it stays on the card as it is.
 
 import { giveBack } from '../engine/giveback.ts'
+import type { Errand } from '../net/errands.ts'
 import { Large, nameOf, type Sum } from './artform.ts'
 import type { Cut } from './cuts.ts'
 import type { Card, Texture } from './d3d8resources.ts'
@@ -50,6 +51,8 @@ export interface LargerWorkers {
   send<K extends keyof ToLarger>(kind: K, data: ToLarger[K], transfer?: Transferable[]): void
   /** The one with the net ends, and nobody answers what it was asked to make. False: it has other things to do too, and goes on. */
   stop(): boolean
+  /** What may be fetched now beside a match: src/net/errands.ts */
+  errand(is: Errand): void
   /** The game has this picture now, and will show it before long. */
   expect(sum: [number, number], large: Large): void
   /**

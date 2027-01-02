@@ -9,6 +9,7 @@ import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../
 import { byTable, type TraitLine } from '../formats/traitstable.ts'
 import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
+import { Turn } from '../net/errands.ts'
 import { collect } from './garbage.ts'
 import type { Larger } from './larger.ts'
 
@@ -76,6 +77,10 @@ export class OwnModels {
   private readonly unpacked = new Set<Ready>()
   /** Of these somebody has had one in this game. */
   private readonly used = new Set<Ready>()
+  /** They have come since the last one, mostly for it: in the next one they may be needed. */
+  private readonly fresh = new Set<Ready>()
+  /** Beside a match that comes over the same line. */
+  readonly turn = new Turn()
   /** With Original nobody sees them, so their pictures are not on the card, and the crate draws the game's own: until they are unpacked again. */
   private away: 'gone' | 'coming' | 'there' | null = null
   /** `words` once it is laid on the game's, and `less` its simpler forms: undefined as long as they are on their way. */
@@ -110,8 +115,9 @@ export class OwnModels {
     this.unpacked.clear()
     const before = new Set([...this.pictures(), ...this.shared.values()])
     // What the game before this one did not need either goes. Over an evening with all armies that would be all there are.
-    for (const [address, ready] of this.files) if (ready && !this.used.has(ready)) this.files.delete(address)
+    for (const [address, ready] of this.files) if (ready && !this.used.has(ready) && !this.fresh.has(ready)) this.files.delete(address)
     this.used.clear()
+    this.fresh.clear()
     for (const address of this.failed) this.files.delete(address)
     this.failed.clear()
     // Without the card the textures are gone too.
@@ -237,18 +243,26 @@ export class OwnModels {
       if (seconds > 0) await new Promise(resolve => setTimeout(resolve, 1000 * seconds))
       for (const address of addresses) {
         try {
-          const sum = sumIn(address), answer = await fetch(new URL(address, self.location.href), sum === null ? {} : { priority: 'low', cache: seconds > 0 ? 'reload' : 'force-cache' })
-          if (answer.ok) {
-            const bytes = new Uint8Array(await answer.arrayBuffer())
-            if (sum === null || await sumOf(bytes) === sum) return bytes
-            why = 'what comes is another file than the page has in its list'
-          } else why = `the server answers ${answer.status}`
+          const sum = sumIn(address), place = new URL(address, self.location.href)
+          const bytes = (this.turn.is !== 'free' && seconds === 0 ? await this.kept(place) : null) ?? await this.turn.take(async signal => {
+            const answer = await fetch(place, { signal, ...(sum !== null && { priority: 'low', cache: seconds > 0 ? 'reload' : 'force-cache' }) })
+            if (answer.ok) return new Uint8Array(await answer.arrayBuffer())
+            throw new Error(`the server answers ${answer.status}`)
+          })
+          if (sum === null || await sumOf(bytes) === sum) return bytes
+          why = 'what comes is another file than the page has in its list'
         } catch (error) {
           why = (error as Error).message
         }
       }
     }
     throw new Error(why)
+  }
+  /** What the browser has kept needs no line. It says so only of files that lie beside the page. */
+  private async kept(place: URL): Promise<Uint8Array<ArrayBuffer> | null> {
+    if (place.origin !== self.location.origin) return null
+    const answer = await fetch(place, { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => null)
+    return answer?.ok ? new Uint8Array(await answer.arrayBuffer()) : null
   }
   /** Without them, or if they cannot be read, the game's own model stays. */
   private async bytes(address: string, read: (bytes: Uint8Array<ArrayBuffer>) => void | Promise<void>): Promise<void> {
@@ -278,6 +292,7 @@ export class OwnModels {
       model.pictures.length = 0 // Each has its own by now, and nobody reads them in the file once more.
       const ready = { model, pictures, isAlways: false }
       this.files.set(address, ready)
+      this.fresh.add(ready)
       this.isUnpacked(ready, address) // Somebody wants it: if there is room it begins now.
     })
   }

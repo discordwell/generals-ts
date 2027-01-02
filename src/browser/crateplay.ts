@@ -1,6 +1,7 @@
 // The crate rust/draw in the worker that draws, on the card of the Direct3D that plays the tapes: d3d8play.ts gives it its turns. docs/rust-draw.md
 
 import { Stage } from '../engine/crate.ts'
+import type { Errand } from '../net/errands.ts'
 import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
@@ -49,6 +50,8 @@ export class CratePlayer implements CrateHere {
 
   /** How many of our own pictures are still being drawn, and how many of our models are on their way: ownpaint.ts, ownmodels.ts */
   get waiting(): number { return this.own.waiting + this.puffs.waiting + this.models.waiting }
+  get errand(): Errand { return this.models.turn.is }
+  set errand(is: Errand) { this.models.turn.is = is }
 
   /** What breaks in it does not end the game: the engine draws by itself then. */
   private with<T>(work: (drawing: Drawing) => T): T | null {

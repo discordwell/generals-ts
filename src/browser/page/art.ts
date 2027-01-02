@@ -2,6 +2,7 @@
 
 import type { ArtPicture, Large, Sum } from '../artform.ts'
 import { ArtSet, type Store } from '../artset.ts'
+import type { Errand } from '../../net/errands.ts'
 import { lineTo } from '../hiddenline.ts'
 import { linkTo } from '../link.ts'
 
@@ -12,6 +13,7 @@ export interface ToArt {
   port: MessagePort
   ask: { id: number; sum: Sum; large: Large }
   expect: { sum: Sum; large: Large }
+  errand: Errand
 }
 /** Its answers, one for each question. */
 export interface FromArt { picture: { id: number; picture: ArtPicture | null } }
@@ -44,6 +46,7 @@ async function openStore(): Promise<Store> {
 const link = linkTo(self as unknown as Worker)
 const set = new Promise<ArtSet>(resolve => link.on<ToArt['open']>('open', async open => resolve(new ArtSet(lineTo(open), await openStore()))))
 link.on<ToArt['expect']>('expect', async ({ sum, large }) => (await set).expect(sum, large))
+link.on<ToArt['errand']>('errand', async is => void ((await set).turn.is = is))
 link.on<ToArt['port']>('port', port => {
   const asker = linkTo(port)
   port.start()

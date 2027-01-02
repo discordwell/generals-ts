@@ -122,6 +122,7 @@ export class Letters {
     return Math.max(0, Math.min(most, Math.max(inTime, this.have > 0 ? alone : 0) - this.ran))
   }
   time(now: number): number { return this.pace.time(now) }
+  behind(now: number): number { return this.pace.behind(now) }
   /** For which frame of the host it is known where everybody is: nobody goes on for longer without a letter. */
   known(frame: number): number { return Math.min(frame, this.guest!.frame + ALONE) }
   wait(now: number): number { return this.have > this.ran ? this.pace.until(this.ran + 1, now) : PERIOD }
