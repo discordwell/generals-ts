@@ -1,11 +1,11 @@
-# What China's airfield has beside china_parts.py and warfactory_china_parts.py, for other buildings too: a roof whose sides are not equally wide, a roof of sheet over an arch, signs with wings, marks of a runway.
+# What China's airfield has beside china_parts.py and warfactory_china_parts.py, for other buildings too: a roof whose sides are not equally wide, a roof of sheet over an arch, marks of a runway.
 #
 # planked, charred             paint: old boards on a roof, snow and sand along their lower and upper ends; and the same after a fire
 # Hipped, roofed               the form of a curved roof over any outline, each side as wide as it is; its boards, its edge, its ridges
 # burnt_through, boards_left   the same where it has burnt: boards break off along their own length, some far further than the others, black at their ends
 # arched                       a shallow arch of sheet along Y
 # melted                       neither snow nor sand where it has burnt
-# feathers                     paint: how far a place is from a pair of wings with pointed feathers
+# laid                         for all that is level or nearly so: snow lies as soft as the paint says, and the wind of the drawing takes none of it
 # toothed                      paint: a star on black in a thick wreath with teeth, the mark of China's places for helicopters
 # slanted, dashed, wheels      paint: a field of slanting stripes, a broken line, the traces of a jet's wheels
 # five                         the plan of a tower with five sides
@@ -87,10 +87,16 @@ def deepest(o, x, y):
     """How high the roof lies at x, y"""
     s, v = np.meshgrid(np.linspace(0, 1, 60), np.linspace(0, 1, 20)); q = np.concatenate([o.at(i, s, v).reshape(-1, 3) for i in range(o.n)]); return (q[np.linalg.norm(q[:, :2] - (x, y), axis=1).argmin(), 2],)
 def dent(x, y, a, e, rx, ry, deep): return deep * np.exp(-((x - a) / rx) ** 2 - ((y - e) / ry) ** 2)
-def melted(b, k=.95):
-    """Where it has burnt lies no snow and no sand, or nobody would see it"""
+def laid(b, z=.945, way=(.66, .75), parts=('body',)):
+    """The wind of the drawing takes snow in hard patches from what looks up more than `z` (enhance_lain.rs), and leaves it on what leans by 20 to 45 degrees. So the normals of flat roofs lean a little further down their slope, and those of level ground across the sun, whose light stays nearly the same; then `c.lies` alone says how much lies where."""
+    for p in b.pieces:
+        if p.part not in parts: continue
+        R = p.places[0][:3, :3] / np.cbrt(abs(np.linalg.det(p.places[0][:3, :3])))
+        for sh in p.sheets: n = np.asarray(sh.normal, float) @ R.T; long = np.linalg.norm(n[:, :2], axis=1); on = n[:, 2] > z; d = np.where(long[:, None] > .09, n[:, :2] / np.maximum(long, 1e-6)[:, None], unit(V(*way))); n[on] = np.c_[d[on] * math.sqrt(1 - z * z), np.full(on.sum(), z)]; sh.normal = n @ R
+def melted(b, k=.95, reach=1.):
+    """Where it has burnt lies no snow and no sand, or nobody would see it. reach: how far, in parts of the radius of each fire"""
     def over(paint):
-        def skin(c): paint(c); near = np.min([np.linalg.norm(c.P - V(x, y, z), axis=1) / r for x, y, z, r in b.soot], 0) + .5 * (cloud(c.P, .2, 40, 2) - .5); c.lies -= k * step(1, .5, near)
+        def skin(c): paint(c); near = np.min([np.linalg.norm(c.P - V(x, y, z), axis=1) / (r * reach) for x, y, z, r in b.soot], 0) + .5 * (cloud(c.P, .2, 40, 2) - .5); c.lies -= k * step(1, .5, near)
         return skin
     for p in b.pieces: p.paint = over(p.paint)
 def arched(b, y, arc, paint, rows=2, edge=None, deep=.5):
@@ -106,21 +112,17 @@ def planked(seed=3, base=OLDWOOD * 1.15):
         wide = c.s + c.top; long, high = np.minimum(4 + 8 * chance(n, seed=seed + 5), .33 * wide + .44 * wide * chance(n, seed=seed + 5)), np.minimum(1.5 + 4 * chance(n, seed=seed + 6), .24 * wide); hair = cloud(np.c_[c.t * 1.5, c.s * .16, 0 * c.t], .8, seed + 9, 3); way = np.abs(c.t / PITCH % 1 - .5) * 2; c.col = c.col * .94; c.lay(.16 * step(long, 0, c.s + 4 * (hair - .5)), rgb(158, 140, 120)); c.lies = 0 * c.lies; strewn(c, np.clip(.22 + .36 * step(.48, .68, hair) + .95 * step(long, long * .25, c.s + 5 * (hair - .5)) + .7 * step(high, .3, c.top + 4 * (hair - .5)) - .25 * step(.8, .95, way), 0, 1))
     return paint
 def charred(seed=3, base=OLDWOOD * 1.15):
-    """The same roof after a fire: grey ash drawn along the boards, a few of them burnt black from one end, each as far as it likes"""
+    """The same roof after a fire: grey ash drawn along the boards, a few of them burnt black from one end, each as far as it likes. What has not burnt is half white in winter: thick along the eaves and above, drawn out between the boards"""
     under = planked(seed, base)
     def paint(c):
         under(c); n = np.floor(c.t / PITCH); who, far = chance(n, seed=seed + 8), chance(n, seed=seed + 9); hair = cloud(np.c_[c.t * .8, c.s * .2, 0 * c.t], .8, seed + 2, 4); field = cloud(c.P, .09, seed + 6, 3)
-        c.lay(.5 * step(.52, .66, hair) * step(.42, .58, field), rgb(122, 112, 100)); c.lay(.62 * step(.5, .32, hair) * step(.56, .4, field), SOOT * 1.3); way = np.where(far > .5, c.s, c.top) + 3 * (hair - .5); c.lay(.88 * (who > .8) * step(3 + 9 * far, 1 + 7 * far, way), DARK * .9); c.lies -= .45; c.bare = np.maximum(c.bare, .3)          # one still sees of what the roof is made
+        c.lay(.5 * step(.52, .66, hair) * step(.42, .58, field), rgb(122, 112, 100)); c.lay(.62 * step(.5, .32, hair) * step(.56, .4, field), SOOT * 1.3); way = np.where(far > .5, c.s, c.top) + 3 * (hair - .5); c.lay(.88 * (who > .8) * step(3 + 9 * far, 1 + 7 * far, way), DARK * .9); c.bare = np.maximum(c.bare, .3)          # one still sees of what the roof is made
+        wide = c.s + c.top; gap = np.abs(c.t / PITCH - np.round(c.t / PITCH)) * PITCH; low, high = wide * (.3 + .4 * chance(n, seed=seed + 5)), wide * (.12 + .2 * chance(n, seed=seed + 6)); blown = 5 * (hair - .5); c.lies = 0 * c.lies; strewn(c, np.clip(np.maximum.reduce([.2 + .5 * step(.4, .66, hair), .95 * step(low, low * .3, c.s + blown), .8 * step(high, high * .2, c.top + blown)]) + .4 * np.exp(-(gap / .5) ** 2), 0, 1) * (1 - .6 * (who > .8) * step(3 + 9 * far, 1 + 7 * far, way)))
     return paint
 def five(x, y, r): return [(x + r * math.cos(a), y + r * math.sin(a)) for a in np.radians(90 + 72 * np.arange(5))]
 
 
 # ---------------------------------------------------------------- paint
-def feathers(u, v, root, span, high, n=3, sweep_=.18, gap=.26):
-    """u to the right and v up from the middle of a pair of wings: how far a place is from it, below 0 inside. root: where they begin; span: how far they reach; high: of all feathers together. Each feather below is shorter, and its end is cut aslant."""
-    u, h = np.abs(u), high / n; out = np.full(len(u), 99.)
-    for k in range(n): w = v - sweep_ * (u - root) * (1 - .25 * k) - high * (.5 - (k + .5) / n); long = span * (1 - .24 * k); out = np.minimum(out, np.maximum.reduce([np.abs(w) - h * (1 - gap) / 2, root - u, u - long - w * 1.1]))
-    return out
 def toothed(c, u, v, r, on=1., n=22, gold=rgb(240, 196, 48), sign=rgb(250, 212, 70)):
     """A golden star on a black disc, in a thick wreath with teeth."""
     q, a = np.hypot(u, v), np.arctan2(v, u); tooth = step(.3, .55, .5 + .5 * np.cos(n * (a + .1 * np.sign(u) * (q / r - .8)))); c.lay(on * step(r * 1.02, r * .985, q), rgb(20, 19, 18), .97); c.lay(on * np.maximum(band(.72 * r, .83 * r, q, .03 * r), tooth * band(.66 * r, .95 * r, q, .03 * r)), gold); c.lay(on * step(.1, -.1, star(u, v, r * .5)), sign)

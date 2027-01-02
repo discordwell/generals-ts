@@ -15,7 +15,11 @@
 # veil, leaning                snow as a soft veil drawn out in one direction, through which one still sees what is painted there
 # burnt_wall, hole_in          paint: a wall black from the fire, with tongues of soot; what one sees in a window that has burnt out
 # broken_wall                  a thick wall broken down in steps, dark inside, with no light edge
-# palisade                     a fence of weathered boards between posts, which may be broken
+# palisade                     a fence of weathered boards between posts; broken, each board ends at a height of its own or is gone
+# coursed                      paint: rough golden stone in courses, no two stones alike: the foot of China's works
+# chipped                      paint: concrete that is pitted all over, with chips and a worn lower edge
+# shuttered                    paint: a small window with dark slats before it, which shines by night
+# fields                       a roof over a round house of which each side has come down for itself
 from buildings.china_site import *
 from buildings.kit import scorch as climb                                # soot that climbs a wall; `scorch` of china_parts.py is a burn on the ground
 
@@ -44,10 +48,10 @@ def along_(paint, t, s):
 def emblem(c, u, v, r, colour=rgb(25, 24, 23), on=1.):
     """A black star in a ring with teeth, as it is sprayed on sheet"""
     q, a = np.hypot(u, v), np.arctan2(v, u); tooth = .9 + .1 * step(-.3, .3, np.cos(a * 20)); k = on * np.maximum(step(tooth * r + .1, tooth * r - .1, q) * step(.74 * r - .1, .74 * r + .1, q), step(.1, -.1, star(u, v, r * .64))); c.lay(.96 * k, colour); c.lies -= .55 * k
-def wreath(c, u, v, r, on=1., n=26):
-    """A white star on a red disc, round it leaves of gold, each with a dark line"""
-    q, a = np.hypot(u, v), np.arctan2(v, u); w = (q / r - .865) / .135; t = np.abs((a * n / 2 / np.pi + .22 * np.sign(u) * w) % 1 - .5) * 2; leaf = np.maximum(np.abs(w), t * .98); dark = rgb(50, 38, 30); far = star(u, v, r * .52)
-    c.lay(on * step(r * 1.05, r * 1.01, q), dark, .8); c.lay(on * step(.98, .72, (np.abs(w) ** 2.6 + t ** 2.6) ** (1 / 2.6)), rgb(252, 208, 44) * 1.05); c.lay(on * step(r * .735, r * .71, q), rgb(222, 38, 28) * 1.05); c.lay(on * step(.42, .2, far), rgb(96, 24, 22)); c.lay(on * step(.1, -.14, far), rgb(255, 248, 232) * 1.05)
+def wreath(c, u, v, r, on=1., n=26, small=.52, pale=rgb(255, 248, 232) * 1.05, gold=rgb(252, 208, 44) * 1.05):
+    """A pale star on a red disc, round it leaves of gold, each with a dark line. small: the star's radius, of the sign's"""
+    q, a = np.hypot(u, v), np.arctan2(v, u); w = (q / r - .865) / .135; t = np.abs((a * n / 2 / np.pi + .22 * np.sign(u) * w) % 1 - .5) * 2; leaf = np.maximum(np.abs(w), t * .98); dark = rgb(50, 38, 30); far = star(u, v, r * small)
+    c.lay(on * step(r * 1.05, r * 1.01, q), dark, .8); c.lay(on * step(.98, .72, (np.abs(w) ** 2.6 + t ** 2.6) ** (1 / 2.6)), gold); c.lay(on * step(r * .735, r * .71, q), rgb(222, 38, 28) * 1.05); c.lay(on * step(.42, .2, far), rgb(96, 24, 22)); c.lay(on * step(.1, -.14, far), pale)
 def hatch(c, on, pitch=3.4, colour=rgb(118, 46, 34)): c.lay(.92 * on * step(.4, .54, np.abs(((c.x + c.y) / pitch) % 1 - .5) * 2) * (.7 + .3 * step(.36, .5, cloud(c.P, .5, 19, 2))), colour)
 def slabs(c, base, size=(17, 15), seed=3, wear=V(.05, .9, 1)):
     """A yard as old as the works: plates of unlike size and tone, pale scratches and dirt drawn out in one direction (`wear`: so much stretched along x, y, z), chipped corners. Out: how near the next joint is."""
@@ -70,6 +74,24 @@ def leaning(b, since, tilt=.41, way=(.66, .75)):
         for sh in p.sheets:
             n = np.array(sh.normal, float); flat = (n @ (p.places[0][2, :3])) > .965
             if flat.any(): n[flat] = unit(n[flat] + p.places[0][:3, :3].T @ V(way[0] * tilt, way[1] * tilt, 0)); sh.normal = n
+def coursed(base=rgb(198, 158, 102), long=2.7, rows=(1.5, 2.7), seed=3):
+    """Rough stone in courses: rows of unlike height, stones of unlike length, golden, brown and a few grey, with worn corners and dark joints."""
+    top = np.cumsum(rows[0] + (rows[1] - rows[0]) * dice(np.arange(48.)[:, None], seed)) - 30
+    def paint(c):
+        rough = lambda n, k: cloud(c.P, n, seed + k, 2) - .5; v, u = c.s + .9 * rough(.45, 11), c.t + 1.1 * rough(.5, 12); row = np.clip(np.searchsorted(top, v), 1, 47); lo, hi = top[row - 1], top[row]; n = u / long + 7.3 * dice(row[:, None] * 1., seed + 1); q = np.floor(n); edge = lambda q: q + .62 * (dice(np.c_[row * 1., q], seed + 2) - .5)
+        q = np.where(n < edge(q), q - 1, np.where(n > edge(q + 1), q + 1, q)); a, e = edge(q) * long, edge(q + 1) * long; n = n * long; half = (dice(np.c_[row * 1., q], seed + 3) < .2) & (hi - lo > 2.1); mid = lo + (hi - lo) * (.4 + .2 * dice(np.c_[row * 1., q], seed + 4)); upper = half & (v > mid); lo, hi = np.where(upper, mid, lo), np.where(half & ~upper, mid, hi)      # here two thin stones lie one on the other
+        p = np.c_[np.abs(n - (a + e) / 2) - (e - a) / 2, np.abs(v - (lo + hi) / 2) - (hi - lo) / 2] + .5; d = .5 - np.linalg.norm(np.maximum(p, 0), axis=1) - np.minimum(p.max(1), 0); tone = dice(np.c_[row * 1., q, upper * 1.], seed + 5); kind = tone * 9.7 % 1
+        c.lay(c.all, mix(base * .66, base * 1.3, tone), .92); c.col = mix(c.col, rgb(160, 150, 128), .65 * (kind > .82)); c.col = mix(c.col, rgb(104, 74, 48), .6 * (kind < .2)); c.col = c.col * (1 + .16 * np.clip((v - (lo + hi) / 2) / (hi - lo) * 2, -1, 1) + .8 * rough(.9, 1) + .5 * rough(2.4, 2))[:, None] * (1 - .56 * step(.24, .06, d + .5 * rough(1.3, 5)))[:, None]; blotch(c, 1.06, .84, seed=seed)
+    return paint
+def chipped(c, low=None, much=1., seed=7):
+    """Old concrete: black pits all over, no two alike, chips with a light lower edge, and, `low` given, a ragged dark edge above the foot that ends there."""
+    wild = 1.7 * (cloud(c.P, 1.5, seed, 2) - .5); crowd = .7 + .75 * step(.38, .62, cloud(c.P, .09, seed + 3, 2)); below = V(0, 0, .22)
+    for cell, share, size, dark, edge in ((1.15, .34, (.13, .25), .6, .1), (1.9, .5, (.11, .22), .78, .2), (3.6, .6, (.09, .2), .74, .24), (8., .6, (.12, .24), .24, .12)): d, e = (specks(c.P + o, cell, share, seed + int(cell * 3), size) / crowd + wild for o in (0, below)); c.col = c.col * (1 - much * dark * step(1.05, .7, d) + much * edge * step(1.15, .8, e) * step(.8, 1.1, d))[:, None]
+    if low is not None: k = step(1., .2, (c.z - low) / (1.2 + 5 * np.clip(cloud(c.P * V(1, 1, .2), .32, seed + 5, 3) - .3, 0, 1))); c.lay(.5 * much * k, rgb(120, 98, 70)); c.lay(.55 * much * step(.9, .3, (c.z - low) / (.5 + 1.6 * np.clip(cloud(c.P, .7, seed + 6, 2) - .35, 0, 1))), rgb(84, 68, 52))
+def shuttered(c, u, v, wide, high, lit=True, shine=V(1., .95, .1)):
+    """Dark slats behind dark bars, grey with dust and rusty below; by night the light behind them is seen and the bars stay dark."""
+    bar = np.minimum(np.abs(u - wide / 2), np.abs(v - high / 2)); k = step(.34, .2, bar); slat = ridges(v, .95); c.lay(c.all, mix(rgb(40, 38, 40), rgb(104, 104, 104), .75 * slat ** 2 * (.5 + .8 * cloud(c.P, .8, 4, 2)))); c.lay(.5 * step(.5, .7, cloud(c.P, .6, 8, 2)) * step(high * .8, 0, v), rgb(112, 62, 46)); c.lay(k, rgb(58, 42, 37)); c.lies -= 1
+    if lit: c.glow = c.glow + shine * (1 - .72 * k)[:, None]
 def lines(c, x, y, colour=rgb(150, 92, 72), wide=.55, k=.7):
     d = np.minimum(np.minimum(c.x - x[0], x[1] - c.x), np.minimum(c.y - y[0], y[1] - c.y)); c.lay(k * band(-wide / 2, wide / 2, d, .12) * (.55 + .45 * step(.35, .55, cloud(c.P, .3, 9, 2))), colour)
 
@@ -120,6 +142,12 @@ def moulding(b, o, v, section, paint=None, sides=None, torn=(), **k):
 def hips(b, o, r=.5, paint=None, corners=None, tip=.8, n=5, **k):
     """A beam along each ridge between two sides. tip: how much its end turns up."""
     v = np.r_[-.02, np.linspace(.25, 1, n - 1)]; [b.tube(o.at(i, 0, v, .18 + tip * np.r_[1, .2, np.zeros(n - 2)]), np.r_[r * .75, np.full(n - 1, r)], paint if paint is not None else RIDGE, 6, **{'fine': .6, **k}) for i in (range(o.n) if corners is None else corners)]
+def fields(b, o, falls, paint, edge, trim, lean=np.eye(4)):
+    """The roof `o` over a round house after the walls below it gave way: each side hangs by itself from its upper edge. falls: {side: (degrees that its eaves have sunk, degrees turned in its own plane, how far it has slid outwards)}; a side that is not named has fallen off. lean: how all of it has moved."""
+    for i, (sink, turn, slide) in falls.items():
+        j = (i + 1) % o.n; top = V(*(o.B[i] + o.B[j]) / 2, o.z1); x, y = V(*o.d[i], 0), V(*o.out[i], 0); F = np.eye(4); F[:3, :3] = np.stack([x, y, V(0, 0, 1)], 1); F[:3, 3] = top; M = F @ put((0, slide, -.14 * slide), turned(('x', -sink), ('z', turn))) @ np.linalg.inv(F); b.on('body', lean=lean @ M)
+        covering(b, o, paint, sides=[i], rows=3); moulding(b, o, 0, edge, trim, sides=[i]); v = np.linspace(-.01, 1, 4); [b.tube(o.at(i, s, v, .12), .36, trim, 4, fine=.6) for s in (.015, .985)]
+    b.on('body')
 def struck(o, holes):
     """holes: (x, y, radius)."""
     s, v = np.meshgrid(np.linspace(0, 1, 30), np.linspace(-.05, 1, 9)); return [i for i in range(o.n) if any(np.linalg.norm(o.at(i, s, v)[..., :2] - (x, y), axis=-1).min() < r * 1.15 for x, y, r in holes)]
@@ -183,9 +211,19 @@ def railing_round(b, plan, z, bays, sign=0., signs=(), gone={}, thick=.34, **k):
 
 # ---------------------------------------------------------------- the fence
 def palisade(b, path, z=(1.2, 12.6), gap=9., bites=(), seed=5):
-    """Weathered boards side by side along a path (x, y). bites: (x, y, radius, height), as of walls."""
+    """Weathered boards side by side along a path (x, y). bites: (x, y, radius, height): there each board has broken off at a height of its own, some are gone, and the farther from the middle the more of them stand."""
     def planks_(c): n = np.floor(c.t / 1.3); k = men.noise(np.c_[n, n * 0, n * 0] * 1., 1.3, seed); c.lay(c.all, mix(rgb(250, 220, 156), rgb(150, 118, 78), step(.15, .9, k)) * 1.3, .9); joints(c, (1.3, c.t, 0), dark=.45, wide=.18); blotch(c, 1.1, .8, .12, seed); c.lay(.3 * step(5, 1, c.z), rgb(92, 82, 62))
-    p = np.array(path, float); b.walls(path, z, .6, closed=False, bites=bites, paint=planks_, seed=seed, fine=.75)
-    for a, e in zip(p, p[1:]):
+    p = np.array(path, float); near = lambda q: max((1 - np.linalg.norm(q - w[:2]) / w[2] for w in bites), default=-1.); low = lambda q: min((w[3] for w in bites if np.linalg.norm(q - w[:2]) < w[2]), default=z[1])
+    if not bites: b.walls(path, z, .6, closed=False, paint=planks_, seed=seed, fine=.75)
+    for s_, (a, e) in enumerate(zip(p, p[1:])):
+        if bites:
+            long = math.dist(a, e); d = unit(e - a); m = max(1, round(long / 1.3)); wide = long / m; g = np.random.default_rng(seed + s_); M = np.eye(4); M[:3, :3] = np.stack([V(*d, 0), V(0, 0, 1), np.cross(V(*d, 0), V(0, 0, 1))], 1); M[:3, 3] = (*a, 0); runs_, now = [], None
+            for i in range(m):
+                k = near(a + d * (i + .5) * wide); gone = k > 0 and g.uniform() < .12 + .5 * k; top = z[1] if k <= 0 else low(a + d * (i + .5) * wide) + (z[1] - low(a + d * (i + .5) * wide)) * np.clip(g.uniform(-.1, 1.1) * (1.25 - k), 0, .96)
+                if gone: now = None; continue
+                if now is None: now = []; runs_.append(now)
+                if k <= 0 and len(now) > 1 and now[-1][1] == now[-2][1] == z[1]: now[-1] = ((i + 1) * wide, z[1])
+                else: now += [(i * wide + .06 * (k > 0), top + (k > 0) * g.uniform(-.7, .7)), ((i + 1) * wide - .06 * (k > 0), top + (k > 0) * g.uniform(-.7, .7))]
+            for r in runs_: o = np.array([(r[0][0], z[0]), (r[-1][0], z[0]), *r[::-1]]); b.add([panel(M, o), panel(M @ put((0, 0, -.5)), o, back=True)], planks_, fine=.75); b.add([rim(M, o, .5)], WOOD * .8, fine=.5)
         n = max(1, round(math.dist(a, e) / gap)); d = unit(e - a); m = V(-d[1], d[0]) * .9; free = lambda q: all(np.linalg.norm(q - w[:2]) > w[2] * .9 for w in bites); at = [a + (e - a) * t for t in np.linspace(0, 1, n + 1)]; b.rods([((*(q + m), z[0] - 1), (*(q + m), z[1] + .5)) for q in at if free(q)], .5, WOOD * .62, 4)
         sticks(b, [((*(q + m * 1.3), h), (*(w + m * 1.3), h)) for q, w in zip(at, at[1:]) if free(q) and free(w) and free((q + w) / 2) for h in (z[0] + 2.4, z[1] - 2)], .3, WOOD * .75)

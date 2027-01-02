@@ -1,4 +1,4 @@
-# The building site of China's airfield, in files of their own: `site`, a fence of bamboo and what lies ready behind it (the game's _a4), which comes up out of the ground; `scaffold` (_a6), six blocks of bamboo poles round the hall, over the runways and round the small hangar, with the bare plates below them; `crane` (_a5, _ab). make.py airfield_china_site OUT.glb --state site
+# The building site of China's airfield, in files of their own: `site`, a fence of bamboo and what lies ready behind it (the game's _a4), which comes up out of the ground; `scaffold` (_a6), six blocks of bamboo poles round the hall, over the runways and round the small hangar, and below them the plates with their marks: by runways and star one knows what is being built; `crane` (_a5, _ab). make.py airfield_china_site OUT.glb --state site
 # Scaffold and crane are those of the war factory (warfactory_china_site.py) with other blocks and at another place; how the parts get to where the game's lie before they move stands there. The same part begins at another depth by day and by night: so `_night`, and `crane_stands` for the one model in which the crane is up from the beginning.
 from buildings.airfield_china import *
 from buildings import china_site, warfactory_china_site as factory
@@ -32,15 +32,18 @@ def site(b):
 
 ALONG = (-72.3, 33.7)
 BLOCKS = {'BOX713': ((57.5, 86), ALONG, (-.3, 17.2)), 'BOX712': ((8.8, 56.9), ALONG, (-.3, 17.2)), 'BOX711': ((-31.1, 8.2), ALONG, (-.3, 32.3)), 'BOX03': ((26.8, 57), (38.5, 67.8), (0, 44.2)), 'BOX04': ((-32.5, 9.1), (34.4, 78.3), (-.1, 32.2)), 'BOX05': ((-85.8, -31.8), ALONG, (0, 48.2))}
-# The bare plates below the scaffold, a little lower than those of the airfield that comes up through them: part by day, part by night, field along X and Y, height
-PLATES = (('GROUND SLAB', 'GROUND SLAB', area_(-82.2, 21.2, -69.6, 28.9), PLATE - .1), ('OBJECT02', 'OBJECT01', area_(-40.5, 82.4, LANES[1] - HALF + .1, LANES[1] + HALF - .1), RUNWAY - .1), ('OBJECT03', 'OBJECT02', area_(-40.5, 82.4, LANES[0] - HALF + .1, LANES[0] + HALF - .1), RUNWAY - .1), ('OBJECT56', 'OBJECT03', area_(-34.5, 6.5, 28.9, 76.5), FLOOR - .04))
-# How far elsewhere each lies before it rises, by day and by night
-SUNK = {False: {'BOX713': (-119.2, 0, -34.2), 'BOX712': (-91.2, 0, -34.2), 'BOX711': (-40.9, 0, -34.3), 'BOX03': (-89, -38.1, -53.3), 'BOX04': (-41, -45.3, -31.4), 'BOX05': (.1, 0, -31), **{q[0]: (.1, 0, -30.9) for q in PLATES}},
-        True: {'BOX713': (-119.2, 0, -45.8), 'BOX712': (-91.2, 0, -46), 'BOX711': (-40.7, 0, -46.5), 'BOX03': (-81.1, -34.7, -62.4), 'BOX04': (-38.1, -45.3, -32.7), 'BOX05': (.1, 0, -25.3), **{q[1]: (.1, 0, -25.3) for q in PLATES}}}
 def bare(c):
     """Concrete that has just been poured: joints, damp patches, nothing painted on it yet"""
     heavy(CEMENT * .94, (11.57, 11.2), None, 6)(c); blotch(c, 1.06, .84, .06, 7, .9); c.lies -= .8
-def plates(b, night): [(b.on(q[night]), b.stack(q[2], [(-.6, 0), (q[3], 0)], bare, w=.1, fine=.3)) for q in PLATES]
+# The plates below the scaffold, a little lower than those of the airfield that comes up through them: part by day, part by night, field along X and Y, height, paint
+PLATES = (('GROUND SLAB', 'GROUND SLAB', area_(-82.2, -40.5, -69.6, 28.9), PLATE - .1, bare), ('GROUND SLAB', 'GROUND SLAB', area_(-40.5, 21.2, -69.6, -31.7), PLATE - .1, apron), ('GROUND SLAB', 'GROUND SLAB', area_(-40.5, 21.2, -8.2, 28.9), PLATE - .1, apron), ('GROUND SLAB', 'GROUND SLAB', area_(-40.5, 21.2, -31.7, -8.2), PLATE - .1, middle), ('OBJECT02', 'OBJECT01', area_(-40.5, 82.4, LANES[1] - HALF + .1, LANES[1] + HALF - .1), RUNWAY - .1, apron), ('OBJECT03', 'OBJECT02', area_(-40.5, 82.4, LANES[0] - HALF + .1, LANES[0] + HALF - .1), RUNWAY - .1, apron), ('OBJECT56', 'OBJECT03', area_(-34.5, 6.5, 28.9, 76.5), FLOOR - .04, smallground))
+# How far elsewhere each lies before it rises, by day and by night
+SUNK = {False: {'BOX713': (-119.2, 0, -34.2), 'BOX712': (-91.2, 0, -34.2), 'BOX711': (-40.9, 0, -34.3), 'BOX03': (-89, -38.1, -53.3), 'BOX04': (-41, -45.3, -31.4), 'BOX05': (.1, 0, -31), **{q[0]: (.1, 0, -30.9) for q in PLATES}},
+        True: {'BOX713': (-119.2, 0, -45.8), 'BOX712': (-91.2, 0, -46), 'BOX711': (-40.7, 0, -46.5), 'BOX03': (-81.1, -34.7, -62.4), 'BOX04': (-38.1, -45.3, -32.7), 'BOX05': (.1, 0, -25.3), **{q[1]: (.1, 0, -25.3) for q in PLATES}}}
+def plates(b, night):
+    for *parts, plan, high, paint in PLATES:
+        b.on(parts[night]); b.floor(plan, high, paint, fine=.3 if paint is bare else .6 if paint is smallground else 1.)
+        for p, q in zip(plan, plan[1:] + plan[:1]): out = unit(V(q[1] - p[1], p[0] - q[0], 0)); line = np.array([(*p, high), (*q, high)]); b.add([grid(np.stack([line, line - (0, 0, high + .6)]), np.broadcast_to(out, (2, 2, 3)))], bare, fine=.3)          # each side by itself: in one strip they are longer than the picture
 
 def moonlit(b):
     """By night the poles shine pale, as the original's do: by them one sees from afar that an airfield is being built there"""
@@ -53,9 +56,9 @@ DOWN = {'BOX14': ((47.4, 9.3, 30.1), (75.7, 42.8, -132.2), ('y', 1.9)), 'BOX66':
         'BOX65': ((46.9, 9.8, 60), (79.1, 46.7, -107.3), ('x', -110.2), ('y', 39.3), ('z', -54.2)), 'BOX64': ((*MAST, 57.4), (*MAST, -153.7), ('x', -90), ('y', 41.1), ('z', -41.1)), 'BOX03': ((*MAST, -.4), (*MAST, -104.5)), 'BOX07': ((77.1, 44.4, 10), (77.1, 44.4, -30.7)), 'CYLINDER01': ((77.2, 44.6, 4), (77.2, 44.6, -20.8))}
 
 def make(state='site'):
-    kind, _, when = state.partition('_'); STATE[0] = 'whole'; b = Building(heavy(), state, hidden=(SNOW if not when else []) if kind == 'scaffold' else ['OBJECT08'] if kind == 'site' else [], pages=2 if kind == 'site' else 1); b.hurt = False; b.look |= dict(bright={'site': 1., 'scaffold': .92, 'crane': 1.1}[kind], side=.92, deep=.36 if kind != 'scaffold' else .6)
+    kind, _, when = state.partition('_'); STATE[0] = 'whole'; b = Building(heavy(), state, hidden=(SNOW if not when else []) if kind == 'scaffold' else ['OBJECT08'] if kind == 'site' else [], pages=2 if kind == 'site' else 1); b.hurt = False; b.quality = (82, 74) if kind != 'scaffold' else (78, 70); b.look |= dict(bright={'site': 1., 'scaffold': .92, 'crane': 1.1}[kind], side=.92, deep=.36 if kind != 'scaffold' else .6)
     if kind == 'site': site(b); b.low = {p.part: put((0, 0, -20.95)) for p in b.pieces}
-    elif kind == 'scaffold': factory.BLOCKS, factory.foundation = BLOCKS, lambda b: None; factory.scaffold(b); moonlit(b); plates(b, when == 'night'); b.on('body'); b.casts(area_(-1, 1, -1, 1), (-30, -29)); b.low = {k: put(w) for k, w in SUNK[when == 'night'].items()}          # its poles throw no shadow, as the game's do not: it would lie as a net over the ground
+    elif kind == 'scaffold': factory.BLOCKS, factory.foundation = BLOCKS, lambda b: None; factory.scaffold(b); moonlit(b); plates(b, when == 'night'); laid(b, parts=[q[when == 'night'] for q in PLATES]); b.on('body'); b.casts(area_(-1, 1, -1, 1), (-30, -29)); b.low = {k: put(w) for k, w in SUNK[when == 'night'].items()}          # its poles throw no shadow, as the game's do not: it would lie as a net over the ground
     else:
         factory.crane(b); b.low = {} if when == 'stands' else {k: way(a, V(*e) + (0, 0, 0 if when else 20.9), *turns) for k, (a, e, *turns) in DOWN.items()}
         for p in b.pieces: p.places = [CRANE @ M for M in p.places]

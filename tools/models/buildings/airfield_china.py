@@ -18,13 +18,13 @@ WOUNDS = {
                  lean=lambda x, y: dent(x, y, -3, 52, 12, 13, 6) + dent(x, y, -26, 66, 9, 9, 3.4), small=[(-2, 53, 9), (-24.5, 65, 7), (-24, 41, 4)], side=[(2.6, 51, 7.5, 2.6), (-29.6, 66, 6, 4)])}
 # Where it has burnt: (x, y, z, radius)
 BURNT = {'whole': [],
-         'damaged': [(-61, 23, 21, 19), (-41, -62, 19, 19), (-77, -26, 20, 17), (-58.8, -20, 27, 13), (-50, -66, 7, 13), (-7, 51, 15, 16), (-25, 66, 15, 12), (4, 53, 4, 10), (-54, 58, 40, 13), (-62, 52, 20, 10), (-41, -20, 26, 10), (-46, 8, 24, 10), (-57, 30, 3, 13), (-36, 20, 20, 9)],
-         'ruin': [(-61, 23, 17, 28), (-43, -62, 16, 28), (-77, -36, 17, 23), (-79, -10, 19, 17), (-56, -23, 20, 22), (-38, 6, 20, 14), (-38, -32, 20, 13), (-50, -66, 5, 19), (-5, 52, 11, 23), (-24, 64, 14, 19), (-20, 40, 15, 12), (4, 52, 3, 14), (-57, 60, 24, 17), (-40, 62, 10, 19), (-57, 50, 3, 17), (-60, 30, 4, 17), (7, 66, 3, 12)]}
+         'damaged': [(-61, 23, 21, 19), (-41, -62, 19, 16), (-77, -26, 20, 15), (-58.8, -20, 27, 13), (-50, -66, 7, 13), (-7, 51, 15, 16), (-25, 66, 15, 12), (4, 53, 4, 10), (-54, 58, 40, 13), (-62, 52, 20, 10), (-41, -20, 26, 10), (-46, 8, 24, 10), (-57, 30, 3, 13), (-36, 20, 20, 9)],
+         'ruin': [(-61, 23, 17, 28), (-43, -62, 16, 22), (-77, -36, 17, 19), (-79, -10, 19, 17), (-56, -23, 20, 22), (-38, 6, 20, 14), (-38, -32, 20, 13), (-50, -66, 5, 19), (-5, 52, 11, 23), (-24, 64, 14, 19), (-20, 40, 15, 12), (4, 52, 3, 14), (-57, 60, 24, 17), (-40, 62, 10, 19), (-57, 50, 3, 17), (-60, 30, 4, 17), (7, 66, 3, 12)]}
 
 # ---------------------------------------------------------------- the ground
 def ground(b):
-    [b.slab(q, PLATE, 3, apron, fine=.75) for q in (area_(-40.5, 21.4, -69.8, -66.1), area_(-40.5, 21.4, 26.2, 29), [(-82.3, -69.8), (-40.5, -69.8), (-40.5, -62.5), (-66, -62.5), (-78, -47), (-82.3, -47)], area_(-82.3, -77.5, -47, 8.5), [(-82.3, 8.5), (-78, 8.5), (-66, 23.5), (-40.5, 23.5), (-40.5, 29), (-82.3, 29)])]; b.slab(area_(-40.4, 21.4, -31.7, -8.2), PLATE, 3, middle)
-    for y in LANES: b.slab(area_(-40.6, 82.5, y - HALF, y + HALF), RUNWAY, 3, apron)
+    [b.slab(q, PLATE, 3, apron, fine=.75) for q in (area_(-40.5, 21.4, -69.8, -66.1), area_(-40.5, 21.4, 26.2, 29), [(-82.3, -69.8), (-40.5, -69.8), (-40.5, -62.5), (-66, -62.5), (-78, -47), (-82.3, -47)], area_(-82.3, -77.5, -47, 8.5), [(-82.3, 8.5), (-78, 8.5), (-66, 23.5), (-40.5, 23.5), (-40.5, 29), (-82.3, 29)])]; b.slab(area_(-40.4, 21.4, -31.7, -8.2), PLATE, 3, middle, fine=1.3)
+    for y in LANES: b.slab(area_(-40.6, 82.5, y - HALF, y + HALF), RUNWAY, 3, apron, fine=1.3)
     b.floor([(-40.6, -62.5), (-40.6, 23.5), (-66, 23.5), (-78, 8), (-78, -46), (-66, -62.5)], PLATE + .05, hangarfloor, fine=.5)
     b.slab(area_(-34.6, 6.6, 28.7, 76.6), FLOOR, 3, smallground, fine=.8); b.floor(area_(-26, -1, 38, 70), FLOOR + .06, hangarfloor, fine=.5)
     b.slab(area_(PAD[0] - 31.4, PAD[0] + 31.4, PAD[1] - 25.3, PAD[1] + 25.3), HELI, 3, helipad); b.round([(HELI - .2, 13.6), (DISC - .1, 13.6), (DISC, 13.3), (DISC, 0)], put((*PAD, 0), UP), disc, 24, w=0)
@@ -42,7 +42,14 @@ def plastered(c): heavy(WALL_ * .8, (9, 6), 38, 5, .5)(c)
 def brick(c): bricks(rgb(196, 166, 126), (2.6, 1.3))(c); blotch(c, 1.1, .82, .14, 6); streaks(c, 28 if c.z.max() > 22 else 17, .35, long=8)
 def inside_(c): heavy(WALL_ * .36, (11, 7.6), None, 5)(c); c.lay((c.z < 7) * .7, rgb(84, 92, 66)); c.glow = c.glow + LAMP * (.3 * step(1, 14, c.z) * (STATE[0] == 'whole'))[:, None]; c.col = c.col * (1 if STATE[0] == 'whole' else .45)
 def strip(c): army(c); c.col = c.col * 1.12
-def deck(c): heavy(rgb(60, 58, 55), (6.6, 6.6), None, 5)(c); blotch(c, 1.1, .8, .12, 8, .8); strewn(c, .3 + .7 * step(.36, .56, cloud(c.P, .12, 5, 3))); c.bare = np.maximum(c.bare, .25)
+def away(c, *lines):
+    """How far each point is from the nearest of these lines, from above"""
+    q = c.P[:, :2]; out = np.full(len(q), 99.)
+    for a, e in lines: a, e = V(*a), V(*e); t = np.clip((q - a) @ (e - a) / ((e - a) @ (e - a)), 0, 1); out = np.minimum(out, np.linalg.norm(q - a - t[:, None] * (e - a), axis=1))
+    return out
+def deck(c):
+    """The flat top: dark, with drifts along its rim, the house of the fans and the sign, and a thin veil between them"""
+    heavy(rgb(53, 52, 50), (6.6, 6.6), None, 5)(c); blotch(c, 1.1, .8, .12, 8, .8); box_ = area_(-65.6, -54, -38.3, -11); walls_ = [*zip(HIGH, HIGH[1:] + HIGH[:1]), *zip(box_, box_[1:] + box_[:1]), ((-41.4, -45.9), (-41.4, 7.8))]; strewn(c, np.maximum(.16 + .28 * step(.44, .68, cloud(c.P, .1, 5, 2)), .92 * heaped(c, away(c, *walls_) - .4, 5.5, 37))); c.bare = np.maximum(c.bare, .25)
 def sheet_(base=rgb(164, 164, 158), rust=.2): return steel(base, rust)
 def board(c):
     """The sign on the roof: a black board with six golden signs in one beat, each by itself. No writing: a star in a ring, three chevrons, a rhomb, and the same the other way round."""
@@ -71,12 +78,16 @@ def ontop(b):
     """What stands on the flat top: the house of the fans, a tank in a frame, pipes, the sign with the wings"""
     w, k = WOUNDS[b.state], b.state; sag = w.get('sag', lambda x, y: 0 * x); low = lambda x, y: float(sag(np.array([x]), np.array([y]))[0]); x, y = (-65.6, -54), (-38.3, -11); grey = sheet_(rgb(118, 118, 112)); mid = (-59.8, -24.6, 23.4)
     b.on('body', lean={'whole': np.eye(4), 'damaged': moved(mid, (-59.6, -24.6, 22.6), ('x', -5), ('y', 6)), 'ruin': moved(mid, (-57.6, -25.5, 20.6), ('x', -9), ('y', 13), ('z', 7))}[k]); first = len(b.pieces); b.box((x[0] - .5, x[1] + .5), (y[0] - .5, y[1] + .5), (22.8, 24), heavy(rgb(150, 142, 122), None))
-    def house(c): grey(c); front = step(.5, .8, c.LN[:, 0]); c.col = mix(c.col, rgb(196, 190, 174), .85 * front * b.hurt); c.bare = np.maximum(c.bare, .95 * front * b.hurt); v = c.b + mid[1] - .05; on = (np.abs(c.LN[:, 2]) < .5) * band(-.4, 1.5, c.c, .08) * step(.5, .3, np.abs((v - y[0]) % 6.8 - 3.4) - 2.3); c.lay(on * (.5 + .4 * ridges(c.c, .8)), DARK); joints(c, (6.8, v, y[0]), dark=.25, wide=.16)
-    b.box(x, y, (23.4, 27.2), house); arc = [(x[0] - .5 + (x[1] - x[0] + 1) * t, 27.1 + 1.15 * math.sin(math.pi * (.12 + .76 * t))) for t in np.linspace(0, 1, 7)]
-    def lid(c): sheet_(rgb(160, 160, 155), .25)(c); joints(c, (6.8, c.t, y[0]), dark=.28, wide=.2); blotch(c, 1.05, .9, .15, 6); strewn(c, .2 + .7 * step(.42, .6, cloud(c.P, .16, 5, 3))); near = b.hurt * step(-53, -46, c.a + 7 * (cloud(c.P, .25, 8, 3) - .5)); c.lay(.7 * near, rgb(200, 196, 184)); c.bare = np.maximum(c.bare, .9 * near)
-    arched(b, (y[0] - .4, y[1] + .4), arc, lid, edge=steel(rgb(112, 112, 108))); steel_ = steel(rgb(104, 106, 102)); torn_ = {'whole': (), 'damaged': [(*to_(b.lean, (-58.8, -18.5, 28.2)), 3.6)], 'ruin': [(*to_(b.lean, (-57, -17, 28)), 5), (*to_(b.lean, (-64, -35, 27.5)), 3.4)]}[k]; torn_ and broken(b, first, None, torn_, rough=2.4)
-    [b.fan((-59.8, v, 28), 2.3, None, steel_, 5, .55) for v in ((-32, -24.7) if k != 'ruin' else (-26.5,))]
-    if not b.hurt: b.box((-62.6, -57), (-18.6, -13.4), (28, 28.3), lambda c: (steel_(c), c.lay((c.N[:, 2] > .8) * (.3 + .5 * ridges(c.y, 1.3)) * (np.abs(c.x + 59.8) < 2.4), DARK)), w=.1)
+    def house(c):
+        """A block of steel: cool and dark, its top darkest, all light on its front"""
+        front, top = step(.5, .8, c.LN[:, 0]), step(.5, .8, c.LN[:, 2]); v = c.b + mid[1] - .05; sheet_(rgb(98, 102, 104), .25)(c); c.col = mix(c.col, c.col * .62, top); c.lay(.9 * front, rgb(196, 198, 192)); joints(c, (5.45, v, y[0]), dark=.34, wide=.16); c.lay(front * band(-1.2, .9, c.c, .08) * step(.5, .3, np.abs((v - y[0]) % 5.45 - 2.72) - 1.9) * (.5 + .45 * ridges(c.c, .56)), DARK)
+        streaks(c, 28, .3, rgb(96, 74, 56), 3); strewn(c, .26 + .6 * top * step(3.2, .4, c.a + 5.8 + 2.4 * (cloud(c.P, .3, 5, 2) - .5))); near = b.hurt * step(-34, -24, c.y + 7 * (cloud(c.P, .25, 8, 3) - .5)) if k != 'ruin' else step(-42, -30, c.y + 9 * (cloud(c.P, .25, 8, 3) - .5)); c.lay(.86 * near * (.5 + .5 * step(.3, .6, cloud(c.P * V(1, 1, .4), .5, 9, 3))), SOOT); c.bare = np.maximum(c.bare, .9 * front * b.hurt * (1 - near)); c.lies -= near
+    def grille(c): c.lay(c.all, rgb(44, 47, 49), .8); c.col = c.col * (.8 + .5 * (c.LN[:, 0] > .3))[:, None]; c.lies -= .9
+    b.box(x, y, (23.4, 28.1), house, w=.12); steel_ = steel(rgb(104, 106, 102)); torn_ = {'whole': (), 'damaged': [(*to_(b.lean, (-58.8, -18.5, 28.2)), 3.6)], 'ruin': [(*to_(b.lean, (-57, -17, 28)), 5), (*to_(b.lean, (-64, -35, 27.5)), 3.4)]}[k]
+    u0, u1, v0, v1 = -64.5, -55.1, -37.2, -20.4; b.floor(area_(u0, u1, v0, v1), 28.14, grille, fine=.4); [b.box(*q, (28, 28.75), sheet_(rgb(84, 88, 90), .2), w=.1) for q in (((u0 - .1, u0 + .5), (v0, v1)), ((u1 - .5, u1 + .1), (v0, v1)), ((u0, u1), (v0 - .1, v0 + .5)), ((u0, u1), (v1 - .5, v1 + .1)), ((u0, u1), ((v0 + v1) / 2 - .25, (v0 + v1) / 2 + .25)))]
+    slat = solid([[(q, v, z) for v, z in ((-.42, 0), (.3, .5), (.3, .62), (-.42, .12))] for q in (u0 + .4, u1 - .4)], 0); b.share(slat, grille, [put((0, v, 28.1)) for v in np.linspace(v0 + 1.1, v1 - .9, 15)], fine=.5)                # slats that lean: a dark grille with a fine beat from above
+    torn_ and broken(b, first, None, torn_, rough=2.4)
+    if not b.hurt: b.box((-62.6, -57), (-18, -13.2), (28, 28.9), lambda c: (sheet_(rgb(84, 88, 90), .25)(c), c.lay((c.N[:, 2] > .8) * band(.5, 4.3, c.y + 18, .1) * (.35 + .5 * ridges(c.y, .96)) * (np.abs(c.x + 59.8) < 2.2), DARK), np.subtract(c.lies, .5, out=c.lies)), w=.1)
     b.on('body', lean={'whole': np.eye(4), 'damaged': moved((-54.7, 3.8, 23), (-54.7, 3.8, 23 - low(-54.7, 3.8)), ('x', 8)), 'ruin': moved((-54.7, 3.8, 23), (-49.5, 2, 22.4 - low(-49.5, 2)), ('y', 74), ('z', 20))}[k]); green = steel(rgb(112, 124, 84), .3)
     b.round([(0, 0), (0, 2), (.3, 2.15), (2.9, 2.15), (3.3, 1.2), (3.3, 0)], put((-54.7, 3.8, 23.6), UP), green, 14, w=0); q = area_(-57.3, -52.1, 1.2, 6.4); bars(b, [((*p, 23), (*p, 27)) for p in q] + [((*p, 26.9), (*e, 26.9)) for p, e in zip(q, q[1:] + q[:1])] + [((*p, 23.4), (*e, 26.8)) for p, e in zip(q, q[1:] + q[:1])], .22, steel_, 4); b.on('body')
     path = [(-54, -14.2, 24.9), (-46.8, -14.2, 24.9), (-46.8, 3.8, 24.9), (-52.5, 3.8, 24.9)]; pipe_ = steel(rgb(140, 138, 130)); b.pipe(path, .6, pipe_) if not b.hurt else [snapped(b, [(u, v, h - low(u, v)) for u, v, h in q_], .6, pipe_) for q_ in ([(-52, -13, 25), (-46.8, -11, 24.6), (-46.8, -4, 24.6)], [(-46.5, -1, 24.2), (-44, 5, 24.1)])]
@@ -143,8 +154,8 @@ def litter(b):
     g = np.random.default_rng(6); spots = [(-46, -67.5), (-56, -68), (-75, 22), (7.5, 50), (8, 55)] + [(-38, -68.3), (-82, -28), (-82, -40), (8, 45), (-45, 50), (-41, 48), (-37, 45), (-62, 29), (-54, 67.5)] * ruin; bars(b, [((u, v, .9), (u + g.uniform(-3, 3), v + g.uniform(-1.4, 1.4), g.uniform(1, 2.4))) for u, v in spots], .34, wood, 4)
 
 def make(state='whole'):
-    STATE[0] = state; b = Building(plastered, state, [], pages=2); b.soot = BURNT[state]; ruin = state == 'ruin'; b.look |= {'whole': dict(bright=.95), 'damaged': dict(bright=.92, dusty=.45), 'ruin': dict(bright=.88, dusty=.5)}[state]
-    ground(b); hall(b); ontop(b); small(b); fuel(b); tower(b); cloths(b); b.hurt and (litter(b), melted(b)); less = {'whole': 0, 'damaged': 2, 'ruin': 5}[state]
+    STATE[0] = state; b = Building(plastered, state, [], pages=2); b.quality = (82, 74) if state == 'whole' else (78, 70); b.soot = BURNT[state]; ruin = state == 'ruin'; b.look |= {'whole': dict(bright=.95), 'damaged': dict(bright=.92, dusty=.45), 'ruin': dict(bright=.88, dusty=.5)}[state]
+    ground(b); b.hurt and shattered(b, lambda x, y: RUNWAY); hall(b); ontop(b); small(b); fuel(b); tower(b); cloths(b); b.hurt and (litter(b), melted(b, .9, {'damaged': .62, 'ruin': .6}[state])); laid(b); less = {'whole': 0, 'damaged': 2, 'ruin': 5}[state]
     b.casts([(-65, -62), (-39.5, -62), (-39.5, 23.5), (-65, 23.5), (-77, 8), (-77, -46)], (-1, 19 - less)); b.casts([(-68, -69), (-36, -69), (-36, 31), (-68, 31), (-83.5, 11), (-83.5, -48.5)], (19.3 - less, 20 - less)); b.casts(area_(-65, -54.6, -37.6, -11.6), (12, 27 - less)); ruin or b.casts(area_(-40.8, -40.4, -45.5, 7.4), (21, 29 - .6 * less))
     b.casts(area_(X - 15, X + 15, 38.5, 71.5), (-1, 7 - .4 * less)); b.casts([(X - 16.4, 36.4), (X + 16.4, 36.4), (X + 16.4, 73.4), (X - 16.4, 73.4)], (12 - .8 * less, 13.2 - .8 * less)); b.casts(area_(X - 5, X + 5, 36.4, 73.4), (12 - .8 * less, 17.4 - .8 * less)); b.casts(five(*TOWER, 7.8), (-1, 28 - 2 * less))
     if ruin: b.casts(area_(-45, -34, 52, 70), (-1, 10))
