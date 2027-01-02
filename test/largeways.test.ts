@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AICommandType, AIPathfind, AIUpdateInterface, type Bridge, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, ICoord2D, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type ObjectID, type LocomotorSet, PathfindCellInfo, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, Pro, Relationship, SpecialAbilityUpdate, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
-import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
+import { Flow, findTrace, goneAfter, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
 const GROUND = LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND
@@ -343,4 +343,17 @@ test('where another engine has the units the cells keep nothing but the ground, 
   assert.ok(weight() < 18, `${weight()} bytes a cell`)
   assert.deepEqual(ground(), groundBefore)
   assert.deepEqual(all(), waysBefore)
+})
+
+test('a line in a large battle ends where it is thought to end, to the left as to the right, so nobody at the edge looks beside the map', () => {
+  for (let dx = -30; dx <= 30; dx++) for (let dy = -30; dy <= 30; dy++) {
+    const long = Math.max(Math.abs(dx), Math.abs(dy)), short = Math.min(Math.abs(dx), Math.abs(dy))
+    // As lineCost goes
+    for (let step = 1, aside = 0, part = long >> 1; step <= long; step++) {
+      part += short
+      if (part >= long) { part -= long; aside++ }
+      const [x, y] = Math.abs(dx) >= Math.abs(dy) ? [step, aside] : [aside, step]
+      assert.ok(goneAfter(step, dx, long) === x * Math.sign(dx) && goneAfter(step, dy, long) === y * Math.sign(dy), `${step} steps of ${dx} ${dy}`)
+    }
+  }
 })

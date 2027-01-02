@@ -1,7 +1,7 @@
 // This is ours and not translated: how a unit of a large battle follows its path. docs/large-battles.md has the whole.
 
 import { HERE, type LargeGround, STEP_X, STEP_Y } from './largeground.ts'
-import { GOAL_SHIFT, findTrace, firstGate, gateWays, isClear, isOpenBetween, nearestOpen, partOf, placeOf, tileOf, trace } from './largetrace.ts'
+import { GOAL_SHIFT, findTrace, firstGate, gateWays, goneAfter, isClear, isOpenBetween, nearestOpen, partOf, placeOf, tileOf, trace } from './largetrace.ts'
 import { cellAt, largeGroundOf, outCenter, placeOfCell } from './largeway.ts'
 import { type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, PathfindLayerEnum } from './all.ts'
 
@@ -23,11 +23,11 @@ function lookAhead(ground: LargeGround, cell: number, pos: Coord3D, isCenter: bo
   const half = isCenter ? 0 : PATHFIND_CELL_SIZE_F / 2
   const dx = Math.floor((to.x + half) / PATHFIND_CELL_SIZE_F) - Math.floor((pos.x + half) / PATHFIND_CELL_SIZE_F)
   const dy = Math.floor((to.y + half) / PATHFIND_CELL_SIZE_F) - Math.floor((pos.y + half) / PATHFIND_CELL_SIZE_F)
-  const part = Math.min(1, LOOK / Math.max(Math.abs(dx), Math.abs(dy)))
+  const long = Math.max(Math.abs(dx), Math.abs(dy))
   const x = ((cell - sheet.firstCell) / sheet.height) | 0
   const y = cell - sheet.firstCell - x * sheet.height
-  const endX = x + Math.round(dx * part)
-  const endY = y + Math.round(dy * part)
+  const endX = x + goneAfter(Math.min(LOOK, long), dx, long)
+  const endY = y + goneAfter(Math.min(LOOK, long), dy, long)
   if (endX < 0 || endY < 0 || endX >= sheet.width || endY >= sheet.height) return 2
   if (isClear(ground, sheet.height, cell, dx, dy, LOOK)) return 0
   return isOpenBetween(ground, sheet.height, cell, dx, dy, LOOK) ? 1 : 2

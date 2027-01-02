@@ -2,7 +2,7 @@
 
 use crate::gates::Goal;
 use crate::ground::{Ground, Kind, LargeMap, Shape};
-use crate::trace::{Search, withDesk};
+use crate::trace::{Search, goneAfter, withDesk};
 use enums::{LocomotorSurfaceType, ObjectID, PathfindLayerEnum};
 use math::basetype::{Coord2D, ICoord2D, IRegion2D, Region2D};
 use math::randomvalue::RandomValue;
@@ -153,4 +153,25 @@ fn whoever_has_passed_corners_counts_on_from_one_that_is_there() {
     crate::follow::dropFirst(&mut path, 3);
     assert_eq!(path.m_nodes.len(), 2);
     assert_eq!(path.computeFlightDistToGoal(&at(310.0)), (90.0, at(400.0)))
+}
+
+/// A line is looked at only as far as it stays on the map. It was thought to end a cell farther in than it does when it goes to the left or down and its last step lies just between two cells: a tank at the edge of the map then looked beside the map, and
+/// the match was over for everybody.
+#[test]
+fn a_line_ends_where_it_is_thought_to_end() {
+    for (dx, dy) in (-30..=30).flat_map(|dx| (-30..=30).map(move |dy| (dx, dy))) {
+        let (long, short) = (i32::max(i32::abs(dx), i32::abs(dy)), i32::min(i32::abs(dx), i32::abs(dy)));
+        // As Search::lineCost goes
+        let (mut aside, mut part) = (0, long >> 1);
+        for step in 1..=long {
+            part += short;
+            if part >= long {
+                part -= long;
+                aside += 1
+            }
+            let (x, y) = if dx.abs() >= dy.abs() { (step, aside) } else { (aside, step) };
+            let end = (goneAfter(step, dx, long), goneAfter(step, dy, long));
+            assert_eq!(end, (x * dx.signum(), y * dy.signum()), "{step} steps of {dx} {dy}")
+        }
+    }
 }

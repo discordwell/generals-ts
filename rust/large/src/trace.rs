@@ -667,6 +667,11 @@ pub fn apart(shape: &Shape, a: u32, b: u32) -> f64 {
     (x * x + y * y).sqrt()
 }
 /// Math.round: half upwards
+/// How far a straight line that goes `all` cells this way has come after so many of its `long` steps: as `lineCost` goes it, which makes the half between two cells the farther one, to the left as to the right.
+pub fn goneAfter(steps: i32, all: i32, long: i32) -> i32 {
+    let gone = (steps * all.abs() + (long >> 1)) / long.max(1);
+    if all < 0 { -gone } else { gone }
+}
 pub fn round(x: f64) -> i32 {
     (x + 0.5).floor() as i32
 }

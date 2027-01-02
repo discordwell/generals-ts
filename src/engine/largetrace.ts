@@ -538,6 +538,12 @@ export function isClear(ground: LargeGround, height: number, cell: number, dx: n
   return lineCost(ground, height, cell, dx, dy, STEP_STRAIGHT * Math.max(Math.abs(dx), Math.abs(dy)) + (STEP_DIAGONAL - STEP_STRAIGHT) * Math.min(Math.abs(dx), Math.abs(dy)), steps) !== ENDLESS
 }
 
+/** How far a straight line that goes `all` cells this way has come after so many of its `long` steps: as lineCost goes it, which makes the half between two cells the farther one, to the left as to the right. */
+export function goneAfter(steps: number, all: number, long: number): number {
+  const gone = Math.floor((steps * Math.abs(all) + (long >> 1)) / Math.max(1, long))
+  return all < 0 ? -gone : gone
+}
+
 /** Can one go straight from this cell to another of its sheet? */
 export function isOpenBetween(ground: LargeGround, height: number, cell: number, dx: number, dy: number, steps: number = Infinity): boolean {
   return lineCost(ground, height, cell, dx, dy, ENDLESS - 1, steps) !== ENDLESS

@@ -1,7 +1,7 @@
 //! How a unit of a large battle follows its path. docs/large-battles.md has the whole, and src/engine/largefollow.ts is the same in TypeScript.
 
 use crate::gates::GOAL_SHIFT;
-use crate::trace::{Search, round};
+use crate::trace::{Search, goneAfter};
 use crate::way::Mover;
 use enums::*;
 use math::basetype::Coord3D;
@@ -33,10 +33,9 @@ fn lookAhead(me: &Mover, search: &Search, cell: u32, pos: &Coord3D, to: &Coord3D
     let half = if me.isCenter() { 0.0 } else { CELL / 2.0 };
     let cellOf = |at: Real| ((at as f64 + half) / CELL).floor() as i32;
     let (dx, dy) = (cellOf(to.x) - cellOf(pos.x), cellOf(to.y) - cellOf(pos.y));
-    let part = LOOK as f64 / dx.abs().max(dy.abs()) as f64;
-    let part = if part < 1.0 { part } else { 1.0 };
+    let long = dx.abs().max(dy.abs());
     let (x, y) = sheet.xy(cell);
-    let (endX, endY) = (x + round(dx as f64 * part), y + round(dy as f64 * part));
+    let (endX, endY) = (x + goneAfter(LOOK.min(long), dx, long), y + goneAfter(LOOK.min(long), dy, long));
     if endX < 0 || endY < 0 || endX >= sheet.width || endY >= sheet.height {
         Ahead::Closed
     } else if search.isClear(sheet.height, cell, (dx, dy), LOOK) {
