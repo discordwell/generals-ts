@@ -22,6 +22,7 @@ use crate::*;
 use damage::ObjectDamage;
 use enums::*;
 use fields::fields;
+use math::wwmath::WWMath;
 use object::*;
 
 fields! {
@@ -65,7 +66,9 @@ impl RepairDockUpdate {
             return false;
         }
         // give us some health buddy
-        let (us, amount) = (buildingOf(w, this.up()), w[this].m_healthToAddPerFrame);
+        // The number is for a step, and whoever docks is worked on 30 times a second since goesOnInFrames.
+        let often = if w.repairs() < 12 { 1.0 } else { WWMath::Max(stepsPerFrame(w), 1.0) };
+        let (us, amount) = (buildingOf(w, this.up()), w[this].m_healthToAddPerFrame * often);
         Object::attemptHealing(w, docker, amount, Some(us));
         if let Some(drone) = drone
             && let Some(body) = Object::getActiveBody(w, drone)

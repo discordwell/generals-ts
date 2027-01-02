@@ -19,7 +19,7 @@
 //! How long something takes and how fast it fades, in a game of 30 or of 60 steps a second, or of fewer in macro mode. What the original counts in frames is counted here in frames of its 30 a second and turned into steps in this one place, so everything
 //! stays the same in seconds. At 30 each of these gives back what it gets.
 
-use crate::{Real, rules};
+use crate::{Real, Turn, rules};
 use ini::framesToSteps;
 use math::wwmath::WWMath;
 use world::W;
@@ -57,6 +57,10 @@ pub fn stepsPerFrame(w: &W) -> Real {
 /// thirtieths of a second for it with 60 steps as with 30.
 pub fn beginsFrame(w: &W, since: u32) -> bool {
     stepsPerSecond(w) <= ORIGINAL || w.getFrame().wrapping_sub(since).is_multiple_of(stepsPerSecond(w) / ORIGINAL)
+}
+/// Whether a dock, or who gathers, goes on to its next state in this step: since number 12 of the repairs in the original's frames, also with 60 steps. Before, each of the dozen states of a dock cost a step and no frame.
+pub fn goesOnInFrames(w: &W) -> bool {
+    w.repairs() < 12 || beginsFrame(w, 0)
 }
 /// For a clock that goes down by one in each step and acts in the one after that in which it has come to 0: in the original that takes a frame more than it says, and here as long.
 pub fn andOneFrame(w: &W, steps: u32) -> u32 {

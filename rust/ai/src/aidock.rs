@@ -403,6 +403,10 @@ pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {
 /// We are in the AI_DOCK state, execute the docking behavior.
 pub fn update(w: &mut W, ai: Ai) -> StateReturn {
     w[ai].setCanPathThroughUnits(true);
+    // He drives in each step, but from one of the dozen states of a dock to the next he goes 30 times a second, as in the original, and so often the dock works on him. Else whoever brings supplies saves half of each of them at 60.
+    if !goesOnInFrames(w) {
+        return Continue;
+    }
     let states = AIStateMachine::states(w, ai);
     // even if the sub-machine sleeps, we still need to be called every frame.
     dontSleep(DOCK.updateStateMachine(w, states))

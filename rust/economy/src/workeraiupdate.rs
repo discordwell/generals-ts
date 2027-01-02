@@ -199,7 +199,9 @@ impl WorkerAIUpdate {
         if w[this].m_workerMachine.m_currentState == AS_DOZER {
             updateWork(w, this)
         } else {
-            Self::MACHINE.updateStateMachine(w, this);
+            if goesOnInFrames(w) {
+                Self::MACHINE.updateStateMachine(w, this);
+            }
             // If we are harvesting, we can be diverted to clear mines.  jba.
             clearMinesPerhaps(w, true)
         }

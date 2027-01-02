@@ -430,8 +430,7 @@ impl AIUpdateInterface {
     /// Requesting path very quickly.  Can cause a spin. In macro mode: in the step after that in which it got its last way, and it has not gone anywhere on it. A worker who stands at pile and depot at once waits so in each round.
     fn isTooSoon(w: &W, this: Ai) -> bool {
         let ai = &w[this];
-        // In steps and not in time: what lies between two ways is a number of states, a step each.
-        ai.m_pathTimestamp > w.getFrame().wrapping_sub(frames(w, 3).clamp(2, 3)) && !(w.isMacro() && ai.m_glidedIn > ai.m_pathTimestamp)
+        ai.m_pathTimestamp > w.getFrame().wrapping_sub(frames(w, 3).max(2)) && !(w.isMacro() && ai.m_glidedIn > ai.m_pathTimestamp)
     }
 
     /// Requests a path to be found. Note that if it is possible to do it without having to use the

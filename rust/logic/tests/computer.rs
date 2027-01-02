@@ -120,6 +120,7 @@ fn game(more: [&[&str]; 2]) -> String {
         building("Market", "FS_BLACK_MARKET", "Barracks", 2500, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 2000\n    DepositAmount = 20\n  End\n"),
         building("Zone", "FS_SUPPLY_DROPZONE", "Barracks", 2500, -4, "  Behavior = OCLUpdate Tag_2\n    OCL = Parcels\n    MinDelay = 120000\n    MaxDelay = 120000\n  End\n"),
         building("House", "FS_INTERNET_CENTER", "Barracks", 2500, 0, "  Behavior = InternetHackContain Tag_2\n    Slots = 2\n    AllowInsideKindOf = MONEY_HACKER\n  End\n"),
+        building("Garage", "REPAIR_PAD", "", 800, 0, "  Behavior = RepairDockUpdate Tag_2\n    TimeForFullHeal = 3000\n    NumberApproachPositions = 3\n  End\n"),
         building("Silo", "FS_SUPERWEAPON", "Barracks", 5000, 0, ""),
         building("Flak", "FS_BASE_DEFENSE CAN_ATTACK", "Barracks", 600, 0, "  WeaponSet\n    Conditions = None\n    Weapon = PRIMARY FlakGun\n  End\n"),
         building("Well", "CAPTURABLE TECH_BUILDING", "", 0, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 12000\n    DepositAmount = 200\n    InitialCaptureBonus = 1000\n  End\n"),
@@ -185,6 +186,8 @@ fn inTheDark((order, steps): (Order, u32), players: u8, more: [&[&str]; 2]) -> S
     INI::ready(&mut text);
     INI::new(&text, b"game", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
+    // Optimized has its repairs, also those that are newer than what a new game has today
+    rules.repairs = if order == FAST { object::REPAIRS.max(12) } else { 0 };
     let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), players as usize + 1, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
     everything_is_due();
     for player in 0..=players {
@@ -446,7 +449,8 @@ fn a_worker_gathers_when_he_has_come_out() {
 }
 
 /// Who comes out of a dock and asks for his next way at once waits a second for it, as in the original, whenever the dock answers him: workers bring the same in both orders, and in macro mode, however long its steps are.
-/// And nobody waits who does not there: between two ways lie as many steps with 60 a second as with 30, and 'at once' counted in time was twice as many. A truck stood a second behind each load and brought a twelfth less.
+/// From one of the dozen states of a dock to the next everybody goes 30 times a second, also with 60 steps: as long as each cost him a step and no frame, a worker brought some hundredths more, and a truck, for which that was 'at once',
+/// stood a second behind each load and brought a twelfth less.
 #[test]
 fn workers_bring_as_much_in_both_orders() {
     let bring = |order, who: &str, places: &[f32]| {
@@ -457,6 +461,8 @@ fn workers_bring_as_much_in_both_orders() {
         let him = s.w.the::<PlayerList>().getNthPlayer(2);
         s.w[him].m_playerType = PlayerType::PLAYER_COMPUTER; // who knows where the warehouse is
         let money = s.w[him].m_money.countMoney();
+        // When the tenth load was there, in seconds
+        let mut tenth = 0.0;
         s.w.now_nobody(|w| {
             economy::onBuildComplete(w, depot);
             let dock = economy::SupplyWarehouseDockUpdate::of(w, warehouse).unwrap();
@@ -466,20 +472,55 @@ fn workers_bring_as_much_in_both_orders() {
                 SupplyTruckInterface::setForceWantingState(w, truck, true)
             }
         });
-        (0..240 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
-        s.w[him].m_money.countMoney() - money
+        let (mut loads, mut has) = (0, money);
+        for step in 0..240 * s.w.steps() {
+            logic::update(&mut s.w);
+            let now = s.w[him].m_money.countMoney();
+            if now != has {
+                (loads, has) = (loads + 1, now);
+                if loads == 10 {
+                    tenth = step as f32 / s.w.steps() as f32
+                }
+            }
+        }
+        (has - money, tenth)
     };
-    let workers = |order| bring(order, "Worker", &[-60.0, 0.0, 60.0]);
+    let workers = |order| bring(order, "Worker", &[-60.0, 0.0, 60.0]).0;
     let brought = GAMES.map(workers);
     let isLike = |it: u32, parts: u32| it > 0 && it.abs_diff(brought[0]) * parts <= brought[0];
     assert!(brought.iter().all(|it| isLike(*it, 25)), "by the original's order, by the fast one, and with 60 steps: {brought:?}");
     let few = [15, 10, 6, 5].map(|steps| workers((FAST, steps)));
     assert!(few.iter().all(|it| isLike(*it, 8)), "{} with 30 steps, and with 15, 10, 6 and 5 {few:?}", brought[0]);
-    let [exact, half, whole] = GAMES.map(|order| bring(order, "Truck", &[0.0]));
-    assert!(
-        exact > 0 && [half, whole].iter().all(|it| it.abs_diff(exact) * 25 <= exact),
-        "one truck by the original's order {exact}, by the fast one {half}, with 60 steps {whole}"
-    )
+    for who in ["Truck", "Worker"] {
+        let [exact, half, whole] = GAMES.map(|order| bring(order, who, &[0.0]).1);
+        assert!(
+            exact > 0.0 && [half, whole].iter().all(|it| (it / exact - 1.0).abs() < 0.01),
+            "the tenth load of one {who} after {exact} s by the original's order, {half} by the fast one, {whole} with 60 steps"
+        )
+    }
+}
+
+/// Who is repaired in a dock is whole after the time that the dock says, however many steps a second has.
+#[test]
+fn a_dock_repairs_as_quickly() {
+    let took = GAMES.map(|order| {
+        let mut s = skirmish(order);
+        let (garage, truck) = (s.put("Garage", 1, 1000.0, -200.0), s.put("Truck", 1, 1000.0, -150.0));
+        let body = s.w.down::<_, ActiveBody>(s.w[truck].m_body.unwrap()).unwrap();
+        s.w.now(truck, |w| w[body].m_currentHealth = 0.25 * w[body].m_maxHealth);
+        let ai = s.w[truck].m_ai.unwrap();
+        let dock = AICommandParms { m_obj: Some(garage), ..AICommandParms::new(AICommandType::AICMD_DOCK, CommandSourceType::CMD_FROM_PLAYER) };
+        s.w.now(truck, |w| {
+            let mut w = w.be(truck);
+            let ai = w.mine(ai);
+            AIInterface::aiDoCommand(&mut w, ai, &dock)
+        });
+        let health = |s: &Skirmish| s.w[body].m_currentHealth / s.w[body].m_maxHealth;
+        s.until(30 * SECOND, |s| health(s) > 0.25);
+        s.until(30 * SECOND, |s| health(s) >= 1.0)
+    });
+    // `until` says it in the original's frames.
+    assert!(took.iter().all(|it| it.abs_diff(3 * SECOND) <= 3), "{took:?}")
 }
 
 /// Who gathers and is sent to build has no supply centre any more, and nobody counts him as one of its workers: else he was called back from the middle of a building.

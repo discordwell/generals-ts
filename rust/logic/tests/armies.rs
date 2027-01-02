@@ -30,13 +30,15 @@ struct Field {
     truck: ThingTemplateRef,
     /// On wheels
     lorry: ThingTemplateRef,
+    /// One with a gun that nobody has chosen for it: it finds enemies, and its attack fails at once
+    mute: ThingTemplateRef,
     /// With money in it
     crate_: ThingTemplateRef,
     /// Long and thin
     wall: ThingTemplateRef,
 }
 fn field(order: Order, steps: i32) -> Field {
-    let mut rules = Rules { repairs: if order == FAST { rules::REPAIRS } else { 0 }, ..Default::default() };
+    let mut rules = Rules { repairs: if order == FAST { rules::REPAIRS.max(12) } else { 0 }, ..Default::default() };
     let mut bytes = RULES.as_bytes().to_vec();
     INI::ready(&mut bytes);
     INI::new(&bytes, b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
@@ -46,6 +48,7 @@ fn field(order: Order, steps: i32) -> Field {
     (data.m_guardInnerModifierAI, data.m_guardOuterModifierAI, data.m_guardInnerModifierHuman, data.m_guardOuterModifierHuman) = (1.0, 2.0, 1.0, 2.0);
     (data.m_guardChaseUnitFrames, data.m_guardEnemyScanRate, data.m_guardEnemyReturnScanRate) = (300, 15, 30);
     data.m_attackPriorityDistanceModifier = 100.0;
+    data.m_forceIdleFramesCount = 3;
     let treads = rules.TheLocomotorStore.find(rules.TheNameKeyGenerator.nameToKey(b"Treads"));
     let wheels = rules.TheLocomotorStore.find(rules.TheNameKeyGenerator.nameToKey(b"Wheels"));
     let [goes, rolls] = [treads, wheels]
@@ -61,20 +64,26 @@ fn field(order: Order, steps: i32) -> Field {
     let guns = [rules.findWeaponTemplate(b"Gun"), WeaponTemplateRef::NONE, WeaponTemplateRef::NONE];
     let box_ = GeometryInfo::new(GeometryType::GEOMETRY_BOX, false, 10.0, 10.0, 6.0);
     let (none, point) = ([WeaponTemplateRef::NONE; 3], GeometryInfo::default());
-    let [tank, truck, lorry] =
-        [("Tank", guns, goes, point.clone()), ("Truck", none, goes, point), ("Lorry", none, rolls, box_)].map(|(name, guns, ai, shape)| {
-            let data = |class: u16, data| if class == AIUpdateInterface::NUMBER { ai } else { data };
-            let template = ThingTemplate {
-                m_nameString: name.into(),
-                m_weaponTemplateSets: vec![WeaponTemplateSet { m_template: guns, ..Default::default() }],
-                m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
-                m_behaviorModuleInfo: modules.iter().map(|it| ModuleInfo { class: it.0, data: data(it.0, it.1), ..Default::default() }).collect(),
-                m_geometryInfo: shape,
-                m_visionRange: 150.0,
-                ..Default::default()
-            };
-            rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
-        });
+    let [tank, truck, mute, lorry] =
+        [("Tank", guns, goes, point.clone()), ("Truck", none, goes, point.clone()), ("Mute", guns, goes, point), ("Lorry", none, rolls, box_)].map(
+            |(name, guns, ai, shape)| {
+                let data = |class: u16, data| if class == AIUpdateInterface::NUMBER { ai } else { data };
+                let template = ThingTemplate {
+                    m_nameString: name.into(),
+                    m_weaponTemplateSets: vec![WeaponTemplateSet {
+                        m_template: guns,
+                        m_autoChooseMask: [if name == "Mute" { 0 } else { u32::MAX }; WEAPONSLOT_COUNT],
+                        ..Default::default()
+                    }],
+                    m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
+                    m_behaviorModuleInfo: modules.iter().map(|it| ModuleInfo { class: it.0, data: data(it.0, it.1), ..Default::default() }).collect(),
+                    m_geometryInfo: shape,
+                    m_visionRange: 150.0,
+                    ..Default::default()
+                };
+                rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
+            },
+        );
     let money = rules.moduleDatas.add(MoneyCrateCollideModuleData { m_moneyProvided: 500, ..Default::default() });
     let crate_ = ThingTemplate {
         m_kindof: KindOfMaskType::of([KindOfType::KINDOF_CRATE]),
@@ -96,7 +105,7 @@ fn field(order: Order, steps: i32) -> Field {
     w[computer].m_playerType = PlayerType::PLAYER_COMPUTER;
     logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: Coord3D::default(), hi: Coord3D { x: 2000.0, y: 2000.0, z: 1.0 } }));
     paths::newMap(&mut w);
-    Field { w, tank, truck, lorry, crate_, wall }
+    Field { w, tank, truck, mute, lorry, crate_, wall }
 }
 /// From where they stand first, which is well inside the map
 fn at(x: Real, y: Real) -> Coord3D {
@@ -236,6 +245,25 @@ fn an_attack_on_the_way_goes_near_at_full_speed() {
         let victim = f.w.number(victim);
         f.until(8 * second, |f| f.isGone(victim))
     }
+}
+
+/// Who meets an enemy and has no weapon to choose loses his way each time he looks around, and asks for it again: he creeps. With 60 steps he had it sooner and drove for twice as long in between.
+#[test]
+fn who_cannot_shoot_creeps_past_as_slowly() {
+    let [exact, half, whole] = GAMES.map(|(order, second)| {
+        let mut f = field(order, second);
+        let (mute, _) = (f.put(f.mute, 1, 0.0, 0.0), f.put(f.truck, 2, 300.0, 60.0));
+        f.order(&[mute], AICommandParms { m_pos: at(1200.0, 0.0), ..says(AICommandType::AICMD_ATTACKMOVE_TO_POSITION) });
+        f.steps(6 * second);
+        let before = f.away(mute, 1200.0, 0.0);
+        f.steps(4 * second);
+        before - f.away(mute, 1200.0, 0.0)
+    });
+    // Speed comes before place in each step, so the first stretch after standing is three quarters as long with 60.
+    assert!(
+        exact > 0.0 && half == exact && (0.6..1.1).contains(&(whole / exact)),
+        "in four seconds {exact} by the original's order, {half} by the fast one, {whole} with 60 steps"
+    )
 }
 
 /// What he makes by killing somebody he fetches before he goes on. In the original he forgets it: that is a fault, and Optimized repairs it.

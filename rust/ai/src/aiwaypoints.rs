@@ -438,6 +438,15 @@ fn attackOnTheWay(w: &mut W, ai: Ai, over: fn(&mut W, Ai), found: fn(&mut W, Ai)
     }
     OnTheWay::GoesOn { wasAttacking }
 }
+/// Whose attack fails at once, and again each time he looks around, goes on in between: in the original he asks for his way in the next frame and is on it in the one behind that. With 60 steps he has it after two steps, and until the
+/// second of those frames is over he stands, or he would creep past somebody whom he cannot shoot more than twice as fast.
+fn waitsForHisWay(w: &mut W, ai: Ai) -> bool {
+    let isEarly = w.repairs() >= 12 && stepsPerFrame(w) > 1.0 && w.getFrame().wrapping_sub(w[attackOf(w, ai)].m_beganIn) < frames(w, 2);
+    if isEarly {
+        w[ai].setLocomotorGoalNone()
+    }
+    isEarly
+}
 fn beginMachine(w: &mut W, ai: Ai) {
     let this = AIStateMachine::makeInner(w, ai, &ATTACK_MOVE);
     // The C++ makes the machine once for the whole life of the unit, clears it here and sets this state.
@@ -496,7 +505,7 @@ pub(crate) mod attackMoveTo {
         }
         let result = moveTo::goOn(w, ai, &MOVE);
         if let Continue | Sleep(_) = result {
-            return result;
+            return if waitsForHisWay(w, ai) { Continue } else { result };
         }
         if w[this].m_attackMoveTo.m_retryCount < 1 {
             return result;
@@ -537,7 +546,8 @@ pub(crate) mod attackFollowWaypoints {
             }
             _ => {}
         }
-        followWaypoints::update(w, ai, asTeam, true)
+        let result = followWaypoints::update(w, ai, asTeam, true);
+        if matches!(result, Continue | Sleep(_)) && waitsForHisWay(w, ai) { Continue } else { result }
     }
 }
 

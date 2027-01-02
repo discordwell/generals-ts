@@ -100,7 +100,8 @@ impl SupplyTruckAIUpdate {
         AIUpdateInterface::aiDoCommand(w, this, parms)
     }
     pub fn update(w: &mut W, this: Mine<SupplyTruckAIUpdate>) -> SleepTime {
-        let sleeps = Self::MACHINE.updateStateMachine(w, this);
+        // As in a dock: what it does next it decides 30 times a second.
+        let sleeps = if goesOnInFrames(w) { Self::MACHINE.updateStateMachine(w, this) } else { Continue };
         let mine = if let Sleep(frames) = sleeps { frames } else { UPDATE_SLEEP_NONE };
         AIUpdateInterface::update(w, this.up()).min(mine)
     }
