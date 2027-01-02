@@ -67,6 +67,17 @@ impl Player {
         let isLike = |it: ThingTemplateRef| like[it.index() >> 6] >> (it.index() & 63) & 1 != 0;
         all.into_iter().flatten().filter(|(template, _)| isLike(*template)).fold(0, |sum, (_, count)| sum.wrapping_add(*count))
     }
+    /// Whether anybody has one of these at all, finished or not. When one of them flies to hit, which nobody counts, it says yes.
+    pub fn isAnywhere(w: &mut Now, things: &[ThingTemplateRef]) -> bool {
+        if things.iter().any(|thing| rules(w).TheThingFactory[*thing].isKindOf(KindOfType::KINDOF_PROJECTILE)) {
+            return true;
+        }
+        w.the::<PlayerList>().m_players.clone().into_iter().any(|player| {
+            Player::countKinds(w, player);
+            let all = w.the::<GameLogic>().m_counted.get(w[player].m_playerIndex as usize).and_then(Option::as_ref);
+            all.into_iter().flatten().any(|(template, _)| things.iter().any(|thing| rules(w).isEquivalentTo(*thing, *template)))
+        })
+    }
     /// Before somebody asks several times: see `GameLogic::m_counted`.
     pub fn countKinds(w: &mut Now, this: Idx<Player>) {
         let at = w[this].m_playerIndex as usize;
@@ -387,11 +398,12 @@ impl Player {
 
 fn kindsOf<'a>(rules: &Rules, all: impl Iterator<Item = &'a Object>) -> Kinds {
     let mut kinds = Kinds::new();
-    for it in all.filter(|it| !it.testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)) {
+    for it in all {
+        let counts = i32::from(!it.testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION));
         match kinds.iter_mut().find(|kind| kind.0 == it.m_template) {
-            Some(kind) => kind.1 += 1,
+            Some(kind) => kind.1 += counts,
             None if rules.TheThingFactory[it.m_template].isKindOf(KindOfType::KINDOF_PROJECTILE) => {}
-            None => kinds.push((it.m_template, 1)),
+            None => kinds.push((it.m_template, counts)),
         }
     }
     kinds

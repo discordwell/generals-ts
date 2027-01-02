@@ -209,6 +209,8 @@ fields! {
         m_purse: Real, state;
         m_wants: Real, state;
         m_isInDanger: bool, state;
+        /// So many fight on the map that its money makes its army no larger: growth.rs
+        m_isCrowded: bool, state;
         /// Buildings of the map that pay whoever has them
         m_onMap: Option<Vec<ObjectID>>, state;
         m_captors: Vec<Captor>, state;

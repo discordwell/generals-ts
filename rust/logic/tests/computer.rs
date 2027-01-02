@@ -765,6 +765,51 @@ fn among_many_money_becomes_an_army() {
     }
 }
 
+/// Where nobody was beaten for hours the money of the strongest made armies of thousands, until no machine could play them any more. On a full map it trains what its scripts want and no more.
+#[test]
+fn among_many_money_makes_no_army_larger_on_a_full_map() {
+    for (others, grows) in [(1000, true), (8100, false)] {
+        let mut s = among((FAST, 30), 9);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+        let squad = s.team("Squad", "Soldier", 2, 9);
+        s.w[squad].m_teamTemplate.m_productionCondition = "never".into();
+        for i in 0..others {
+            s.put("Soldier", 2, -1400.0 + 12.0 * (i % 90) as Real, -1400.0 + 12.0 * (i / 90) as Real);
+        }
+        s.w[me].m_money.m_money = 60000;
+        let hasGrown = (0..20 * s.w.steps()).any(|_| {
+            logic::update(&mut s.w);
+            s.w[ai].m_teamBuildQueue.iter().any(|queued| queued.m_team.is_some_and(|team| s.w[team].m_proto == squad))
+        });
+        assert_eq!(hasGrown, grows, "{others} of somebody else")
+    }
+}
+
+/// One with 800,000 dollars asked each of his factories for each unit of each team, again for each new team, and the match stood still for a second.
+#[test]
+fn among_many_a_decision_asks_once_for_each_unit() {
+    let asks = [1, 40].map(|kinds| {
+        let mut s = among((FAST, 30), 9);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+        for i in 0..kinds {
+            s.team(&format!("Squad{i}"), "Soldier", 2, 9);
+        }
+        s.w[me].m_money.m_money = 800_000;
+        s.w.watch_it(true);
+        (0..30 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
+        s.w.watch.as_ref().unwrap().sites.get("factoryFor").map_or(0, |it| it.count)
+    });
+    assert!(asks[0] > 0 && asks[1] < 3 * asks[0], "{asks:?} for 1 kind of team and for 40")
+}
+
 /// Two who are strong besieged each other for half an hour: each new army went for somebody else, or waited at home because enough were out. Now those who are out and too weak get help first.
 #[test]
 fn among_many_help_goes_where_an_army_is_too_weak() {

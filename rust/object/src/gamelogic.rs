@@ -65,7 +65,7 @@ pub fn sees(w: &W, it: Obj, to: &Coord3D) -> bool {
     let way = Coord3D { x: from.x - to.x, y: from.y - to.y, z: from.z - to.z };
     w[it].m_ai.is_some() && way.length() <= w[it].m_visionRange
 }
-/// How many of each kind a player has, without those that are still being built, and without what flies to hit: that comes and goes all the time, and nobody counts it.
+/// How many of each kind a player has, without those that are still being built, so 0 when all of them are, and without what flies to hit: that comes and goes all the time, and nobody counts it.
 pub type Kinds = Vec<(ThingTemplateRef, i32)>;
 /// Something of his has come or gone, changed sides or been finished.
 pub fn forgetCounts(w: &mut Now, player: Option<u8>) {

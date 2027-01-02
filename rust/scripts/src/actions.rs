@@ -1882,7 +1882,11 @@ pub(crate) fn doTeamUseCommandButtonOnNearestBuildingClass(w: &mut Now, p: &[Par
 }
 pub(crate) fn doTeamUseCommandButtonOnNearestObjectType(w: &mut Now, p: &[Parameter]) {
     let types = templatesNamed(w, p[2].getString());
-    // Of each template it is asked once: in a war of sixty-four each computer asks this every second of ten thousand things and a long list.
+    // In a war of sixty-four each computer asks this every second of ten thousand things, and mostly nobody has one.
+    if !Player::isAnywhere(w, &types) {
+        return;
+    }
+    // Of each template it is asked once.
     let known = vec![Cell::new(None); rules(w).TheThingFactory.room()];
     useOnNearestOf(w, p, true, Some(&types), |w, it| {
         let known = &known[w[it].m_template.index()];

@@ -48,6 +48,9 @@ pub(crate) fn freshAIPlayer(w: &W, player: Idx<Player>) -> AIPlayer {
     }
 }
 
+/// Of a thing that a computer wants to train: None when it has no factory for it, and else whether one of them has nothing to do
+pub type Factories = Vec<(ThingTemplateRef, Option<bool>)>;
+
 #[members]
 impl AIPlayer {
     pub fn isSkirmishAI(w: &W, this: Idx<AIPlayer>) -> bool {
@@ -110,6 +113,10 @@ impl AIPlayer {
     /// Search the computer player's buildings for one that can build the given request.
     /// If busyOK is true, it will return a busy factory if there are no idle ones.
     pub fn findFactory(w: &mut Now, this: Idx<AIPlayer>, thing: ThingTemplateRef, busyOK: bool) -> Option<Obj> {
+        Self::factoryFor(w, this, thing).filter(|(_, isIdle)| *isIdle || busyOK).map(|(factory, _)| factory)
+    }
+    /// One that can build it, and whether it has nothing to do. Only where all are busy it is a busy one.
+    fn factoryFor(w: &mut Now, this: Idx<AIPlayer>, thing: ThingTemplateRef) -> Option<(Obj, bool)> {
         let player = w[this].m_player;
         let mut busyFactory = None; // We prefer a factory that isn't busy.
         for i in 0..w[player].m_pBuildList.len() {
@@ -131,12 +138,12 @@ impl AIPlayer {
                 continue;
             }
             if w[production].m_productionCount == 0 {
-                return Some(factory); // found a not busy factory.
+                return Some((factory, true)); // found a not busy factory.
             }
-            busyFactory = Some(factory)
+            busyFactory = Some((factory, false))
         }
         // We didn't find an idle factory, so return the busy one.
-        busyFactory.filter(|_| busyOK)
+        busyFactory
     }
 
     /// Invoked when a unit I am training comes into existence
@@ -397,10 +404,14 @@ impl AIPlayer {
         } else {
             Self::queueSupplyTruck(w, this)
         }
+        Self::queueUnitsFrom(w, this, 0)
+    }
+    /// For the teams from this place in its queue on
+    pub fn queueUnitsFrom(w: &mut Now, this: Idx<AIPlayer>, first: usize) {
         let player = w[this].m_player;
         let maxDist = rules(w).TheAIData.m_maxRecruitDistance;
         // For each member of the current team to build, try to find a faction building to build it.
-        for at in 0..w[this].m_teamBuildQueue.len() {
+        for at in first..w[this].m_teamBuildQueue.len() {
             let Some(team) = w[this].m_teamBuildQueue[at].m_team else { continue };
             let home = homeOf(w, team).or_else(|| Self::getBaseCenter(w, this));
             for i in 0..w[this].m_teamBuildQueue[at].m_workOrders.len() {
@@ -436,7 +447,14 @@ impl AIPlayer {
         }
     }
     /// Return true if team can be considered for building. The second says that money is all that is missing.
-    pub fn isPossibleToBuildTeam(w: &mut Now, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>, requireIdleFactory: bool) -> (bool, bool) {
+    /// `factories`: what has been found out for other teams since a factory has begun something, or an empty list. Many teams ask for the same few units.
+    pub fn isPossibleToBuildTeam(
+        w: &mut Now,
+        this: Idx<AIPlayer>,
+        proto: Idx<TeamPrototype>,
+        requireIdleFactory: bool,
+        factories: &mut Factories,
+    ) -> (bool, bool) {
         let player = w[this].m_player;
         // Make sure we have at least one idle factory, and factories for all unit types.
         let (mut anyIdle, mut isAnyLeft, mut cost) = (false, false, 0);
@@ -447,10 +465,15 @@ impl AIPlayer {
                 continue;
             }
             isAnyLeft = true;
-            if Self::findFactory(w, this, thing, true).is_none() {
+            let known = factories.iter().find(|(it, _)| *it == thing).map(|(_, isIdle)| *isIdle);
+            let Some(isIdle) = known.unwrap_or_else(|| {
+                let isIdle = w.timed("factoryFor", |w| Self::factoryFor(w, this, thing)).map(|(_, isIdle)| isIdle);
+                factories.push((thing, isIdle));
+                isIdle
+            }) else {
                 return (false, false); // Couldn't find a factory.
-            }
-            anyIdle |= Self::findFactory(w, this, thing, false).is_some();
+            };
+            anyIdle |= isIdle;
             let thingCost = ThingTemplate::calcCostToBuild(w, thing, Some(player)) as Real;
             cost = REAL_TO_INT(cost as Real + thingCost * ((info.maxUnits + info.minUnits) as Real / 2.0))
         }
@@ -465,8 +488,10 @@ impl AIPlayer {
         (anyIdle || !requireIdleFactory, false)
     }
     /// Check if this team is buildable, doesn't exceed maximum limits, meets conditions, and isn't under construction.
-    pub fn isAGoodIdeaToBuildTeam(w: &mut Now, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
-        TeamPrototype::evaluateProductionCondition(w, proto) && Self::mayHaveAnother(w, this, proto) && Self::isPossibleToBuildTeam(w, this, proto, true).0
+    pub fn isAGoodIdeaToBuildTeam(w: &mut Now, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>, factories: &mut Factories) -> bool {
+        TeamPrototype::evaluateProductionCondition(w, proto)
+            && Self::mayHaveAnother(w, this, proto)
+            && Self::isPossibleToBuildTeam(w, this, proto, true, factories).0
     }
     /// Not too many of them yet, and none is being built. In the C++ that is all that there is to it: see growth.rs.
     pub fn mayHaveAnother(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
@@ -528,9 +553,9 @@ impl AIPlayer {
     pub fn selectTeamToBuild(w: &mut Now, this: Idx<AIPlayer>) -> bool {
         let player = w[this].m_player;
         // collect all teams that are possible to build, and are at the highest priority
-        let mut candidates = Vec::new();
+        let (mut candidates, mut factories) = (Vec::new(), Factories::new());
         for proto in w[player].m_playerTeamPrototypes.clone() {
-            if Self::isAGoodIdeaToBuildTeam(w, this, proto) {
+            if Self::isAGoodIdeaToBuildTeam(w, this, proto, &mut factories) {
                 candidates.push((proto, w[proto].m_teamTemplate.m_productionPriority))
             }
         }
@@ -567,7 +592,7 @@ impl AIPlayer {
             return;
         }
         // Check & make sure we have factories. Without the money queue it up anyway; else the tech tree doesn't work.
-        if Self::isPossibleToBuildTeam(w, this, proto, false) == (false, false) {
+        if Self::isPossibleToBuildTeam(w, this, proto, false, &mut Factories::new()) == (false, false) {
             return;
         }
         // Create "Team in queue" based on team population: queue up optional units, and the required ones before them.

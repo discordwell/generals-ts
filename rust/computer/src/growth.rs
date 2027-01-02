@@ -69,6 +69,8 @@ const HARD: Growth = Growth {
 };
 /// For so much more money in hand its armies may be as large once more.
 const ANOTHER_ARMY: u32 = 10000;
+/// With more units than that on the whole map it trains only what its scripts want. Where nobody is beaten for hours the money of the strongest would make armies of thousands, and at some time no machine could play them any more.
+const MOST_UNITS: u32 = 8000;
 /// The same for one more factory of each kind, one more building at the same time, and one more superweapon
 const ANOTHER_FACTORY: u32 = 10000;
 const ANOTHER_SITE: u32 = 20000;
@@ -95,7 +97,8 @@ impl AIPlayer {
     /// How many teams of a kind there may be, and how many of them in the making: so many as its scripts allow, and more as its money grows.
     pub fn mostTeams(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> (i32, usize) {
         let info = &w[proto].m_teamTemplate;
-        let Some(growth) = Self::growth(w, this).filter(|growth| Self::isRich(w, this, growth)) else { return (info.m_maxInstances, 1) };
+        let growth = Self::growth(w, this).filter(|growth| !w[this].m_income.m_isCrowded && Self::isRich(w, this, growth));
+        let Some(growth) = growth else { return (info.m_maxInstances, 1) };
         // Of those who do not fight there are so many as the scripts want: hackers are trained by income.rs, in a barracks of their own.
         if costOfFighters(w, proto) == 0 {
             return (info.m_maxInstances, 1);
@@ -115,6 +118,8 @@ impl AIPlayer {
         if !isTime || !w[player].m_canBuildBase {
             return;
         }
+        let units = w.the::<PlayerList>().m_players.iter().map(|player| Player::strength(w, *player).0).sum::<u32>();
+        w[this].m_income.m_isCrowded = units > MOST_UNITS;
         Self::forgetWhatNobodyBuilds(w, this);
         Self::earnMore(w, this, &growth.earning, growth.keeps);
         if !Self::isRich(w, this, growth) {
@@ -124,10 +129,14 @@ impl AIPlayer {
             Self::buyAnyUpgrade(w, this, growth)
         }
         // As many teams as its money is good for, while a factory does nothing
-        for _ in 0..Self::more(w, this, ANOTHER_ARMY) {
+        let teams = if units > MOST_UNITS { 0 } else { Self::more(w, this, ANOTHER_ARMY) };
+        for i in 0..teams {
+            let queued = w[this].m_teamBuildQueue.len();
             if !Self::trainMore(w, this) {
                 break;
             }
+            // Its factories begin at once, or the next team would count on the same ones. Of those that wait already there is nothing new behind the first time: one with 800,000 dollars asked all its teams eighty times for all its units, and the match stood still for a second.
+            if i == 0 { Self::queueUnits(w, this) } else { Self::queueUnitsFrom(w, this, queued) }
         }
         let standing: Vec<Obj> = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).collect();
         let centers = Self::placesWithSupplies(w, this, &standing);
@@ -173,15 +182,14 @@ impl AIPlayer {
     fn trainMore(w: &mut Now, this: Idx<AIPlayer>) -> bool {
         let all = &w[w[this].m_player].m_playerTeamPrototypes;
         let mut kinds: Vec<(Idx<TeamPrototype>, u32)> = all.iter().map(|kind| (*kind, costOfFighters(w, *kind))).filter(|(_, cost)| *cost > 0).collect();
-        kinds.retain(|(kind, _)| Self::mayHaveAnother(w, this, *kind) && Self::isPossibleToBuildTeam(w, this, *kind, true).0);
+        let mut factories = Factories::new();
+        kinds.retain(|(kind, _)| Self::mayHaveAnother(w, this, *kind) && Self::isPossibleToBuildTeam(w, this, *kind, true, &mut factories).0);
         if kinds.is_empty() {
             return false;
         }
         let mut draw = || kinds[w.int(0, kinds.len() as i32 - 1) as usize];
         let (one, other) = (draw(), draw());
         Self::buildSpecificAITeam(w, this, if one.1 >= other.1 { one.0 } else { other.0 }, false);
-        // Its factories begin at once, or the next team would count on the same ones.
-        Self::queueUnits(w, this);
         true
     }
 
