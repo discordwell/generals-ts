@@ -63,6 +63,16 @@ test('somebody whose army is not his again cannot give up, and nobody is to blam
   const players = fine().players.map(player => ({ ...player, hasScore: false, hereAt: null }))
   assert.match(judge({ ...match, givesUp: [2] }, fine({ players, changes: [{ slot: 2, change: 'computer', at: 60 }] })).spoilt ?? '', /give up/)
 })
+test('a page whose browser ends is a fault, and is called so', () => {
+  const { faults, spoilt } = judge(match, fine({ ends: ['1: The browser keeps no files for this page. UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).\nError: The page has begun anew: Error: page.evaluate: Target crashed'] }))
+  assert.equal(spoilt, null)
+  assert.deepEqual(faults.map(({ cause, name }) => [cause, name]), [['ended', 'a program ended: the process of the browser itself has ended']])
+})
+test('a robot that stumbles over its own feet is no fault of the game', () => {
+  const ends = (folder: string): string[] => [`1 in frame 3930: 1, TypeError: x is null\n    at Person.shortcut (file:///a/${folder}/people.ts:124:63)\n    at speak (file:///a/judge/netplayer.ts:444:12)`]
+  assert.notEqual(judge(match, fine({ ends: ends('judge') })).spoilt, null)
+  assert.equal(judge(match, fine({ ends: ends('src/engine') })).spoilt, null)
+})
 test('a match follows from its night and its number, and in each somebody loads his page again', () => {
   for (let number = 1; number <= 200; number++) {
     const { players, givesUp, teams, troubles, endsAt, computers } = matchOf('a night', number)
@@ -81,4 +91,5 @@ test('the line counts each bad match once, and leaves out what does not count', 
   const unseen = { cause: 'out of step', name: 'x', isHealed: true, isSeen: false, text: '' } as const, none = { cause: 'no score', name: 'y', text: '' } as const
   assert.equal(oneLine([line(1), line(2, { way: 'machine' }), line(3, { faults: [none, unseen] }), line(4, { faults: [none], spoilt: 'no time' })]),
     'a: 3 matches, 2 without anything; 1 somebody out of step (1 healed, 1 of them seen by nobody). 1 of 2 good where each works it out, 1 of 1 good where one machine plays. 1 more do not count, since the worker had no time or no memory.')
+  assert.match(oneLine([line(1), line(1), line(2)]), /: 3 matches \(2 different ones, the others a second time\), 3 without/)
 })

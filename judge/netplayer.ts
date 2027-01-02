@@ -138,9 +138,11 @@ export interface Report {
   got: number
 }
 
+/** Of who sits at a match that a machine plays: how many orders he has given that had the time to arrive, how many have counted, and how many he has given at all. So many milliseconds before the end all had arrived for the last time, and the last was given. */
+export interface Sent { given: number; counted: number; all: number; met: number; last: number }
 /** What a player says while he plays. */
 export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'differs'; frame: number; now: number; sums: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string } | { kind: 'plays'; settings: string }
-  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | ({ kind: 'orders' } & Taken) | { kind: 'engine'; engine: string } | { kind: 'score'; score: string } | { kind: 'set'; set: string } | { kind: 'stands'; frame: number; about: string } | { kind: 'sum'; frame: number; sum: number } | { kind: 'anew'; frame: number; why: string } | { kind: 'sent'; given: number; counted: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string } | { kind: 'tunnel stood'; ms: number }
+  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | ({ kind: 'orders' } & Taken) | { kind: 'engine'; engine: string } | { kind: 'score'; score: string } | { kind: 'set'; set: string } | { kind: 'stands'; frame: number; about: string } | { kind: 'sum'; frame: number; sum: number } | { kind: 'anew'; frame: number; why: string } | ({ kind: 'sent' } & Sent) | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string } | { kind: 'tunnel stood'; ms: number }
 
 /** What the recorder has of this game, where its files are in the memory of this program */
 function ownRecording(): Uint8Array | undefined {
@@ -429,7 +431,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   let thought = 0
   const logic = G.TheGameLogic!, elsewhere = (G.TheGameEngine?.m_logicElsewhere ?? null) as RustLogic | null
   const speak = (): void => {
-    if (slot < 0 || !isWithOthers || pace === 0) return
+    if (slot < 0 || !isWithOthers || pace === 0 || network?.isInGame() === false) return
     phase = dice.between(0, PERIOD) // Nobody clicks at the moment in which a frame has run.
     const begun = performance.now()
     if (!network) {

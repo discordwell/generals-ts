@@ -81,7 +81,7 @@ import { parseArgs } from 'node:util'
 import { differences, differenceText, frameTexts, parseFrame } from '../judge/compare.ts'
 import { Dice } from '../judge/dice.ts'
 import { nodeFolder, textFile } from '../judge/disk.ts'
-import type { PlayerOptions, Report, Saying, Taken } from '../judge/netplayer.ts'
+import type { PlayerOptions, Report, Saying, Sent, Taken } from '../judge/netplayer.ts'
 import type { News, Stream } from '../judge/pagerobot.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import { USUAL } from '../src/browser/page/which.ts'
@@ -201,6 +201,8 @@ async function openPage(isGenerals: boolean, more: PlayerOptions | null, browser
   const game = await open().catch((error: unknown) => {
     if (!String(error).includes('NS_ERROR_ABORT')) throw error
     console.error('The browser has broken off the way to the page, and it is opened once more.')
+    // The first one still waits for its worker, and nobody hears any more that it does not come.
+    process.on('unhandledRejection', late => { if (!String(late).includes('waiting for event "worker"')) throw late })
     return open()
   })
   return { game, robot: outputFiles[0]!.text }
@@ -426,7 +428,7 @@ export interface Result {
   /** With --hosted: what the machines have said of trouble, who had to be told everything anew, who has given how many orders and how many of them have counted, and the score that each has seen. */
   machineSaid?: string[]
   anew?: { who: number; frame: number; why: string }[]
-  sent?: { who: number; given: number; counted: number }[]
+  sent?: ({ who: number } & Sent)[]
   scores?: [who: number, score: string][]
   relay: { processor: number; memory: number; atRest: number }
 }
@@ -718,7 +720,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         else if (saying.kind === 'stands') console.log(`${name}: ${who} stands in frame ${saying.frame}: ${saying.about}`)
         else if (saying.kind === 'engine') engines.set(who, saying.engine)
         else if (saying.kind === 'anew') anew.push({ who, frame: saying.frame, why: saying.why })
-        else if (saying.kind === 'sent') sent.push({ who, given: saying.given, counted: saying.counted })
+        else if (saying.kind === 'sent') sent.push({ who, given: saying.given, counted: saying.counted, all: saying.all, met: saying.met, last: saying.last })
         else if (saying.kind === 'score') scores.set(who, saying.score)
         else if (saying.kind === 'tunnel stood') {
           happened.push({ what: TUNNEL, who, frame: Math.max(0, Math.round(Math.max(...told.map(({ frame }) => frame)) - saying.ms * 30 / 1000)), seconds: saying.ms / 1000 })
@@ -850,6 +852,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     // What of the map somebody had, and whether he was ready, each writes as he sees it.
     const played = [...settings].map(([i, text]) => ({ i, text: text.replace(/M=\w\w|MC=\w+;MS=\d+;/g, '').replace(/,[TF][TF],/g, ',') }))
     for (const { i, text } of played) if (text !== played[0]!.text) different.push(`${i} plays ${text} and not ${played[0]!.text}`)
+    // Whoever was asleep when his program broke off: its end does not come through to here, but its last words do.
+    for (const who of missing()) if (/\nNode\.js v\d+/.test(words.get(who) ?? '')) lastWords.push(`${who} in frame ${told[who]!.frame}: ${words.get(who)!.trim()}`)
     if (died.size > 0) different.push(`the program of ${[...died].join(', ')} has ended by itself`)
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
     for (const who of values.recording ? lines.keys() : []) {

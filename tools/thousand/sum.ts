@@ -1,5 +1,6 @@
 // What many matches come to, in one line and in a table.
 
+import type { Sent } from '../../judge/netplayer.ts'
 import { type Way, WAYS } from './mixture.ts'
 import { CAUSES, type Fault } from './verdict.ts'
 
@@ -16,6 +17,8 @@ export interface Line {
   /** Megabytes of each player in the worst minute, and how many programs wanted each processor */
   memory?: number[]
   load?: number
+  /** Where a machine played: who had given an order that no longer counted, be it in the last moment or before, which is a fault */
+  late?: ({ who: number } & Sent)[]
   /** The processor on which it was played, and the one of who sat at another machine */
   processors?: string[]
   at: string
@@ -37,7 +40,9 @@ export function oneLine(all: readonly Line[]): string {
     return [`${its.length} ${SAID[cause]}${cause === 'out of step' ? ` (${parted.length} healed, ${unseen.length} of them seen by nobody)` : ''}`]
   })
   const spoilt = all.length - counts.length, across = counts.filter(({ processors = [] }) => processors.length > 1).length
-  return `${nights.join(', ')}: ${counts.length} matches, ${counts.length - bad.length} without anything${causes.length > 0 ? `; ${causes.join(', ')}` : ''}. ${(Object.keys(WAYS) as Way[]).flatMap(of).join(', ')}.${across > 0 ? ` In ${across} somebody sat at another worker.` : ''}${spoilt > 0 ? ` ${spoilt} more do not count, since the worker had no time or no memory.` : ''}`
+  // A share that has to begin anew on another worker plays some of its matches a second time.
+  const different = new Set(counts.map(({ night, number }) => `${night}/${number}`)).size
+  return `${nights.join(', ')}: ${counts.length} matches${different < counts.length ? ` (${different} different ones, the others a second time)` : ''}, ${counts.length - bad.length} without anything${causes.length > 0 ? `; ${causes.join(', ')}` : ''}. ${(Object.keys(WAYS) as Way[]).flatMap(of).join(', ')}.${across > 0 ? ` In ${across} somebody sat at another worker.` : ''}${spoilt > 0 ? ` ${spoilt} more do not count, since the worker had no time or no memory.` : ''}`
 }
 
 const HEAD = ['night', 'number', 'when', 'seconds', 'verdict', 'cause', 'healed', 'seen', 'name', 'what it was', 'more']

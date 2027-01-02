@@ -92,6 +92,8 @@ export class Person {
   frame(world: World): void {
     if (G.TheGameLogic!.getFrame() === this.habits.leaves) this.give(T.MSG_SELF_DESTRUCT, flag(this.dice.chance(0.5)))
     if (!this.dice.chance(this.habits.pace)) return
+    // A page that is told all anew, or whose match is over, knows of nobody for a moment.
+    if (world.all.length === 0 || this.player.getPlayerTemplate() === null) return
     this.world = world
     this.mine = world.all.filter(o => o.getControllingPlayer() === this.player && !o.isKindOf(KindOfType.KINDOF_PROJECTILE))
     this.enemies = world.all.filter(o => o.getControllingPlayer() !== null && this.player.getRelationship(o.getTeam()) === Relationship.ENEMIES)

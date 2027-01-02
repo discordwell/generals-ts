@@ -2,6 +2,7 @@
 // Needs sudo without a password, for ip and tc. For tools/loss.ts, tools/netrobot.ts, tools/netpages.ts and tools/evening.ts.
 
 import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { userInfo } from 'node:os'
 
 export interface Line {
@@ -17,6 +18,26 @@ export interface Line {
 
 const sudo = (...words: string[]): string => execFileSync('sudo', ['-n', ...words], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
+/** Where the kernel's tools keep the networks that have a name. `ip netns list` ends with an error when one vanishes while it lists them, and where many rooms are played one does all the time. */
+const PLACES = '/run/netns'
+const placesHere = (): string[] => (existsSync(PLACES) ? readdirSync(PLACES) : [])
+const remove = (place: string): void => {
+  sudo('ip', 'netns', 'del', place)
+  sudo('rm', '-rf', `/etc/netns/${place}`)
+}
+/** Milliseconds after which the networks of a run in which no program is left are those of one that was killed. */
+const LEFT = 3_600_000
+/** What runs of tools/netrobot.ts and tools/evening.ts have left that were killed before they could take it down. */
+function removeLeft(): void {
+  const old = placesHere().filter(place => /^(nr|ev)\d+-(relay|\d+)$/.test(place)), runOf = (place: string): string => place.replace(/-[^-]+$/, '')
+  for (const run of new Set(old.map(runOf))) {
+    const places = old.filter(place => runOf(place) === run)
+    try {
+      if (places.every(place => Date.now() - statSync(`${PLACES}/${place}`).mtimeMs > LEFT && sudo('ip', 'netns', 'pids', place).trim() === '')) places.forEach(remove)
+    } catch { /* Somebody else takes it down just now. */ }
+  }
+}
+
 export class Network {
   private readonly name: string
   readonly lines: Line[]
@@ -31,6 +52,7 @@ export class Network {
     this.lines = lines
     this.here = here
     this.close()
+    removeLeft()
     sudo('ip', 'netns', 'add', this.place('relay'))
     this.inside('relay', 'ip', 'link', 'set', 'lo', 'up')
     for (const [player, line] of lines.entries()) {
@@ -91,9 +113,6 @@ export class Network {
   }
 
   close(): void {
-    for (const { name } of JSON.parse(sudo('ip', '-j', 'netns', 'list') || '[]') as { name: string }[]) if (name.startsWith(`${this.name}-`)) {
-      sudo('ip', 'netns', 'del', name)
-      sudo('rm', '-rf', `/etc/netns/${name}`)
-    }
+    placesHere().filter(place => place.startsWith(`${this.name}-`)).forEach(remove)
   }
 }

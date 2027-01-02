@@ -12,7 +12,7 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
-import { cpus, tmpdir } from 'node:os'
+import { availableParallelism, cpus, loadavg, tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -74,7 +74,7 @@ export function serve(port: number, folder: string, key: string, isReady = (port
       try { hello = JSON.parse(text) as Hello } catch { return void socket.destroy() }
       if (!isKey(hello.key, key) || (isOver && hello.kind !== 'line' && hello.kind !== 'echo')) return void socket.destroy()
       if (hello.kind === 'echo') return void socket.pipe(socket)
-      if (hello.kind === 'ask') return void socket.end(`${processorHere()}\t${engineHere()}\n`)
+      if (hello.kind === 'ask') return void socket.end(`${processorHere()}\t${engineHere()}\t${loadHere()}\n`)
       if (hello.kind === 'line') {
         const name = `${hello.of} ${hello.id}`, take = waiting.get(name)
         waiting.delete(name)
@@ -129,15 +129,18 @@ export function processorHere(): string {
   const about = readFileSync('/proc/cpuinfo', 'utf8'), of = (name: string): string => new RegExp(`^${name}\\s*: (.*)$`, 'm').exec(about)?.[1] ?? '?'
   return `${of('vendor_id').replace(/^Genuine|^Authentic/, '')} ${of('cpu family')}/${of('model')}`
 }
+/** How many programs want each processor here, in the mean of the last minute */
+const loadHere = (): number => loadavg()[0]! / availableParallelism()
 const engineHere = (): string => buildIn(join(root, 'build/rust'))
-/** The processor at the other end of the tunnel, or null when nobody is there, or has another engine: two builds may have the same number (tools/rust/built.ts) and come to different games. */
-export const askPeer = (port: number, key: string): Promise<string | null> => new Promise(done => {
+export interface Peer { processor: string; load: number }
+/** Who is at the other end of the tunnel, or null when nobody is there, or has another engine: two builds may have the same number (tools/rust/built.ts) and come to different games. */
+export const askPeer = (port: number, key: string): Promise<Peer | null> => new Promise(done => {
   const line = connect(port, '127.0.0.1', () => line.write(`${JSON.stringify({ key, kind: 'ask' } satisfies Hello)}\n`))
   line.setTimeout(5000, () => line.destroy())
   line.on('error', () => {}).on('close', () => done(null))
   firstLine(line, said => {
-    const [processor, engine] = said.split('\t') as [string, string]
-    done(engine === engineHere() ? processor : null)
+    const [processor, engine, load] = said.split('\t') as [string, string, string]
+    done(engine === engineHere() ? { processor, load: Number(load) } : null)
   })
 })
 

@@ -1,6 +1,7 @@
 // What went wrong in a match of the nightly thousand, each fault with its cause and a name. Nobody is believed who says of himself that all is well: whether somebody was out of step is seen in what each machine has written down of its state
 // in each frame, and who was healed without a word stands here as well.
 
+import type { Sent } from '../../judge/netplayer.ts'
 import type { Match } from './mixture.ts'
 
 export const CAUSES = ['out of step', 'ended', 'thrown out', 'no score'] as const
@@ -54,7 +55,7 @@ export interface Facts {
   hosted: {
     said: readonly string[]
     anew: readonly { who: number; frame: number; why: string }[]
-    sent: readonly { who: number; given: number; counted: number }[]
+    sent: readonly ({ who: number } & Sent)[]
     scores: readonly (readonly [who: number, score: string])[]
   } | null
   /** The second of the game in which it was over */
@@ -84,11 +85,14 @@ const GETS = 30
 /** With so many programs for each processor nobody keeps up. */
 const TOO_MUCH = 2.5
 
-/** The last words of a program that had no memory, or no browser. */
-const OF_THE_WORKER = /SIGKILL|out of memory|allocation failed|ENOMEM|Cannot allocate|missing dependencies to run browsers|Executable doesn't exist|the line to the other worker is gone/i
+/** The last words of a program that had no memory, or no browser. WebKit says 'e.g. out of memory' where a page may keep no files, and goes on. */
+const OF_THE_WORKER = /SIGKILL|(?<!e\.g\. )out of memory|allocation failed|ENOMEM|Cannot allocate|missing dependencies to run browsers|Executable doesn't exist|the line to the other worker is gone/i
 
 /** And of one whose browser had not begun after half a minute, where there was something else to do */
 const TOO_SLOW = /Timeout \d+ms exceeded/, BUSY = 1.2
+
+/** The one who gives the orders has stumbled, and no program that a player has: what threw it lies in judge/. */
+const isOfTheRobot = (words: string): boolean => /^\s+at .*?\/(judge|src|tools)\/\S+:\d+/m.exec(words)?.[1] === 'judge'
 
 /** In which seconds of the game somebody has a trouble that was put into the match. */
 const troublesOf = ({ troubles }: Match, { happened }: Facts, who: number): { from: number; to: number }[] => [
@@ -134,7 +138,7 @@ export function judge(match: Match, facts: Facts): Verdict {
   if (facts.hosted) faults.push(...ofMachines(facts.hosted, match.way === 'page' && facts.happened.some(({ what, who }) => ['reload', 'cut', 'sleep', 'tired', 'crash'].includes(what) && who < PLAYING)))
 
   // Programs that ended
-  const killed = facts.ends.filter(text => OF_THE_WORKER.test(text) || (facts.load > BUSY && TOO_SLOW.test(text)))
+  const killed = facts.ends.filter(text => OF_THE_WORKER.test(text) || isOfTheRobot(text) || (facts.load > BUSY && TOO_SLOW.test(text)))
   for (const text of facts.ends) if (!killed.includes(text)) faults.push({ cause: 'ended', name: `a program ended: ${nameOf(text)}`, text: short(text, 900) })
 
   // Who was thrown out, by a closed line or by a computer that plays for somebody who was there
@@ -168,7 +172,7 @@ function ofMachines({ said, anew, sent, scores }: NonNullable<Facts['hosted']>, 
   const differs = line(/differ|sees another match/), fell = line(/panicked|broken off/), took = line(/goes on with the match/), letters = line(/break off|begin anew/), cannot = line(/cannot|no longer/)
   if (differs) faults.push({ ...unseen, name: 'the second machine has come to something else than the first', text: short(differs) })
   for (const { who, frame, why } of anew) faults.push({ ...unseen, name: `all had to be told him anew: ${why}`, text: `player ${who} in frame ${frame}` })
-  for (const { who, given, counted } of sent) if (counted < given) faults.push({ ...unseen, isHealed: false, name: 'an order has not arrived at the machine', text: `player ${who} gave ${given}, and ${counted} counted` })
+  for (const { who, given, counted, met } of sent) if (counted < given) faults.push({ ...unseen, isHealed: false, name: 'an order has not arrived at the machine', text: `player ${who} gave ${given}, and ${counted} counted; all had arrived for the last time ${(met / 1000).toFixed(1)} s before the end` })
   if (new Set(scores.map(([, score]) => score)).size > 1) faults.push({ ...unseen, isHealed: false, name: 'not the same score for all', text: short(scores.map(([who, score]) => `${who}: ${score}`).join(' | '), 900) })
   if (fell) faults.push({ cause: 'ended', name: `the machine ended: ${nameOf(fell)}`, text: short(said.join(' | '), 900) })
   else if (took && !mayChange) faults.push({ cause: 'ended', name: 'the second machine took over though nobody had ended the first', text: short(took) })
@@ -179,6 +183,7 @@ function ofMachines({ said, anew, sent, scores }: NonNullable<Facts['hosted']>, 
 
 /** The line that says what it was, without numbers that are others each time. */
 function nameOf(words: string): string {
+  if (words.includes('Target crashed')) return 'the process of the browser itself has ended'
   const lines = words.split('\n'), line = lines.find(line => /panicked at/.test(line)) ?? lines.findLast(line => /[A-Z]\w*Error: .|: Timeout \d/.test(line)) ?? lines.findLast(line => /error|cannot|failed/i.test(line)) ?? words
   const at = lines[lines.indexOf(line) + 1] ?? ''
   return short(`${line.replace(/^.*?(panicked at|[A-Z]\w*Error)/, '$1')}${/panicked/.test(line) ? ` ${at}` : ''}`.replace(/\d{3,}/g, 'N').replace(/file:\S*\//g, ''), 160)

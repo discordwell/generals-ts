@@ -13,6 +13,10 @@ import { messageOf, Person, worldNow } from './people.ts'
 const FRAMES = 30
 /** Milliseconds from which on it counts when nothing new is shown, as in judge/netplayer.ts. */
 const NOTICED = 100
+/** Milliseconds before the end: an order may be on its way for so long, over the worst line of the mixture and once more. */
+const LAST = 1500
+/** So long before the end all he had given must once have arrived, in milliseconds. Else one is missing, also when what he gave after it has counted. */
+const MEETS = 10_000
 /** So long after the end he looks at the score. */
 const LOOKS = 2000
 
@@ -31,6 +35,10 @@ export class HostedRobot {
   private toldAt = 0
   private overAt = 0
   private given = 0
+  /** When the last ones were given: what comes in the last moment of a match no longer counts there. */
+  private readonly givenAt: number[] = []
+  /** When all that he had given had last arrived */
+  private metAt = 0
   private hasGivenUp = false
   private isTold = false
 
@@ -42,10 +50,20 @@ export class HostedRobot {
     // What he counts himself: how many orders he has given, and how often all had to be told him anew.
     const { hosted } = guest, [spoiltAt = Infinity] = options.flips ?? [], order = hosted.order.bind(hosted), again = hosted.again.bind(hosted), letters = hosted.letters.bind(hosted)
     let { misses = Infinity } = options, spoils = 12
-    hosted.order = (letter, bytes) => {
+    const count = (): void => {
       this.given++
+      this.givenAt.push(performance.now())
+    }
+    // All that he says goes up in one row and is counted there, orders and the rest.
+    const up = hosted.say.bind(hosted)
+    hosted.say = block => {
+      count()
+      return up(block)
+    }
+    hosted.order = (letter, bytes) => {
       if (this.frame < misses || bytes.length === GIVES_UP.length) return order(letter, bytes)
       misses = Infinity
+      count()
       return this.given // A planted fault: this one does not go out.
     }
     hosted.again = () => {
@@ -75,6 +93,7 @@ export class HostedRobot {
       if (this.frame - this.toldAt >= FRAMES) say({ kind: 'frame', frame: this.toldAt = this.frame })
       if (line.slot >= 0) this.play()
     }
+    if (this.overAt === 0 && hosted.heard >= this.given) this.metAt = now
     if (line?.over && this.overAt === 0) {
       this.overAt = now
       report.over = this.frame
@@ -84,7 +103,8 @@ export class HostedRobot {
     if (!(line?.over && now - this.overAt > LOOKS) && !hosted.closed && !report.hasLeft) return
     this.isDone = true
     Object.assign(report, { roundTrip: Math.round(hosted.roundTrip), orders: this.given })
-    say({ kind: 'sent', given: this.given, counted: hosted.heard })
+    const inTime = this.givenAt.filter(at => at < this.overAt - LAST), isShort = this.overAt - this.metAt > MEETS && inTime.some(at => at > this.metAt)
+    say({ kind: 'sent', given: isShort ? this.given : inTime.length, counted: hosted.heard, all: this.given, met: Math.round(this.overAt - this.metAt), last: Math.round(this.overAt - (this.givenAt.at(-1) ?? 0)) })
     say({ kind: 'done', report })
   }
   private begin(now: number): void {

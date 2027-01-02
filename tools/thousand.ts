@@ -57,11 +57,12 @@ if (!trimOthers()) console.warn('Without a compiler for C here each player needs
 /** Plays it, judges it, and keeps what there is of it when it was bad. */
 async function play(match: Match, planted: readonly string[] = []): Promise<Line> {
   const peer = values.peer && match.away !== null ? await askPeer(Number(values.peer), keyHere()) : null
-  const log = join(out, `${match.number}.log`), { facts, kept, seconds, memory }: Played = await playMatch(folder, match, log, peer ? [...planted, '--away', `${match.away}:${values.peer}`] : planted), { faults, spoilt } = judge(match, facts), stood = facts.happened.filter(({ what }) => what === TUNNEL)
-  const line: Line = { night: match.night, number: match.number, way: match.way, what: [describe(match), ...stood.map(({ frame, seconds }) => `THE TUNNEL STOOD for ${seconds.toFixed(1)} s from second ${Math.round(frame / 30)} on`)].join('; '), faults, spoilt, seconds: Math.round(seconds), memory, load: facts.load, processors: [processorHere(), ...(peer ? [peer] : [])], at: new Date().toISOString() }
+  const log = join(out, `${match.number}.log`), { facts: here, kept, seconds, memory }: Played = await playMatch(folder, match, log, peer ? [...planted, '--away', `${match.away}:${values.peer}`] : planted)
+  const facts = { ...here, load: Math.max(here.load, peer?.load ?? 0) }, { faults, spoilt } = judge(match, facts), stood = facts.happened.filter(({ what }) => what === TUNNEL)
+  const line: Line = { night: match.night, number: match.number, way: match.way, what: [describe(match), ...stood.map(({ frame, seconds }) => `THE TUNNEL STOOD for ${seconds.toFixed(1)} s from second ${Math.round(frame / 30)} on`)].join('; '), faults, spoilt, seconds: Math.round(seconds), memory, load: facts.load, late: facts.hosted?.sent.filter(({ all, counted }) => counted < all), processors: [processorHere(), ...(peer ? [peer.processor] : [])], at: new Date().toISOString() }
   const place = join(out, 'bad', `${match.night}-${match.number}`)
   rmSync(place, { recursive: true, force: true })
-  if (faults.length > 0) {
+  if (faults.length > 0 || spoilt) {
     mkdirSync(place, { recursive: true })
     writeFileSync(join(place, 'match.json'), JSON.stringify({ match, line, facts }, null, 1))
     renameSync(log, join(place, 'log'))
@@ -69,7 +70,8 @@ async function play(match: Match, planted: readonly string[] = []): Promise<Line
     if (existsSync(`${kept}.json`)) copyFileSync(`${kept}.json`, join(place, 'result.json'))
   } else {
     rmSync(log)
-    const game = join(kept, '0.game')
+    // Whoever has gone on from the state of another machine has no orders from before, and nobody can play his game again.
+    const whole = match.players.findIndex((_, i) => !facts.tookStates.some(({ who }) => who === i)), game = join(kept, `${whole}.game`)
     if (Number(values.games) > 0 && match.number % Number(values.games) === 0 && existsSync(game)) {
       mkdirSync(join(out, 'games'), { recursive: true })
       copyFileSync(game, join(out, 'games', `${match.night}-${match.number}.game`))

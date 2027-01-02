@@ -619,6 +619,8 @@ seconds, a computer that sleeps, a machine that is too slow, a relay that ends. 
 cause, and it is said whether his page has told him. (Who came to something else and was right again by himself within less than five frames is not seen, and neither does the relay see him.) Where one machine plays it is the second machine, the letters, the orders and the score that are compared. What the worker is to blame for, since it had no memory or no time, is counted apart, but never when states differ.
 
 `--plant` puts faults into matches: a bit in the state of one, an order that one engine lacks, a page with an older engine that says it has the new one, somebody who is healed and says nothing of it, a spoilt letter. Each has to be found and called by its name, and the same matches without them have to be good.
-`--again 2027-01-02/17` plays a match once more. Of a bad one the folder `build/thousand/bad` keeps all orders, and the game of each player for `rust/x run line again`.
+`--again 2027-01-02/17` plays a match once more. Of a bad one the folder `build/thousand/bad` keeps all orders, and the game of each player for `rust/x run line again`. Whoever went on from the state of another machine has no orders from before in his: then the game of another player has to be taken.
 
 Chance says when a packet is lost and how the system shares out its processors, so the same number is the same match only as far as people and troubles go: what was wrong in a game itself is in what was kept.
+
+The first night, 2 January 2027, had 567 different matches on machines with processors of AMD, and 557 of them were without anything. In none did two machines come to different states. Four ended as they began, each with WebKit in the room: three times its process had ended itself, which it does with the engine in Rust on several threads, and once its page came too late. Of two a robot had stumbled, and in four the last order of somebody had not counted before the end.

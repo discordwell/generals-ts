@@ -185,10 +185,12 @@ fn tell(game: &Game) {
     println!("frame {}: {}", w.frame, all.collect::<Vec<_>>().join("; "))
 }
 
+/// Whoever was there from the start has said his first word by this step.
+const FIRST_WORDS: u32 = 100;
 fn play(history: &History, words: &Words) -> Option<Game> {
     let mut game = begin(history, words);
     let begins = Instant::now();
-    let mut words_said = history.words.iter().peekable();
+    let (written, mut alike): (std::collections::BTreeMap<u32, u32>, usize) = (history.words.iter().copied().collect(), 0);
     let (tells, looks) = (words.number("tell", u32::MAX), words.number("whole", u32::MAX));
     let (mut known, mut owners) = (std::collections::BTreeSet::new(), whole::Owners::new());
     for (step, orders) in orders(history) {
@@ -203,11 +205,20 @@ fn play(history: &History, words: &Words) -> Option<Game> {
         }
         for (step, word) in game.said() {
             // Where a state was asked for the word is another number.
-            let isSame = |other: u32| other == word || history.asked.contains(&step);
-            if words_said.next_if(|(at, _)| *at == step).is_some_and(|(_, other)| !isSame(*other)) {
-                println!("another game within the last steps before step {step}, frame {}", game.world.frame);
+            let Some(other) = written.get(&step).filter(|_| !history.asked.contains(&step)) else { continue };
+            if *other != word {
+                let first = history.words.first().map_or(0, |(at, _)| *at);
+                let why = if first > FIRST_WORDS {
+                    format!(
+                        ". Its player went on from the state of another machine behind step {first}, and has no orders from before: take the game of somebody who was there all the time"
+                    )
+                } else {
+                    String::new()
+                };
+                println!("another game within the last steps before step {step}, frame {}{why}", game.world.frame);
                 return None;
             }
+            alike += 1
         }
     }
     let time = milliseconds(begins) / history.steps.max(1) as f64;
@@ -216,7 +227,7 @@ fn play(history: &History, words: &Words) -> Option<Game> {
         game.sum(),
         game.world.frame,
         units(&game),
-        history.words.len(),
+        alike,
         world::missing().join(", ")
     );
     // Only a build with debug assertions knows them.
