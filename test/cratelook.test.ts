@@ -29,18 +29,21 @@ test('two tanks of one kind have a turret each', () => {
   assert.deepEqual([numbers[from + 1]!.toFixed(4), numbers[from + 3]!.toFixed(4)], ['0.5000', '-1.0000'])
 })
 
-test('that somebody is armed and that it is night are said in the bits in which the crate reads them', () => {
-  const ARMED = 1 << 29, NIGHT = 1 << 30, models = { animation: () => 0, house: () => 0 } as unknown as CrateModels, known = { look: 0, tree: {}, isMan: true, treads: [-1, -1], parts: 1, others: [] } as unknown as Known
-  const saysOf = (hour: TimeOfDay, isArmed: boolean): number => {
+test('that it is night, and that somebody is armed whose picture in the game shows it, are said in the bits in which the crate reads them', () => {
+  const UPGRADED = ModelConditionFlagType.MODELCONDITION_WEAPONSET_PLAYER_UPGRADE, models = { animation: () => 0, house: () => 0 } as unknown as CrateModels, known = { look: 0, tree: {}, isMan: true, treads: [-1, -1], parts: 1, others: [] } as unknown as Known
+  const flagsOf = (isArmed: boolean): ModelConditionFlags => { const flags = new ModelConditionFlags(); flags.set(UPGRADED, isArmed); return flags }
+  const saysOf = (hour: TimeOfDay, isArmed: boolean, showsIt = true): number => {
     G.TheWritableGlobalData = { m_timeOfDay: hour } as never
-    const writer = new RowWriter(models), flags = new ModelConditionFlags(), man = { ...tank(0), CurMotionMode: 0, ModeAnim: { Motion: null } } as unknown as RenderObjClass
-    flags.set(ModelConditionFlagType.MODELCONDITION_WEAPONSET_PLAYER_UPGRADE, isArmed)
+    const writer = new RowWriter(models), man = { ...tank(0), CurMotionMode: 0, ModeAnim: { Motion: null } } as unknown as RenderObjClass
+    const module = { getRenderObject: () => man, m_shots: 0, getW3DModelDrawModuleData: () => ({ m_conditionStates: [false, showsIt].map(is => ({ m_conditionsYesVec: [flagsOf(is)] })) }) }
     writer.begin()
-    writer.add(man, known, 1, { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, { getModelConditionFlags: () => flags, getDrawModules: () => [], m_hits: 0, getID: () => 1 } as unknown as Drawable)
+    writer.add(man, known, 1, { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, { getModelConditionFlags: () => flagsOf(isArmed), getDrawModules: () => [module], m_hits: 0, getID: () => 1 } as unknown as Drawable)
     return writer.end(1)[HEAD + 16]!
   }
-  const { TIME_OF_DAY_AFTERNOON: day, TIME_OF_DAY_NIGHT: night } = TimeOfDay
+  const { TIME_OF_DAY_AFTERNOON: day, TIME_OF_DAY_NIGHT: night } = TimeOfDay, ARMED = 1 << 29, NIGHT = 1 << 30
   assert.deepEqual([saysOf(day, false), saysOf(day, true), saysOf(night, false), saysOf(night, true)], [0, ARMED, NIGHT, ARMED | NIGHT])
+  // A woman of the mob has the upgrade too, and throws bottles as before.
+  assert.equal(saysOf(day, true, false), 0)
 })
 
 test('whom the game lets stand and cheer cheers, and nobody else does', () => {
