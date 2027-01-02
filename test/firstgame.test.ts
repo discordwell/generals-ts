@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  Dict, G, GadgetGameMessage, GameMakeColor, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, InitSkirmishGameGadgets, KEY_STATE_DOWN, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, Object as GameObject, RTS, SkirmishBattleHonors, SlotState, W3DRadar, WaterTransparencySetting,
+  Dict, G, GadgetGameMessage, GameMakeColor, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, GUICommandType, InitSkirmishGameGadgets, KEY_STATE_DOWN, KindOfType, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, Object as GameObject, RTS, SkirmishBattleHonors, SlotState, W3DRadar, WaterTransparencySetting,
   BRUTAL, GameInfoToAsciiString, Money, ParseAsciiStringToGameInfo, PlayedBy, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, populateMapListboxNoReset, whyNoBrutal,
 } from '../src/engine/all.ts'
+import { firstSoldiers } from '../src/browser/page/edit/gamenames.ts'
 
 RTS.GENERALS = true
 /** A part of the engine that does nothing but this. */
@@ -138,4 +139,12 @@ test('Brutal stands in the settings of a game by its own letter, and where the e
   } finally {
     PlayedBy.engine = ''
   }
+})
+
+test('a new group of the editor has a soldier in the first game too, whose barracks have no mark', () => {
+  const man = { getName: () => 'Man', isKindOf: (kind: number) => kind === KindOfType.KINDOF_INFANTRY || kind === KindOfType.KINDOF_CAN_ATTACK }
+  const barracks = { getDefaultOwningSide: () => 'North', isKindOf: (kind: number) => kind === KindOfType.KINDOF_STRUCTURE, friend_getCommandSetString: () => 'trains', friend_getNextTemplate: () => null }
+  const set = { getCommandButton: (slot: number) => (slot === 1 ? { getCommandType: () => GUICommandType.GUI_COMMAND_UNIT_BUILD, getThingTemplate: () => man } : null) }
+  Object.assign(G, { TheThingFactory: { firstTemplate: () => barracks }, TheControlBar: { findCommandSet: (name: string) => (name === 'trains' ? set : null) } })
+  assert.deepEqual(firstSoldiers(), { North: 'Man' })
 })

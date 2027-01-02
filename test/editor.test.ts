@@ -197,7 +197,7 @@ test('a new map is a file that comes back as it went in, with you, an enemy and 
 
 test('a start has on it what was asked for, and the same wish gives the same map', () => {
   const wish: Start = { size: 120, country: 'desert', hills: 0.5, hour: 3, you: 'FactionAmerica', enemy: 'FactionGLA', seed: 11, river: true, road: true, village: 2, woods: 0.5, ambushes: 3 }
-  const game: OfGame = { soldierOf: () => 'Soldier', roomOf: ({ name }) => (/Tree|Bush|Shrub/.test(name) ? 5 : 22), widthOf: () => 40 }
+  const game: OfGame = { knows: () => true, soldierOf: () => 'Soldier', roomOf: ({ name }) => (/Tree|Bush|Shrub/.test(name) ? 5 : 22), widthOf: () => 40 }
   for (const seed of [11, 12, 13, 14, 15, 16]) {
     const map = startMap({ ...wish, seed }, game), things = inOrder(map.things)
     assert.equal(things.filter(({ flags }) => flags & FLAG.bridgeFrom).length, 1, `one bridge, seed ${seed}`)
@@ -208,6 +208,12 @@ test('a start has on it what was asked for, and the same wish gives the same map
     assert.deepEqual(writeMap(startMap({ ...wish, seed }, game)), writeMap(map))
     assert.deepEqual(missing(map).map(({ says }) => says), [], 'nothing is missing: it can be won and lost')
   }
+})
+
+test('a village has only houses that this game knows', () => {
+  const late = COUNTRIES.winter.houses[0]!.name, map = startMap({ size: 120, country: 'winter', hills: 0, hour: 2, you: 'A', enemy: 'B', seed: 3, river: false, road: true, village: 5, woods: 1, ambushes: 0 }, { knows: name => name !== late, soldierOf: () => 'Soldier', roomOf: () => 20, widthOf: () => 40 })
+  const names = new Set([...map.things.values()].map(({ name }) => name))
+  assert.ok(!names.has(late) && COUNTRIES.winter.houses.some(({ name }) => names.has(name)))
 })
 
 test('a second enemy is an enemy too', () => {
@@ -293,5 +299,43 @@ test('a village stands on level ground beside its streets, and a wood stands in 
   for (const tree of trees) for (let i = 0; i < streets.length; i += 2) {
     const [a, b] = [streets[i]!, streets[i + 1]!], t = Math.min(1, Math.max(0, ((tree.x - a.x) * (b.x - a.x) + (tree.y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)))
     assert.ok(Math.hypot(tree.x - a.x - t * (b.x - a.x), tree.y - a.y - t * (b.y - a.y)) > 15, 'no tree stands on a street')
+  }
+})
+
+/** Whether one comes on the ground from where a mission begins to the end of its road. As in the game nobody goes on a cliff or on the two cells beside it (Pathfinder::classifyMap), and a bridge leads from the cells at its one end to those at the other. */
+function crosses(map: MapData): boolean {
+  const { width, border, heights, sizes: [played] } = map.ground, work = new GroundWork(map.ground), all = inOrder(map.things), free = new Map<number, boolean>(), jumps = new Map<number, number[]>()
+  const isFree = (k: number): boolean => {
+    let is = free.get(k)
+    if (is === undefined) {
+      const x = k % width - border, y = Math.floor(k / width) - border
+      is = x >= 0 && y >= 0 && x < played!.x && y < played!.y && waterAt(map, work, [x * 10 + 5, y * 10 + 5]) === null
+      for (let dy = -2; is && dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (isCliff(heights, width, k + dy * width + dx)) is = false
+      free.set(k, is)
+    }
+    return is
+  }
+  const around = ({ x, y }: Thing): number[] => [-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => (Math.floor(y / 10) + border + dy) * width + Math.floor(x / 10) + border + dx)).filter(isFree)
+  all.forEach((one, n) => {
+    if (!(one.flags & FLAG.bridgeFrom)) return
+    const ends = [around(one), around(all[n + 1]!)]
+    for (const [from, to] of [ends, ends.toReversed()]) for (const k of from!) jumps.set(k, [...jumps.get(k) ?? [], ...to!])
+  })
+  const begin = all.find(({ props }) => props.waypointName === 'InitialCameraPosition')!, goal = all.filter(one => one.flags & FLAG.roadTo && one.name !== 'Cobblestone' && one.x < played!.x * 10 - 30).reduce((best, one) => (one.x > best.x ? one : best))
+  const queue = around(begin), seen = new Set(queue), there = new Set(around(goal))
+  for (const k of queue) {
+    if (there.has(k)) return true
+    for (const to of [k + 1, k - 1, k + width, k - width, ...jumps.get(k) ?? []]) if (!seen.has(to) && isFree(to)) {
+      seen.add(to)
+      queue.push(to)
+    }
+  }
+  return false
+}
+test('over the river of a new map one comes to the other bank, however high it is', () => {
+  // Before its bridges began further from the water, nobody came across on these.
+  for (const [hills, size, seed] of [[1, 100, 1], [1, 100, 21], [1, 160, 2], [1, 160, 38], [1, 240, 12], [1, 240, 20], [0.5, 160, 17], [0.5, 240, 15]] as const) {
+    const map = startMap({ size, country: (['green', 'desert', 'winter', 'autumn'] as const)[seed % 4]!, hills, hour: 2, you: 'A', enemy: 'B', seed, river: true, road: true, village: 2, woods: 0, ambushes: 0 }, { knows: () => true, soldierOf: () => 'Soldier', roomOf: () => 10, widthOf: () => 40 })
+    assert.ok(crosses(map), `hills ${hills}, size ${size}, seed ${seed}`)
   }
 })

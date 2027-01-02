@@ -185,7 +185,7 @@ export class Editor implements Desk {
       console.warn('The editor keeps nothing in this browser.', error)
       return null
     })
-    const mine = await this.shelf?.all() ?? []
+    const mine = await this.shelf?.ofGame(this.isGenerals) ?? []
     const list = (title: string, all: readonly { title: string; more: string; open(): void; remove?: () => void }[], empty: string): HTMLElement => {
       const lines = make('ul'), draw = (wish: string): void => lines.replaceChildren(...all.filter(({ title }) => title.toLowerCase().includes(wish.toLowerCase())).map(({ title, more, open, remove }) => make('li', {}, make('button', { type: 'button', onclick: open }, title, make('small', { textContent: more })), remove ? press('Delete', remove) : null)))
       draw('')
@@ -197,7 +197,7 @@ export class Editor implements Desk {
       if (one) void this.openFile(one).catch(error => this.say(`${one.name} cannot be opened: ${error instanceof Error ? error.message : error}.`, true))
     }
     const open = make('div', { className: 'open' },
-      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a map or a campaign from your disk', () => file.click()), press('Learn it in five minutes', () => this.learn()), press('Take "Two Wolves" apart', () => void this.openExample('wolves').catch(error => this.say(`It cannot be opened: ${error instanceof Error ? error.message : error}`, true)), 'A mission for one or two that was made here from an empty map, with all that happens in it'), file),
+      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a map or a campaign from your disk', () => file.click()), press('Learn it in five minutes', () => this.learn()), this.isGenerals ? null : press('Take "Two Wolves" apart', () => void this.openExample('wolves').catch(error => this.say(`It cannot be opened: ${error instanceof Error ? error.message : error}`, true)), 'A mission for one or two that was made here from an empty map, with all that happens in it'), file),
       list('Yours', mine.map(map => ({
         title: map.title, more: new Date(map.changed).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), open: () => void this.begin(map, false),
         remove: () => void (confirm(`Delete ${map.title} from this browser?`) && this.shelf!.remove(map.id).then(() => this.offer())),
@@ -303,6 +303,7 @@ export class Editor implements Desk {
     try {
       const rooms = new Map(this.lists.kinds.map(({ name, room }) => [name, room])), { armies, soldiers } = this.lists.names
       const map = startMap(wish, {
+        knows: name => rooms.has(name),
         roomOf: ({ name }) => rooms.get(name) ?? 10, widthOf: road => this.lists.roads.find(({ name }) => name === road)?.width ?? 40,
         soldierOf: side => { const army = armies.find(({ name }) => name === side.props.playerFaction)?.side ?? ''; return soldiers[army] ?? Object.entries(soldiers).find(([name]) => army.startsWith(name))?.[1] ?? Object.values(soldiers)[0] ?? '' },
       })
@@ -336,7 +337,7 @@ export class Editor implements Desk {
       this.drawRight()
     })]
     if (this.shelf) {
-      if (isNew) void this.shelf.put(map)
+      if (isNew) void this.shelf.put(Object.assign(map, { isGenerals: this.isGenerals }))
       stops.push(this.shelf.keep(map, this.doc, error => error && this.say('This browser cannot keep it. Save it to your disk.', true)))
     }
     this.stop = () => stops.forEach(stop => stop())

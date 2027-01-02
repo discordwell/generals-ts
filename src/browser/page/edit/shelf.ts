@@ -9,6 +9,8 @@ export interface OnShelf {
   /** Where it has come from in the player's own game, or '' */
   path: string
   isOfGame: boolean
+  /** Of the first game. Each has things that the other one does not know. */
+  isGenerals?: boolean
   /** The map's file as it was then */
   bytes: Uint8Array
   beside: Beside[]
@@ -45,6 +47,8 @@ export class Shelf {
   }
   private store(name: 'maps' | 'deeds', mode: IDBTransactionMode): IDBObjectStore { return this.database.transaction(name, mode).objectStore(name) }
 
+  /** Those of one game */
+  async ofGame(isGenerals: boolean): Promise<OnShelf[]> { return (await this.all()).filter(map => (map.isGenerals ?? false) === isGenerals) }
   /** The newest first */
   async all(): Promise<OnShelf[]> { return this.inTurn(async () => (await done(this.store('maps', 'readonly').getAll() as IDBRequest<OnShelf[]>)).sort((a, b) => b.changed - a.changed)) }
   put(map: OnShelf): Promise<void> { return this.inTurn(async () => void (await done(this.store('maps', 'readwrite').put(map)))) }

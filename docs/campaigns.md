@@ -44,7 +44,7 @@ missions: {
 | `lost` | The one that comes when it was lost. Without it one tries the same again |
 | `briefing` | Its text as one piece or as lines, a picture and a voice, each only if you have it |
 | `carries` | `units`: a group by its name, or `true` for all soldiers and vehicles, with their rank and what is left of their health. `money: true`. `counters`: those of the scripts that go on counting |
-| `people` | For how many it is made, as `2` or `[1, 2]`, up to 4. As soon as one mission is for several the whole campaign can be played together |
+| `people` | For how many it is made, as `2` or `[1, 2]`, up to 4. As soon as one mission is for several the whole campaign can be played together. Without it, for one. The editor writes `[1, 4]` for a new mission |
 | `armies` | `"one for all"`: they lead one army together. `"each his own"`: see below |
 
 - **Together:** the host opens the page of the pack, makes a room, and presses "Campaign together" ([together.md](together.md)). The others come by the link of the room. If the pack has no address yet, the room gives them the file of the host, up to 8 MB. What comes along goes on for all.

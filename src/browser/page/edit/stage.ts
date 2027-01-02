@@ -8,7 +8,7 @@ import {
 } from '../../../engine/all.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import { freeName, nextArea, nextWayPoint, otherEnd, placeNames } from '../../../editor/deeds.ts'
-import { COUNTRIES } from '../../../editor/countries.ts'
+import { countryIn } from '../../../editor/countries.ts'
 import { type Box, CELL, GroundWork, join, STEP } from '../../../editor/ground.ts'
 import { river, road, type Stroke, Taken, village, wood } from '../../../editor/strokes.ts'
 import { Chance } from '../../../../tools/maps/shape.ts'
@@ -40,6 +40,7 @@ export function dictOf(props: Props): Dict {
   return dict
 }
 
+const knows = (thing: string): boolean => G.TheThingFactory!.findTemplate(thing, false) !== null
 /** So many points of the picture from it somebody still means a way point, a corner or a tree. */
 const NEAR = 12
 /** From so high above one sees a map of a hundred cells whole. */
@@ -685,7 +686,7 @@ export class Stage {
   private taken(): Taken { return new Taken(this.doc!.map, thing => this.roomOf(thing)) }
   private plant(hold: Extract<Hold, { is: 'wood' }>, { radius, strength, country }: Extract<Tool, { is: 'wood' }>, at: Spot): void {
     const doc = this.doc!, { work, taken, chance, last } = hold
-    hold.grown.push(...wood({ map: doc.map, work, newId: () => doc.newId() }, [last, at], radius, strength * 0.5, COUNTRIES[country].trees, CIVIL, taken, chance))
+    hold.grown.push(...wood({ map: doc.map, work, newId: () => doc.newId() }, [last, at], radius, strength * 0.5, countryIn(country, knows).trees, CIVIL, taken, chance))
     hold.last = at
   }
   /** The ground first, and then what stands on it, as one step of undo */
@@ -747,7 +748,7 @@ export class Stage {
     if (hold.is === 'box') return this.choose(hold.click && Math.hypot(hold.to[0] - hold.from[0], hold.to[1] - hold.from[1]) < PULL ? hold.click : this.chosen)
     if (hold.is === 'village') {
       const { tool } = this
-      if (tool.is === 'village') this.stroke('Village', stroke => village(stroke, hold.middle, hold.angle, tool.size, COUNTRIES[tool.country], CIVIL, this.taken(), new Chance(performance.now())))
+      if (tool.is === 'village') this.stroke('Village', stroke => village(stroke, hold.middle, hold.angle, tool.size, countryIn(tool.country, knows), CIVIL, this.taken(), new Chance(performance.now())))
       return
     }
     if (hold.is === 'wood') {

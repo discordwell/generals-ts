@@ -45,6 +45,11 @@ export const COUNTRIES = {
   },
 } as const satisfies Record<string, Country>
 export type CountryName = keyof typeof COUNTRIES
+/** With what this game knows: some houses came with Zero Hour. */
+export function countryIn(name: CountryName, knows: (thing: string) => boolean): Country {
+  const country: Country = COUNTRIES[name]
+  return { ...country, trees: country.trees.filter(knows), rocks: country.rocks.filter(knows), houses: country.houses.filter(({ name }) => knows(name)) }
+}
 export const isCountry = (name: string): name is CountryName => name in COUNTRIES
 
 /** The light of a night, for every country */

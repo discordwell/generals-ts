@@ -66,10 +66,10 @@ export async function takeCampaign(shelf: Shelf, file: Uint8Array<ArrayBuffer>, 
     if (!made) throw new Error(`your copy of the game has another ${changes.of.map}: ${lacks} of ${pieces} pieces that were changed are not in it`)
     whole.push({ id, title, found, old, made })
   }
-  for (const map of maps) await shelf.put(map)
+  for (const map of maps) await shelf.put({ ...map, isGenerals })
   for (const { id, title, found, old, made } of whole) {
     // It lies there like any map of the game that he has changed, and the first step back is the map as it was.
-    const map: OnShelf = { id, title, path: found.path, bytes: found.bytes, beside: found.beside, isOfGame: true, at: 0, changed: Date.now() }, doc = new MapDoc(readMap(found.bytes, found.beside, isGenerals))
+    const map: OnShelf = { id, title, path: found.path, bytes: found.bytes, beside: found.beside, isOfGame: true, isGenerals, at: 0, changed: Date.now() }, doc = new MapDoc(readMap(found.bytes, found.beside, isGenerals))
     await shelf.put(map)
     await new Promise<void>((kept, fail) => {
       const stop = shelf.keep(map, doc, error => { stop(); error ? fail(error) : kept() })
@@ -112,7 +112,7 @@ class CampaignTab implements Panel {
   private async load(): Promise<void> {
     const { shelf, kept } = this.desk
     if (!shelf) return this.left.replaceChildren(make('p', { textContent: 'This browser keeps nothing, and a campaign has to be kept. A private window is mostly the reason.' }))
-    const [all, maps] = await Promise.all([allDrafts(), shelf.all()])
+    const [all, maps] = await Promise.all([allDrafts(), shelf.ofGame(this.desk.isGenerals)])
     this.all = all.filter(({ isGenerals }) => isGenerals === true === this.desk.isGenerals)
     this.maps = maps
     this.draft = this.all.find(({ missions }) => missions.some(({ map }) => map === kept.id)) ?? this.all[0] ?? null

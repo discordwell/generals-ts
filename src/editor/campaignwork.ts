@@ -32,7 +32,8 @@ export function freePath(taken: Iterable<string>, wish: string): string {
   for (let n = 1; ; n++) { const name = n === 1 ? wish : `${stem} ${n}${ending}`; if (!all.has(name.toLowerCase())) return name }
 }
 
-const NONE: Omit<DraftMission, 'key' | 'name' | 'map'> = { people: [1, 1], armies: 'one', briefing: { text: '', picture: '', voice: '' }, won: '', early: '', lost: '', carries: { units: '', money: false, counters: [] } }
+/** Every mission can be led by several with one army (docs/together.md), so a new one is for one to four. */
+const NONE: Omit<DraftMission, 'key' | 'name' | 'map'> = { people: [1, 4], armies: 'one', briefing: { text: '', picture: '', voice: '' }, won: '', early: '', lost: '', carries: { units: '', money: false, counters: [] } }
 /** With one more mission at the end. Whoever won the last one comes to it. */
 export function withMission(draft: Draft, name: string, map: string): Draft {
   if (draft.missions.length >= MOST_MISSIONS) throw new Error(`A campaign has ${MOST_MISSIONS} missions at most.`)

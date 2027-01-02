@@ -1,7 +1,7 @@
 // A new map with something on it already, out of a few choices: a river, a road that crosses it, a village, woods, ambushes along the way. Each is a stroke (strokes.ts) or a pattern (patterns.ts) that one could have made by hand, and can be changed as if one had.
 
 import { Chance, noise } from '../../tools/maps/shape.ts'
-import { COUNTRIES } from './countries.ts'
+import { countryIn } from './countries.ts'
 import { say, THEN, WHEN } from './blanks.ts'
 import { type Change, inOrder, MapDoc } from './doc.ts'
 import { GroundWork } from './ground.ts'
@@ -21,10 +21,10 @@ export interface Start extends NewMap {
   readonly ambushes: number
 }
 /** What has to be asked of the game */
-export interface OfGame { soldierOf(side: Side, map: MapData): string; roomOf(thing: Thing): number; widthOf(road: string): number }
+export interface OfGame { knows(thing: string): boolean; soldierOf(side: Side, map: MapData): string; roomOf(thing: Thing): number; widthOf(road: string): number }
 
 export function startMap(wish: Start, game: OfGame): MapData {
-  const map = newMap(wish), doc = new MapDoc(map), country = COUNTRIES[wish.country], chance = new Chance(wish.seed), far = wish.size * 10, civil = 'teamPlyrCivilian'
+  const map = newMap(wish), doc = new MapDoc(map), country = countryIn(wish.country, game.knows), chance = new Chance(wish.seed), far = wish.size * 10, civil = 'teamPlyrCivilian'
   const stroke = (draw: (stroke: Stroke) => Change[]): void => {
     const work = new GroundWork(map.ground), all = draw({ map, work, newId: () => doc.newId() })
     doc.do('', [...work.changes(), ...all])

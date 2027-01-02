@@ -40,7 +40,7 @@ const WAYS: Record<string, () => Short> = {
 }
 for (const [way, make] of Object.entries(WAYS)) test(`a map of the game is known: ${way}`, () => assert.deepEqual(behind(make()), ['river']))
 
-const fresh = (seed: number, hills: 0 | 0.5 | 1): MapData => startMap({ size: 160, country: 'green', hills, hour: 2, you: 'FactionAmerica', enemy: 'FactionGLA', seed, river: seed % 2 === 0, road: true, village: 3, woods: 1, ambushes: 2 }, { soldierOf: () => 'Soldier', roomOf: () => 10, widthOf: () => 40 })
+const fresh = (seed: number, hills: 0 | 0.5 | 1): MapData => startMap({ size: 160, country: 'green', hills, hour: 2, you: 'FactionAmerica', enemy: 'FactionGLA', seed, river: seed % 2 === 0, road: true, village: 3, woods: 1, ambushes: 2 }, { knows: () => true, soldierOf: () => 'Soldier', roomOf: () => 10, widthOf: () => 40 })
 /** So much of the one map put onto the other, with the editor's own copy and paste */
 function pasted(from: MapData, onto: MapData, part: number): Short {
   const doc = new MapDoc(onto), things = [...from.things.values()].filter(({ id }: Thing) => id % 100 < part * 100).map(({ id }) => id)

@@ -66,6 +66,9 @@ const pair = (newId: () => number, name: string, from: Spot, to: Spot, first: nu
 /** So near to a road of its kind an end goes to it. */
 const SNAP = 4 * CELL
 
+/** So many cells before the water a bridge begins, and so far the ground below it falls softly. Of a cliff the two cells beside it are closed too, so from a high bank nobody would come onto the bridge. */
+const SHORE = 8
+
 /** `width` is that of the road in the game's units. Where it meets water it has a bridge, and the ground below it becomes soft enough to drive on. */
 export function road({ map, work, newId }: Stroke, line: readonly Spot[], kind: string, bridge: string, width: number): Change[] {
   const ends = [...map.things.values()].filter(one => isRoadEnd(one) && one.name === kind), snap = (at: Spot): Spot => {
@@ -78,8 +81,11 @@ export function road({ map, work, newId }: Stroke, line: readonly Spot[], kind: 
     if (wet[i] === null) continue
     let last = i
     while (last + 1 < path.length && wet.slice(last + 1, last + 5).some(water => water !== null)) last++
-    crossings.push([Math.max(0, i - 2), Math.min(path.length - 1, last + 2)])
-    i = last + 2
+    let [from, to] = [i - 1, last + 1]
+    while (from > 0 && far[i]! - far[from]! < SHORE) from--
+    while (to < path.length - 1 && far[to]! - far[last]! < SHORE) to++
+    crossings.push([Math.max(0, from), Math.min(path.length - 1, to)])
+    i = to
   }
   const heights = path.map((_, i) => {
     const some = path.slice(Math.max(0, i - 5), i + 6).filter((_, n) => wet[Math.max(0, i - 5) + n] === null).map(at => work.heightAt(at))
@@ -97,7 +103,10 @@ export function road({ map, work, newId }: Stroke, line: readonly Spot[], kind: 
   work.level(path, half, by => {
     let i = 1
     while (i < far.length - 1 && far[i]! < by) i++
-    if (crossings.some(([from, to]) => by > far[from]! + 0.5 && by < far[to]! - 0.5)) return null
+    for (const [from, to] of crossings) {
+      const inside = Math.min(by - far[from]!, far[to]! - by)
+      if (inside > 0) return inside < SHORE ? heights[from]! - 4 * inside : null
+    }
     return heights[i - 1]! + (heights[i]! - heights[i - 1]!) * clamp((by - far[i - 1]!) / (far[i]! - far[i - 1]! || 1), 0, 1)
   }, may)
   const all: Change[] = []
