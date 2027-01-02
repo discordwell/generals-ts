@@ -158,6 +158,22 @@ def grown(tiers, colour, parts='ab', top=None, trunk=((0, 0, -.5), (0, 0, 20)), 
         keep = sorted({0, len(path) // 2, len(path) - 1} if len(path) > 3 else {0, len(path) - 1}) if sheet else range(len(path)); w = np.interp(np.linspace(0, 1, len(path)), np.linspace(0, 1, len(thick)), thick); k = np.interp(np.linspace(0, 1, len(path)), np.linspace(0, 1, len(woods)), woods); t.tube(path[list(keep)], w[list(keep)], wood + snow, 3 if sheet else 4, np.repeat(k[list(keep)][:, None], 3, 1)); return t
     return make
 
+def stump(high, foot, top, colour, cut, roots=4, uneven=.35):
+    """What is left of a felled tree: roots that spread, bark, and a pale cut, slanting a little, with a darker heart. `foot`, `top`: how far its roots and its cut reach"""
+    def make(page, seed, sheet=None, turn=0):
+        t = Tree(page); r = np.random.default_rng(seed); n = 5 if sheet else 2 * roots; w = 2 * math.pi * np.arange(n + 1) / n; w[-1] = w[0]; rings = [(-.3, foot * 1.04), (high * .42, None), (high, top)] if not sheet else [(-.3, foot * .82), (high, top)]; lean = r.normal(0, .10, 2); P, N, uv, C, T = [], [], [], [], []
+        out = np.stack([np.cos(w), np.sin(w), 0 * w], -1); star = np.where(np.arange(n + 1) % 2 == 0, 1, .58) * r.uniform(1 - uneven, 1, n + 1) if not sheet else np.ones(n + 1); star[-1] = star[0]; round_ = r.uniform(.90, 1.06, n + 1); round_[-1] = round_[0]
+        for k, (z, far) in enumerate(rings):
+            reach = far * star if k == 0 else far * round_ if far else mix(top, foot, .16) * mix(1, star, .35)
+            for i in range(n + 1): p = out[i] * reach[i] + (0, 0, z); p[2] += (p[:2] @ lean) * (k == len(rings) - 1); P.append(p); N.append(out[i] + (0, 0, .45)); uv.append(page.uv('bark', 1 - abs(1 - 2 * i / n), .06 + .80 * max(z, 0) / high)); C.append(np.asarray(colour) * ((.62, .88, 1)[k] if not sheet else (.72, 1)[k]))
+        for k in range(len(rings) - 1):
+            for i in range(n): a, b = k * (n + 1) + i, (k + 1) * (n + 1) + i; T += [(a, a + 1, b), (b, a + 1, b + 1)]
+        m = len(P); last = m - n - 1; heart = [] if sheet else [mix((0, 0, high), P[last + i], .45) for i in range(n)]; face = [P[last + i] for i in range(n)] + heart + [np.array([0, 0, high])]; c = np.asarray(cut, float)
+        P += face; N += [(0, 0, 1)] * len(face); uv += [page.uv('barks', .5 + q[0] / top * .3, .80 + q[1] / top * .05) for q in face]; C += [c] * n + [c * .90] * len(heart) + [c * .70]
+        for i in range(n): j = (i + 1) % n; T += [(m + i, m + j, m + n)] if sheet else [(m + i, m + j, m + n + i), (m + n + i, m + j, m + n + j), (m + n + i, m + n + j, m + 2 * n)]
+        t.add(P, N, uv, C, T); return t
+    return make
+
 # ---------------------------------------------------------------- the kinds
 OLIVE, DEEP, DARK, PALE = (.91, .97, .76), (.77, .94, .40), (.88, 1., .80), (1., 1., .95)
 LADEN = dict(deep=1., dim=1., hue=.012, lift=2.4, warm=(1, 1, 1))          # under snow: white takes no colour, and the light comes back from the ground
@@ -212,3 +228,5 @@ kind('ptxfir07', 'pine', 16, 3987, 24, clouds([((0, 0, 30), 16, 8, 3, 12, .80), 
 kind('ptxfir09', 'pine', 21, 3936, 24, clouds([((-1, 0, 26), 12.5, 7, 3, 10, 1.06), ((1, 0, 35.5), 12.2, 6, 2, 10, 1.1), ((1.5, 0, 43.5), 9.4, 5, 2, 8, 1.05)], ((0, 0, -.5), (0, 0, 20), (1.5, 0, 43)), (1.1, .9, .35), (1, 1, 1), 's'), True)
 kind('ptxfir08', 'pine', 19, 2514, 13, clouds([((2, -2.5, 10.5), 11.5, 7.5, 3, 9, .96), ((8, -10, 15.5), 11, 7, 3, 9, .96)], ((0, 0, -.5), (2, -2.5, 6), (7.5, -9, 15)), (.9, .65, .25), (1, 1, 1), 's'), True)
 kind('ptxfir10', 'pine', 11, 2184, 20, clouds([((.5, -2, 22.5), 10.5, 7.5, 4, 8, .94), ((1.5, -4.5, 31.5), 8, 5, 2, 7, 1.)], ((0, 0, -.5), (.3, -1, 12), (1.5, -4.2, 31)), (.9, .7, .25), (1, 1, 1), 's'), True)
+# Stumps: of a pine, a spruce, a maple, an oak, and a burnt one
+for n, covers, *shape in (('ptstumppine', 175, 3.3, 2.9, 1.5, (1, 1, 1), (1, .95, .82)), ('ptstumpspr', 116, 3.6, 1.9, 1.15, (.62, .66, .68), (.84, .72, .55), 3, .15), ('ptstumpmpl', 286, 4.2, 3.7, 2.0, (.74, .92, 1), (1, .98, .88)), ('ptstumpoak', 312, 4.4, 3.9, 2.05, (.84, .84, .84), (1, .86, .68), 5), ('ptstumpburn', 93, 2.4, 2.1, 1.05, (.40, .50, .58), (.36, .36, .37))): kind(n, 'pine', 3, covers, 1.5, stump(*shape), loose=0, hue=(.04, .04, .04))

@@ -99,7 +99,9 @@ class Page:
         return [round(float(np.clip(c, .2, .8)), 3) for c in out]
     def fit(self, mesh, middle, rounds=7, step=.30):
         """From now on `cuts` are those with which this tree covers as much for its size from every distance, as it is drawn. Bare wood wants more rounds of smaller steps: a little more alpha, and half of it is gone."""
-        self.fitted = None; cuts = np.array(self.cuts()); fine, ks = fineness(mesh), range(1, 7); covers = lambda s, cuts: np.mean([looks.look([(dict(mesh, cuts=list(cuts)), (0, 0, 0), 0, 1)], turn=90 * k + 20, middle=middle, scale=s, far=looks.FAR * 3.4 / s, size=(int(60 * s) + 8, int(75 * s) + 8), fine=max(2, min(6, round(8 / s))), is_bare=True)[1][0] for k in range(4)]) / s ** 2
+        self.fitted = None
+        if (mesh['L'] == 255).all(): return self      # wood alone, which has no holes
+        cuts = np.array(self.cuts()); fine, ks = fineness(mesh), range(1, 7); covers = lambda s, cuts: np.mean([looks.look([(dict(mesh, cuts=list(cuts)), (0, 0, 0), 0, 1)], turn=90 * k + 20, middle=middle, scale=s, far=looks.FAR * 3.4 / s, size=(int(60 * s) + 8, int(75 * s) + 8), fine=max(2, min(6, round(8 / s))), is_bare=True)[1][0] for k in range(4)]) / s ** 2
         want = covers(fine * .75, cuts)
         for _ in range(rounds):
             for k in ks: cuts[k] = np.clip(cuts[k] + step * (covers(fine / 2 ** k, cuts) / want - 1), .2, .8)
