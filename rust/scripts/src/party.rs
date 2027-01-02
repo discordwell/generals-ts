@@ -155,6 +155,9 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
             if let Some(member) = whoseAlready(w, action) {
                 return of(w, member);
             }
+            if let Some(member) = whoseBaseIsNear(w, action) {
+                return of(w, member);
+            }
             let kinds = whatComes(w, action, team);
             let isBuilder = kinds.iter().any(|it| rules(w).thing(*it).isKindOf(KindOfType::KINDOF_DOZER));
             let has: Vec<i32> = (0..members as usize)
@@ -232,6 +235,22 @@ fn whoseAlready(w: &W, action: &ScriptAction) -> Option<u8> {
         Team::getControllingPlayer(w, ScriptEngine::getTeamNamed(w, what.getString())?)
     };
     engine(w).m_party.iter().position(|it| *it == w[owner].m_playerIndex).map(|at| at as u8)
+}
+/// A building that changes hands by itself goes to whoever has a building of his own nearest to it. Else one has in the middle of his base what is the other one's.
+fn whoseBaseIsNear(w: &W, action: &ScriptAction) -> Option<u8> {
+    let what = action.m_parms.first().filter(|_| action.m_actionType == A::NAMED_TRANSFER_OWNERSHIP_PLAYER)?;
+    let building = engine(w).getUnitNamed(what.getString()).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE))?;
+    let at = w[building].getPosition();
+    let far = |member: &u8| {
+        let player = w.the::<PlayerList>().getNthPlayer(*member);
+        let his = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).map(|it| {
+            let (dx, dy) = (w[it].getPosition().x - at.x, w[it].getPosition().y - at.y);
+            dx * dx + dy * dy
+        });
+        his.min_by(f32::total_cmp)
+    };
+    let all = engine(w).m_party.iter().enumerate().filter_map(|(at, member)| Some((at as u8, far(member)?)));
+    all.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(at, _)| at)
 }
 /// Which things these are, as far as the action says it
 fn whatComes(w: &W, action: &ScriptAction, kind: Option<Idx<TeamPrototype>>) -> Vec<ThingTemplateRef> {

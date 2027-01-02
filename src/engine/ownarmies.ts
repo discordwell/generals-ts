@@ -3,7 +3,7 @@
 import { Begins, EACH_SECOND, type Partner, toLower } from './all.ts'
 
 /** Where he begins and with what, and a store beside it where the map has none near */
-interface Place { at: readonly [x: number, y: number]; store?: readonly [x: number, y: number]; begins?: Begins; shares?: number }
+interface Place { at: readonly [x: number, y: number]; store?: readonly [x: number, y: number]; hall?: readonly [x: number, y: number]; begins?: Begins; shares?: number }
 interface Mission {
   /** For each who comes beside the first one, as many as have a good place there */
   places: readonly Place[]
@@ -43,7 +43,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '3ad580a9': { places: [{ at: [700, 1350] }], isPlayed: true },
   '1add3df5': { places: [{ at: [250, 1700], store: [175, 1475] }], instead: [14], isPlayed: true },
   '1396fd04': { places: [{ at: [2350, 950] }], isPlayed: true },
-  '04468431': { places: [{ at: [700, 250], store: [525, 400] }] },
+  '04468431': { places: [{ at: [700, 250], store: [525, 400], hall: [560, 270] }], isPlayed: true },
   '795086b7': { places: [{ at: [600, 250] }] },
   'e753e364': { places: [{ at: [1750, 300] }], isPlayed: true },
   '0735a8d5': { places: [{ at: [650, 250], store: [725, 475] }], isPlayed: true },
@@ -90,5 +90,5 @@ export function mostArmies(map: string): number {
 /** Those who come beside the first one, as the room has them: who they are, and here where they begin. */
 export function partnersOn(map: string, who: readonly Pick<Partner, 'name' | 'color' | 'side'>[]): Partner[] {
   const mission = missionOf(map), places = mission?.places ?? []
-  return who.slice(0, places.length).map((it, i) => ({ ...it, begins: places[i]!.begins ?? Begins.WITH_BASE, x: places[i]!.at[0], y: places[i]!.at[1], store: places[i]!.store ?? null, instead: mission!.instead?.[i] ?? -1, shares: places[i]!.shares ?? 0 }))
+  return who.slice(0, places.length).map((it, i) => ({ ...it, begins: places[i]!.begins ?? Begins.WITH_BASE, x: places[i]!.at[0], y: places[i]!.at[1], store: places[i]!.store ?? null, hall: places[i]!.hall ?? null, instead: mission!.instead?.[i] ?? -1, shares: places[i]!.shares ?? 0 }))
 }

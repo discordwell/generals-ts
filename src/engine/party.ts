@@ -23,6 +23,8 @@ export interface Partner {
   y: number
   /** Where a store of his own lies beside his base, as the one that is nearest to the first one's. Null where one of the map's is near. */
   store: readonly [x: number, y: number] | null
+  /** Where a place of his own stands to which supplies are brought, as the first one's: in a mission that begins with that and without money. Null: he can build one. */
+  hall: readonly [x: number, y: number] | null
   /** In a map that has as many players as there can be: the number of the one whose place he takes, who does nothing in it. Else -1. */
   instead: number
   /** What of the first one's people is his from the start, where the map gives no base: 0 nothing; a distance: all that stand so near to the point; or EACH_SECOND */
@@ -123,6 +125,7 @@ export function placePartners(): void {
     placeBase(at, null, player, side, begins === Begins.WITH_BASE)
   })
   shareNear()
+  placeHalls()
   fillStores()
 }
 /** Where the camera stood when a scene took it. The scenes of a mission end over the first one's base. */
@@ -149,6 +152,8 @@ export function lookForOwn(): void {
   for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
     if (obj.getControllingPlayer() === me && obj.isKindOf(KindOfType.KINDOF_SELECTABLE) && (!own || obj.isKindOf(KindOfType.KINDOF_STRUCTURE))) own = obj
   }
+  // A script may have given him a building elsewhere.
+  own = centerOf(me) ?? own
   if (!own) return
   isLookingForOwn = false
   G.TheTacticalView!.lookAt(own.getPosition()!)
@@ -167,6 +172,25 @@ function shareNear(): void {
       else obj.getTeam()!.setControllingPlayer(his)
     }
   })
+}
+/** The first of his command centers */
+function centerOf(player: Player): Object | null {
+  let center: Object | null = null
+  for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) if (obj.getControllingPlayer() === player && obj.isKindOf(KindOfType.KINDOF_COMMANDCENTER) && (!center || obj.getID() < center.getID())) center = obj
+  return center
+}
+function placeHalls(): void {
+  const members = G.TheScriptEngine!.m_party?.members ?? []
+  let his: Object | null = null
+  for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) if (obj.getControllingPlayer() === members[0] && obj.findUpdateModule(NAMEKEY('SupplyCenterDockUpdate')) && (!his || obj.getID() < his.getID())) his = obj
+  if (his) for (const [i, { hall }] of Party.partners.entries()) if (hall) {
+    const at = new Coord3D()
+    at.x = Math.fround(hall[0])
+    at.y = Math.fround(hall[1])
+    at.z = G.TheTerrainLogic!.getGroundHeight(at.x, at.y)
+    const building = placeObjectAtPosition(his.getTemplate()!.getName(), at, members[i + 1]!)
+    if (building) members[i + 1]!.onStructureConstructionComplete(null, building, false)
+  }
 }
 /** Who can be chosen, by their numbers: who rides in something goes where it goes. */
 function peopleOf(player: Player): Object[] {
@@ -227,7 +251,7 @@ export class PartySnapshot extends Snapshot {
       for (const number of numbers) xfer.xferInt(number)
       for (const number of at) xfer.xferReal(number)
       xfer.xferBool(hasStore)
-      return { name: name.value, color: numbers[0]!.value, side: numbers[1]!.value, begins: numbers[2]!.value as Begins, x: at[0]!.value, y: at[1]!.value, store: hasStore.value ? [at[2]!.value, at[3]!.value] : null, instead: numbers[3]!.value, shares: at[4]!.value }
+      return { name: name.value, color: numbers[0]!.value, side: numbers[1]!.value, begins: numbers[2]!.value as Begins, x: at[0]!.value, y: at[1]!.value, store: hasStore.value ? [at[2]!.value, at[3]!.value] : null, hall: null, instead: numbers[3]!.value, shares: at[4]!.value }
     })
     if (isLoad) [Party.partners, Party.gifts, Party.isToShare] = [partners, gifts.value, isToShare.value]
   }
@@ -347,6 +371,8 @@ export class ScriptedParty {
     else {
       const already = this.whoseAlready(action)
       if (already >= 0) return of(already)
+      const near = this.whoseBaseIsNear(action)
+      if (near >= 0) return of(near)
       const kinds = this.whatComes(action, team), counts: number[] = [], isBuilder = kinds.some(it => it.isKindOf(KindOfType.KINDOF_DOZER))
       const has = this.members.map(member => {
         // Who builds is as good as another who builds, whatever his side: without one he could do nothing with his money.
@@ -381,6 +407,18 @@ export class ScriptedParty {
     if (!what || type !== A.TEAM_TRANSFER_TO_PLAYER && type !== A.NAMED_TRANSFER_OWNERSHIP_PLAYER && type !== A.TEAM_MERGE_INTO_TEAM) return -1
     const scripts = G.TheScriptEngine!, owner = (what.getParameterType() === Parameter_ParameterType.UNIT ? scripts.getUnitNamed(what.getString()) : scripts.getTeamNamed(what.getString()))?.getControllingPlayer()
     return owner ? this.members.indexOf(owner) : -1
+  }
+  /** A building that changes hands by itself goes to whoever has a building of his own nearest to it. Else one has in the middle of his base what is the other one's. */
+  private whoseBaseIsNear(action: ScriptAction): number {
+    const building = action.getActionType() === A.NAMED_TRANSFER_OWNERSHIP_PLAYER ? G.TheScriptEngine!.getUnitNamed(action.getParameter(0)!.getString()) : null
+    if (!building?.isKindOf(KindOfType.KINDOF_STRUCTURE)) return -1
+    const { x, y } = building.getPosition()!, far = this.members.map(() => Infinity)
+    for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+      const member = obj.isKindOf(KindOfType.KINDOF_STRUCTURE) ? this.members.indexOf(obj.getControllingPlayer()!) : -1
+      if (member >= 0) far[member] = Math.min(far[member]!, square(obj.getPosition()!, x, y))
+    }
+    const least = Math.min(...far)
+    return least === Infinity ? -1 : far.indexOf(least)
   }
   /** Which things these are, as far as the action says it */
   private whatComes(action: ScriptAction, kind: TeamPrototype | null): ThingTemplate[] {

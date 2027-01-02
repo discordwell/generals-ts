@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { Condition_ConditionType, G, Parameter, Parameter_ParameterType, Player, ScriptAction_ScriptActionType, ScriptConditions, type TunnelTracker, areTogether, asks, goes, netsInOne, signOfMap } from '../src/engine/all.ts'
+import { Condition_ConditionType, G, Parameter, Parameter_ParameterType, Player, ScriptAction_ScriptActionType, ScriptConditions, type TunnelTracker, areTogether, asks, goes, netsInOne, signOfMap, KindOfType, ScriptedParty, type ScriptAction } from '../src/engine/all.ts'
 
 const rust = readFileSync(join(import.meta.dirname, '../rust/scripts/src/party.rs'), 'utf8')
 /** The names before `=> Kind::Arm` in a function of party.rs, with what stands as a condition behind them */
@@ -61,4 +61,20 @@ test('who play a mission together have one net of tunnels, with room for as many
   assert.equal(nets(), 3)
   assert.deepEqual([areTogether(first, second), netsInOne(first)], [false, 1])
   Object.assign(G, { TheScriptEngine: before })
+})
+
+test('a building that a script hands over goes to whoever has a building near it, and a unit does not', () => {
+  const before = { scripts: G.TheScriptEngine, logic: G.TheGameLogic }, { SIDE, UNIT } = Parameter_ParameterType
+  const members = [3, 5].map(key => ({ getPlayerNameKey: () => key, getPlayerIndex: () => key }) as unknown as Player)
+  const thing = (owner: Player | null, x: number, kinds: number[], id: number): any => ({ getControllingPlayer: () => owner, getPosition: () => ({ x, y: 0 }), isKindOf: (kind: number) => kinds.includes(kind), getID: () => id, getNextObject: () => null })
+  const { KINDOF_STRUCTURE, KINDOF_COMMANDCENTER } = KindOfType, [one, other] = [thing(members[0]!, 100, [KINDOF_STRUCTURE, KINDOF_COMMANDCENTER], 1), thing(members[1]!, 900, [KINDOF_STRUCTURE, KINDOF_COMMANDCENTER], 2)]
+  one.getNextObject = () => other
+  Object.assign(G, { TheGameLogic: { getFirstObject: () => one }, TheNameKeyGenerator: G.TheNameKeyGenerator ?? { keyToName: () => 'Hero' } })
+  const party = new ScriptedParty(members, false), name = new Parameter(UNIT), side = new Parameter(SIDE)
+  const given = (x: number, kinds: number[]): number => {
+    Object.assign(G, { TheScriptEngine: { m_party: party, getUnitNamed: () => thing(null, x, kinds, 9) } })
+    return party['whoseBaseIsNear']({ getActionType: () => ScriptAction_ScriptActionType.NAMED_TRANSFER_OWNERSHIP_PLAYER, getParameter: (i: number) => [name, side][i] } as unknown as ScriptAction)
+  }
+  assert.deepEqual([given(200, [KINDOF_STRUCTURE]), given(700, [KINDOF_STRUCTURE]), given(700, [])], [0, 1, -1])
+  Object.assign(G, { TheScriptEngine: before.scripts, TheGameLogic: before.logic })
 })

@@ -169,6 +169,29 @@ fn where_the_map_gives_people_and_no_base_the_second_has_a_part_of_them() {
         }
     }
 }
+/// In the first game's first mission the supply center in the middle of the first one's base had gone to the second.
+#[test]
+fn a_building_that_changes_hands_goes_to_whoever_has_a_building_near_it() {
+    let people = [
+        ("House", "teamHero", (400.0, 400.0)),
+        ("Tower:Mine", "teamCrowd", (500.0, 500.0)),
+        ("Tower:His", "teamCrowd", (900.0, 1300.0)),
+        ("Tower:Too", "teamCrowd", (450.0, 300.0)),
+    ];
+    for order in ORDERS {
+        let mut w = beginWith(vec![Partner { m_begins: Begins::WithBase, m_x: SPOT.0, m_y: SPOT.1, ..Default::default() }], &people, order);
+        for name in ["Mine", "His", "Too"] {
+            does(&mut w, A::NAMED_TRANSFER_OWNERSHIP_PLAYER, vec![of(P::UNIT, name), hero()])
+        }
+        let towers = ["Hero", "player1"].map(|name| {
+            let who = player(&w, name);
+            let mut his: Vec<_> = has(&mut w, who).into_iter().filter(|(what, ..)| what == "Tower").map(|(_, x, _)| x).collect();
+            his.sort();
+            his
+        });
+        assert_eq!(towers, [vec![450, 500], vec![900]], "{order:?}")
+    }
+}
 #[test]
 fn each_of_two_can_earn_what_the_one_alone_could() {
     let holds = |w: &mut World| {

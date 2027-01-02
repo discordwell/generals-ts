@@ -2,7 +2,7 @@
 
 use crate::gameinfo::{Begins, Partner};
 use crate::newgame::{getGroundHeight, placeBase, placeObjectAtPosition};
-use economy::SupplyWarehouseDockUpdate;
+use economy::{SupplyCenterDockUpdate, SupplyWarehouseDockUpdate};
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
@@ -19,6 +19,7 @@ pub(crate) fn placePartners(w: &mut World, partners: &[Partner]) {
     }
     if let [first, _, ..] = members[..] {
         shareNear(w, partners, &members);
+        placeHalls(w, partners, &members);
         fillStores(w, partners, first)
     }
 }
@@ -38,6 +39,19 @@ fn shareNear(w: &mut World, partners: &[Partner], members: &[Idx<Player>]) {
                 } else if let Some(team) = w[obj].m_team {
                     Team::setControllingPlayer(w, team, *member)
                 }
+            }
+        })
+    }
+}
+fn placeHalls(w: &mut World, partners: &[Partner], members: &[Idx<Player>]) {
+    let his = w.ask(|w| Player::objects(w, members[0]).filter(|it| SupplyCenterDockUpdate::of(w, *it).is_some()).min_by_key(|it| w.getID(*it)));
+    let Some(his) = his else { return };
+    for (partner, member) in partners.iter().zip(&members[1..]).filter(|(partner, _)| partner.m_hasHall) {
+        w.now(*member, |w| {
+            let name = Object::getTemplate(w, his).m_nameString.clone();
+            let mut pos = Coord3D { x: partner.m_hallX, y: partner.m_hallY, z: getGroundHeight(w, partner.m_hallX, partner.m_hallY) };
+            if let Some(building) = placeObjectAtPosition(w, &name, &mut pos, *member) {
+                Player::onStructureConstructionComplete(w, *member, None, building, false)
             }
         })
     }

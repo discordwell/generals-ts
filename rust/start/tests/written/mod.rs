@@ -195,8 +195,10 @@ fn waypoint(to: &mut MapWriter, number: i32, name: &str, (x, y): (Real, Real)) -
 fn thing(to: &mut MapWriter, name: &str, team: &str, (x, y): (Real, Real)) -> Vec<u8> {
     let mut data: Vec<u8> = [x, y, 0.0, 0.0].into_iter().flat_map(Real::to_le_bytes).collect();
     data.extend(0i32.to_le_bytes());
+    // "Tower:Gift": a tower that scripts call Gift
+    let (name, called) = name.split_once(':').unwrap_or((name, ""));
     data.extend(string(name));
-    data.extend(to.dict(&[("originalOwner", Value::Text(team))]));
+    data.extend(to.dict(&[("originalOwner", Value::Text(team)), ("objectName", Value::Text(called))][..if called.is_empty() { 1 } else { 2 }]));
     to.chunk("Object", 3, &data)
 }
 /// A mission: Hero is the one person, Rival his enemy, Crowd nobody's. A kind of team of each of the two, a point where things can come, and a store; and who else stands there: what it is, in which team, where

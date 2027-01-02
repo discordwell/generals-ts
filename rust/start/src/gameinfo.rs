@@ -155,6 +155,10 @@ fields! {
         m_instead: i32 = -1, state;
         /// What of the first one's people is his from the start, where the map gives no base: 0 nothing; a distance: all that stand so near to the point; or scripts::EACH_SECOND
         m_shares: f32, state;
+        /// A place of his own to which supplies are brought, as the first one's, and where: in a mission that begins with that and without money
+        m_hasHall: bool, state;
+        m_hallX: f32, state;
+        m_hallY: f32, state;
     }
 }
 /// What he has in the first frame
