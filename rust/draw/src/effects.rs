@@ -320,12 +320,14 @@ OWN_WIDE
   shift = along;
   float doubled = exp2(float((look >> 26) & 7u));
   points = 256. / (((look >> 29) & 1u) != 0u ? vec2(1., doubled) : vec2(doubled, 1.));
-  depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * length(fromHalf), .5, 8. + (LONG ? .25 : 0.) * length(fromHalf));
+  float half_ = length(fromHalf);
+  depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * half_, .5, 8. + (LONG ? mix(.25, .1, smoothstep(30., 60., half_)) : 0.) * half_);
 #ifdef GLOWS
   // Poison and what shines lie on the ground at its own height, and each wave of it would cut stripes out of them.
   if (((look >> 25) & 1u) != 0u) place += 1.5 * normalize(eye.xyz - place);
   // Dust lies on the ground with its middle. It stands before that by most of the way on which it gets softer: so there is as much of it as with the hard edge of the original, and one sees from afar that somebody comes.
-  if (which.w > 0. && !TEST) place += normalize(eye.xyz - place) * .8 * depth * (1. - smoothstep(20., 40., length(fromHalf)));
+  // And so do clouds as large as a house or an avalanche, which would else be thin all over. Those between do not: they are the smoke of a battle, and whoever stands before them is to be seen.
+  if (which.w > 0. && !TEST) place += normalize(eye.xyz - place) * .8 * depth * (1. - smoothstep(20., 40., half_) * (1. - smoothstep(50., 80., half_)));
 #endif
   gl_Position = seen(place);
 OWN_LINES

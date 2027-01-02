@@ -47,6 +47,8 @@ struct Theirs {
     cover: f32,
     /// How far from its middle it lies, in half sides
     radius: f32,
+    /// The share of it that is solid: 1 if each point covers all or nothing, less the more of it is thin. 0 for who does not ask
+    solid: f32,
 }
 impl crate::format::Plain for Theirs {}
 
@@ -58,7 +60,7 @@ pub struct Puffs {
     theirs: Vec<Option<Theirs>>,
     texture: u32,
     shapes: Vec<[f32; SHAPE]>,
-    /// Two for each picture: the first layer or -1, how much smaller it is laid on, the power for what it covers; the powers for three colours, or its colour
+    /// Two for each picture: the first layer or -1, how much smaller it is laid on, the power for what it covers; the powers for three colours and 0, or its colour and how much firmer it is
     rows: Vec<[f32; 4]>,
     pub is_on: bool,
     /// Our own are to be seen, as soon as they are there.
@@ -76,9 +78,7 @@ impl Puffs {
         if number >= LUMP as usize || theirs.kind as usize >= KINDS.len() {
             return None;
         }
-        self.theirs.resize(MOST, None);
-        self.theirs[number] = Some(theirs);
-        self.fill_rows();
+        self.set(number, theirs);
         Some(())
     }
 
@@ -92,9 +92,7 @@ impl Puffs {
     /// Another picture of our own beside those that stand for the game's: a kind, its colour, how much it covers and how wide it lies. Once.
     pub fn add(&mut self, number: u16, kind: Kind, colour: [f32; 3], [cover, radius]: [f32; 2]) {
         if self.theirs.get(number as usize).is_none_or(Option::is_none) {
-            self.theirs.resize((number as usize + 1).max(self.theirs.len()), None);
-            self.theirs[number as usize] = Some(Theirs { kind: kind as u32, colour, cover, radius });
-            self.fill_rows();
+            self.set(number as usize, Theirs { kind: kind as u32, colour, cover, radius, solid: 0.0 });
         }
     }
 
@@ -104,38 +102,47 @@ impl Puffs {
         }
     }
 
-    fn fill_rows(&mut self) {
+    fn set(&mut self, number: usize, theirs: Theirs) {
         self.theirs.resize(MOST, None);
-        self.theirs[LUMP as usize] = Some(Theirs { kind: Kind::Earth as u32, colour: [1.0; 3], cover: 0.3, radius: 0.55 });
-        self.rows = vec![[-1.0, 1.0, 1.0, 0.0]; 2 * self.theirs.len()];
-        for (number, (theirs, rows)) in self.theirs.iter().zip(self.rows.chunks_exact_mut(2)).enumerate() {
-            let Some((theirs, shape)) = theirs.as_ref().and_then(|theirs| Some((theirs, self.shapes.get(theirs.kind as usize)?))) else { continue };
-            let most = theirs.colour.into_iter().fold(theirs.cover, |most, k| if theirs.cover > 0.0 { most } else { most.max(k) });
-            let mut wide = (theirs.radius / shape[STEPS]).clamp(0.75, 1.35);
-            // A picture that is bright nearly everywhere takes more room in place of more heat: ours would be a flat disc without folds.
-            while wide < 1.6 && power_for(most / (wide * wide), shape) < 0.8 {
-                wide *= 1.05;
-            }
-            let power = |mean: f32| power_for(mean / (wide * wide), shape);
-            let first = (theirs.kind as usize * VARIANTS) as f32;
-            if theirs.cover > 0.0 {
-                let much = if self.is_winter && number != PICTURE as usize { [0.0, 0.8, 0.0, 0.45][theirs.kind as usize % KINDS.len()] } else { 0.0 };
-                let [r, g, b]: [f32; 3] = std::array::from_fn(|k| theirs.colour[k] + ([0.74, 0.78, 0.84][k] - theirs.colour[k]) * much);
-                rows[0] = [first, 1.0 / wide, power(theirs.cover), 0.0];
-                rows[1] = [r, g, b, 1.0];
-            } else {
-                rows[0] = [first, 1.0 / wide, 1.0, 0.0];
-                let [r, g, b] = theirs.colour.map(power);
-                rows[1] = [r, g, b, 0.0];
-            }
-        }
+        self.theirs[number] = Some(theirs);
+        if self.rows.is_empty() { self.fill_rows() } else { self.fill_row(number) }
     }
 
-    /// Dust and earth that the game throws up are brown, whatever lies there. Out of snow comes snow; smoke is grey or black, and stays so.
+    fn fill_rows(&mut self) {
+        self.theirs.resize(MOST, None);
+        self.theirs[LUMP as usize] = Some(Theirs { kind: Kind::Earth as u32, colour: [1.0; 3], cover: 0.3, radius: 0.55, solid: 0.0 });
+        self.rows = vec![[-1.0, 1.0, 1.0, 0.0]; 2 * MOST];
+        (0..MOST).for_each(|number| self.fill_row(number));
+    }
+
+    fn fill_row(&mut self, number: usize) {
+        let Some((theirs, shape)) = self.theirs[number].and_then(|theirs| Some((theirs, self.shapes.get(theirs.kind as usize)?))) else { return };
+        let covers = theirs.cover > 0.0;
+        let most = if covers { theirs.cover } else { theirs.colour.into_iter().fold(0.0, f32::max) };
+        let mut wide = (theirs.radius / shape[STEPS]).clamp(0.75, 1.35);
+        // A picture that is bright nearly everywhere takes more room in place of more heat: ours would be a flat disc without folds.
+        while wide < 1.6 && power_for(most / (wide * wide), shape) < 0.8 {
+            wide *= 1.05;
+        }
+        let first = (theirs.kind as usize * VARIANTS) as f32;
+        let rows = if covers {
+            let much = if self.is_winter && number != PICTURE as usize { [0.0, 0.8, 0.0, 0.45][theirs.kind as usize % KINDS.len()] } else { 0.0 };
+            let [r, g, b]: [f32; 3] = std::array::from_fn(|k| theirs.colour[k] + ([0.74, 0.78, 0.84][k] - theirs.colour[k]).max(0.0) * much);
+            let solid = if theirs.kind == Kind::Earth as u32 { 0.0 } else { theirs.solid };
+            let [power, firm] = body_for(theirs.cover / (wide * wide), solid, shape);
+            [[first, 1.0 / wide, power, 0.0], [r, g, b, firm]]
+        } else {
+            let [r, g, b] = theirs.colour.map(|mean| power_for(mean / (wide * wide), shape));
+            [[first, 1.0 / wide, 1.0, 0.0], [r, g, b, 0.0]]
+        };
+        self.rows[2 * number..2 * number + 2].copy_from_slice(&rows);
+    }
+
+    /// Dust and earth that the game throws up are brown, whatever lies there. Out of snow comes snow; smoke is grey or black, poison is green, and both stay so.
     pub fn colour_of(&self, colour: [u8; 4]) -> [u8; 4] {
         let [r, g, b, a] = colour;
         let [x, y, z] = [r, g, b].map(|k| k as f32);
-        if !self.is_winter || !self.is_chosen || x < 40.0 || z > 0.88 * x || y < 0.55 * x {
+        if !self.is_winter || !self.is_chosen || x < 40.0 || z > 0.88 * x || y < 0.55 * x || y > 1.05 * x {
             return colour;
         }
         let bright = (0.3 * x + 0.59 * y + 0.11 * z).max(70.0);
@@ -316,6 +323,35 @@ fn power_for(mean: f32, shape: &[f32; SHAPE]) -> f32 {
     least
 }
 
+/// The power and how much firmer it has to be for what covers to have this mean and to be as solid: `min(1, firm * points ^ power)`. A cloud of the game is mostly a thick ball with a thin rim, and a few of them one behind the other
+/// hide all that is behind them. One that is thin all over never does, however many there are.
+fn body_for(mean: f32, solid: f32, shape: &[f32; SHAPE]) -> [f32; 2] {
+    let soft = power_for(mean, shape);
+    // How solid it gets with this power, and how much firmer it is then
+    let with = |power: f32| {
+        let points: [f32; STEPS] = std::array::from_fn(|k| (k as f32 / (STEPS - 1) as f32).powf(power));
+        let sum = |firm: f32, of: fn(f32) -> f32| (1..STEPS).map(|k| shape[k] * of((firm * points[k]).min(1.0))).sum::<f32>();
+        let firm = halve([1.0, 400.0], |firm| sum(firm, |k| k) < mean);
+        [sum(firm, |k| k * k) / sum(firm, |k| k).max(1e-6), firm]
+    };
+    if with(soft)[0] >= solid {
+        return [soft, 1.0];
+    }
+    let power = halve([soft, MOST_POWER.max(soft)], |power| with(power)[0] < solid);
+    [power, with(power)[1]]
+}
+/// With more it has an edge like cut paper.
+const MOST_POWER: f32 = 5.0;
+
+/// Where between these two something ends to be so
+fn halve([mut least, mut most]: [f32; 2], is_so: impl Fn(f32) -> bool) -> f32 {
+    for _ in 0..14 {
+        let middle = (least * most).sqrt();
+        if is_so(middle) { least = middle } else { most = middle }
+    }
+    least
+}
+
 pub const VERTEX_HEAD: &str = "
 flat out float burns; // by night
 #ifdef OWN
@@ -380,7 +416,10 @@ vec4 ownAt(vec2 at) {
   float lit = .5 + .5 * dot(vec3(side, sqrt(max(0., 1. - dot(side, side)))), sunward);
   // As a whole it is as bright as the rules say, from wherever one looks: with the sun before the camera it lets light through.
   float through = .36 * (.4 - sunward.z);
-  return vec4(hue.rgb * (.35 + .95 * lit + through) * (.72 + .56 * p.a), pow(p.r, mine.z));
+  float shade = (.35 + .95 * lit + through) * (.72 + .56 * p.a);
+  // White clouds throw the light to and fro in themselves: their hollows are bright too.
+  shade = mix(shade, 1.08, .5 * smoothstep(.45, .85, dot(hue.rgb * colour.rgb, vec3(.3, .59, .11))));
+  return vec4(hue.rgb * shade, min(hue.w * pow(p.r, mine.z), 1.));
 }
 #endif
 ";
@@ -417,7 +456,7 @@ const _: () = assert!(Kind::Earth as usize == KINDS.len() - 1 && VARIANTS == 4);
 mod tests {
     use paint::puff::puff;
 
-    use super::{Blaze, KINDS, Kind, Puffs, SHAPE, STEPS, Theirs, off_ground};
+    use super::{Blaze, KINDS, Kind, Puffs, SHAPE, STEPS, Theirs, body_for, off_ground};
 
     #[test]
     fn many_flames_over_each_other_shine_through_and_a_single_one_has_folds() {
@@ -444,10 +483,33 @@ mod tests {
         points.iter().for_each(|point| shape[point[0] as usize] += 1.0 / points.len() as f32);
         shape[STEPS] = 0.43;
         let mut puffs = Puffs { shapes: vec![shape; KINDS.len()], ..Puffs::default() };
-        let theirs = Theirs { kind: Kind::Fire as u32, colour: [0.39, 0.29, 0.13], cover: 0.0, radius: 0.55 };
+        let theirs = Theirs { kind: Kind::Fire as u32, colour: [0.39, 0.29, 0.13], cover: 0.0, radius: 0.55, solid: 0.0 };
         puffs.tell(3, crate::format::words(&[theirs]));
         let ([_, narrow, ..], [red, ..]) = (puffs.rows[6], puffs.rows[7]);
         assert!(red > 0.7 && narrow > 0.6, "{red} {narrow}");
+    }
+
+    #[test]
+    fn a_cloud_is_as_solid_as_that_of_the_game_and_covers_as_much() {
+        let mut shape = [0.0; SHAPE];
+        let points = puff(Kind::Dust, 0, 64);
+        points.iter().for_each(|point| shape[point[0] as usize] += 1.0 / points.len() as f32);
+        let all =
+            |[power, firm]: [f32; 2], of: fn(f32) -> f32| (1..STEPS).map(|k| shape[k] * of((firm * (k as f32 / 255.0).powf(power)).min(1.0))).sum::<f32>();
+        let thin = body_for(0.3, 0.0, &shape);
+        let thick = body_for(0.3, 0.85, &shape);
+        for body in [thin, thick] {
+            assert!((all(body, |k| k) - 0.3).abs() < 0.01, "{body:?}");
+        }
+        let solid = |body| all(body, |k| k * k) / all(body, |k| k);
+        assert!(thin[1] == 1.0 && solid(thick) > 0.84 && solid(thin) < 0.8);
+    }
+
+    #[test]
+    fn the_smoke_of_poison_stays_green_on_snow() {
+        let puffs = Puffs { is_winter: true, is_chosen: true, ..Puffs::default() };
+        let (poison, dust) = ([80, 127, 20, 200], [186, 168, 112, 200]);
+        assert!(puffs.colour_of(poison) == poison && puffs.colour_of(dust) != dust);
     }
 
     #[test]
