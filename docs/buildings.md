@@ -278,6 +278,7 @@ They are made in `tools/models/houses/`: a program for one house or for some tha
 - **Glass in the shade** wants more than twice its colour, and no shadow body may reach over a glass front. What is hit has to be read from behind as well. `city_wreck.py` says how large houses break, `city_open.py` how a house of storeys is torn open.
 - **Straw and laths** bend by moving their corners (`sag`, village_parts.py); only large fields are cut. Tufts of one triangle each along the eave, two to a unit, make straw out of a smooth roof for some 200 triangles. A paint says in `c.run` which way its boards run, and fire and snow follow it. Soot is painted when all has come down.
 - **Soot is a grey veil** over half of the thing with soft black hearts (`sooted`, yards_parts.py), not black spots on clean paint. A dark roof asks for hardly any sand (`little_lies`), or a desert map makes it orange in patches. `torn_top` is made flat and then bent, so that a barrel roof has real holes for some 800 triangles.
+- **Roofs of corrugated sheet** are single sheets with real waves, each a little askew, over a dark field (river_parts.py): when it is hit some are left out and others slide. Decks are single boards whose tops lie .1 to .2 above the height of the game's. A lamp over a doorstep has its light painted onto the boards.
 
 ## What the generals have of their own, walls, and what stands alone
 
