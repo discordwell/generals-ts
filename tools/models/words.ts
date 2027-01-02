@@ -4,7 +4,6 @@ import { G, KindOfType } from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
 import type { Men } from '../../src/formats/movements.ts'
 import { BESIDE, fitOwnModel, type OwnMesh, type OwnModel, plainName, stillOn, wayOf } from '../../src/formats/ownmodel.ts'
-import { RIDER } from '../../src/browser/cratemodels.ts'
 import { type Drawn, keyOf, OUTFIT_BITS, RANKS, wornBy } from '../../src/formats/traits.ts'
 import { sharesOf } from '../../src/formats/traitstable.ts'
 import { type GameModel, isOf, modelOf, type Uses, usesOf } from './game.ts'
@@ -27,7 +26,9 @@ function lookAtFile(bytes: Uint8Array, { bad, odd }: Words): void {
   if (has('JOINTS_1')) odd.push('Some corners hang on more than four bones. Only four of them count: limit the weights to four.')
   if (has('COLOR_0')) odd.push('Corners have colours. They are not shown.')
   if (primitives.some(primitive => (primitive as { targets?: unknown }).targets)) odd.push('There are shape keys. They are not shown.')
-  for (const { name = '', alphaMode } of json.materials ?? []) if (alphaMode === 'BLEND') odd.push(`The material ${name} can be seen through (BLEND). It is shown as solid: leave the alpha socket of the shader alone, or use MASK for holes.`)
+  // The ends of a bridge run out on the bank. All else that stands is drawn in no order that would be right behind a pane.
+  const isBridge = (json.nodes ?? []).some(({ name = '' }) => name === 'bridge_left')
+  for (const { name = '', alphaMode } of json.materials ?? []) if (alphaMode === 'BLEND' && !isBridge) odd.push(`The material ${name} can be seen through (BLEND). That is right for an edge that runs out on the ground and for nothing else, since what stands behind it may be missing: leave the alpha socket of the shader alone, or use MASK for holes.`)
   const more = (json.extensionsUsed ?? []).filter(name => name !== 'EXT_texture_webp' && name !== 'KHR_mesh_quantization')
   if (more.length) odd.push(`The file uses ${more.join(', ')}. Nothing of that is shown.`)
   if (bytes.length > 3e6) odd.push(`The file has ${round(bytes.length / 1e6)} MB, and each player fetches it. Pictures of 1,024 points and WebP or JPEG where no alpha is needed make it small.`)
@@ -190,7 +191,8 @@ export function wordsOn(own: OwnModel, bytes: Uint8Array, men: Men | null): Word
   const words: Words = { bad: [], odd: [], good: [] }
   lookAtFile(bytes, words)
   if (own.replaces.length === 0) words.bad.push("Nobody knows whose place it takes: the file has to have the name of one of the game's models, or 'replaces' in its extras.")
-  const places = own.replaces.map(name => name.replace(RIDER, '')).flatMap((name): Place[] => {
+  // Behind a blank stands which of them it is: `x rider`, or the picture that lies on a bridge.
+  const places = own.replaces.map(name => name.split(' ')[0]!).flatMap((name): Place[] => {
     const theirs = modelOf(name)
     if (!theirs?.meshes.length) words.bad.push(`The game has no model ${name}.`)
     return theirs?.meshes.length ? [{ name, theirs, uses: usesOf(name) }] : []
