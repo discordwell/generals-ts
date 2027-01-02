@@ -78,7 +78,7 @@ def yurt(state='whole'):
 def long_tent(state='whole'):
     """A long tent of sewn hides over two broad humps. Its walls are stretched taut in sharp folds from the places where ropes hold them, two long ropes from each, and between two of these are the doors with their coloured edges."""
     def make():
-        v = Thing(size=512, side=.62, deep=.4, rim=.02, bright=.7); v.on('body'); v.replaces, v.without = ALL_HOURS('cbttent04', state), ['solid']; burnt, g = BURNT[state], np.random.default_rng(9); k = {'whole': 1., 'damaged': .8, 'ruin': .3}[state]; held = np.array([-27., -11.5, 3.5, 18.5, 34.]); xs = np.unique(np.r_[np.linspace(-34, 41, 31), held, (held[1:] + held[:-1]) / 2]); ts = np.array([-1, -.9, -.78, -.66, -.54, -.42, -.22, 0, .22, .42, .54, .66, .78, .9, 1]); P = np.zeros((15, len(xs), 3))
+        v = Thing(size=512, side=.62, deep=.4, rim=.02, bright=.78); v.on('body'); v.replaces, v.without = ALL_HOURS('cbttent04', state), ['solid']; burnt, g = BURNT[state], np.random.default_rng(9); k = {'whole': 1., 'damaged': .8, 'ruin': .3}[state]; held = np.array([-27., -11.5, 3.5, 18.5, 34.]); xs = np.unique(np.r_[np.linspace(-34, 41, 31), held, (held[1:] + held[:-1]) / 2]); ts = np.array([-1, -.9, -.78, -.66, -.54, -.42, -.22, 0, .22, .42, .54, .66, .78, .9, 1]); P = np.zeros((15, len(xs), 3))
         fold = lambda x: np.interp(x, np.sort(np.r_[held, (held[1:] + held[:-1]) / 2, -34, 41]), np.array([0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0.]))          # 1 where a rope pulls, 0 half way to the next
         for j, x in enumerate(xs):
             q = (x - 3.5) / 37.5; sag = 1. if state != 'damaged' or x < 4 else .62; high = (13.4 - 3. * np.exp(-((x - 3.5) / 4.5) ** 2) - .0085 * min((x + 14) ** 2, (x - 21) ** 2)) * k * sag * np.clip((1.02 - abs(q)) / .3, 0, 1) ** 1.25; wide = 16.4 * (1 - .2 * abs(q) ** 4)
@@ -93,7 +93,7 @@ def long_tent(state='whole'):
         for x in (-4., 11.) if state != 'ruin' else ():                    # the doors: dark, in a frame with a zigzag of green and cream
             z0 = 9. * (k if x < 4 or state == 'whole' else .5); low, high_ = at(x, -1), at(x, -.66); way = (high_ - low) / max(high_[2], 1); frame = np.array([[(x + a, low[1] - .35 + way[1] * z, z) for a in (-3.3 * (1 - .3 * z / z0), 3.3 * (1 - .3 * z / z0))] for z in (.1, z0)]); no = unit(V(0, -1., way[1]))
             def edge_(c, x=x, z0=z0): u, w = np.abs(c.x - x), c.z / z0; rim_ = np.maximum(u / (3.3 * (1 - .3 * w)), w * .98); zig = np.abs((c.z * .8 + u * .8) % 2 - 1); c.lay(c.all, rgb(50, 46, 38)); c.lay((rim_ > .5) * 1., np.where((zig > .5)[:, None], rgb(66, 92, 62), rgb(196, 168, 120)) * (1 - .5 * burnt)); c.lay((rim_ > .93) * 1., rgb(104, 82, 58))
-            v.add([grid(frame, np.broadcast_to(no, frame.shape))], edge_, fine=1.5)
+            v.add([grid(frame, np.broadcast_to(no, frame.shape))], edge_, fine=1.5); v.on('lamp'); mid = frame.mean((0, 1)) * V(1, 1, .78); v.add([grid(mid + (frame - mid) * V(.46, .78, .78) + no * .12, np.broadcast_to(no, frame.shape))], lambda c: (c.lay(c.all, rgb(96, 66, 36)), c.lay(.7 * step(2., 6.5, c.z), rgb(50, 38, 28)))); v.on('body')          # by night there is light inside
         return v
     return make
 

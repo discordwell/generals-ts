@@ -4,6 +4,19 @@ from things.things import *
 BLUE, WHITE, LAMP = rgb(94, 142, 172), rgb(222, 228, 226), rgb(150, 34, 30)
 CASE, CASE_EDGE, OLIVE, CLAY = rgb(66, 84, 82), rgb(108, 128, 124), rgb(122, 124, 52), rgb(178, 112, 92)
 
+def stroke(u, w, a, b, r):
+    """A mask: a line from a to b with round ends, r thick at its middle line."""
+    a, d = V(*a), V(*b) - V(*a); t = np.clip(((u - a[0]) * d[0] + (w - a[1]) * d[1]) / (d @ d), 0, 1); return step(r + .08, r - .08, np.hypot(u - a[0] - t * d[0], w - a[1] - t * d[1]))
+
+def aid(u, w, r):
+    """What tells that help is in it, without a word and after nobody's emblem: on the left of a wall a cob of maize between its leaves in a ring, on its right an open hand in one."""
+    left = u < 0; x = np.abs(u) - r - 1.15; x = np.where(left, -x, x) * 3.5 / r; y = w * 3.5 / r; ring = step(.56, .4, np.abs(np.hypot(x, y) - 3.5))
+    cob = step(1.06, .94, np.hypot(x / .82, (y - .55) / 1.95)) * (1 - .55 * step(.1, .04, np.abs((y * 1.25 + .5) % 1 - .5)) * (np.abs(x) < .6))
+    for s in (1, -1): t = np.hypot(x * s - .1, y - .5); cob = np.maximum(cob, step(2.5, 2.38, t) * step(1.5, 1.66, np.hypot(x * s + .35, y - .85)) * (x * s > .12) * step(.9, .75, y)); cob = np.maximum(cob, stroke(x, y, (0, -2.7), (0, -1.6), .26))
+    hand = stroke(x, y, (-.45, -1.35), (.45, -1.2), 1.)
+    for a, b in (((-1.05, -.8), (-1.5, 1.3)), ((-.4, -.6), (-.52, 2.1)), ((.3, -.6), (.47, 2.05)), ((.95, -.8), (1.4, 1.3)), ((1., -1.5), (2.15, -.2))): hand = np.maximum(hand, stroke(x, y, a, b, .3))
+    return np.maximum(ring, np.where(left, cob, hand))
+
 def tray(v, a, b, high, wood=TAN, seed=0, wide=1.):
     """A flat pallet with a raised rim."""
     def skin(c): boards(c, c.y, c.x, 2.1, wood * .8, seed, .14)
@@ -15,7 +28,7 @@ def money():
     v = Thing(size=512); v.on('BOX01'); a, b, low, top = 14.6, 18.6, 1.2, 12.1; h = top - low
     tray(v, 20.4, 23.6, 2.5)
     def panel(c):
-        u, w, U, W, k = walls(c, (a / 2, b / 2, h / 2)); c.lay(c.all, BLUE); c.col = c.col * np.where(k == 2, .96 + .3 * step(.1, .9, np.maximum(np.abs(u) / U, np.abs(w) / W)) + .5 * (cloud(c.L * V(1, .6, 1), .2, 4, 2) - .5), 1 + .2 * np.sin(u * 2 * np.pi / 1.75) * step(W - 1.2, W - 1.8, np.abs(w)))[:, None]; c.rough[:] = .55
+        u, w, U, W, k = walls(c, (a / 2, b / 2, h / 2)); c.lay(c.all, BLUE); c.col = c.col * np.where(k == 2, .96 + .3 * step(.1, .9, np.maximum(np.abs(u) / U, np.abs(w) / W)) + .5 * (cloud(c.L * V(1, .6, 1), .2, 4, 2) - .5), 1 + .2 * np.sin(u * 2 * np.pi / 1.75) * step(W - 1.2, W - 1.8, np.abs(w)))[:, None]; c.lay((k < 2) * aid(u, w, 3.3), WHITE * 1.1); c.rough[:] = .55
     v.add(block(a, b, h, .1), panel, put((0, 0, low)))
     def frame(c): c.lay(c.all, WHITE * (1 - .12 * step(.5, .7, cloud(c.P, .7, 8, 2)))[:, None]); worn(c, c.all, rgb(132, 120, 104), 3, .8, .28); c.rough[:] = .6
     t = 1.35; X, Y = a / 2 - t / 2 + .22, b / 2 - t / 2 + .22

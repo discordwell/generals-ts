@@ -1,4 +1,4 @@
-# What lies and stands on the ground in a match: grey boulders, China's mines, the sign of a rally point, and the gun that looks out of a house with men in it.
+# What lies and stands on the ground in a match: grey boulders, the sign of a rally point, and the gun that looks out of a house with men in it.
 from things.things import *
 from things.hung import after
 
@@ -38,15 +38,6 @@ def heap(part, stones, colours, seed, size=256, snow=.5, **paint):
         for i, (x, y, a, b, h, turn, *more) in enumerate(stones): v.add(worn_stone(a, b, h, **dict(seed=seed * 31 + i) | dict(*more)), stone_paint(colours, seed * 17 + i, h, **paint), put((x, y, 0), turned(('z', turn))))
         return v
     return make
-
-
-# ---------------------------------------------------------------- China's mines
-def mines():
-    """Eight flat dark discs in the grass, each with a red lamp in a yellow ring, where the game's own glint comes and goes. The game has no mesh here, only the places.
-    That glint is a picture which faces the camera, its middle .75 above the ground: whatever of ours stands higher than this hides its lower half and the white in its middle. It adds its light to what lies below it, so this has to be bright there, or the white is none."""
-    def paint(c):
-        q, a = np.hypot(c.b, c.c), np.arctan2(c.b, c.c) * 3 / np.pi; c.lay(c.all, rgb(50, 52, 44)); c.lay(band(1.2, 1.6, q, .1) * (c.LN[:, 0] > .3), rgb(98, 98, 78)); c.lay(step(.18, .1, np.hypot(q - 1.12, ((a + .5) % 1 - .5) * np.pi / 3 * q)), rgb(24, 25, 22)); c.lay(step(.95, .87, q), rgb(238, 200, 104)); c.lay(step(.52, .44, q), rgb(224, 60, 42)); c.lay(step(.24, .14, q), rgb(255, 232, 214)); c.rough[:] = .7; c.lies -= 1
-    v = Thing(size=64, side=.8, rim=.2, dusty=0.); v.on('body'); v.round([(-.4, 1.85), (.02, 1.78), (.11, 1.6), (.13, .6), (.27, .36), (.29, 0)], [put((x, y, 0), kit.UP @ turned(('x', 37 * i))) for i, (x, y) in enumerate([(15, -17.5), (3.5, 22), (11.5, -5.5), (-17, -10), (-6, 3.5), (16, 9.5), (-14, 19.5), (-7.5, -20.5)])], paint, 9, .0); return v
 
 
 # ---------------------------------------------------------------- the sign of a rally point
@@ -114,7 +105,7 @@ def parachute():
     v.after = after({'ROOTTRANSFORM': ((0, 0, 0), None), 'PARA_TOP': (TOP, 'ROOTTRANSFORM'), 'PARA_ATTCH': (HARNESS, 'ROOTTRANSFORM'), **{n: (p, 'ROOTTRANSFORM') for n, p in lie.items()}}, {'body': on_cloth, 'wire': on_line}); return v
 OLIVE, SEAM = rgb(84, 84, 62), rgb(140, 140, 116)
 
-ALL = dict(pmparacht_sknc=parachute, examinegroup=mines, scmrally=rally, exgunbrrl=window_gun,
+ALL = dict(pmparacht_sknc=parachute, scmrally=rally, exgunbrrl=window_gun,
     pmrocks06=heap('MESH01', [(.9, 4.9, 5.1, 6.1, 5.1, 0, dict(seed=5, flat=.8)), (-7., 3.6, 4.4, 3.7, 4.2, -12, {}), (7., 3., 4., 4.2, 4.2, 10, {}), (.9, -1.1, 4.1, 3.9, 3.6, 6, {})], MIXED, 3, moss=.8),
     pmrocks08=heap('PMROCKS08', [(-10.9, .4, 11.5, 11.5, 16.6, 0, dict(seed=9, sides=8, round_=5., lean=(.06, .38), flat=1., cols=28, rows=11)), (6.2, -6.6, 7., 6.8, 6.1, 20, dict(sides=7, round_=6., lean=(-.05, .4), flat=.4, cols=20)), (16.6, 6.4, 7.3, 3.7, 4.9, -33, dict(seed=8, sides=6, round_=10., lean=(.05, .4), flat=1., cols=24))], LIME, 5, moss=.1, fleck=.85, foot=.45, streak=.22),
     pmrocks04=heap('PMROCKS04', [(-1.9, -1.9, 4.9, 4.7, 6.7, 20, {}), (-.2, 5.1, 4.3, 3.7, 5.3, 0, {}), (-8.5, 1., 3.7, 3.9, 3.1, 20, {}), (-5.2, 4.4, 2.5, 3., 3.6, 0, {}), (4.9, .6, 3.2, 3., 3.6, 20, {}), (9.9, -.7, 2.6, 2.3, 2.7, 0, {})], GREY, 7),

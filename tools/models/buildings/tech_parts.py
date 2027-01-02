@@ -63,16 +63,21 @@ def torn(places, seed=1, rough=.16):
         for at, wide, much in places: d = np.abs((a - at + 180) % 360 - 180) / wide; k = np.maximum(k, much * (1 - step(.55, 1.05, d + .5 * n)) * (1 + rough * n * 2))
         return np.clip(k, 0, 1)
     return f
+def turned_to(sheets, way):
+    """A smooth ring that looks the other way than `soft` lets it: into a tank, or up from a roof that has sunk. way: +1 as it is, -1 turned over."""
+    for sh in sheets:
+        if way < 0: sh.normal, sh.tri = -sh.normal, sh.tri[:, ::-1]
+    return sheets
 def shell(b, at, r, z, paint, inside=None, gone=None, cols=40, thick=.5):
     """An upright round wall from z[0] to z[1], open above. gone: f(degrees), the share of its height that is missing. r: one radius, or that below and above."""
     a = np.arange(cols) * 360 / cols; lo, hi = np.broadcast_to(r, 2); top = z[1] - (z[1] - z[0]) * (gone(a) if gone else 0 * a); s = np.radians(a); ray = np.c_[np.cos(s), np.sin(s)]; net = lambda q, zs: np.stack([np.c_[at[0] + ray[:, 0] * (q + lo + (hi - lo) * (h - z[0]) / (z[1] - z[0])), at[1] + ray[:, 1] * (q + lo + (hi - lo) * (h - z[0]) / (z[1] - z[0])), h] for h in zs])
     rows = [z[0] + (top - z[0]) * t for t in (0, .5, 1)]; b.add(soft(net(0, rows), True), paint)
-    if gone is not None or inside is not None: inner = net(-thick, rows[::-1]); b.add(soft(inner, True), inside if inside is not None else rgb(60, 52, 44)); rim_ = np.stack([net(0, [top])[0], net(-thick, [top])[0]]); b.add([grid(np.concatenate([rim_, rim_[:, :1]], 1), np.broadcast_to(V(0, 0, 1.), (2, cols + 1, 3)))], paint, fine=.7)
+    if gone is not None or inside is not None: inner = net(-thick, rows[::-1]); b.add(turned_to(soft(inner, True), -1), inside if inside is not None else rgb(60, 52, 44)); rim_ = np.stack([net(0, [top])[0], net(-thick, [top])[0]]); b.add([grid(np.concatenate([rim_, rim_[:, :1]], 1), np.broadcast_to(V(0, 0, 1.), (2, cols + 1, 3)))], paint, fine=.7)
 def cap(b, at, rings, paint, gone=None, cols=40, below=None):
     """A round roof that one sees from above: rings (radius, height) from its rim inwards. gone: f(degrees), the share that is missing, from the rim on. below: the paint of its underside where one sees it through a hole."""
     a = np.arange(cols) * 360 / cols; s = np.radians(a); P = np.array([(*q,) for q in rings], float); way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; way /= way[-1]; k = gone(a) * .97 if gone else 0 * a; n = len(rings) + (2 if gone else 0); net = []
     for t in np.linspace(0, 1, n) if gone else way: u = k + (1 - k) * t; r, h = np.interp(u, way, P[:, 0]), np.interp(u, way, P[:, 1]); net.append(np.c_[at[0] + np.cos(s) * r, at[1] + np.sin(s) * r, h])
-    b.add(soft(np.array(net), True), paint)
+    lid = soft(np.array(net), True); b.add(turned_to(lid, np.sign(lid[0].normal[:, 2].sum())), paint)          # also where it has sunk in one sees it from above
 
 def storeys(c, u, z, floors, grid=(6.2, 2.9), sill=(2.3, 5.3), pitch=7.2, lit=.16, seed=1, ribbon=False, off=0., where=None, pair=False):
     """Rows of windows painted on a large house: u along its wall, z above its ground. floors: from and to. grid: how far apart and how wide. ribbon: one band of glass with thin bars. pair: each window has two wings. where: on which places, if not on all walls. Some are lit at night, greenish and warm."""

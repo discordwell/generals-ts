@@ -3,7 +3,7 @@ from things.things import *
 
 STEEL_GREY, LEAF, TEAL, VIOLET, YELLOW, SIGNAL = rgb(112, 130, 122), rgb(84, 102, 68), rgb(84, 126, 118), rgb(108, 102, 138), rgb(146, 134, 82), rgb(196, 168, 74)
 BRICK, SEA, OAK, KHAKI, BARK = rgb(160, 88, 74), rgb(84, 126, 150), rgb(112, 93, 62), rgb(128, 116, 76), rgb(96, 78, 52)
-FLOOR, JOINT, KERB_RED, KERB_WHITE, BEAM = rgb(142, 122, 106), rgb(100, 86, 76), rgb(168, 70, 52), rgb(204, 194, 180), rgb(196, 186, 168)
+FLOOR, JOINT, KERB_RED, KERB_WHITE, BEAM = rgb(142, 122, 110), rgb(96, 82, 74), rgb(172, 56, 38), rgb(178, 170, 158), rgb(196, 186, 168)
 
 def goods(k):
     """One kind of goods: (across, along, high, its paint). Most are of boards, with calm frames; the large ones are what one sees of a heap from afar."""
@@ -58,11 +58,11 @@ def dock_goods():
     for k, colour, parts in (('brick', BRICK, ('SUP01', 'SUP04')), ('sea', SEA, ('SUP02', 'SUP03'))): v.each(parts, v.add, carton(10.8, 34.5, 6.1), lambda c, colour=colour: container(c, (5.4, 17.25, 3.05), colour), [put(at) for at in boxes[k]])
     return v
 
-def container(c, half, colour, wide=.75, pitch=1.9, plain=None):
-    """The paint of a container: ribs across its walls and its roof, and a frame of beams. plain: a pale band along its walls, (from, to) in parts of their height."""
+def container(c, half, colour, wide=.75, pitch=1.9, sign=None):
+    """The paint of a container: ribs across its walls and its roof, and a frame of beams. sign: f(way along the wall from its middle, height from its middle), a mask: what is painted in white on both long walls."""
     u, w, U, W, k = walls(c, half); along_ = np.where(k == 2, c.b if half[1] > half[0] else c.a, u); near = np.minimum(U - np.abs(u), W - np.abs(w)); t = along_ / pitch % 1
     c.lay(c.all, colour * (1 + .2 * (cloud(c.L * V(.4, .4, 1), .2, 2, 2)[:, None] - .5)))
-    if plain: c.lay(.62 * (k == int(half[1] > half[0]) ^ 1) * band(*plain, w / W, .03) * step(.86, .84, np.abs(u) / U), mix(colour, rgb(222, 220, 212), .75))
+    if sign: c.lay((k == int(half[1] > half[0]) ^ 1) * sign(u * np.sign(np.where(half[1] > half[0], c.LN[:, 0], -c.LN[:, 1])), w) * (1 - .35 * step(.55, .7, cloud(c.L, .5, 9, 3))), rgb(226, 224, 216))
     c.col = c.col * (1 + .14 * band(.1, .5, t, .1) - .22 * np.exp(-((t - .62) / .1) ** 2))[:, None]
     c.lay(step(wide + .06, wide - .06, near), colour * .96); c.col = c.col * (1 - .3 * np.exp(-((near - wide - .12) / .16) ** 2))[:, None]; worn(c, step(.3, -.3, w / W) * (k < 2) * .5 + .2 * (k == 2), rgb(110, 62, 40), 5, .35, .6); c.rough[:] = .6
 
@@ -73,11 +73,11 @@ def dock(tone=.92, state='whole'):
         for i, (x, y, r) in enumerate(burnt):
             q = np.hypot(c.x - x, c.y - y) / r + .8 * (cloud(c.P * V(1, 1, .4), .16, 50 + i, 3) - .5); c.lay(.8 * much * step(1.25, .6, q), rgb(74, 66, 60)); c.lay(.9 * much * step(.85, .5, q), rgb(40, 37, 35)); c.lay(.8 * much * step(.62, .42, q) * step(.48, .62, cloud(c.P, .5, 60 + i, 2)), rgb(126, 118, 108))
     def floor(c):
-        c.lay(c.all, FLOOR * (1 + .5 * (cloud(c.P * V(.5, 1.4, 1), .12, 3, 3)[:, None] - .5))); n = np.floor((c.x + 43.5) / 14.5), np.floor((c.y + 53.2) / 13.3); c.col = c.col * (1 + .1 * (chance(*n) - .5))[:, None]
-        d = np.minimum(np.abs((c.x + 43.5 + 7.25) % 14.5 - 7.25), np.abs((c.y + 53.2 + 6.65) % 13.3 - 6.65)); c.lay(.8 * step(.34, .12, d), JOINT); c.lay(.5 * step(.52, .7, cloud(c.P * V(1, .5, 1), .07, 9, 3)), rgb(112, 98, 84)); fire(c)
+        c.lay(c.all, FLOOR * (1 + .5 * (cloud(c.P * V(.5, 1.4, 1), .12, 3, 3)[:, None] - .5))); row = np.floor((c.y + 53.2) / 13.3); u = (c.x + 43.5) / 14.5 + .5 * (row % 2); n = np.floor(u); k = np.where(chance(n, row, 7) > .6, np.floor((c.y + 53.2) % 13.3 / 6.65), 0); c.col = c.col * (1 + .2 * (chance(n, row, 3 + k) - .5))[:, None]          # slabs in courses, some of them halved
+        d = np.minimum.reduce([np.abs((u + .5) % 1 - .5) * 14.5, np.abs((c.y + 53.2 + 6.65) % 13.3 - 6.65), np.where(chance(n, row, 7) > .6, np.abs((c.y + 53.2) % 13.3 - 6.65), 9)]); c.lay(.85 * step(.42, .16, d), JOINT); c.col = c.col * (1 + .12 * band(.45, 1., d, .15))[:, None]; c.lay(.5 * step(.52, .7, cloud(c.P * V(1, .5, 1), .07, 9, 3)), rgb(112, 98, 84)); c.lay(.34 * step(.6, .74, cloud(c.P * V(.35, 1.5, 1), .2, 21, 3)), rgb(196, 182, 170)); fire(c); c.lies -= np.clip(.94 - .3 * step(.5, .72, cloud(c.P, .06, 31, 3)) - .3 * step(5., .5, np.minimum(a - np.abs(c.x), b - np.abs(c.y))), 0, 1)          # lorries keep it swept: sand or snow lies along its rim, and hardly any in the middle
     v.add(block(2 * a, 2 * b, 1.3, .15), floor, put((0, 0, 4.2)))
     def kerb(c):
-        way = np.where(np.ptp(c.a) > np.ptp(c.b), c.a, c.b); top = np.abs(c.LN[:, 2]) > .5; c.lay(c.all, KERB_WHITE); c.lay(step(-.04, .04, np.abs(((c.a + c.b) / 6.6) % 1 - .5) - .25), KERB_RED); worn(c, c.all, rgb(120, 104, 92), 2, .35, .4, .3); c.lay(0. if state == 'whole' else step(.38, .6, cloud(c.P, .09, 11, 3)) * .85, rgb(66, 60, 56))
+        way = np.where(np.ptp(c.a) > np.ptp(c.b), c.a, c.b); top = np.abs(c.LN[:, 2]) > .5; c.lay(c.all, KERB_WHITE); c.lay(step(-.04, .04, np.abs(((c.a + c.b) / 6.6) % 1 - .5) - .25), KERB_RED); worn(c, c.all, rgb(120, 104, 92), 2, .35, .3, .3); c.lies -= .9; c.lay(0. if state == 'whole' else step(.38, .6, cloud(c.P, .09, 11, 3)) * .85, rgb(66, 60, 56))
         n = way / 11.1 + .5; t = np.abs(n % 1 - .5) * 11.1; side = ~top * step(5.1, 4.9, c.z); c.lay(side, BEAM * 2.3 * (1 + .3 * (cloud(c.P, .4, 6, 2)[:, None] - .5))); hollow = side * band(1.3, 3.7, c.z, .12) * step(4.5, 4.2, t); c.lay(hollow, rgb(92, 92, 94)); c.lay(hollow * step(2.5, 4., c.z), rgb(50, 48, 48)); c.lay(.7 * side * np.exp(-((c.z - 4.95) / .2) ** 2), rgb(70, 60, 54)); fire(c, .85)
     lost = [] if state == 'whole' else burnt[:1] if state == 'damaged' else burnt[:3]
     for s in (1, -1):

@@ -129,6 +129,8 @@ For what is broken `defense_china_parts.py` has more: `give_way`, `b.sink` with 
 
 **Snow and sand on one field.** Snow and sand lie by the same number, `c.lies`, but not alike. On what looks straight up the drawing's wind takes snow in hard patches, half of a field whatever the number; on what leans by 20 degrees or more it lies as the number says, .2 a veil and .9 a drift. So `laid` (`airfield_china_parts.py`) lets the normals of level faces lean by 19 degrees. Sand is a film over all of it, up to .4 of what one sees: what is to have much snow is painted a little darker and cooler, or it is brown in the desert. Paint for that goes on before the marks, not over them.
 
+What people know by its floor or its stripes, as the supply dock, is swept (`c.lies` about -.9): what belongs to nobody gets the whole film, and the dock was yellow in the desert and white in winter. **Upright walls in a low sun** are a sixth darker with us than the game's, on sand only, which no paint can mend: `skyward` in `things/walls.py` lets their normals lean up a little. **A ring that looks inwards,** a tank from inside or a round roof that has sunk, needs `turned_to` (`tech_parts.py`): `soft` turns every ring outwards, and nobody sees it then.
+
 **A plate from the first day:** the game's scaffold has the yard below it as a part of its own (`SLAB`), since the house itself is still below the ground. `without: solid` takes it away too: put one of ours there.
 
 Where a part lies elsewhere in one of the game's models before it moves (the hook, the scaffold), that model has a file of its own, made by the same program with one word more.
