@@ -181,3 +181,22 @@ After twenty minutes eight Brutal ones together have a fifth of all buildings an
 **So it is not yet what it is meant to be,** which is eight of ten against Hard. It is being worked on. What one sees when it loses with America: its soldiers take as much as they cost, and by the tenth minute Hard has earned some 75,000 and Brutal some 40,000, besides the 57,000 or so that Hard has from its scripts. But more money for what earns is not the answer by itself: with one more who gathers at each supply center America won 3 of 40 battles in place of 7, with three more none, and a larger share of its money for income changes nothing. Nor do an earlier factory, earlier guns, waiting for a larger army, or not sending anybody alone to where the last one fell.
 
 Measure on battles that nobody has turned a number on: on the 45 for which its first numbers were chosen it won 56 of 100.
+
+# How they lose their soldiers
+
+A computer player that feeds its soldiers in one by one loses more than it has to. `rust/losses` counts how, in money, and `judge/levels.ts` says it under its tables:
+
+- **Strays:** which share of its soldiers fell while less than a fifth of its army stood within reach of the fight. Within reach is 400, or one and a half times as far as its weapon shoots; those who have just fallen there count too, and so does all that the army has lost in the last three minutes.
+- **By ones and twos:** the share that fell with at most two others of the army within reach. In a war of many this says more: an army of two hundred on three fronts falls by companies of twenty, which are strays by the first number and none by this one.
+- **Takes for 1 lost:** all that went by its shots, over all that it lost.
+
+**Two players,** plain armies on both sides, all 23 maps for two, 1,035 battles, 30 steps a second:
+
+| | Strays | until minute 10 | from then on | By ones and twos | Takes for 1 lost |
+|---|---:|---:|---:|---:|---:|
+| Hard | 53.0 | 42.3 | 64.6 | 33.1 | 0.67 |
+| Brutal | 19.4 | 14.7 | 25.4 | 5.1 | 1.36 |
+
+Hard is the original's here and stays so. These battles are of the evening of 1 January 2027: older than the lock of America's rockets and the other numbers by which Brutal plays now. **Brutal does not win by gathering more:** 21 sets of numbers that say when a troop goes, with how much, when it turns back, when help follows and how many answer a raid won 25 to 34 of 100, in 207 to 1,035 battles each, where the numbers that it had then won 31 and 32. The best ones are no better than chance allows, and turning back from who is a little stronger (`COURAGE:0.8`) was the worst, also when its soldiers could leave a fight (`LEAVES:1`): 173 of 621, and with the courage that it had 192 of the same 621. With `LEAVES:1,COURAGE:0.5`, which turns back from who is twice as strong, 15.9 are strays and 4.6 fall by ones and twos, it takes 1.39 and wins 187 of those 621: as often, within chance. So that is not switched on. What does help is to send home who is hurt at once: when he had to stay in the fight until a third of his health was left, it won 50 of 207 in place of 67.
+
+**Twelve Hard ones, everybody against everybody,** 16 wars of 35 minutes in macro mode: 57.0 of 100 are strays, 33.6 until minute 10 and 60.8 from then on, they take 0.94 for 1, and some 11 of 100 fall by ones and twos. Most of these strays are no single men who are fed in. Of whoever falls so in a marching army after minute 10 the middle one, in four of such wars, has 23 comrades beside him of 238 soldiers that his player has, and against them stands about as much: it is several fronts at a time.

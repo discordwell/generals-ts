@@ -19,7 +19,9 @@ export interface Stand { minute: number; isFirst: boolean; units: number; buildi
 export interface Trade { took: number; lost: number }
 /** One in which soldiers for 1,000 or more fell, as the first level had it: in his own base or not, how long from the first one who fell to the last, what of his stood there then and what came afterwards (rust/losses/src/fights.rs) */
 export interface Fight { isHome: boolean; seconds: number; there: number; came: number; took: number; lost: number }
-export interface Battle { winner: 0 | 1 | null; minutes: number; stands: Stand[]; trade: Trade; fights: Fight[]; ms: number }
+/** What a player has lost and taken in money, by kinds, and how much of his soldiers fell how: rust/losses/src/lib.rs says what each word means. */
+export interface Loss { isFirst: boolean; lost: Record<string, number>; taken: Record<string, number>; spent: number; alone: number; leftOver: number; few: number }
+export interface Battle { winner: 0 | 1 | null; minutes: number; stands: Stand[]; trade: Trade; fights: Fight[]; losses: Loss[]; ms: number }
 /** Everything that makes a battle the one that it is. `levels`: two letters. `sides`: for each place in turn. Whoever has changed places stands second, and is still the first one in what comes of it. */
 export interface Match { map: string; levels: string; sides: string[]; seed: number; isSwapped: boolean; count?: number; steps: number; minutes: number; cash?: string; words?: string[] }
 
@@ -70,7 +72,8 @@ export async function play(program: string, env: NodeJS.ProcessEnv, match: Match
     const [seconds, there, came, took, lost] = it.slice(3).map(Number) as [number, number, number, number, number]
     return { isHome: it[2] === 'home', seconds, there, came, took, lost }
   })
-  return { winner: end?.[1] ? isFirst(Number(end[1])) ? 0 : 1 : null, minutes: Number(end?.[2] ?? 0), stands, trade, fights, ms: Number(end?.[3] ?? 0) }
+  const losses = [...text.matchAll(/^LOSSES (.*)$/mg)].map((it, i): Loss => ({ ...JSON.parse(it[1]!) as Loss, isFirst: isFirst(i + 1) }))
+  return { winner: end?.[1] ? isFirst(Number(end[1])) ? 0 : 1 : null, minutes: Number(end?.[2] ?? 0), stands, trade, fights, losses, ms: Number(end?.[3] ?? 0) }
 }
 /** So many at a time, and what comes of each in the order in which they stand */
 export async function playAll<T>(all: T[], jobs: number, one: (it: T) => Promise<Battle>): Promise<(T & Battle)[]> {
@@ -103,6 +106,12 @@ export function share(all: Battle[]): { is: number; off: number } {
 export function ratio(all: Battle[]): { is: number; off: number } {
   const sum = (of: (trade: Trade) => number): number => all.reduce((sum, it) => sum + of(it.trade), 0), lost = Math.max(1, sum(it => it.lost)), is = sum(it => it.took) / lost
   return { is, off: Math.sqrt(sum(it => (it.took - is * it.lost) ** 2)) / lost }
+}
+/** How one of the two loses what he loses: one by one, or together */
+export function losing(all: Battle[], isFirst: boolean): string {
+  const losses = all.flatMap(it => it.losses.filter(loss => loss.isFirst === isFirst)), sum = (of: (loss: Loss) => number): number => losses.reduce((a, loss) => a + of(loss), 0)
+  const whole = (of: Record<string, number>): number => Object.values(of).reduce((a, b) => a + b, 0), soldiers = Math.max(1, sum(loss => loss.lost.soldiers!)), share = (part: number): string => (100 * part / soldiers).toFixed(1)
+  return `of 100 of its soldiers ${share(sum(loss => loss.alone + loss.leftOver))} fell while less than a fifth of its army was within reach, and ${share(sum(loss => loss.few))} by ones and twos; all in all it takes ${(sum(loss => whole(loss.taken)) / Math.max(1, sum(loss => whole(loss.lost) + loss.spent))).toFixed(2)} for 1 lost`
 }
 /** Of fights at home, or away: how many in a battle, how long one lasts in the middle, which share of his soldiers came after the first one had fallen, and what they took for 1 lost */
 export function fightsOf(all: Battle[], isHome: boolean): string[] {

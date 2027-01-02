@@ -15,7 +15,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { rulesOf } from './battles-rules.ts'
-import { ARMIES, fightsOf, LEVELS, mapsOf, middle, NATIONS, places, play, playAll, programOf, ratio, score, share, type Stand, table } from './duel.ts'
+import { ARMIES, fightsOf, LEVELS, losing, mapsOf, middle, NATIONS, places, play, playAll, programOf, ratio, score, share, type Stand, table } from './duel.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
@@ -62,6 +62,7 @@ try {
   console.log(table([['Map', ...head], ...maps.map((map, i) => row(`${i + 1}`, done.filter(it => it.map === map))), row('All', done)]))
   const won = done.filter(it => it.winner === 0), lost = done.filter(it => it.winner === 1)
   console.log(`\n${one} has won ${(100 * won.length / done.length).toFixed(0)} of 100, after ${middle(won.map(it => it.minutes)).toFixed(1)} min in the middle; ${other} ${lost.length}, after ${middle(lost.map(it => it.minutes)).toFixed(1)}; undecided ${done.length - won.length - lost.length}. ${middle(done.map(it => it.ms)).toFixed(2)} ms a step`)
+  console.log(`  ${one}: ${losing(done, true)}\n  ${other}: ${losing(done, false)}`)
   for (const minute of [2, 4, 6, 8, 10, 15, 20, 30]) {
     const at = (isFirst: boolean): Stand[] => done.flatMap(it => it.stands.filter(stand => stand.minute === minute && stand.isFirst === isFirst))
     const said = (all: Stand[]): string => `${all.length} alive: ${(['units', 'buildings', 'money', 'trained', 'lost', 'built', 'fallen'] as const).map(key => `${key} ${middle(all.map(it => it[key])).toFixed(0)}`).join(', ')}`
