@@ -347,6 +347,9 @@ pub const VERTEX: &str = "
     mine = ours[2 * which];
     mine.x += float((look >> 26) & 3u);
     hue = ours[2 * which + 1];
+  } else if ((look >> 31) != 0u) {
+    // A glow that is no flame, such as the flare on a hull, shows no edge at what stands behind it, and would lose its bright heart to it.
+    depth = min(depth, clamp(.1 * length(fromHalf), 1., 8.));
   }
   burns *= min(2. * first.a, 1.); // Blaze::told
   vec3 sun = normalize(sunPlace.xyz);
