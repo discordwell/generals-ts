@@ -15,12 +15,12 @@ def set_stones(colours, joint, size=3., seed=0, burnt=0.):
         if burnt: c.lay(burnt * step(.42, .66, cloud(c.P, .16, seed + 9, 3)), rgb(58, 50, 42))
     return skin
 
-def rubble(v, a, b, h, colours, n, seed=1, mound=True, places=None):
+def rubble(v, a, b, h, colours, n, seed=1, mound=True, places=None, k=1.):
     """A heap of stones, half as long and wide as a and b: a low mound of small ones with larger ones on it."""
     g = np.random.default_rng(seed)
     if mound: v.add(boulder(a * .92, b * .92, h * .72, seed, top=.34, belt=.12, sides=9, deep=.4), lambda c: masonry(c, c.x, c.y, 1.9, [k * .8 for k in colours], colours[0] * .36, seed, 1., .16), fine=.8)
     for i in range(n):
-        w = i * 2.39996; r = ((i + .5) / n) ** .5; x, y = (np.cos(w) * r * a * .88, np.sin(w) * r * b * .88) if places is None else places[i]; s = g.uniform(1., 2.1); tone = colours[i % len(colours)] * g.uniform(.8, 1.1)
+        w = i * 2.39996; r = ((i + .5) / n) ** .5; x, y = (np.cos(w) * r * a * .88, np.sin(w) * r * b * .88) if places is None else places[i]; s = k * g.uniform(1., 2.1); tone = colours[i % len(colours)] * g.uniform(.8, 1.1)
         v.add(stone(s * 1.25, s, s * .62, seed * 50 + i, 5), tone, put((x, y, h * .7 * max(0, 1 - r ** 2) if places is None else 0.), turned(('x', g.uniform(-20, 20)), ('z', g.uniform(0, 360)))), fine=.7)
 
 def coping(v, a, b, z, wide, paint, seed, skip=()):
@@ -91,6 +91,11 @@ def drain():
     return v
 
 OLD_STONE, OLD_JOINT, IVY = [rgb(112, 100, 80), rgb(94, 86, 70), rgb(130, 116, 92), rgb(106, 102, 90)], rgb(58, 54, 40), [rgb(88, 102, 40), rgb(112, 124, 52), rgb(64, 78, 32)]
+def rough_wall(c, seed=0, burnt=0.):
+    """Pale rough stones of all sizes, laid flat, with dark gaps between them"""
+    u, w = face_of(c); masonry(c, u + 1.6 * (cloud(c.P, .35, seed, 2) - .5), w + 1.3 * (cloud(c.P, .5, seed + 1, 2) - .5), 4.1, [mix(k * 1.62, rgb(162, 153, 145), .4) for k in OLD_STONE], OLD_JOINT * .62, seed, .5, .13, .5, .95); c.col = c.col * (.72 + .56 * cloud(c.P, .9, seed + 3, 2))[:, None]; c.lay(.5 * step(.58, .68, cloud(np.c_[u, w * .8, c.P[:, 0] * 0], .11, seed + 4, 3)), IVY[0]); c.rough[:] = .92
+    if burnt: c.lay(burnt * step(.46, .62, cloud(c.P, .08, seed + 8, 3)), rgb(44, 40, 36))
+
 def old_wall(c, seed=0, burnt=0., size=5.):
     """A very old wall: rough stones, ivy that has grown over a part of it, thickest along the foot."""
     u, w = face_of(c); masonry(c, u, w, size, OLD_STONE, OLD_JOINT, seed, .6, .1, .6, .9); k = cloud(np.c_[u, w * .8, c.P[:, 0] * 0], .11, seed + 4, 3) + .12 * step(14., 1., c.z - c.z.min()) - .5 * burnt; leaf = np.floor(cloud(c.P, .8, seed + 6, 2) * 8).astype(int) % 3; c.lay(.85 * step(.6, .67, k + .1 * (cloud(c.P, .7, seed + 7, 2) - .5)), np.array(IVY)[leaf] * (.72 + .56 * cloud(c.P, .55, seed + 11, 2)[:, None])); c.rough[:] = .92
@@ -165,11 +170,20 @@ def straight(part, long, wide, high, paint, hurt=False, cap=None, extra=None, mi
             v.add(block(long, wide - .3 * bool(cap), low, .12), body, M)
             if cap: v.add(block(long, wide, 1.05, .2), over, put((o, 0, high - 1.05)))
         else:
-            top = [(-a, low), (-a * .5, low - .1), (-a * .36, high * .7), (-a * .1, high * .44), (a * .2, high * .36), (a * .34, high * .62), (a * .55, low - .2), (a, low)]; v.hull([(o + x, z) for x, z in [(-a, 0), *top, (a, 0)]], (wide - .3 * bool(cap)) / 2, body, .15)
-            if cap: [v.add(block(a * .46, wide, 1.05, .2), over, put((o + k * a * .76, 0, high - 1.05))) for k in (-1, 1)]
-            rubble(v, 0, 0, 0, TONES[part[:10]], 8, 3, False, [(o + x * a / 15, y) for x, y in ((-3.5, 2.), (-.6, 3.), (2.6, 2.), (-1.6, -2.3), (1.8, -3.1), (5., -1.9), (-5.2, -2.), (.6, 4.6))])
+            g = np.random.default_rng(sum(map(ord, part)) % 97); top, x = [(-a, low)], -a + g.uniform(2, 5)          # some stones are off its top, in two or three places, nowhere down to half
+            while x < a - 6: w = g.uniform(3, 6.5); d = high * g.uniform(.12, .3); top += [(x, low), (x + .7, low - d), (x + w * .5, low - d * g.uniform(.8, 1.1)), (x + w - .8, low - d * .55), (x + w, low)]; x += w + g.uniform(3, 9)
+            top.append((a, low)); v.hull([(o + x, z) for x, z in [(-a, 0), *top, (a, 0)]], (wide - .3 * bool(cap)) / 2, body, .15)
+            whole_ = [(p[0], q[0]) for p, q in zip(top, top[1:]) if q[0] - p[0] > 1.5 and min(p[1], q[1]) > low - .01]
+            if cap: [v.add(block(q - p, wide, 1.05, .2), over, put((o + (p + q) / 2, 0, high - 1.05))) for p, q in whole_]
+            low_at = [p[0] for p in top if p[1] < low - .5][1::3]; rubble(v, 0, 0, 0, TONES[part[:10]], 3 * len(low_at), 3 + len(part), False, [(o + x + g.uniform(-1.5, 1.5), s * g.uniform(1.5, 2.6)) for x in low_at for s in (-1, 1, 1)], .62)
         if extra: extra(v, hurt)
         return v
+    return make
+
+def gap_piece(part, high=8.6, paint=None, hurt=False):
+    """The piece for a gap in a wall: whole at both ends, in its middle only a little more than half as high, in steps of its stones, with a few of them before it."""
+    def make():
+        v = Thing(**(SMOOTH | {})); v.on('body'); v.without = ['solid']; a = 18.8; top = [(-a, high), (-12., high), (-11.1, 6.8), (-6., 6.7), (-5.5, 5.3 - .9 * hurt), (1.5, 5.2 - 1.2 * hurt), (8.6, 5.2), (11., 6.8), (13.8, high - .1), (a, high)]; v.hull([(-a, 0), *top, (a, 0)], .45, paint(hurt), .1); rubble(v, 0, 0, 0, TONES[part[:10]], 4 + 3 * hurt, 7, False, [(-2., 1.9), (3.4, -1.8), (6.5, 2.1), (-7., -1.9), (1., 2.9), (-4., 2.4), (4., 2.8)], .7); return v
     return make
 
 def column():
@@ -206,29 +220,36 @@ def brickwork(tones, joint, size, seed, gap=.13, rough=.2):
 BRICK = {'1': (30., 1., 10., None, brickwork([rgb(184, 118, 70), rgb(172, 106, 62), rgb(194, 130, 82)], rgb(112, 68, 40), (3.3, 1.66), 2)), '2': (26.3, 1.3, 10.6, None, brickwork([rgb(168, 140, 108), rgb(150, 122, 94), rgb(182, 156, 122), rgb(140, 112, 84)], rgb(74, 58, 44), (3.1, 1.5), 5, .17)), '3': (30., 2.1, 10., None, brickwork([rgb(150, 108, 92), rgb(132, 92, 84), rgb(164, 128, 100), rgb(120, 88, 84), rgb(170, 138, 88)], rgb(76, 62, 52), (3., 1.1), 7)),
          '4': (37.6, .9, 8.6, None, brickwork([rgb(138, 142, 130), rgb(122, 126, 118), rgb(150, 152, 138)], rgb(74, 78, 72), (3.4, 1.4), 8)), '5': (37.6, .9, 8.6, None, brickwork([rgb(138, 142, 130), rgb(122, 126, 118), rgb(150, 152, 138)], rgb(74, 78, 72), (3.4, 1.4), 9))}
 
-def tower(part, sides, state='whole', walk_=rgb(126, 104, 76), gates=(), ends=(28.6, 25.6), mid=(0., 0.)):
+def tower(part, sides, state='whole', walk_=rgb(96, 88, 64), gates=(), ends=(28.6, 25.6), mid=(0., 0.)):
     """What stands where walls of the fortress meet: a block as high as they are, with ivy on its corners; one walks over it on old planks. sides: (0 for x or 1 for y, 1 or -1), where it has battlements. gates: sides with a green door in an arch, which nobody opens. The flags at its corners are the game's, as long as they stand."""
     def make():
-        v = Thing(size=1024, side=.74, deep=.38, rim=.08, dusty=.05, snow=.35); v.on('body'); v.without = ['solid']; hurt = state != 'whole'; burnt = {'whole': 0., 'damaged': .5, 'ruin': .75}[state]; v.keep = [] if hurt else [f'HOUSECOLOR{n}' for n in ((183, 184, 185, 195, 196, 197) if gates else (183, 184, 185, *range(189, 198)))]
+        v = Thing(size=1024, side=.74, deep=.38, rim=.08, dusty=.05); v.on('body'); v.without = ['solid']; hurt = state != 'whole'; burnt = {'whole': 0., 'damaged': .5, 'ruin': .75}[state]; v.keep = [f'HOUSECOLOR{n}' for n in (183, 184, 185, *range(189, 198))]          # those that it has: in each state the game hangs them where its poles lean
         (a, b), (mx, my), g = ends, mid, np.random.default_rng(5); deck = 32.9
-        def planks_(c, flat): u = c.x / 2.7; n = np.floor(u); m = np.floor(c.y / 15. + .37 * (n % 5)); tone = chance(n, m, 3)[:, None]; c.lay(flat * 1., walk_ * (.72 + .5 * tone + .34 * (cloud(np.c_[c.x * 1.4, c.y * .15, c.x * 0], 1., 4, 2)[:, None] - .5))); c.lay(flat * .8 * (chance(n, m, 11) > .86), rgb(38, 30, 24)); c.lay(flat * .8 * step(.3, .1, np.abs(u - np.round(u)) * 2.7), rgb(44, 34, 24)); c.lay(flat * .7 * (np.abs((c.y / 15. + .37 * (n % 5)) % 1 - .5) > .48), rgb(44, 34, 24)); c.lay(flat * burnt * step(.44, .62, cloud(c.P, .05, 8, 3)), rgb(36, 31, 26))
+        def planks_(c, flat):
+            u = c.x / 2.9; n = np.floor(u); tone = chance(n, 0 * n, 3)[:, None]; c.lay(flat * 1., walk_ * (.76 + .44 * tone + .4 * (cloud(np.c_[c.x * 1.4, c.y * .12, c.x * 0], 1., 4, 2)[:, None] - .5))); c.lay(flat * .85 * step(.34, .12, np.abs(u - np.round(u)) * 2.9), rgb(34, 29, 22))
+            cut = np.floor((c.y + 40) / 9. + 5 * chance(n, 1 + 0 * n, 4)); c.lay(flat * .9 * (chance(n, cut, 11) > .9 - .07 * burnt) * (np.abs((u % 1) - .5) < .42), rgb(28, 23, 18))          # long boards from wall to wall; here and there a piece of one is gone
+            c.lay(flat * burnt * step(.44, .62, cloud(c.P, .05, 8, 3)), rgb(36, 31, 26))
         def wall(c):
-            old_wall(c, 4, burnt * .7, 3.3); c.col = c.col * .88; flat = c.N[:, 2] > .7
+            rough_wall(c, 4, burnt * .7); flat = c.N[:, 2] > .7
             for k, s in gates:                                           # a door of green planks in an arch, two slits beside it, a row of notches below the battlements
                 u, z = (c.x - mx if k == 1 else c.y - my), c.z; on = c.N[:, k] * s > .7; r = np.where(z < 7.5, np.abs(u), np.hypot(u, z - 7.5)) - 5.6; c.lay(on * band(0, 1.9, r, .2), OLD_STONE[2] * (.8 + .5 * chance(np.floor(np.where(z < 7.5, z / 2.4, 9 + np.arctan2(z - 7.5, u) * 3)), u * 0, 5)[:, None])); c.lay(on * step(.1, -.1, r), rgb(52, 84, 58) * (.8 + .4 * chance(np.floor(u / 1.6), 0 * u, 2)[:, None])); c.lay(on * step(.1, -.1, r) * np.maximum(step(.25, .1, np.abs(u / 1.6 - np.round(u / 1.6)) * 1.6), step(.5, .3, np.abs(z % 5.4 - 2.7))), rgb(24, 32, 26)); c.lay(on * band(-.9, 0, r, .15), rgb(26, 24, 22))
                 for w in (-15.5, 15.5): q = np.maximum(np.abs(u - w) - 1.1, np.abs(z - 15) - 2.4); c.lay(on * step(1., .8, q), OLD_STONE[2] * .95); c.lay(on * step(.1, -.1, q), rgb(20, 18, 16))
                 c.lay(on * step(27.2, 27.5, z), rgb(112, 88, 64)); c.lay(on * band(28, 30.6, z, .15) * (np.abs(u / 4.4 % 1 - .5) < .27), rgb(34, 28, 22)); c.lay(on * band(30.9, 31.7, z, .1), OLD_STONE[2] * 1.15)
-            planks_(c, flat); c.rough[:] = .92
+            planks_(c, flat); c.lies -= flat * (.86 - .4 * (cloud(c.P, .09, 71, 2) - .5)); c.rough[:] = .92
         def pale(c): masonry(c, *face_of(c), 3.2, [k * 1.16 for k in OLD_STONE], OLD_JOINT, 7, .6, .1); c.lay(burnt * step(.4, .6, cloud(c.P, .08, 8, 3)), rgb(56, 50, 44))
         def ivy(c): old_wall(c, 6, 0.); leaf = np.array(IVY)[np.floor(cloud(c.P, .8, 16, 2) * 8).astype(int) % 3] * (.7 + .6 * cloud(c.P, .55, 21, 2)[:, None]); c.lay(.9 * step(.38, .48, cloud(c.P, .22, 24, 3)) * (1 - .6 * burnt), leaf)
-        v.add(block(2 * a, 2 * b, deck, .5), wall, put((mx, my, 0))); v.add(block(6., 6., 31.5, .5, .4), ivy, [put((mx + x * (a - 1.7), my + y * (b - 1.7), 0)) for x in (1, -1) for y in (1, -1)])
+        body = block(2 * a, 2 * b, deck, .5)
+        for sh in body: up = sh.normal[:, 2] > .965; sh.normal = np.where(up[:, None], unit(sh.normal + V(.27, .31, 0)), sh.normal)          # snow lies on what leans a little as an even veil, and on what is quite level in hard patches
+        v.add(body, wall, put((mx, my, 0))); v.add(block(6., 6., 31.5, .5, .4), ivy, [put((mx + x * (a - 1.7), my + y * (b - 1.7), 0)) for x in (1, -1) for y in (1, -1)])
         for m, (k, s) in enumerate(sides):
             half, off = (a, b) if k == 1 else (b, a); M = put((mx, my, 0)) @ put((0, 0, 0), None if k == 1 else about('z', 90)); y = (off - 1.1) * s * (1 if k == 1 else -1); v.add(block(2 * half, 2.3, 4.6, .2), pale, M @ put((0, y, deck - .3)), fine=.7)
             for i, (x, w, h) in enumerate(((-17.4, 5.8, 8.6), (0., 6.2, 10.6), (17.4, 5.8, 8.6))):
                 if state == 'ruin' and (i + m) % 3 != 1 or state == 'damaged' and i == 2 * (m % 2):          # what is left of it, and its stones on the walk
                     v.add(block(9.5, 2.1, 2.2, .5, .4), pale, M @ put((x, y, deck + 4.2), turned(('y', g.uniform(-5, 5))))); [v.add(stone(*g.uniform(1.4, 3., 2), g.uniform(1., 2.), i * 7 + j + m, 5), OLD_STONE[j % 4] * 1.05, M @ put((x + g.uniform(-6, 6), y * g.uniform(.6, .88), deck), turned(('z', g.uniform(0, 360)))), fine=.7) for j in range(4)]; continue
                 v.add(solid([[(q, yy, z) for q, z in ((-w, 0), (w, 0), (w, h * .66), (w * .72, h * .7), (w * .72, h), (-w * .72, h), (-w * .72, h * .7), (-w, h * .66))] for yy in (-1.05, 1.05)], .25), pale, M @ put((x, y, deck + 4.2)))
-        for x, y in ((-25.8, -33.1), (31.6, 22.1)) if gates else ((-30.6, -22.6), (-30.6, 22.1), (31.6, -22.6), (31.6, 22.1)): v.rods([((x, y, 33.), (x, y, 47.4))] if not hurt else [((x, y, 33.), (x * 1.04, y * 1.06, 41.))], .3, rgb(112, 92, 62), 5)
+        poles = [((-25.8, -33.1, 33.), (-25.8, -33.1, 47.4)), ((31.6, 22.1, 33.), (31.6, 22.1, 47.4)), ((29., -32.6, 26.), (47.8, -33.1, 33.6))] if gates else [((x, y, 33.), (x, y, 47.4)) for x in (-30.6, 31.6) for y in (-22.5, 22.1)]
+        if state == 'ruin': poles = [((-22.5, -31, 24.), (-27.4, -42.7, 33.)), ((31.2, 26., 31.), (32.9, 29.9, 44.6))] if gates else [((-30., -22.4, 33.), (-33.7, -22.6, 47.2)), ((-30.6, 22.1, 33.), (-30.6, 22.1, 47.4)), ((31.6, -22.5, 33.), (31.6, -22.5, 47.4)), ((30.6, 23., 24.), (43.3, 24.3, 33.4))]
+        v.rods(poles, .3, rgb(112, 92, 62), 5)
         for i in range({'whole': 0, 'damaged': 2, 'ruin': 3}[state]): x, y = mx + [-9, 11, 1][i], my + [8, -10, 13][i]; v.soot.append((x, y, deck, g.uniform(9, 13))); [v.add(stone(*g.uniform(1.6, 3.2, 2), g.uniform(1., 2.2), i * 11 + j, 6), OLD_STONE[j % 4] * .85, put((x + g.uniform(-6, 6), y + g.uniform(-6, 6), deck - .4), turned(('z', g.uniform(0, 360)))), fine=.7) for j in range(5)]
         return v
     return make
@@ -241,5 +262,5 @@ ALL = {'pmdrnpipe': drain,
        **{f'cmwalakml{n}{end}': rampart(f'CMWALAKML{n}{end}'.upper(), long, top, arch, state, floor) for n, long, top, arch, floor in ((1, 113.5, 36.7, 0, 0.), (2, 64.4, 3.9, 30., -32.8), (3, 84.4, 3.9, 62., -32.8)) for end, state in (('', 'whole'), ('_d', 'damaged'), ('_e', 'ruin'))}, 'cmwalakml1_r': collapsed(112), 'cmwalakml2_r': strewn(33, 27, -32.),
        'pmwallstn1': straight('PMWALLSTN1', 20.5, .8, 10.2, lambda h: marble(10.2, h), extra=rings), 'pmwallstn1_d': straight('PMWALLSTN1_D', 20.5, .8, 10.2, lambda h: marble(10.2, h), True, extra=rings), **dict(zip(('pmwalstn1e', 'pmwalstn1e_d'), column())),
        **{name + '_d' * h: straight((name + '_d' * h).upper(), long, wide, high, paint, h, cap) for name, long, wide, high, paint, cap in (('pmwallstn3', 30., 2.1, 10., fieldstone, None), ('pmwallstn4', 30., 2.1, 10., crazy, pink), ('pmwallstn5', 33.2, 2.4, 8.6, grown, None)) for h in (False, True)},
-       **{f'pmwallbrk{n}' + '_d' * h: straight(f'PMWALLBRK{n}' + '_D' * h, *BRICK[n][:3], BRICK[n][4], h) for n in BRICK for h in (False, True)},
-       **{f'cmwalakml{n}{end}': tower(f'CMWALAKML{n}{end}'.upper(), *more, state=state, **k) for n, more, k in ((4, [((0, 1), (0, -1))], {}), (5, [((1, -1), (0, 1))], dict(walk_=rgb(122, 84, 52), gates=((1, -1), (0, 1)), ends=(28., 29.), mid=(.9, -3.)))) for end, state in (('', 'whole'), ('_d', 'damaged'), ('_e', 'ruin'))}}
+       **{f'pmwallbrk{n}' + '_d' * h: straight(f'PMWALLBRK{n}' + '_D' * h, *BRICK[n][:3], BRICK[n][4], h) for n in '1234' for h in (False, True)}, 'pmwallbrk5': gap_piece('PMWALLBRK5', paint=BRICK['5'][4]), 'pmwallbrk5_d': gap_piece('PMWALLBRK5_D', paint=BRICK['5'][4], hurt=True),
+       **{f'cmwalakml{n}{end}': tower(f'CMWALAKML{n}{end}'.upper(), *more, state=state, **k) for n, more, k in ((4, [((0, 1), (0, -1))], {}), (5, [((1, -1), (0, 1))], dict(walk_=rgb(104, 80, 56), gates=((1, -1), (0, 1)), ends=(28., 29.), mid=(.9, -3.)))) for end, state in (('', 'whole'), ('_d', 'damaged'), ('_e', 'ruin'))}}

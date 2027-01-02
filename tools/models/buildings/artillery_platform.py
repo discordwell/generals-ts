@@ -28,7 +28,7 @@ def gun(b, hurt):
     b.on('HOUSECOLOR04', True); b.round([(23.6, 0), (23.6, 1.15), (24.2, 1.5), (26.9, 1.3), (27.2, .7), (26.6, 0)], put((0, 0, 34.5), turned(('y', -2.2))), army, 12); b.on('HOUSECOLOR02', True); b.round([(-1.3, 0), (-1.3, 1.), (-1., 1.25), (5.4, 1.25), (5.7, 1.), (5.3, 0)], put((0, .2, 37.)), army, 12)
 
 def make(state='whole'):
-    hurt, ruin = state != 'whole', state == 'ruin'; b = Building(stained(), state, ['ALPHAGUN']); b.soot = BURNT[state]; b.look |= {'whole': dict(bright=.9), 'damaged': dict(bright=.8, dusty=.4), 'ruin': dict(bright=.78, dusty=.4)}[state]; g = np.random.default_rng(3); bites = BITES[state]
+    hurt, ruin = state != 'whole', state == 'ruin'; b = Building(stained(), state, ['ALPHAGUN']); b.soot = BURNT[state]; b.look |= {'whole': dict(bright=1.), 'damaged': dict(bright=.94, dusty=.4), 'ruin': dict(bright=.94, dusty=.4)}[state]; g = np.random.default_rng(3); bites = BITES[state]
     b.walls(box(-23, 23, -23, 23), (-3, 3.8), 3.2, lean=1.4, bites=[(23, -12, 5, .6), (-9, -23, 4, 1.5)] * ruin + [(23, -16, 4, 1.2)] * hurt, paint=stained(OLD * .84, (5.5, 30), 4)); b.floor(box(-21, 21, -21, 21), 2.5, lambda c: (ground(c), scorched(c, [(14, -16, 9, 6), (-17, -3, 6, 9)] * hurt + [(-12, 17, 10, 7)] * ruin)), fine=.8)
     # The tower: a skirt of steel plates that draws in, and the shaft with its lattice
     b.stack(LOW, [(2, 0), (9.7, 0), (13.8, 3.3)], skirt); near = lambda x, y, more=0.: any(math.hypot(x - q[0], y - q[1]) < q[2] + more for q in bites)
@@ -45,9 +45,10 @@ def make(state='whole'):
     # Bollards, a tall pole with a lamp
     for i, (x, y) in enumerate(((11.4, 16), (15.6, 12.6), (-11, -15.8), (17, -15.8))):
         tip = [None, None, None, None] if not hurt else [turned(('y', 12)), turned(('x', 14)), turned(('y', -70 if ruin else -14), ('z', 30)), turned(('x', 78), ('z', 25))]; b.round([(0, 2), (3.2, 2), (3.4, 2.25), (4.1, 2.1), (4.4, 0)], put((x, y, 2.4 if tip[i] is None or i < 2 or i == 2 and not ruin else 3.6), tip[i]) @ put((0, 0, 0), UP), lambda c: (metal(rgb(58, 98, 80), rust=.4)(c), joints(c, (1.6, c.a, 0), dark=.35)), 12)
-    if not ruin: b.tube([(18.3, 17, 2), (18.3, 17, 31)] if not hurt else [(18.3, 17, 2), (18.3, 17, 14), (20.5, 15, 24)], .45, POST_, 6)
-    else: b.tube([(18.3, 17, 2), (18.3, 17, 8), (19.5, 10, 9.5), (20, 2, 4)], .45, POST_ * .8, 6)
+    b.tube([(18.3, 17, 2), (18.3, 17, 31)], .45, POST_, 6)          # the owner's flag flies from it in every state
     hurt or flood(b, (17.6, 16.3, 30.4), -135)
     if hurt: mound(b, (18, -8, 2.5), (4.5, 7), 1.8, rgb(126, 114, 92), seed=2); b.chunks((18, -9, 2.6), (5, 9), 16 + 8 * ruin, (1.1, 3.2), stained(CREAM * .8), high=1.6); b.chunks((23, -14, .1), (5, 9), 8 + 8 * ruin, (1., 2.4), stained(OLD), high=0); b.bent([(12.5, -9, 19), (14, -2, 18)], 3)
     if ruin: mound(b, (-13, 16, 2.5), (6, 4), 2., rgb(126, 114, 92), seed=4); b.chunks((-13, 17, 2.6), (7, 5), 16, (1.1, 3.), stained(CREAM * .8), high=1.8); b.bent([(-7, 12.5, 18), (-11, 9, 18)], 3)
+    hurt and sooted(b, .2 if not ruin else .34, 6, parts=('body', 'TURRET01', 'TURRETEL', 'BARREL01'))
+    leaning(b, 0)
     b.casts(box(-22, 22, -22, 22), (-1, 3.4)); b.casts(ring(18), (3, 10)); b.casts(ring(14.2), (9, 28.4 if not ruin else 22)); b.casts(box(18, 18.6, 16.7, 17.3), (3, 30 if not hurt else 12)); return b

@@ -134,6 +134,17 @@ What the command center was made with beside them is in `command_gla_parts.py`: 
 
 **The supply stash** is `supply_gla.py`, with six states: whole, damaged and in ruins, each also fortified (`fort`, `fort_damaged`, `fort_ruin`). `supply_gla_parts.py` has for others: `shaft` (a pillar with flat sides, whole or lying in pieces) with `daubed` and its shadow `shaft_cast`, `tangle` and `snarl` (old barbed wire, here close, there pulled apart: an even coil looks new), `sacks`, `goods`, `pallet` and `cistern` for a yard, `ribbed` domes, `dyed_sign` (cloth in folds with a painted sign), `drifts` and `drifted` (thick snow on what is level).
 
+## The buildings of the maps that players fight for
+
+Artillery platform, oil refinery, reinforcement pad, hospital with the ground round it, repair bay, and the old radio station: `artillery_platform.py`, `oil_refinery.py`, `reinforcement_pad.py`, `hospital.py`, `hospital_grounds.py`, `repair_bay.py`, `radio_station.py`. Refinery, hospital and radio station have a fourth state, `--state rubble` (the game's `_r`). `tech_parts.py` has what they share:
+
+- **`models(name)`** lists the game's models for each state, by day, by night and in snow. What of the game's ruin is no solid part has to be named in `hidden`, or it stands beside ours.
+- **Round walls:** `shell` (upright, open above) and `cap` (a roof out of rings) for tanks. `torn` says where a piece of them is missing and how much, `given_way` pushes in what is built already. The game's red lamps and its smoke stay where they are, so a ruin must still have something under each.
+- **Houses with many windows:** `storeys` paints them in rows, as single windows, in pairs or as one band of glass, and says which are lit. `slabs` are the floors that one sees where a corner is gone, `finer` shares out the points of the picture.
+- **After the fire:** `charred` is soot in ragged patches, `sooted` lays it on a whole house that is built already and spares the army's colour, `scorched` blackens the ground, `mound` is a heap of broken stones and no smooth hill.
+- **Snow:** `frosted` with `leaning` at the end, a thin even veil on fields and dark roofs ("Snow as a veil", above).
+- **The sign of those who heal** is a red heart in a red ring, on the hospital, on the Ambulance (`healing` in `vehicles/service_parts.py`) and on the ambulance of the towns: a red cross is a protected emblem.
+
 ## Houses of the maps
 
 They are made in `tools/models/houses/`: a program for one house or for some that are alike, and `FAMILY_parts.py` with what the houses of one town have in common. There `HOUSES = dict(cbtownhs01='town_houses', cbgctage01bib='grounds whole', ..)` says which program makes which house, and in which states if it has not all four.

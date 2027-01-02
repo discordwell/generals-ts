@@ -546,14 +546,14 @@ def arches(c, beside, at, r, tone=None):
 def under(v, x0, x1, half, z0, z1): v.box((x0, x1), (-half, half), (z0, z1), dark(.55), w=0, fine=.25)
 
 def ambulance(v):
-    """A tall white box with two red belts behind the front of a van, blue and red lamps over the windscreen and at its corners; on its roof a white cross in a red disc, which is nobody's sign."""
+    """A tall white box with two red belts behind the front of a van, blue and red lamps over the windscreen and at its corners; on its roof a red heart in a red ring, the sign of those who heal (`healing` in service_parts.py): a cross is a protected emblem."""
     main = lacquer(rgb(250, 250, 250), 51, .1, .3, 5, .0, .2); wheel_ = [(8.2, 2.35), (-8.2, 2.35)]
     def belts(c, on, u): c.lay(on * band(4.9, 6.35, c.c, .05), RED); c.lay(on * band(6.75, 7.15, c.c, .05), RED)
-    def cross(c, on, u, w, r): q = np.hypot(u, w); arm = np.minimum(np.maximum(np.abs(u) - .62 * r, np.abs(w) - .2 * r), np.maximum(np.abs(w) - .62 * r, np.abs(u) - .2 * r)); c.lay(on * step(r + .05, r - .05, q), RED); c.lay(on * step(.05, -.05, arm), WHITE * 1.05)
+    def heart(c, on, u, w, r): q = np.hypot(u, w); a, b = u / r * 1.8, w / r * 1.8 + .12; c.lay(on * step(r + .05, r - .05, q), WHITE * 1.05); c.lay(on * np.maximum(band(r * .78, r, q, .06), step(.05, -.05, (a * a + b * b - 1) ** 3 - a * a * b ** 3) * (q < r * .8)), RED)
     def body(c):
         main(c); ahead, behind, beside, up = faces(c); belts(c, beside + behind, c.a); c.lay(beside * step(-.05, .05, -11.4 - .55 * (c.c - 7) - c.a) * (c.c > 7.1), RED); arches(c, beside, wheel_[1:], 2.85); line(c, beside + behind, c.c - 11.9, .1, .35)
         window(c, beside, c.a, c.c, (-9.4, -5.2, 8.6, 10.6), .4, seed=2, glass=rgb(50, 84, 120)); window(c, beside, c.a, c.c, (-3.4, -1.2, 8.6, 10.8), .4, seed=3, glass=rgb(50, 84, 120)); leaf_door(c, beside, -4.3, .1, 3.4, 11.5, (-3.6, 7.6)); line(c, beside, rounded(c.a, c.c, (-10.1, -4.9, 3.6, 8), .2), .08, .0)
-        cross(c, beside, c.a + 9.1, c.c - 0 - 50, 1); cross(c, up, c.a + 6.1, c.b, 4.1); line(c, up, rounded(c.a, c.b, (-13.4, 1.7, -5.5, 5.5), .6), .14, .16); c.lies -= .5 * up * step(4.4, 4.1, np.hypot(c.a + 6.1, c.b))
+        heart(c, up, -c.b, c.a + 6.1, 4.3); line(c, up, rounded(c.a, c.b, (-13.4, 1.7, -5.5, 5.5), .6), .14, .16); c.lies -= .5 * up * step(4.4, 4.1, np.hypot(c.a + 6.1, c.b))
         line(c, behind, c.b, .1, .7); line(c, behind, rounded(c.b, c.c, (-4.4, 4.4, 3.5, 11.6), .3), .1, .5)
         for s in (1, -1): window(c, behind, c.b, c.c, (min(s * .8, s * 3.6), max(s * .8, s * 3.6), 8.2, 10.9), .4, seed=6 + s, glass=rgb(50, 84, 120)); c.lay(behind * step(.05, -.05, rounded(s * c.b, c.c, (.25, .55, 6.9, 8.1), .1)), TAR)
         for z, tone in ((9.9, RED * 1.3), (7.9, AMBER), (4.0, RED * 1.3)): spot(c, behind, rounded(np.abs(c.b), c.c, (4.8, 5.9, z - .55, z + .55), .1), tone)

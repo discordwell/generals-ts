@@ -1,7 +1,9 @@
 # What the technical buildings that players fight for have in common: old works of pale concrete, cream and rusty steel, that belong to no army until somebody takes them (TechArtilleryPlatform, TechOilRefinery, TechReinforcementPad, TechHospital, TechRepairbay).
+import copy
 from buildings.kit import *
+from buildings.warfactory_china_parts import leaning
 
-CREAM, OLD, OLIVE_, STEEL, POST_ = rgb(214, 204, 174), rgb(172, 158, 128), rgb(112, 106, 84), rgb(150, 150, 146), rgb(150, 132, 100)
+CREAM, OLD, OLIVE_, STEEL, POST_ = rgb(214, 204, 174), rgb(172, 158, 128), rgb(126, 119, 96), rgb(150, 150, 146), rgb(150, 132, 100)
 box = lambda x0, x1, y0, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 def ring(r, n=6, turn=90., at=(0., 0.), flat=1.): return [(at[0] + r * math.cos(math.radians(turn + 360 * i / n)), at[1] + flat * r * math.sin(math.radians(turn + 360 * i / n))) for i in range(n)]
 def models(name):
@@ -19,10 +21,28 @@ def stained(base=OLD, gap=(9, 9), seed=3, top=None):
 def scorched(c, places, k=.9):
     """Burnt ground: (x, y, size along x, size along y): a ragged black heart with thin smoke round it, on what is level."""
     for i, (x, y, a, b) in enumerate(places): d = np.hypot((c.x - x) / a, (c.y - y) / b) + 1.1 * (cloud(c.P, .16, 60 + i, 3) - .5); c.lay(k * step(1., .35, d) * (c.N[:, 2] > .4), SOOT * 1.1); c.lies -= step(1., .5, d)
-def patchy(c, share, drift=0):
-    """Snow and sand of the map lie only on this share of what looks up, in ragged patches: where people look for lines and colours."""
-    up = c.N[:, 2] > .5; k = cloud(c.P, .17, 77 + drift, 5)
-    if up.any(): t = np.quantile(k[up], 1 - share); c.lies -= step(t + .05, t - .05, k)
+def frosted(c, much=.34, drift=0):
+    """Snow and sand of the map lie as a thin even veil over an open field or a dark roof, a little more here and less there, so that its lines stay clear: no hard patches, which are the hide of a cow. Goes with `leaning` at the end (docs/buildings.md, "Snow as a veil")."""
+    c.lies += .36 * (cloud(c.P, .09, 71 + drift, 2) - .5) - (1 - much)
+def charred(c, share=.35, seed=3, size=.2, k=.8):
+    """Soot in ragged patches, black, drawn out upwards. What is `bare` has been left alone by the fire."""
+    n = cloud(c.P * V(1, 1, .62), size, seed, 5) + .05 * (cloud(c.P, .9, seed + 5, 2) - .5); t = .5 + .11 * (2.2 * (.5 - share)); m = (.45 * step(t - .12, t + .01, n) + .55 * step(t - .01, t + .07, n)) * (1 - np.clip(c.bare, 0, 1)); c.lay(k * m, SOOT * 1.15); c.lies -= m; c.glow = c.glow * (1 - m)[:, None]
+def sooted(b, share, seed=3, size=.2, parts=('body',)):
+    """A whole house that has burnt: all that is built already gets the soot of `charred` on its own paint, but not the army's colour."""
+    done = {}
+    for p in b.pieces:
+        if p.part in parts: coat = b.painter(p.paint); p.paint = done.setdefault(id(p.paint) if p.paint is not None else 0, (lambda c, coat=coat: (coat(c), charred(c, share, seed, size)), p.paint))[0]
+def given_way(b, since, f):
+    """What has been built since `since` (`b.now()`) is pushed about by f(places) -> places: dents and bulges in a tank, as its lamps sit there in the game's."""
+    for p in b.pieces[since[0]:]:
+        sheets = []
+        for M in p.places:
+            for sh in p.sheets:
+                at = v_lean(M, sh.at); no = sh.normal @ M[:3, :3].T; d = 1e-2; to = f(at); J = np.stack([(f(at + d * e) - to) / d for e in np.eye(3)], 2); new = copy.copy(sh); new.at, new.normal = to, unit(np.einsum('nij,nj->ni', np.linalg.pinv(J).transpose(0, 2, 1), no)); sheets.append(new)
+        p.sheets, p.places = sheets, [np.eye(4)]
+def both_sides(net, paint_off=.06):
+    """A torn sheet that one sees from either side."""
+    P = np.asarray(net, float); n = men.normals(P, False); return [grid(P + n * paint_off, n), grid(P - n * paint_off, -n)]
 def panes(wide, high, cross=True, bars=2, bar=rgb(196, 194, 184), lit=0.):
     """What closes a large opening of a works: black behind a lattice of pale steel. lit: how brightly it shines at night."""
     def leaf(c, u, v):
@@ -54,10 +74,10 @@ def cap(b, at, rings, paint, gone=None, cols=40, below=None):
     for t in np.linspace(0, 1, n) if gone else way: u = k + (1 - k) * t; r, h = np.interp(u, way, P[:, 0]), np.interp(u, way, P[:, 1]); net.append(np.c_[at[0] + np.cos(s) * r, at[1] + np.sin(s) * r, h])
     b.add(soft(np.array(net), True), paint)
 
-def storeys(c, u, z, floors, grid=(6.2, 2.9), sill=(2.3, 5.3), pitch=7.2, lit=.16, seed=1, ribbon=False, off=0.):
-    """Rows of windows painted on a large house: u along its wall, z above its ground. floors: from and to. grid: how far apart and how wide. ribbon: one band of glass with thin bars. Some are lit at night, greenish and warm."""
-    up = np.abs(c.N[:, 2]) < .5; n, k = np.floor(z / pitch), np.floor((u - off) / grid[0]); h, w = z - n * pitch, (u - off) - k * grid[0] - grid[0] / 2; on = up * (n >= floors[0]) * (n < floors[1]); tall = np.minimum(h - sill[0], sill[1] - h); side = grid[1] / 2 - np.abs(w) if not ribbon else grid[0] / 2 - .24 - np.abs(w)
-    d = np.minimum(tall, side); who = men.noise(np.c_[k, n, k * 0 + seed] * 1., 1.37, 5); pane_ = on * step(-.05, .06, d); c.lay(on * .55 * step(-.5, -.3, d if not ribbon else tall) * step(.1, -.05, d), c.col * 1.1); c.lay(pane_, rgb(54, 76, 84) * (.66 + .5 * who)[:, None]); c.lay(pane_ * .35 * step(.6, 1., (h - sill[0]) / (sill[1] - sill[0]) + .2 * w / grid[0]), rgb(128, 156, 166)); c.lay(.45 * on * step(.5, .05, h - sill[1]) * step(-.05, .05, h - sill[1]) * (side > -.1), c.col * .5); c.rough = np.where(pane_ > .5, .5, c.rough)
+def storeys(c, u, z, floors, grid=(6.2, 2.9), sill=(2.3, 5.3), pitch=7.2, lit=.16, seed=1, ribbon=False, off=0., where=None, pair=False):
+    """Rows of windows painted on a large house: u along its wall, z above its ground. floors: from and to. grid: how far apart and how wide. ribbon: one band of glass with thin bars. pair: each window has two wings. where: on which places, if not on all walls. Some are lit at night, greenish and warm."""
+    up = np.abs(c.N[:, 2]) < .5 if where is None else where; n, k = np.floor(z / pitch), np.floor((u - off) / grid[0]); h, w = z - n * pitch, (u - off) - k * grid[0] - grid[0] / 2; on = up * (n >= floors[0]) * (n < floors[1]); tall = np.minimum(h - sill[0], sill[1] - h); side = grid[1] / 2 - np.abs(w) if not ribbon else grid[0] / 2 - .24 - np.abs(w)
+    side = np.minimum(side, np.abs(w) - .2) if pair else side; d = np.minimum(tall, side); who = men.noise(np.c_[k, n, k * 0 + seed] * 1., 1.37, 5); pane_ = on * step(-.05, .06, d); c.lay(on * .55 * step(-.5, -.3, d if not ribbon else tall) * step(.1, -.05, d), c.col * 1.1); c.lay(pane_, rgb(54, 76, 84) * (.66 + .5 * who)[:, None]); c.lay(pane_ * .35 * step(.6, 1., (h - sill[0]) / (sill[1] - sill[0]) + .2 * w / grid[0]), rgb(128, 156, 166)); c.lay(.45 * on * step(.5, .05, h - sill[1]) * step(-.05, .05, h - sill[1]) * (side > -.1), c.col * .5); c.rough = np.where(pane_ > .5, .5, c.rough)
     shine = pane_ * (men.noise(np.c_[k + 31, n + 7, k * 0 + seed] * 1., 1.37, 9) > 1 - lit) * step(.05, .3, d); c.glow = c.glow + (rgb(206, 226, 150) * (.55 + .5 * who)[:, None]) * shine[:, None]
 def mound(b, at, r, high, paint=None, seed=1):
     """A heap of what has fallen: broken stones of all sizes, paler and darker, with black between them, and no smooth hill."""
