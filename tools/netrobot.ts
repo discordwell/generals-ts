@@ -191,11 +191,17 @@ const width = 1024, height = 768
 async function openPage(isGenerals: boolean, more: PlayerOptions | null, browser: BrowserName = 'chromium', isLaptop = false): Promise<{ game: Game; robot: string }> {
   const { address, ticket } = await serve(0, browser === 'chromium' ? folder : null)
   const { outputFiles } = await build({ entryPoints: [join(root, 'judge/pagerobot.ts')], bundle: true, format: 'iife', globalName: 'robot', target: 'es2023', write: false, logLevel: 'warning', plugins: [enginesOwn] })
-  const game = await openGame(folder, {
+  const open = (): Promise<Game> => openGame(folder, {
     browser, isForMany: more !== null && isForMany(more), link: `${address}${more?.code ?? ''}#${ticket}`, ...(more && { line: more.address, token: more.token }), rust: more ? more.rust : values.rust, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals, ...(isLaptop && LAPTOP_PAGE),
     // His page takes as many threads as it does for anybody with such a computer, and the rules have one of their own. With a number in its address it would call for each frame of them, and nothing would give way.
     ...(isLaptop && more?.rust !== '0' && { rust: undefined, asked: { ...LAPTOP_PAGE.asked, engine: 'rust' } }),
     onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.error(text.slice(0, 1000)) },
+  })
+  // Firefox breaks off the first way to a page now and then, before anything of ours is there. Who sits there presses the button once more.
+  const game = await open().catch((error: unknown) => {
+    if (!String(error).includes('NS_ERROR_ABORT')) throw error
+    console.error('The browser has broken off the way to the page, and it is opened once more.')
+    return open()
   })
   return { game, robot: outputFiles[0]!.text }
 }

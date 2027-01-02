@@ -104,6 +104,8 @@ export function serve(port: number, folder: string, key: string, isReady = (port
     })
     socket.resume()
   }
+  // Another one of us on the same machine has it already, and takes them.
+  server.on('error', error => console.error(`nobody of the others can sit here: ${error.message}`))
   /** Nobody comes any more, and those who are here play to their end. */
   return { async last() {
     isOver = true

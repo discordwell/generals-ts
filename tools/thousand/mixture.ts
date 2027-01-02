@@ -18,7 +18,7 @@ export interface Player {
   line: string
   threads: number
   chips: Chips
-  /** His page calls for each frame, as where memory cannot be shared. Else the rules have a thread and a clock of their own. */
+  /** His page calls for each frame, as where memory cannot be shared, which is so as well on a whole page with one thread. Else the rules have a thread and a clock of their own. */
   isCalled: boolean
 }
 export interface Match {
@@ -78,7 +78,7 @@ export function matchOf(night: string, number: number): Match {
   const players = all.map((i): Player => {
     const drawn = placeOf(i), place = drawn !== 'node' && ++browsers > MOST_BROWSERS ? 'node' : drawn, isBare = ['chromium', 'firefox', 'webkit'].includes(place)
     return {
-      place, isCalled: isTypeScript || isBare || dice.chance(place === 'node' ? 0.3 : 0.1), threads: isTypeScript || isBare ? 1 : weighted(dice, [[1, 45], [4, 40], [8, 15]]), chips: place === 'node' ? weighted<Chips>(dice, [['', 60], ['sse', 25], ['baseline', 15]]) : '',
+      place, isCalled: isTypeScript || isBare || dice.chance(place === 'node' ? 0.3 : 0.1), threads: isTypeScript || isBare ? 1 : weighted(dice, place === 'node' ? [[1, 45], [4, 40], [8, 15]] : [[1, 10], [4, 65], [8, 25]]), chips: place === 'node' ? weighted<Chips>(dice, [['', 60], ['sse', 25], ['baseline', 15]]) : '',
       line: [dice.one([20, 30, 50, 80, 120, 180, 240, 300]), dice.one([0, 0, 0, 0.5, 1, 2]), dice.one([0, 0, 5, 15, 30])].join('/'),
     }
   })
