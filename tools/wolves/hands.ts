@@ -102,6 +102,7 @@ export async function openEditor(folder: string, out: string) {
     if (value === null) return
     const at = await steps(), blanks = page.locator('.edit .right .sentence').nth(sentence).locator('button.blank')
     if (await blanks.nth(blank).getAttribute('aria-pressed') !== 'true') await blanks.nth(blank).click()
+    await blanks.nth(blank).and(page.locator('[aria-pressed=true]')).waitFor() // It is drawn a moment after the click.
     const box = page.locator('.edit .right .filling').first()
     if (typeof value === 'object') { await box.locator('textarea').fill(value.text); await page.keyboard.press('Enter') }
     else if (await box.locator('.pick input').count()) { await box.locator('.pick input').fill(String(value)); await page.keyboard.press('Enter') }

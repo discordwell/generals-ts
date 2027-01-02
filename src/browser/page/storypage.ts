@@ -55,6 +55,7 @@ export class StoryPage {
   private chosen = ''
   private voice: HTMLAudioElement | null = null
   private isInMenu = false
+  private canInvite = false
   /** The score of the last mission is done with, and the game waits. */
   private isWaiting = false
 
@@ -93,6 +94,7 @@ export class StoryPage {
       }
       case 'menu':
         this.isInMenu = words.isIn
+        this.canInvite = words.canInvite
         if (words.isIn) this.showList()
         else if (!this.isWaiting) this.close()
         return
@@ -148,7 +150,11 @@ export class StoryPage {
         const mission = missions.get(key)!, button = make('button', { type: 'button', ariaPressed: String(key === this.chosen), onclick: () => { this.chosen = key; this.showList() }, ondblclick: () => this.showBriefing(key) }, mission.name)
         return make('li', {}, button)
       })) : null,
-      why === '' ? null : make('p', { className: 'wrong', textContent: why }), make('div', { className: 'acts' }, main, level, press('Menu of the game', () => this.close())))
+      why === '' ? null : make('p', { className: 'wrong', textContent: why }), make('div', { className: 'acts' }, main, level, this.canInvite ? press('With friends', () => this.invite(), 'In a room of your own: send them its link') : null, press('Menu of the game', () => this.close())))
+  }
+  private invite(): void {
+    this.close()
+    this.link.send('with friends')
   }
   /** What stands before a mission */
   private showBriefing(key: string): void {

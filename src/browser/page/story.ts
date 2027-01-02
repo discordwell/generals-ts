@@ -1,7 +1,7 @@
 // The campaign of a pack in the engine's worker (docs/campaigns.md): an entry in the game's own list of campaigns, whose missions lie as maps in a folder in memory. Where it goes on, what goes along and what stands before a mission is
 // said here and shown by the page (storypage.ts). The game itself knows nothing of it but the seams of `Story` in campaignmanager.ts.
 
-import { type Campaign as EngineCampaign, G, GAME_SINGLE_PLAYER, type GameDifficulty, GameMessage_Type, InitRandom, KindOfType, type Mission as EngineMission, setOwnPlace, mostArmies, RTS, type Story, toLower } from '../../engine/all.ts'
+import { type Campaign as EngineCampaign, G, GAME_SINGLE_PLAYER, type GameDifficulty, GameMessage_Type, InitRandom, KindOfType, LANRoomFile, type Mission as EngineMission, setOwnPlace, mostArmies, RTS, type Story, toLower } from '../../engine/all.ts'
 import { type Along, type Carried, carryInto, MOST_ALONG, NOTHING } from '../../editor/carry.ts'
 import { CHANGES, makeWhole, type MapChanges, readChanges, sumOf } from '../../editor/changes.ts'
 import type { MapData } from '../../editor/map.ts'
@@ -19,8 +19,8 @@ export type FromStory =
   /** A campaign is there. `files` has the pictures and voices that stand before its missions, by their names in assets/. */
   | { is: 'here'; name: string; author: string; campaign: Campaign; files: ReadonlyMap<string, Bytes> }
   | { is: 'none' }
-  /** The menu of the game is what one sees, or no longer */
-  | { is: 'menu'; isIn: boolean }
+  /** The menu of the game is what one sees, or no longer. `canInvite`: there are rooms, and it is made for several. */
+  | { is: 'menu'; isIn: boolean; canInvite: boolean }
   /** `next` is the mission that comes then, or '' */
   | { is: 'ended'; key: string; ending: Ending; next: string; carried: Carried; difficulty: number }
   /** He goes on from the score, or tries again: this mission is next, and begins when the page says so. */
@@ -114,7 +114,7 @@ export class StorySeat implements Story {
       this.isBehind = false
     }
     const { m_playIntro, m_afterIntro } = G.TheWritableGlobalData!, isInMenu = !this.waiting && !m_playIntro && !m_afterIntro && (G.TheShell?.isShellActive() ?? false) && !G.TheGameLogic!.isLoadingMap() && (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame()) && G.TheShell!.getScreenCount() <= 1
-    if (isInMenu !== this.wasInMenu) this.tell({ is: 'menu', isIn: isInMenu })
+    if (isInMenu !== this.wasInMenu) this.tell({ is: 'menu', isIn: isInMenu, canInvite: LANRoomFile.enter !== null && this.isForSeveral })
     this.wasInMenu = isInMenu
   }
 

@@ -602,6 +602,7 @@ const story = new StorySeat(link, kept, name => {
   return rules instanceof RustLogic && rules.isPlaying ? rules.flag(name) : G.TheScriptEngine!.m_flags.some(flag => flag.name === name && flag.value)
 })
 const crewSeat = new CrewSeat(link, story)
+link.on('with friends', () => run(() => crewSeat.invite()))
 packs.onPut = here => story.take(here)
 link.on<BeginStory>('begin story', words => run(() => story.begin(words)))
 link.on('leave story', () => run(() => story.leave()))

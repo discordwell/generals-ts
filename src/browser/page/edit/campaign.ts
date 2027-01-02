@@ -261,7 +261,7 @@ class CampaignTab implements Panel {
     const dialog = make('dialog', { className: 'give', onclose: () => dialog.remove() }, make('h2', { textContent: 'Give it to a friend' }),
       make('p', {}, 'Send him the file ', make('b', { textContent: name }), ', which lies with your downloads now', link === '' ? '. He drops it onto the start page of the game, and plays.' : ', and this link:'),
       ...link === '' ? [] : [make('div', { className: 'link' }, make('output', { textContent: link }), copy), make('p', { textContent: 'The page behind it asks him for the file, and he plays. It stays in his browser.' })],
-      make('p', {}, make('small', { textContent: 'To play it together you need not send the file: press "Play the campaign", then MULTIPLAYER, ONLINE and CREATE GAME, and send the link of the room.' })),
+      make('p', {}, make('small', { textContent: 'To play it together you need not send the file: press "Play the campaign", then "With friends", and send the link of the room.' })),
       make('div', { className: 'buttons' }, press('Save the file again', save), Object.assign(press('Good', () => dialog.close()), { className: 'main' })))
     this.left.closest('.edit')!.append(dialog)
     dialog.showModal()

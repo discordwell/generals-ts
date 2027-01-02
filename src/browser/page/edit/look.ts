@@ -103,7 +103,9 @@ export function said(act: (text: string) => void): (event: Event) => void {
     act(value)
   }
 }
-export const text = (value: string, act: (text: string) => void, more: Partial<HTMLInputElement> = {}): HTMLInputElement => make('input', { value, spellcheck: false, autocomplete: 'off', onchange: said(act), ...more })
+/** Enter is the end of it, and the next key is one for the map. In a search he goes on. */
+const ends = (event: KeyboardEvent): void => { if (event.key === 'Enter') (event.currentTarget as HTMLElement).blur() }
+export const text = (value: string, act: (text: string) => void, more: Partial<HTMLInputElement> = {}): HTMLInputElement => make('input', { value, spellcheck: false, autocomplete: 'off', onchange: said(act), onkeydown: more.type === 'search' ? null : ends, ...more })
 export function choice(all: readonly (readonly [value: string, text: string])[], value: string, act: (value: string) => void): HTMLSelectElement {
   const select = make('select', { onchange: event => act((event.currentTarget as HTMLSelectElement).value) }, ...all.map(([value, text]) => make('option', { value, textContent: text })))
   select.value = value

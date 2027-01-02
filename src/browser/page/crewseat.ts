@@ -1,6 +1,6 @@
 // A room in which all lead one army through a mission, in the worker of the engine: what the page's list of it says (crewroom.ts), and what is chosen there. docs/together.md
 
-import { type CrewMission, CREW_SEATS, G, LANPreferences, mostArmies, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, missionsInOrder, titleOfCampaign, toLower } from '../../engine/all.ts'
+import { type CrewMission, CREW_SEATS, enterRoom, G, LANPreferences, mostArmies, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, missionsInOrder, titleOfCampaign, toLower } from '../../engine/all.ts'
 import { type Room, SLOTS } from '../../net/protocol.ts'
 import type { Link } from '../link.ts'
 import type { Box } from './manyseats.ts'
@@ -68,6 +68,8 @@ export class CrewSeat {
   private box = ''
   /** With which one of a pack the page has been told the campaigns. It may come with the room, when the friend is there already. */
   private saidWith: string | null = null
+  /** The room that he waits for is for the campaign of his pack. */
+  private isInviting = false
   /** Null: no such room */
   private asksName: boolean | null = null
 
@@ -80,11 +82,18 @@ export class CrewSeat {
     link.on<CrewWish>('crew wish', wish => this.hear(wish))
   }
 
+  /** A room of his own, as NETWORK in the menu makes one, and in it the campaign */
+  invite(): void {
+    enterRoom('')
+    this.isInviting = true
+  }
   /** In each round. Whether the room is one. */
   tell(): boolean {
     const lan = G.TheLAN, room = lan?.getRoom() ?? null, isCrew = room !== null && lan!.isCrew()
     const mayBegin = room !== null && !isCrew && room.me === room.host && room.phase === 'room' && !room.main && !room.battle && !lan!.isMany() && !lan!.GetMyGame().isGameInProgress()
     if (isCrew || mayBegin) this.sayCampaigns()
+    if (this.isInviting && mayBegin) this.hear({ kind: 'mission', mission: '' })
+    this.isInviting &&= lan != null && !mayBegin
     if (isCrew || this.box !== '') this.place(isCrew)
     if (!isCrew) this.asksName = null
     const text = JSON.stringify({ now: isCrew ? this.nowOf(room) : null, mayBegin } satisfies ToCrewRoom)

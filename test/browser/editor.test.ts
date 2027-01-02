@@ -197,6 +197,12 @@ for (const browser of ['chromium', 'firefox'] as const) {
     const { props, angle } = await tab.evaluate(id => editor.doc.map.things.get(id)!, ids.house)
     assert.deepEqual([props.objectName, props.objectPowered, props.objectInitialHealth, props.objectUnsellable, angle], ['Old mill', false, 55, true, 0])
 
+    await fillIn(field('Name'), 'New mill')
+    await tab.keyboard.press('Enter')
+    await tab.keyboard.press('1') // One for the map again
+    await drawn(tab)
+    assert.equal(await field('Name').inputValue(), 'New mill')
+
     await open('a group')
     await fillIn(tab.locator('.group').getByLabel('Name'), 'Dogs')
     await hit(tab, tab.getByRole('button', { name: 'And others' }))

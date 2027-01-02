@@ -3,7 +3,7 @@
 //
 //   node tools/packpages.ts FOLDER [--packs packs] [--pack wizards] [--only start,github,mine,sent,skirmish,room] [--rust 1] [--browser chromium] [--enhance 000] [--out .audit/packs]        FOLDER as for tools/play.ts
 
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, type Page, webkit } from 'playwright'
@@ -194,6 +194,16 @@ async function sent(): Promise<void> {
     await it.locator('#play').click()
     await until('game', async () => (await it.locator('#stage').isVisible()) && (await it.locator('#progress').isHidden()), 120)
     check(true, 'and he plays it')
+    if (existsSync(join(values.packs, values.pack, 'campaign.json5'))) {
+      const friends = it.locator('.campaign button', { hasText: 'With friends' })
+      await until('list of missions', async () => await friends.isVisible() || (await it.keyboard.press('Escape'), false)) // Behind the films
+      await friends.click()
+      const room = it.locator('section.crew'), chosen = room.locator('select').first()
+      await room.waitFor({ timeout: 60_000 })
+      check(await chosen.evaluate(select => (select as HTMLSelectElement).selectedOptions[0]?.text) === name && await it.getByRole('button', { name: 'Copy link' }).first().isVisible(), `"With friends" is a room with his campaign in it: ${await chosen.locator('option').count()} campaigns, and a link`)
+      await sleep(1500)
+      await it.screenshot({ path: join(values.out, 'sent-friends.png') })
+    }
     await it.close({ runBeforeUnload: false })
 
     const stranger = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage()
