@@ -9,6 +9,7 @@
  *   --optimized      by these rules, which the host chooses in the room
  *   --armies 2       each has an army of his own (docs/own-armies.md), so many there have to be then; in a battle of the Challenge the second one that of the general with this --side
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
+ *   --window         somebody goes and comes back while a window stops the time, and then the host goes before he has read it (--campaign training begins with one)
  *   --late           a friend comes in the middle of the mission
  *   --leaves         the last of them leaves for good: with --armies 2 what he had goes to another one, and a friend who takes his seat leads that army with him
  *   --save           behind that the host saves it, all leave, and they go on with it in a new room. The file stays in --out as battle.generals
@@ -26,7 +27,7 @@ import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   armies: { type: 'string', default: '1' }, optimized: { type: 'boolean', default: false }, pack: { type: 'string', default: '' }, file: { type: 'string', default: '' }, packs: { type: 'string' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
-  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, battle: { type: 'string' }, leaves: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, after: { type: 'string', default: '3' }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
+  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, window: { type: 'boolean', default: false }, save: { type: 'boolean', default: false }, battle: { type: 'string' }, leaves: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, after: { type: 'string', default: '3' }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
 const folder = resolve(given), out = resolve(values.out), people = Number(values.people), begun = performance.now(), robot = values.robot && readFileSync(values.robot, 'utf8')
@@ -194,6 +195,11 @@ async function come(): Promise<void> {
 /** In the mission, and where the first one is. Whoever still loads stands at frame 0 and is behind nobody by his own count. */
 const FAR = 150
 let saidOfHim = 0
+/** Nobody who comes back looks at the ground from as near as the opening of a mission does. */
+async function looksAround(member: Member): Promise<void> {
+  const { height, pitch } = await member.ask(() => { const view = Engine.G.TheTacticalView as InstanceType<typeof Engine.W3DView>; return { height: view.m_heightAboveGround, pitch: view.m_FXPitch } })
+  check(pitch === 1 && height > 100, `${member.name} sees the ground from the usual height: ${Math.round(height)}`)
+}
 async function hasCaughtUp(member: Member): Promise<boolean> {
   const [now, first] = await Promise.all([member.now(), all[0]!.now()])
   if (performance.now() - saidOfHim > 15_000) {
@@ -243,8 +249,49 @@ const leads = (it: Member, part: number): Promise<void> => it.ask(({ robot, part
 async function comesLate(): Promise<void> {
   const [host] = all as [Member], late = await Member.open(browser, NAMES[all.length]!, await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code))
   say(`${late.name} comes in the middle, and leads along after ${await late.until('the mission', () => hasCaughtUp(late), 400)}`)
+  await looksAround(late)
   all.push(late)
   await late.watches()
+  for (const it of all) {
+    const colors = await it.ask(() => Engine.G.TheNetwork!.seatsHere().map(seat => Engine.G.TheLAN!.colorIn(seat)))
+    check(colors.length === all.length && new Set(colors).size === all.length && !colors.includes(0xffffff), `${it.name} sees each in a color of his own: ${colors.map(color => color.toString(16)).join(', ')}`)
+  }
+}
+/** What stops the time for all until they have read it, by its number, or 0. -1: the engine waits for it, and this page does not show it. */
+const windowOf = (it: Member): Promise<number> => it.ask(() => { const now = Engine.G.TheCrew!.popupNow(); return now !== 0 && !Engine.G.TheInGameUI!.getPopupMessageData() ? -1 : now })
+async function readsWindows(): Promise<void> {
+  const [host] = all as [Member], last = all.at(-1)!, code = await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code), OK = 'InGamePopupMessage.wnd:ButtonOk'
+  const standsFor = async (it: Member, what: string): Promise<number> => {
+    await it.until(what, async () => await windowOf(it) > 0, 240)
+    return await windowOf(it)
+  }
+  const first = await standsFor(host, 'a window that stops the time')
+  await standsFor(last, 'the same window')
+  await last.presses(OK)
+  await sleep(2000)
+  check(await windowOf(host) === first && await windowOf(last) === first, `window ${first} stands as long as somebody else reads it`)
+  await last.shot('window')
+  await last.page.reload()
+  await last.enters()
+  await last.until('the mission', () => last.ask(() => Engine.G.TheCrew !== null && Engine.G.TheNetwork!.isInGame() && Engine.G.TheGameLogic!.getFrame() > 0), 400)
+  check(await standsFor(last, 'the window behind a new beginning of his page') === first, `${last.name} comes back, and has window ${first} too`)
+  await looksAround(last)
+  await sleep(4000)
+  await last.shot('window-again')
+  for (const it of all.slice(1)) await it.presses(OK)
+  await sleep(1500)
+  check(await windowOf(last) === first, 'all others have read it, and it waits for the host')
+  await host.page.context().setOffline(true)
+  await host.page.reload().catch(() => {})
+  for (const it of all.slice(1)) say(`yes  ${it.name} does not wait for him when he goes: ${await it.until('the end of the window', async () => await windowOf(it) !== first, 30)}`)
+  await host.page.context().setOffline(false)
+  await host.page.goto(linkOf(code))
+  await host.enters()
+  say(`${host.name} is back after ${await host.until('the mission', host.plays, 400)}`)
+  await looksAround(host)
+  await sleep(4000)
+  for (const it of all) await it.shot('window-gone')
+  await areTogether('without the window')
 }
 async function leavesForGood(): Promise<void> {
   const [host] = all as [Member], last = all.pop()!, [his, before] = await Promise.all([last.now(), host.now()]), isAlone = (await Promise.all(all.map(it => it.now()))).every(({ player }) => player !== his.player)
@@ -282,6 +329,7 @@ async function isGone(seconds: number): Promise<void> {
   await last.page.goto(linkOf(await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)))
   await last.enters()
   say(`${last.name} is back after ${await last.until('the mission', () => hasCaughtUp(last), 400)}`)
+  await looksAround(last)
   await last.watches()
 }
 /** In a new room, with a battle that somebody has saved. Each has his place in it by his name. */
@@ -384,6 +432,10 @@ try {
       if (mission === Number(values.missions)) break
       await begin()
       continue
+    }
+    if (values.window) {
+      await readsWindows()
+      break
     }
     await host.until('the end of the opening', async () => (await host.now()).input, 240)
     await areTogether('behind the opening')

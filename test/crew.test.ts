@@ -116,7 +116,7 @@ test('whoever takes the seat of somebody who has left for good leads the army th
   })
   Object.assign(G.TheInGameUI!, { deselectAllDrawables: () => void seen.push('nobody chosen') })
   Object.assign(army, { findNaturalCommandCenter: () => ({ getPosition: () => new Coord3D() }) })
-  Object.assign(G.TheTacticalView!, { lookAt: () => void seen.push('looks home') })
+  Object.assign(G.TheTacticalView!, { lookAt: () => void seen.push('looks home'), setAngleAndPitchToDefault() {}, setZoomToDefault() {} })
   const move = new GameMessage(GameMessage_Type.MSG_DO_MOVETO)
   move.appendLocationArgument(new Coord3D(1, 2, 3))
   const order = orderToBytes(move)!, network = begin(1, [[{ slot: 2, bytes: order }], [{ slot: 1, change: 'left' }], [{ slot: 1, change: 'back' }, { slot: 1, bytes: order }, { slot: 0, bytes: order }]], 3, [0, 1]), crew = G.TheCrew!
@@ -177,6 +177,65 @@ test('a window that stops the time stands until all have read it, or the host ha
     assert.equal(crew.isTimeFrozen(), false)
   }
   assert.equal(closed, 2)
+})
+
+test('nobody waits for whoever goes before he has read a window, and whoever comes while it stands gets it too', () => {
+  const network = begin(0, [[], [], [{ slot: 1, change: 'stands' }], []]), crew = G.TheCrew!
+  network.update()
+  crew.act(popup)
+  crew.hear(Object.assign(message(MSG_POPUP_VOTE, 1, 0), { m_seat: 0 }))
+  const read = (): unknown[] => sent.map(words).filter(([type]) => type === MSG_POPUP_READ)
+  network.update()
+  assert.deepEqual(read(), [], 'the other one still reads')
+  network.update()
+  network.update()
+  assert.deepEqual(read(), [[MSG_POPUP_READ, [1]]])
+  // A page that comes from the state of another one while the third window stands
+  begin(1, [])
+  const late = G.TheCrew!
+  assert.equal(late.comesInto(5, 3, 3), false, 'it has to open it')
+  late.act(popup)
+  assert.equal(late.popupNow(), 3)
+  sent = []
+  late.readPopup()
+  assert.deepEqual(sent.map(words), [[MSG_POPUP_VOTE, [3, 0]]])
+  // Its own state has differed, and it takes that of the others. The window stands there already, or has been read since.
+  assert.equal(late.comesInto(5, 3, 3), true)
+  assert.equal(late.popupNow(), 3)
+  assert.equal(late.comesInto(5, 3, 0), true)
+  assert.equal(late.isTimeFrozen(), false)
+  assert.equal(closed, 1)
+})
+
+test('whoever comes in the middle looks at somebody of his from the usual height, and not as the opening of the mission has left the camera', () => {
+  begin(1, [])
+  const unit = (x: number, isSelectable: boolean, box: unknown = null): Thing => ({ getPosition: () => new Coord3D(x, 0, 0), isSelectable: () => isSelectable, getContainedBy: () => box }) as unknown as Thing
+  const view = { at: 0, isUsual: false, isNear: true, lookAt(pos: Coord3D) { this.at = pos.x }, setAngleAndPitchToDefault() { this.isUsual = true }, setZoomToDefault() { this.isNear = false } }
+  let units: Thing[] = []
+  Object.assign(army, { findNaturalCommandCenter: () => null, iterateObjects: (each: (it: Thing) => void) => units.forEach(it => void each(it)) })
+  G.TheTacticalView = view as unknown as NonNullable<typeof G.TheTacticalView>
+  units = [unit(9000, false), unit(9001, true, {}), unit(5, true), unit(6, true)]
+  G.TheCrew!.lookHome()
+  assert.deepEqual([view.at, view.isUsual, view.isNear], [5, true, false])
+  units = [unit(9000, false)]
+  G.TheCrew!.lookHome()
+  assert.equal(view.at, 9000, 'there is nobody else')
+})
+
+test('the time stands for a way of the camera until the line says that it is over, however slowly this page draws it', () => {
+  begin(0, [])
+  const crew = G.TheCrew!, freeze = { getActionType: () => ScriptAction_ScriptActionType.CAMERA_MOD_FREEZE_TIME } as unknown as ScriptAction
+  crew.hear(message(MSG_CAMERA_FINISHED, 0, 0))
+  crew.act(camera)
+  assert.equal(crew.isTimeFrozen(), false)
+  crew.act(freeze)
+  assert.equal(crew.isTimeFrozen(), true)
+  crew.hear(message(MSG_CAMERA_FINISHED, 0, 0))
+  assert.equal(crew.isTimeFrozen(), true, 'that was the way before')
+  crew.hear(message(MSG_CAMERA_FINISHED, 1, 0))
+  assert.equal(crew.isTimeFrozen(), false)
+  crew.act(camera)
+  assert.equal(crew.isTimeFrozen(), false, 'the next way does not stop it by itself')
 })
 
 test('in any other game nobody can say what only a crew can', () => {

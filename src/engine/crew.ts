@@ -4,7 +4,7 @@
 // its end, how long a speech of its language is, what somebody has clicked. That is an answer: it goes to the relay like an order, and counts for all in the same frame. Every page gives it, and the first one counts. So it does not matter who of them is gone.
 
 import {
-  AudioEventRTS, type Campaign, type Condition, Condition_ConditionType, type ScriptAction, Clock, G, GameMessage, GameMessage_Type, GameSlot, type GameInfo, type GameDifficulty, GAME_SINGLE_PLAYER, LOGICFRAMES_PER_SECOND, MAX_SLOTS, type Mission, Network, NetworkFile, type ObjectID, type Player, ScriptAction_ScriptActionType, type ScriptGroup, type Script, type ScriptList,
+  AudioEventRTS, type Campaign, type Condition, Condition_ConditionType, type ScriptAction, Clock, G, GameMessage, GameMessage_Type, GameSlot, type GameInfo, type GameDifficulty, GAME_SINGLE_PLAYER, LOGICFRAMES_PER_SECOND, MAX_SLOTS, type Mission, Network, NetworkFile, type Object as Thing, type ObjectID, type Player, ScriptAction_ScriptActionType, type ScriptGroup, type Script, type ScriptList,
   SkirmishGameInfo, SlotState, Squad, isNetworkGame, lookForOwn, orderToBytes, Party, partnersOn,
 } from './all.ts'
 import type { Line } from '../net/line.ts'
@@ -92,6 +92,8 @@ export class Crew {
   m_cameraSent = 0
   /** It has not said yet that it is there. In the first frame it may have been this engine that sent it. */
   private m_cameraMoves = true
+  /** As long as it is on its way the time stands: that of this page's own camera would end when this machine has drawn it. */
+  private m_freezeForCamera = false
   private m_lengths: ReadonlyMap<string, number> | null = null
   private m_music: readonly [name: string, times: number] = ['', 0]
   /** So many windows have stopped the time, and the number of the one that does now, or 0 */
@@ -106,8 +108,9 @@ export class Crew {
   private m_hasToldLengths = false
   private m_toldMusic = '-1 0'
   private m_asked: { lengths: string[]; music: string[]; times: Map<string, number[]> } | null = null
-  /** Who has read the window that stands there now. */
-  private readonly m_readers = new Set<number>()
+  /** Who has still to read the window that stands there now, and how many they were. Nobody waits for whoever has gone meanwhile, or comes later: he does not have it. */
+  private readonly m_toRead = new Set<number>()
+  private m_readersOf = 0
   private m_toldPopup = 0
   /** Whether this page is the one of the host, who can go on for all. */
   isHost: () => boolean = () => false
@@ -221,14 +224,16 @@ export class Crew {
       this.m_cameraMoves = true
     } else if (action.getActionType() === ScriptAction_ScriptActionType.INGAME_POPUP_MESSAGE && action.getParameter(4)!.getInt() !== 0) {
       this.m_popup = ++this.m_popups
-      this.m_readers.clear()
-    }
+      this.m_toRead.clear()
+      for (const seat of G.TheNetwork!.seatsHere()) this.m_toRead.add(seat)
+      this.m_readersOf = this.m_toRead.size
+    } else if (action.getActionType() === ScriptAction_ScriptActionType.CAMERA_MOD_FREEZE_TIME) this.m_freezeForCamera = true
   }
   isCameraMovementFinished(): boolean { return !this.m_cameraMoves }
   hasMusicTrackCompleted(name: string, times: number): boolean { return this.m_music[0] === name && this.m_music[1] >= times }
   /** Milliseconds, or null as long as nobody has said it. */
   lengthOf(name: string): number | null { return this.m_lengths && (this.m_lengths.get(name) ?? 0) }
-  isTimeFrozen(): boolean { return this.m_popup !== 0 }
+  isTimeFrozen(): boolean { return this.m_popup !== 0 || (this.m_freezeForCamera && this.m_cameraMoves) }
   /** The number of the window that stops it, or 0 */
   popupNow(): number { return this.m_popup }
 
@@ -238,7 +243,9 @@ export class Crew {
     const { lengths, music } = this.asked()
     switch (msg.getType()) {
       case MSG_CAMERA_FINISHED: {
-        if (first === this.m_cameraSent) this.m_cameraMoves = false
+        if (first !== this.m_cameraSent) break
+        this.m_cameraMoves = false
+        this.m_freezeForCamera = second !== 0
         break
       }
       case MSG_MUSIC_TRACK: {
@@ -256,17 +263,22 @@ export class Crew {
       }
       case MSG_POPUP_VOTE: {
         if (first !== this.m_popup) break
-        this.m_readers.add(msg.m_seat)
-        const here = G.TheNetwork!.seatsHere(), read = here.filter(seat => this.m_readers.has(seat)).length
-        this.onRead?.(msg.m_seat, read, here.length)
-        if ((second !== 0 || read === here.length) && this.m_toldPopup !== first) {
-          this.m_toldPopup = first
-          this.say(MSG_POPUP_READ, first)
-        }
+        if (second !== 0) this.m_toRead.clear()
+        else this.m_toRead.delete(msg.m_seat)
+        this.onRead?.(msg.m_seat, this.m_readersOf - this.m_toRead.size, this.m_readersOf)
+        this.countReaders()
         break
       }
       default:
     }
+  }
+  private countReaders(): void {
+    if (this.m_popup === 0 || this.m_toldPopup === this.m_popup) return
+    const here = G.TheNetwork!.seatsHere()
+    for (const seat of this.m_toRead) if (!here.includes(seat)) this.m_toRead.delete(seat)
+    if (this.m_toRead.size > 0) return
+    this.m_toldPopup = this.m_popup
+    this.say(MSG_POPUP_READ, this.m_popup)
   }
   /** With the engine in Rust this page may hear of the window when all have read it already. */
   private closePopup(): void {
@@ -286,6 +298,7 @@ export class Crew {
   tell(): void {
     this.closePopup()
     this.changeArmy()
+    this.countReaders()
     lookForOwn()
     if (this.m_seat < 0) return
     const { lengths, music, times } = this.asked()
@@ -312,16 +325,28 @@ export class Crew {
   /** Whoever comes in the middle sees the base first, or whatever there is. */
   lookHome(): void {
     let home = this.player.findNaturalCommandCenter()
-    if (!home) this.player.iterateObjects(object => void (home ??= object), null)
-    if (home) G.TheTacticalView!.lookAt(home.getPosition()!)
+    let anybody: Thing | null = null // Mostly a unit that one can order. Somebody in an aircraft that is still beyond the map shows nobody anything.
+    if (!home) this.player.iterateObjects(object => {
+      anybody ??= object
+      if (object.isSelectable() && !object.getContainedBy()) home ??= object
+    }, null)
+    home ??= anybody
+    if (!home) return
+    G.TheTacticalView!.lookAt(home.getPosition()!)
+    // This page may have begun with the opening of the mission, in which a script has laid the camera low over the ground.
+    G.TheTacticalView!.setAngleAndPitchToDefault()
+    G.TheTacticalView!.setZoomToDefault()
   }
-  /** This page goes on from the state of another one, in which a script had sent the camera somewhere so many times, and so many windows had stopped the time. */
-  comesInto(cameraSent: number, popups: number): void {
+  /** This page goes on from the state of another one, in which a script had sent the camera somewhere so many times, and so many windows had stopped the time, of which this one still does, or none (0). False: this page does not have that window, and has to open it. */
+  comesInto(cameraSent: number, popups: number, popup: number): boolean {
+    const hasWindow = popup === 0 || popup === this.m_popup
     this.m_cameraSent = cameraSent
-    this.m_popups = popups
-    this.m_popup = 0
+    this.m_popups = hasWindow ? popups : popup - 1 // It is counted when it opens.
+    this.m_popupRead = popup === 0 ? popups : popup - 1
+    this.closePopup()
     this.m_toldCamera = -1
     this.m_isLeftTo = Clock.timeGetTime() + LEFT_TO_OTHERS
+    return hasWindow
   }
 }
 

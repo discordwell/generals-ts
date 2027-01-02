@@ -53,10 +53,10 @@ A mission stays what it is, the game of one player (`GAME_SINGLE_PLAYER`), and i
 | Units that strike back by themselves, a choice of the options | By the options of the first one who is there |
 | Messages, warnings, radar events, captions, sounds of a script | On every page |
 | The camera | Each his own. A script that moves it moves it for all |
-| The camera has come to its end, a piece of music is over | Each page says it, as an order, and the first one counts for all in the same frame. It says which way of the camera it was, so a slow page does not end the next one |
+| The camera has come to its end, a piece of music is over | Each page says it, as an order, and the first one counts for all in the same frame. It says which way of the camera it was, so a slow page does not end the next one. Where a script stops the time for that way it stands until then for all |
 | How long a speech is for which a script waits | Each may have another language. The first page that says it counts |
 | A unit that a script wants to be chosen | By any of them |
-| A window that stops the time | The time stands until all there have read it, or the host |
+| A window that stops the time | The time stands until all have read it who were there when it opened, or the host. Nobody waits for whoever goes meanwhile. Who comes back or comes later gets the window too |
 | The film before a mission | Until all there have pressed Escape, or the host |
 | The chances of a mission | Those with which it begins for one alone, each time the same. With others its scripts do what nobody has tried: one game in sixty of one mission was won in its first second |
 | Trees and small things that the options switch off | As in any game over a line: they are there |
@@ -66,7 +66,7 @@ A mission stays what it is, the game of one player (`GAME_SINGLE_PLAYER`), and i
 | Score, medals, "Save and continue" | On every page. So anybody can go on alone from the next mission |
 | The next mission, how hard it is, what the army has earned (the first game has that) | The page of the host |
 
-In the engine in Rust the same things stand in the state of the world (`m_hands` of the Player, `m_isCrew` and what follows it in `ScriptEngine`), so whoever comes in the middle gets them with the state. Above the number of the player in an order stands the seat.
+In the engine in Rust the same things stand in the state of the world (`m_hands` of the Player, `m_isCrew` and what follows it in `ScriptEngine`), so whoever comes in the middle gets them with the state. Above the number of the player in an order stands which of those who lead him it comes from.
 
 **Words and no locks.** Two robots with the same plan have tried it in three missions of the USA in Zero Hour, each way once, for 45,000 frames at most. In the last two columns the one who leads the base goes after 6,000 frames, and the other may order the base too (words), or may not (locks).
 
@@ -82,15 +82,16 @@ So locks never helped, and where there is a base they did harm as soon as its on
 
 ## How it is tried
 
-- `node tools/crew.ts <folder of Zero Hour>` plays it in several real pages: the room, the film, the opening, what each sees of the others, somebody who is gone and comes back, the end, and the next mission. `--robot FILE` lets programs lead the parts of the army to the end.
-- `node judge/crew.ts <folder of Zero Hour>` plays every mission of both games without a page. People by chance give orders from two seats, and the same frames are played again by the engine in Rust in the last seat, by one that only watches, by one that comes in the middle with the state of another, and by the engine in TypeScript: all have to draw the same random numbers. `--optimized` does it by those rules, with Rust alone.
+- `node tools/crew.ts <folder of Zero Hour>` plays it in several real pages: the room, the film, the opening, what each sees of the others, somebody who is gone and comes back, the end, and the next mission. `--window` does it with a window that stops the time. `--robot FILE` lets programs lead the parts of the army to the end.
+- `node judge/crew.ts <folder of Zero Hour>` plays every mission of both games without a page. People by chance give orders from two seats, and the same frames are played again by the engine in Rust in the last seat, by one that only watches, by one that comes in the middle with the state of another, and by the engine in TypeScript: all have to draw the same random numbers. The later a seat, the slower its machine draws, so nothing may hang on what somebody's own camera does. `--optimized` does it by those rules, with Rust alone.
 - `test/crew.test.ts` has the rules of it without a map.
 
 **How far it has been tried** (2 January 2027, rules Original, two seats). Every mission of both games and 63 battles of the Challenge for 4,000 to 6,000 frames, two to three minutes, or until the mission was over: with the engine in Rust all seats came to the same. What comes later in a mission has been seen only where robots have played on:
 
 - without a page: USA 1, 2, 3 and 5, the training, China 3, GLA 1, 2 and 5 of Zero Hour and two battles of the Challenge were won, and seven others were played until the robots had no more time or had lost, all the same in both engines;
-- in two real pages to the end: USA 1 and 2 of Zero Hour, one after the other in one room, and China 1, where one gave 1,716 orders to the army and the other 166 to the base. Of the Challenge one battle was won there (on Easy) and one lost, each in the same frame for both. The first game has been in real pages for its first minutes only.
+- of the first game robots in two seats have led one army to the end, or for 60,000 frames (on Easy): USA 1 and 7, China 1 and 3 and three of the GLA (`mission02`, `mission05` and `mission07` in its files) were won, USA 3 was lost, and USA 6, China 2 and GLA 1 still went on. In all of them the engine in Rust was the same in every seat;
+- in two real pages to the end: USA 1 and 2 of Zero Hour, one after the other in one room, and China 1, where one gave 1,716 orders to the army and the other 166 to the base. Of the Challenge one battle was won there (on Easy) and one lost, each in the same frame for both. USA 1 of the first game was won there too, at 14,417.
 
 By the rules Optimized, with the engine in Rust alone: every mission of both games and 29 battles of the Challenge for 4,000 frames or until it was over, all seats the same. Robots that have learned a mission by Original have won USA 2, USA 5 and GLA 1 by Optimized too, and lost USA 3 and China 3. Two in real pages have won USA 1 and 2, one after the other.
 
-In the first game the engine in TypeScript parts from the one in Rust in one mission of the GLA (`mission04` in its files) with three of four series of chance orders, after one to two minutes. Why is not known yet. A room plays with one engine, so nobody in it notices.
+In the first game the engine in TypeScript parts from the one in Rust in some missions, mostly after minutes: with chance orders in one of the GLA (`mission04` in its files) and in USA 2, with robots in USA 6 and 7, China 2 and 3 and two of the GLA (`mission02` and `mission07`). Why is not known yet. In USA 6 and 7 and China 3 it is the same, in the same frame, when one leads the army alone. A room plays with one engine, so nobody in it notices.

@@ -1967,8 +1967,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // update (execute) scripts
     G.TheScriptEngine!.UPDATE()
 
-    let freezeTime = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenScript() || (G.TheCrew?.isTimeFrozen() ?? false)
+    let freezeTime = G.TheCrew ? G.TheCrew.isTimeFrozen() : G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
+    freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenScript()
 
     if (freezeTime && !G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_CLEAR_GAME_DATA)) return
 

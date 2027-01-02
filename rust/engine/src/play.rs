@@ -125,7 +125,7 @@ impl Play {
         self.bytes.len()
     }
     /// In the place of the rows: of each player his ten groups on the number keys, each with how many are in it and their numbers. A page that has come in the middle has heard none of the orders that made them.
-    /// In a mission of several then of each who leads an army with somebody: which army among theirs, the how many-th he is there, whom he has chosen and his groups, and how many times the scripts have sent the camera somewhere and stopped the time for a window, and `ScriptEngine::m_shown`.
+    /// In a mission of several then of each who leads an army with somebody: which army among theirs, the how many-th he is there, whom he has chosen and his groups, and how many times the scripts have sent the camera somewhere and stopped the time for a window, which one still does, and `ScriptEngine::m_shown`.
     pub fn squads(&mut self) {
         let w = &self.game.world;
         let all = w.the::<PlayerList>().m_players.iter().flat_map(|player| &w[*player].m_squads);
@@ -143,7 +143,7 @@ impl Play {
             self.rows.extend([army as u32, at as u32 + 1]);
             self.rows.extend(std::iter::once(&hand.m_currentSelection).chain(&hand.m_squads).flat_map(list))
         }
-        self.rows.extend([scripts.m_cameraSent, scripts.m_popups, scripts.m_shown.len() as u32]);
+        self.rows.extend([scripts.m_cameraSent, scripts.m_popups, scripts.m_popup, scripts.m_shown.len() as u32]);
         self.rows.extend(scripts.m_shown.iter().flatten().map(|word| *word as u32))
     }
     /// The same: of each player how many units and buildings he has. The page does not have all things of those whom its player does not see.

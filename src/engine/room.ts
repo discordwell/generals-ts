@@ -1369,8 +1369,13 @@ export class LANRoom {
   }
   /** His mouse, his choice and his lines have it: 0xrrggbb. Two never have the same. */
   colorIn(slot: number): number {
-    const settings = G.TheMultiplayerSettings!, seats = (this.m_currentGame.isGameInProgress() ? this.m_setup : this.m_room)?.seats.filter(isPlayer) ?? [], count = settings.getNumColors()
-    const chosen = new Map(seats.map(({ place, values }) => [place, numberOf(values.get('color'), 0, count)])), taken = new Set([...chosen.values()].filter(color => color >= 0))
+    const settings = G.TheMultiplayerSettings!, count = settings.getNumColors(), chosen = new Map<number, number>()
+    // While they play each keeps his own, and whoever has come since gets one that is left.
+    for (const { place, values } of [...(this.m_currentGame.isGameInProgress() && this.m_setup?.seats) || [], ...this.m_room?.seats ?? []].filter(isPlayer)) {
+      const color = numberOf(values.get('color'), 0, count)
+      if (!chosen.has(place)) chosen.set(place, [...chosen.values()].includes(color) ? -1 : color)
+    }
+    const taken = new Set([...chosen.values()].filter(color => color >= 0))
     for (const [place, color] of chosen) {
       const free = color >= 0 ? color : Array.from({ length: count }, (_, i) => (place + i) % count).find(color => !taken.has(color)) ?? 0
       taken.add(free)

@@ -122,9 +122,14 @@ export class PageOfScripts {
   /** An action has sent the camera somewhere, and nobody has been told yet that it is there. In the first frame it may have been this engine that did so. */
   private isCameraOnItsWay = true
 
+  private actionOf(number: number, isFalse: boolean, place: number): ScriptAction | undefined {
+    const script = (this.all ??= allScripts())[number]
+    return script && chain(isFalse ? script.getFalseAction() : script.getAction(), it => it.getNext())[place]
+  }
+
   /** An action of a script: `Seen::Script`, by the script's place in `allScripts` and its own in the script, and whom it means by <This Team>, <This Object> and <This Player>. */
   do(number: number, isFalse: boolean, place: number, callingTeam: number, conditionTeam: number, object: number, player: number): void {
-    const script = (this.all ??= allScripts())[number], action = script && chain(isFalse ? script.getFalseAction() : script.getAction(), it => it.getNext())[place]
+    const action = this.actionOf(number, isFalse, place)
     // The page of a guest has none of a computer's scripts (src/guest), and a computer may take somebody's place at any time. What nobody here knows nobody here shows, and the match goes on.
     if (!action) return
     const scripts = G.TheScriptEngine!, team = (id: number) => (id === 0 ? null : G.TheTeamFactory!.findTeamByID(id))
@@ -142,12 +147,21 @@ export class PageOfScripts {
 
   /** Of what scripts have had the pages do before this one came, as `do` has it, all that has not passed. The caption that came last says what is to be done now. */
   again(shown: readonly number[][]): void {
-    this.all ??= allScripts()
-    for (const [number = 0, isFalse, place = 0, callingTeam = 0, conditionTeam = 0, object = 0, player = 0] of shown) {
-      const script = this.all[number], action = script && chain(isFalse ? script.getFalseAction() : script.getAction(), it => it.getNext())[place]
-      if (action && LASTS.test(ScriptAction_NAMES.get(action.getActionType()) ?? '')) this.do(number, isFalse !== 0, place, callingTeam, conditionTeam, object, player)
+    for (const it of shown) {
+      const [number = 0, isFalse, place = 0] = it, action = this.actionOf(number, isFalse !== 0, place)
+      if (action && LASTS.test(ScriptAction_NAMES.get(action.getActionType()) ?? '')) this.doAs(it)
     }
   }
+
+  /** Time stands still there for a window that this page does not have: the last one that scripts have opened. Without it nobody here could say that he has read it. */
+  openWindow(shown: readonly number[][]): void {
+    const window = shown.findLast(([number = 0, isFalse, place = 0]) => {
+      const action = this.actionOf(number, isFalse !== 0, place)
+      return action?.getActionType() === ScriptAction_ScriptActionType.INGAME_POPUP_MESSAGE && action.getParameter(4)!.getInt() !== 0
+    })
+    if (window) this.doAs(window)
+  }
+  private doAs([number = 0, isFalse, place = 0, callingTeam = 0, conditionTeam = 0, object = 0, player = 0]: readonly number[]): void { this.do(number, isFalse !== 0, place, callingTeam, conditionTeam, object, player) }
 
   /** Scripts call this thing so from now on: `Seen::Named`. */
   name(id: number, name: string): void {

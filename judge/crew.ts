@@ -22,7 +22,7 @@ import { rustLogic } from '../tools/rust/node-logic.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder } from './disk.ts'
 import { messageOf, Person, worldNow } from './people.ts'
-import { giveView, updateView } from './view.ts'
+import { giveView } from './view.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   missions: { type: 'string', default: 'all' }, generals: { type: 'boolean', default: false }, people: { type: 'string', default: '2' }, armies: { type: 'string', default: '1' }, side: { type: 'string', default: '-1' }, level: { type: 'string', default: '1' }, last: { type: 'string', default: '6000' }, seed: { type: 'string', default: '1' }, pace: { type: 'string', default: '0.3' },
@@ -103,12 +103,15 @@ function room(): SkirmishGameInfo {
 }
 const missionsOf = (campaign: Campaign): string[] => {
   const all: string[] = []
-  for (let mission = campaign.getNextMission(null); mission && all.length < 20; mission = campaign.getNextMission(mission)) all.push(`${campaign.m_name} ${mission.m_name}`)
+  for (let mission = campaign.getNextMission(null); mission && all.length < 20; mission = campaign.getNextMission(mission)) if (G.TheFileSystem!.doesFileExist(mission.m_mapName)) all.push(`${campaign.m_name} ${mission.m_name}`) // Of one only the name is left.
   return all
 }
 
 /** Plays until the line has no more frames, or the mission is over. `behind` comes behind each frame. */
 function play(rust: RustLogic | null, line: OwnLine, mission: string, behind: (frame: number) => void): void {
+  // A page draws as often as it can, and its camera goes on with each picture: in the last seats sits somebody with a slow machine. What he sees must not count.
+  const roundsToPicture = 1 + 2 * Math.max(0, line.slot)
+  let round = 0
   const [campaign = '', name = ''] = mission.split(' '), logic = G.TheGameLogic!
   startCrewGame(room(), line.slot, line, { campaign, mission: name, difficulty: Number(values.level) as 1, rankPoints: 0, armies: Number(values.armies), side: Number(values.side) })
   while (G.TheNetwork) {
@@ -117,7 +120,7 @@ function play(rust: RustLogic | null, line: OwnLine, mission: string, behind: (f
       continue
     }
     G.TheGameClient!.updateHeadless()
-    if (logic.isInGame() && logic.getFrame() > 0) updateView()
+    if (logic.isInGame() && logic.getFrame() > 0 && ++round % roundsToPicture === 0) G.TheTacticalView!.updateView()
     G.TheMessageStream!.propagateMessages()
     G.TheNetwork.UPDATE()
     if (!G.TheNetwork.isFrameDataReady()) return
@@ -138,7 +141,7 @@ async function make(mission: string, file: string): Promise<void> {
     if (frame >= last) return void logic.clearGameData(false)
     const crew = G.TheCrew!
     // Somebody who reads every window for which the time stands still
-    if (crew.isTimeFrozen() && frame % 60 === 0) for (let seat = 0; seat < people; seat++) line.say(seat, orderToBytes(readBy(crew.popupNow()))!)
+    if (crew.popupNow() !== 0 && frame % 60 === 0) for (let seat = 0; seat < people; seat++) line.say(seat, orderToBytes(readBy(crew.popupNow()))!)
     const sits = (seat: number): Person => new Person(crew.playerOf(seat), new Dice(Number(values.seed) * 1000 + seat), { pace: Number(values.pace), wild: 0.1, leaves: Infinity }, (player, type, args) => {
       const bytes = orderToBytes(messageOf(player, type, args))
       if (!bytes) throw new Error(`an order of type ${type} has no way over the line`)
