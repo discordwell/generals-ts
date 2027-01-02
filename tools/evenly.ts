@@ -4,6 +4,7 @@
 //
 //   --card            the graphics card of this machine draws. Without it nothing does, and a picture takes the card --takes milliseconds: so it says what our own code does, and nothing of a card
 //   --takes 4         or 4,9,4: it takes so long in the first part of each scene, in the second and in the third
+//   --beside 0.5      in the second third of each scene another page takes this part of the card, as a streaming program may, and each third is told for itself. Where no card is a picture takes it so much longer
 //   --screen 120      so many pictures a second has the screen. The page is told so and needs none; with --window 0 stands for the one that is there
 //   --window          with a window, on the screen of this machine. It takes the focus
 //   --rate 240        "Frame rate" of the settings: 30, 60, or 240 for the highest
@@ -23,18 +24,19 @@ import { parseArgs } from 'node:util'
 import { BEST } from '../src/browser/page/settings.ts'
 import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
 import { lookAtFight, middleOfMap, placeArmies } from './armies.ts'
+import { Beside } from './evenly/beside.ts'
 import { howEvenly, middleOf, picturesSeen, watchPictures } from './evenly/pictures.ts'
 import { below, threadsOf } from './laptop/processes.ts'
 import { kindsOf, orderMany, placeMany } from './many.ts'
-import { describeProfile, type Game, KEPT, openGame } from './play.ts'
+import { CARD_WAYS, describeProfile, type Game, KEPT, openGame } from './play.ts'
 
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
-  card: { type: 'boolean', default: false }, takes: { type: 'string', default: '4' }, screen: { type: 'string', default: '120' }, window: { type: 'boolean', default: false }, rate: { type: 'string', default: '240' }, only: { type: 'string', default: 'march,battle' }, army: { type: 'string', default: '1000' },
+  card: { type: 'boolean', default: false }, beside: { type: 'string', default: '0' }, takes: { type: 'string', default: '4' }, screen: { type: 'string', default: '120' }, window: { type: 'boolean', default: false }, rate: { type: 'string', default: '240' }, only: { type: 'string', default: 'march,battle' }, army: { type: 'string', default: '1000' },
   threads: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, enhance: { type: 'string' }, map: { type: 'string', default: 'Tournament Desert' }, seconds: { type: 'string', default: '40' }, each: { type: 'string' }, patience: { type: 'string', default: '30' }, hold: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false },
 } })
 if (!folder) throw new Error('usage: node tools/evenly.ts FOLDER [options], see the head of this file')
 if (values.each) mkdirSync(dirname(values.each), { recursive: true })
-const [width, height] = values.size.split('x').map(Number), seconds = Number(values.seconds), takes = values.takes.split(',').map(Number)
+const [width, height] = values.size.split('x').map(Number), seconds = Number(values.seconds), part = Number(values.beside), all = values.takes.split(',').map(Number), takes = part > 0 ? [all[0]!, all[0]! / (1 - part), all[0]!] : all
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
 
 interface Scene { hasCamera?: boolean; prepare(game: Game): Promise<void>; meanwhile?(game: Game, until: number): Promise<void> }
@@ -77,6 +79,7 @@ const a = (number: number): string => number.toFixed(1)
 const spent = (): Map<number, { name: string; milliseconds: number }> => process.platform === 'linux' ? new Map(below(process.pid).flatMap(({ id, kind }) => [...threadsOf(id)].map(([thread, { name, milliseconds }]) => [thread, { name: `${kind} ${name}`, milliseconds }] as const))) : new Map()
 
 let isRed = false
+const beside = part > 0 && values.card ? await Beside.open(part, CARD_WAYS[process.platform] ?? [], 'chromium') : null
 for (const name of values.only.split(',')) {
   const scene = SCENES[name]
   if (!scene) throw new Error(`there is no scene ${name}: ${Object.keys(SCENES).join(', ')}`)
@@ -97,12 +100,15 @@ for (const name of values.only.split(',')) {
     if (values.hold) await painter.evaluate(() => void Object.defineProperty((self as unknown as { even: object }).even, 'turns', { get: () => 1, set() {} }))
     await watchPictures(painter)
     await game.evaluate('void (globalThis.sparedWas = [], setInterval(() => sparedWas.push([performance.timeOrigin + performance.now(), globalThis.spared ?? "0", globalThis.rust?.steps ?? 30]), 250))')
-    const offset = await painter.evaluate(() => performance.timeOrigin + (self as unknown as { clock(): { engineBehind: number } }).clock().engineBehind), frame = await game.frame(), begun = performance.now(), had = spent()
+    const offset = await painter.evaluate(() => performance.timeOrigin + (self as unknown as { clock(): { engineBehind: number } }).clock().engineBehind), frame = await game.frame(), begun = performance.now(), had = spent(), frames = [frame]
     const profile = values.profile ? game.profile(seconds - 2, true) : null
     const others = scene.meanwhile?.(game, begun + 1000 * seconds)
     for (const [i, took] of takes.entries()) {
+      await beside?.takes(i === 1 ? part : 0)
       if (i > 0 && !values.card) await painter.evaluate(took => void ((self as unknown as { card: { takes: number } }).card.takes = took), took)
       await sleep(Math.max(0, begun + 1000 * seconds * (i + 1) / takes.length - performance.now()))
+      frames.push(await game.frame())
+      if (beside && i === 1) console.log(`beside it: ${await beside.had()}`)
     }
     const ran = (await game.frame()) - frame, passed = (performance.now() - begun) / 1000, now = spent()
     const seen = await picturesSeen(painter), spared = await game.evaluate<[number, string, number][]>('sparedWas')
@@ -120,6 +126,11 @@ for (const name of values.only.split(',')) {
   ${text}
   the game went at ${a(speed)} % with ${spared.at(-1)?.[2] ?? 30} steps a second; a picture took the worker that draws ${a(middleOf(took))} ms (95 of 100: ${a(middleOf(took, 0.95))}), the card ${a(middleOf(card))} (${a(middleOf(card, 0.95))})
   gave way${made > 0 ? ` (larger pictures were being made in ${a(100 * made)} % of them)` : ''}: ${gone.length === 0 ? 'nothing' : gone.slice(0, 30).join('; ')}; at the end ${Math.round(1000 / turn / seen.at(-1)!.turns)} pictures, graphics ${seen.at(-1)!.enhance.toString(16)}`)
+    if (part > 0) for (const [i, what] of ['before', 'beside it', 'afterwards'].entries()) {
+      // Two seconds after each change do not count: what gives way takes as long.
+      const third = 1000 * seconds / 3, mine = seen.filter(({ at }) => at - first > third * i + 2000 && at - first < third * (i + 1)), held = mine.map(({ enhance }) => enhance), gaps = mine.slice(1).map(({ at }, i) => at - mine[i]!.at)
+      console.log(`  ${what}: ${a(mine.length / (third - 2000) * 1000)} pictures a second, 95 of 100 within ${a(middleOf(gaps, 0.95))} ms, the longest ${a(Math.max(...gaps))}; the game at ${a((frames[i + 1]! - frames[i]!) / third * 1000 / 0.3)} %; the card ${a(middleOf(mine.map(({ card }) => card)))} ms (95 of 100: ${a(middleOf(mine.map(({ card }) => card), 0.95))}); graphics ${[...new Set(held)].map(it => `${it.toString(16)} ${Math.round(100 * held.filter(other => other === it).length / held.length)} %`).join(', ')}`)
+    }
     const parts = [...now].map(([thread, { name, milliseconds }]) => ({ name, part: (milliseconds - (had.get(thread)?.milliseconds ?? 0)) / passed / 10 })).filter(({ part }) => part >= 2).sort((a, b) => b.part - a.part)
     if (parts.length > 0) console.log(`  of a processor: ${parts.map(({ name, part }) => `${name} ${a(part)} %`).join(', ')}`)
     if (profile) console.log(describeProfile((await profile)!, seconds - 2, 30))
@@ -133,4 +144,5 @@ for (const name of values.only.split(',')) {
     await game.close().catch(() => {})
   }
 }
+await beside?.close()
 process.exit(isRed ? 1 : 0)

@@ -178,7 +178,7 @@ const SCREEN = /\/picture\b/
 const NEVER_BEHIND = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
 
 /** By which way Chromium comes to the card, by the name of the system. */
-const CARD_WAYS: { [platform: string]: string[] } = { darwin: ['--use-angle=metal'], win32: ['--use-angle=d3d11'], linux: ['--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'] }
+export const CARD_WAYS: { [platform: string]: string[] } = { darwin: ['--use-angle=metal'], win32: ['--use-angle=d3d11'], linux: ['--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'] }
 
 /** What Chrome's debugger writes down: every 200 microseconds the function that runs. */
 export interface Profile {
