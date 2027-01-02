@@ -99,32 +99,52 @@ What a raid would be worth if it cost nothing: when Hard loses one thing of a ki
 
 ## How strong it is
 
-`node judge/levels.ts GAME --levels BH --maps 1-15 --steps 30`, without a picture, until one has won or an hour is over: all twelve armies of Brutal against all twelve of Hard, on fifteen maps for two, with both seats, 90 battles for each army (2 January 2027). Behind each number stands how far it may be off by chance: in two of three cases it is less.
+`node judge/levels.ts GAME --levels BH --maps all --steps 30`, without a picture, until one has won or an hour is over: all twelve armies of Brutal against all twelve of Hard, on all 23 maps for two, with both seats, 138 battles for each army, on 2 January 2027 (aefa1901d). Behind each number stands how far it may be off by chance: in two of three cases it is less.
 
 | Brutal with | Won : lost | Of 100 | Takes for 1 lost |
 |---|---:|---:|---:|
-| America | 6:82 | 7 ± 3 | 0.92 ± 0.03 |
-| Superweapon General | 6:84 | 7 ± 3 | 0.94 ± 0.05 |
-| Laser General | 9:79 | 10 ± 3 | 1.02 ± 0.05 |
-| Air Force General | 15:75 | 17 ± 4 | 0.90 ± 0.04 |
-| China | 25:65 | 28 ± 5 | 1.04 ± 0.05 |
-| Tank General | 38:50 | 42 ± 5 | 1.15 ± 0.06 |
-| Infantry General | 32:57 | 36 ± 5 | 1.17 ± 0.05 |
-| Nuclear General | 32:57 | 36 ± 5 | 0.99 ± 0.05 |
-| GLA | 30:58 | 33 ± 5 | 1.29 ± 0.06 |
-| Toxin General | 54:34 | 60 ± 5 | 1.54 ± 0.07 |
-| Demolition General | 38:51 | 42 ± 5 | 1.19 ± 0.06 |
-| Stealth General | 35:51 | 39 ± 5 | 1.42 ± 0.07 |
-| The four of America | 36:320 | 10 ± 2 | 0.95 ± 0.02 |
-| The four of China | 127:229 | 35 ± 3 | 1.08 ± 0.03 |
-| The four of the GLA | 157:194 | 44 ± 3 | 1.36 ± 0.03 |
-| **All** | **320:743** | **30 ± 1** | 1.13 ± 0.02 |
+| America | 69:66 | 50 ± 4 | 1.71 ± 0.07 |
+| Superweapon General | 68:67 | 49 ± 4 | 1.76 ± 0.08 |
+| Laser General | 76:57 | 55 ± 4 | 1.63 ± 0.07 |
+| Air Force General | 72:60 | 52 ± 4 | 1.68 ± 0.06 |
+| China | 58:75 | 42 ± 4 | 1.45 ± 0.05 |
+| Tank General | 82:53 | 59 ± 4 | 1.71 ± 0.09 |
+| Infantry General | 65:69 | 47 ± 4 | 1.47 ± 0.06 |
+| Nuclear General | 45:91 | 33 ± 4 | 1.20 ± 0.05 |
+| GLA | 97:36 | 70 ± 4 | 1.64 ± 0.06 |
+| Toxin General | 105:28 | 76 ± 4 | 1.70 ± 0.07 |
+| Demolition General | 95:35 | 69 ± 4 | 1.65 ± 0.07 |
+| Stealth General | 94:34 | 68 ± 4 | 1.69 ± 0.07 |
+| The four of America | 285:250 | 52 ± 2 | 1.69 ± 0.04 |
+| The four of China | 250:288 | 45 ± 2 | 1.44 ± 0.03 |
+| The four of the GLA | 391:133 | 71 ± 2 | 1.67 ± 0.03 |
+| **All** | 926:671 | 56 ± 1 | 1.60 ± 0.02 |
 
-"Takes for 1 lost" is in money, units and buildings together.
+**So it beats Hard,** 926:671, without the money that Hard is handed. A night before it was 320:743, 30 of 100. On the nine maps by which nobody had chosen anything it won 57 ± 2, and on the others 55 ± 2. "Takes for 1 lost" is in money, units and buildings together. With Hard these armies are as strong against it:
 
-**These battles and those below are older than two repairs.** Its soldiers could not break off a fight: whoever was called home while he fought turned round after twenty seconds at most and attacked again. And America's rockets did not lock on to vehicles: with the lock plain America won 29 of 120 battles against Hard with beginnings of their own on the first five maps, and 12 of the same 120 without it.
+| Against | Won : lost | Of 100 | Takes for 1 lost |
+|---|---:|---:|---:|
+| America | 113:23 | 82 ± 3 | 2.63 ± 0.12 |
+| Superweapon General | 47:86 | 34 ± 4 | 1.22 ± 0.04 |
+| Laser General | 89:49 | 64 ± 4 | 1.85 ± 0.08 |
+| Air Force General | 122:16 | 88 ± 3 | 2.57 ± 0.20 |
+| China | 82:44 | 59 ± 4 | 1.67 ± 0.05 |
+| Tank General | 76:60 | 55 ± 4 | 1.60 ± 0.06 |
+| Infantry General | 40:78 | 29 ± 4 | 1.79 ± 0.06 |
+| Nuclear General | 74:59 | 54 ± 4 | 1.47 ± 0.06 |
+| GLA | 66:68 | 48 ± 4 | 1.36 ± 0.04 |
+| Toxin General | 49:89 | 36 ± 4 | 1.12 ± 0.04 |
+| Demolition General | 77:58 | 56 ± 4 | 1.38 ± 0.05 |
+| Stealth General | 91:41 | 66 ± 4 | 1.75 ± 0.06 |
+| The four of America | 371:174 | 67 ± 2 | 1.80 ± 0.05 |
+| The four of China | 272:241 | 49 ± 2 | 1.65 ± 0.03 |
+| The four of the GLA | 283:256 | 51 ± 2 | 1.38 ± 0.02 |
 
-**With the wells** (since 2 January 2027; the tables above are older). On the nine maps for two by which nothing had been chosen, 288 battles, all twelve armies against all twelve of Hard, and the same 288 by Brutal as it was before:
+**No American general is the weakest any more:** 49, 50, 52 and 55 of 100 cannot be told apart. The night before all four stood at 10, plain America and the Superweapon General at 7. What is missing now is China: the Nuclear General, plain China and the Infantry General are below half. Much hangs on the map: on one of the 23 it wins 11 of 100, on another 90.
+
+**What made the difference in a day,** each held against the same Brutal without it, most of it on maps by which nobody had chosen: America's rockets lock on to vehicles (12 > 29 of 120 battles with plain America); oil before the first factories (22 > 45 of 100); numbers out of some ten thousand battles (31 > 42); every house gets its men, and no point of a general goes to a power that is not his (40 > 48); and it strikes when it is stronger (+2.5 ± 1.0). Three of these were plain faults.
+
+**With the wells** (since 2 January 2027). On the nine maps for two by which nothing had been chosen, 288 battles, all twelve armies against all twelve of Hard, and the same 288 by Brutal as it was before:
 
 | Against Hard | Before | With the wells |
 |---|---:|---:|
@@ -135,13 +155,11 @@ What a raid would be worth if it cost nothing: when Hard loses one thing of a ki
 
 Each of the twelve wins more often than before. Against the one who waits 97:45 in place of 61:78, the one who presses 103:40 and 73:70, Medium 125:15 and 105:36 (144 battles each, on the other twelve maps). **How much it is hangs on the map:** on those twelve, where fewer wells lie, some 15 of 100 more against Hard and not 23. And the nine are hard ones: before, it won 22 of 100 there, and 30 on those twelve. By minute 5 it has earned 24,000 in place of 18,600, and Hard 1,200 less.
 
-**The weakest American general** in its hands is plain America or the Superweapon General, which these battles cannot tell apart, and the Laser General is hardly better. The Air Force General is the best of the four, and all four are far behind the other eight. That says something of how Brutal plays them and not of the armies: in the hands of Hard the Superweapon General is the strongest of all twelve, whom Brutal beats in 10 of 100 battles, and plain America and the Air Force General are the two weakest, with 58 and 60. Much hangs on the map too: on one of these fifteen it wins 12 of 100, on another 56.
+**A number that is won on the maps by which one has chosen is too high,** by some eight points of 100. So the maps for two fall into two lists that never touch (`mapsOf` in `judge/duel.ts`): one tries and chooses on `--maps open`, and plays once on `--maps closed` when a setting is finished.
 
-Its numbers had been chosen on the first five of these fifteen maps; on the other ten, which nobody had chosen by, it won 26 of 100. Numbers that stood here before, 102:135, were of the three plain armies alone and on those five. **A number that is won on the maps by which one has chosen is too high,** by some eight points of 100. So the maps for two fall into two lists that never touch (`mapsOf` in `judge/duel.ts`): one tries and chooses on `--maps open`, and plays once on `--maps closed` when a setting is finished.
+**Who does not see what hides does not end a battle.** Of 1,080 battles of the night before 17 were open after an hour. In eight of them Brutal stood there with 105 to 627 soldiers before the last houses of somebody who had nobody left, and all eight were against the Stealth General, whose houses hide. `finders.rs` mends that, since 2 January 2027: a house that has hidden again is known until it is seen to fall, soldiers shoot at its place, and somebody who finds what hides goes with an army of fifteen and more. Of 96 battles against that general Brutal won 44 with it and 28 without, and 3 were open in place of 14.
 
-**Who does not see what hides does not end a battle.** Of these 1,080 battles 17 were open after an hour. In eight of them Brutal stood there with 105 to 627 soldiers before the last houses of somebody who had nobody left, and all eight were against the Stealth General, whose houses hide. `finders.rs` mends that, since 2 January 2027: a house that has hidden again is known until it is seen to fall, soldiers shoot at its place, and somebody who finds what hides goes with an army of fifteen and more. Of 96 battles against that general Brutal won 44 with it and 28 without, and 3 were open in place of 14.
-
-**Against others.** Who only learns to beat Hard, which is handed money all the time and sends it in one team after the other, learns to wait for somebody who breaks himself on him. A person does not do that. So there are two more computers that no menu has, for programs that measure. They are made of the same parts as Brutal, have no more money and no more sight, and differ in the numbers by which they play (`Manner` in `ways.rs`): one **waits**, grows as fast as it can behind its guns, looks, and comes after the twelfth minute with all that it has; the other **presses**, comes early with few and does not stop. 96 battles each, all twelve armies:
+**Against others.** Who only learns to beat Hard, which is handed money all the time and sends it in one team after the other, learns to wait for somebody who breaks himself on him. A person does not do that. So there are two more computers that no menu has, for programs that measure. They are made of the same parts as Brutal, have no more money and no more sight, and differ in the numbers by which they play (`Manner` in `ways.rs`): one **waits**, grows as fast as it can behind its guns, looks, and comes after the twelfth minute with all that it has; the other **presses**, comes early with few and does not stop. 96 battles each, all twelve armies, with the Brutal of the first hours of 2 January; how the newest one stands says the table from night to night:
 
 | | Won : lost | Takes for 1 lost |
 |---|---:|---:|
@@ -205,9 +223,7 @@ In games of sixteen, eight of each level, each against all, it is much weaker th
 
 After twenty minutes eight Brutal ones together have a fifth of all buildings and have earned a quarter of all money. What they die of then: Hard has 7,700 a minute from oil, markets and hackers after a quarter of an hour, which it has begun with the money of its scripts, and Brutal a third of that. `node judge/melee.ts GAME --map Meridian --count 16 --levels BH --sides 2,2,3,3,4,4 --seeds 1-4 --minutes 30 --to FOLDER --falls 10 -- steps=30 falls=yes deal=yes` plays such games, and tells how each level stands from minute to minute and how the first ten fell.
 
-**So it is not yet what it is meant to be,** which is eight of ten against Hard. It is being worked on. What one sees when it loses with America: its soldiers take as much as they cost, and by the tenth minute Hard has earned some 75,000 and Brutal some 40,000, besides the 57,000 or so that Hard has from its scripts. But more money for what earns is not the answer by itself: with one more who gathers at each supply center America won 3 of 40 battles in place of 7, with three more none, and a larger share of its money for income changes nothing. Nor do an earlier factory, earlier guns, waiting for a larger army, or not sending anybody alone to where the last one fell.
-
-Measure on battles that nobody has turned a number on: on the 45 for which its first numbers were chosen it won 56 of 100.
+**It is not yet what it is meant to be,** which is eight of ten against Hard and no side below half. More money alone is not the answer: a third and a fourth center at once earned 3,000 more by minute 10 and won nothing. Measure on battles that nobody has turned a number on.
 
 # How they lose their soldiers
 
