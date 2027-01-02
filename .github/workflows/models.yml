@@ -11,9 +11,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# One that has begun goes on to its end, and of those that wait only the newest is kept: on an evening with a landing every few minutes none would ever end.
 concurrency:
   group: models
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   mac:
     # One with Apple's own processor: those with Intel's have no graphics card here, and there Safari's engine loses WebGL at once, with any page. When GitHub has none free the run says so and is red, and nothing is wrong with the models.
@@ -27,7 +28,7 @@ jobs:
       - run: npx --yes pnpm@10 install --frozen-lockfile
       - run: npx playwright install chromium webkit firefox
       - run: git fetch --depth 1 origin +refs/heads/drawpage-built:refs/remotes/origin/drawpage-built
-      # The houses of the store come packed, and on a Mac Safari's engine unpacks with Apple's own library. This comes first: the next landing in models/ ends the run.
+      # The houses of the store come packed, and on a Mac Safari's engine unpacks with Apple's own library.
       - shell: bash
         run: |
           node --test --test-reporter spec test/browser/ownstore.test.ts 2>&1 | tee store
