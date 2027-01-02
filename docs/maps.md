@@ -116,7 +116,7 @@ Three things make computer players rich or poor that nobody sees from above:
 
 ## When a map gets another file
 
-`node tools/maps.ts NAME --keep` puts the file that was there before into `old-maps`, under the name of the map, the hour and its sum. Recordings say by that sum on which file they were made, and are played on it (`fileOfGame` in `src/engine/maputil.ts`): the page fetches it only then, and no menu shows it. Recordings of matches that a machine had played before 2 January 2027 have no sum and no time, and are taken for such of the first file. A saved game has its map in itself.
+`node tools/maps.ts NAME --keep` puts the file that was there before into `old-maps`, under the name of the map, the hour and its sum. Recordings say by that sum on which file they were made, and are played on it (`fileOfGame` in `src/engine/maputil.ts`): the page fetches it only then, and no menu shows it. Recordings of matches that a machine had played before 2 January 2027 have no sum and no time, and are taken for such of the first file. A saved game has its map in itself, and goes on the same beside another file. What a native program keeps with `keep=FILE` or `state=FILE` has not: beside another file of the map it goes on without a word and becomes another game. For such a state put the earlier file into a folder of its own as `Meridian/Meridian.map`, with its `MapCache.ini`, and give that folder as `maps=`.
 
 ## What the game needs of a map
 
