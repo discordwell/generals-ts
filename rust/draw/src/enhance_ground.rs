@@ -60,12 +60,12 @@ const KEPT: [f32; 3] = [1.0, 1.0, 0.35];
 const WIND: [f32; 3] = [0.0, 1.0, 1.8];
 pub const MOODS: usize = LIVELY.len() + 2;
 
-/// For the shader: as they are, each of `LIVELY`, and then that of `KEPT` and `WIND`. `asked` is `Enhance::lively`, 0 for the usual one.
-pub fn lively(asked: u32) -> [[f32; 4]; MOODS] {
+/// For the shader: as they are, each of `LIVELY`, and then that of `KEPT` and `WIND`, and whether it is night. `asked` is `Enhance::lively`, 0 for the usual one.
+pub fn lively(asked: u32, is_night: bool) -> [[f32; 4]; MOODS] {
     let way = if asked == 0 { USUAL } else { asked as usize } - 1;
     std::array::from_fn(|mood| match mood {
         0 => [1.0; 4],
-        mood if mood == MOODS - 1 => [KEPT[way], WIND[way], 0.0, 0.0],
+        mood if mood == MOODS - 1 => [KEPT[way], WIND[way], is_night as u32 as f32, 0.0],
         mood => LIVELY[mood - 1].1[way],
     })
 }
@@ -247,6 +247,7 @@ pub struct Own {
     layers: Vec<Option<u32>>,
     /// The tracks in this picture
     pub pressed: Pressed,
+    is_night: bool,
 }
 
 impl Own {
@@ -306,6 +307,12 @@ impl Own {
                     _ => 0,
                 }
         })
+    }
+
+    pub fn set_night(&mut self, is_night: bool) {
+        if std::mem::replace(&mut self.is_night, is_night) != is_night {
+            self.fill_table();
+        }
     }
 
     /// Soft fields for a whole map: `wide`
@@ -376,13 +383,15 @@ impl Own {
             return;
         }
         let white = self.white();
+        let meadows: Vec<[f32; 3]> = self.classes.iter().filter(|class| class.kind() == Some(Kind::Grass)).map(|class| class.middle).collect();
+        let meadow = enhance_grass::middle(&meadows);
         let rows: Vec<[f32; 4]> = self
             .classes
             .iter()
             .enumerate()
             .flat_map(|(number, class)| {
                 let place = class.place();
-                let [r, g, b] = class.middle;
+                let [r, g, b] = if self.is_night && class.kind() == Some(Kind::Grass) { enhance_grass::by_night(class.middle, meadow) } else { class.middle };
                 let [u, v, w] = class.tone;
                 if class.kind() == Some(Kind::Snow) || class.is(SNOWED) {
                     let [a, b, c, d] = match self.layer(Kind::Snow) {
@@ -566,6 +575,10 @@ Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
     soil.colour = mix(soil.colour, kind[1].rgb * clamp(1. + 1.5 * (look.x * 2. - 1.) * kind[0].w, .8, 1.12), stone);
     kept *= 1. - .75 * stone;
     vec3 colour = theirs.colour * max(.15, 1. + 1.7 * live.x * kind[0].w * (look.x * 2. - 1.)) * live.z;
+    // enhance_grass::by_night, for a meadow with flowers or stones: each is as bright as it was, and the tufts of its neighbours go on between them.
+    float night = kind[2].w < 0. ? lively[MOODS - 1].z : 0.;
+    colour = mix(colour, kind[1].rgb * dot(colour, vec3(.3, .59, .11)) / max(dot(kind[1].rgb, vec3(.3, .59, .11)), .02), .7 * night);
+    kept *= 1. - .5 * night;
     soil.colour = mix(soil.colour, colour, kept);
     soil.lean = soil.lean * (1. + stone) + kept * theirs.lean;
   }

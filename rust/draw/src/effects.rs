@@ -179,6 +179,8 @@ struct Quad {
 const COVERS: u32 = 1 << 24;
 /// It lies on the ground.
 const LIES: u32 = 1 << 25;
+/// It adds light to what is behind it. Between the two: what enhance_effects.rs says.
+const ADDS: u32 = 1 << 31;
 
 /// Pictures of the game in one texture, small ones in the levels where they have their own size.
 struct Pictures {
@@ -313,7 +315,7 @@ void main() {
   shift = along;
   float doubled = exp2(float((look >> 26) & 7u));
   points = 256. / (((look >> 29) & 1u) != 0u ? vec2(1., doubled) : vec2(doubled, 1.));
-  depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * length(fromHalf), .5, 8.);
+  depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * length(fromHalf), .5, 8. + (LONG ? .25 : 0.) * length(fromHalf));
 OWN_LINES
 }
 ";
@@ -338,8 +340,11 @@ OWN_LINES
   pixel = vec4(c.rgb * mix(1., c.a, which.w), c.a * which.w);
 OWN_END
 #ifdef GLOWS
-  // Smoke and fire have no edge where they come out of the ground or a wall.
-  if (depth > 0. && !TEST) pixel *= clamp((farAt(gl_FragCoord.xy) - 1. / gl_FragCoord.w) / depth, 0., 1.);
+  // Smoke and fire have no edge where they come out of the ground or a wall, and a large cloud does not end there in a straight line. By day fire is as bright down there as higher up.
+  if (depth > 0. && !TEST) {
+    float near = clamp((farAt(gl_FragCoord.xy) - 1. / gl_FragCoord.w) / depth, 0., 1.);
+    pixel *= LONG ? near * near * (3. - 2. * near) : near;
+  }
   shed = vec4(pixel.rgb * (1. - which.w), TEST ? 1. : pixel.a);
 #endif
 }
@@ -395,10 +400,14 @@ void main() {
 
 fn program(pixel: &str, traits: u32, is_heat: bool, is_test: bool) -> Program {
     let word = |source: &str| {
-        source.replace("HEAT", &is_heat.to_string()).replace("TEST", &is_test.to_string()).replace("FAR_AWAY", if traits & GLOWS == 0 { "" } else { FAR_AT })
+        source
+            .replace("LONG", "(which.w > 0. || suns[6].w > 0.)")
+            .replace("HEAT", &is_heat.to_string())
+            .replace("TEST", &is_test.to_string())
+            .replace("FAR_AWAY", if traits & GLOWS == 0 { "" } else { FAR_AT })
     };
     let own =
-        |source: &str, head: &str, lines: &str| source.replace("OWN_HEAD", head).replace("OWN_LINES", lines).replace("OWN_END", enhance_effects::PIXEL_END);
+        |source: &str, head: &str, lines: &str| source.replace("OWN_HEAD", head).replace("OWN_LINES", lines).replace("OWN_END", &enhance_effects::pixel_end());
     let vertex = own(VERTEX, enhance_effects::VERTEX_HEAD, enhance_effects::VERTEX);
     shader::build(Traits(traits), &word(&vertex), &word(&own(pixel, &enhance_effects::pixel_head(), enhance_effects::PIXEL)))
 }
@@ -511,7 +520,7 @@ impl Sight<'_> {
             ALPHA_TEST => (Way::Test, look),
             MULTIPLY => (Way::Multiply, look),
             HEAT => (Way::Heat, look),
-            _ => (Way::Blend, look),
+            _ => (Way::Blend, look | ADDS),
         }
     }
     /// What is drawn first has the smallest number: what is tested, then the farthest, at last hot air.

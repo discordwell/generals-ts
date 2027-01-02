@@ -959,7 +959,7 @@ impl Ground {
             gl::active_texture(gl::TEXTURE0 + enhance_shore::UNIT);
             gl::bind_texture(gl::TEXTURE_2D, self.shore);
         }
-        let lights = &lights[..lights.len().min(LIGHTS)];
+        let lights = enhance_light::fires(&lights[..lights.len().min(LIGHTS)], is_fine && self.winter.is_night);
         let Head { border, cell, step, texel, .. } = self.head;
         let said = Said {
             camera: turn.camera,
@@ -992,7 +992,8 @@ impl Ground {
                 let four = |[x, y, z]: Vector| [x, y, z, 0.0];
                 let suns = |air: &dyn Fn(Vector) -> Vector| {
                     let [a, b, c] = self.sun.suns.map(|[way, colour]| [four(way), four(air(colour))]);
-                    [four(air(self.sun.ambient)), a[0], a[1], b[0], b[1], c[0], c[1]]
+                    let [x, y, z] = air(self.sun.ambient);
+                    [[x, y, z, self.winter.is_night as u32 as f32], a[0], a[1], b[0], b[1], c[0], c[1]]
                 };
                 gl::uniform4fv(program.places[2], &suns(&|light| light));
                 if program.places[5] >= 0 {
@@ -1006,7 +1007,7 @@ impl Ground {
                 gl::uniform4fv(program.places[4], &winter);
             }
             if program.places[6] >= 0 {
-                gl::uniform4fv(program.places[6], &enhance_ground::lively(enhance.lively));
+                gl::uniform4fv(program.places[6], &enhance_ground::lively(enhance.lively, self.winter.is_night));
             }
             if program.places[7] >= 0 {
                 gl::uniform4fv(program.places[7], &self.own.pressed.way);

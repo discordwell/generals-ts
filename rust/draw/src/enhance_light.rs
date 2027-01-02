@@ -10,6 +10,7 @@ use std::cell::{Cell, OnceCell};
 
 use crate::enhance::{Enhance, Without};
 use crate::enhance_snow;
+use crate::format::Light as Lamp;
 use crate::gl;
 use crate::pose::{Vector, cross};
 use crate::scene::View;
@@ -243,6 +244,7 @@ pub struct Light {
     strength: f32,
     /// How far the air trembles over hot ground, in points of a picture that is 1,080 high, and seconds: enhance_desert.rs
     pub heat: [f32; 2],
+    pub is_night: bool,
     plate: Option<Plate>,
     passes: Option<Passes>,
     array: u32,
@@ -349,7 +351,11 @@ impl Light {
             gl::active_texture(gl::TEXTURE0 + 2);
             gl::bind_texture(gl::TEXTURE_2D, plate.glows[1][0].texture);
         }
-        run(if has_glow { &passes.show_glow } else { &passes.show }, [self.strength, 0.0, 0.0, self.heat[0]], [self.heat[1], 0.0, 0.0, 0.0]);
+        run(
+            if has_glow { &passes.show_glow } else { &passes.show },
+            [self.strength, self.is_night as u32 as f32, 0.0, self.heat[0]],
+            [self.heat[1], 0.0, 0.0, 0.0],
+        );
         end();
     }
 
@@ -663,10 +669,19 @@ const SPREAD: &str = "void main() {
 }";
 
 /// The glow around what shines, and its light on what is near: that lights up what there is and lays no veil over it.
-const SHOW_GLOW: &str = "void main() {
+const SHOW_GLOW: &str = "
+TOGETHER
+void main() {
   vec3 c = shown();
   vec2 at = gl_FragCoord.xy / vec2(textureSize(first, 0));
   vec3 near = texture(second, at).rgb, wide = texture(third, at).rgb;
+  if (numbers.y > 0.) {
+    // By night the veil over what is dark before a fire is thinner, and nothing gets white that was not.
+    c += c * numbers.x * wide * less(wide, .4) / (.3 + dot(c, vec3(.3, .59, .11)));
+    c += numbers.x * .4 * near * less(near, .5) * max(1. - c, 0.);
+    pixel = vec4(c / max(1., max(c.r, max(c.g, c.b))), 1.);
+    return;
+  }
   // Where much shines at once it adds less, so that nobody is hidden in it.
   c += c * numbers.x * wide / (1. + 2.5 * wide) / (.3 + dot(c, vec3(.3, .59, .11)));
   c += numbers.x * .4 * near / (1. + near) * max(1. - c, 0.);
@@ -906,9 +921,23 @@ fn passes() -> Passes {
         show: pass(&[SHOWN, SHOW]),
         gather: pass(&[GATHER]),
         spread: pass(&[SPREAD]),
-        show_glow: pass(&[SHOWN, SHOW_GLOW]),
+        show_glow: pass(&[SHOWN, &SHOW_GLOW.replace("TOGETHER", TOGETHER)]),
     }
 }
+
+/// By night light that comes to light grows ever more slowly, and keeps its colour: ten fires together are as orange as one, and no white spot. `most` is what it comes near to.
+pub const TOGETHER: &str = "
+float less(vec3 light, float most) { float k = max(light.r, max(light.g, light.b)) / most; return 1. / sqrt(1. + k * k); }
+";
+
+/// The lights of explosions. By night a fire is orange: by day nobody sees that the rules have most of them nearly white.
+pub fn fires(lights: &[Lamp], is_night: bool) -> Vec<Lamp> {
+    let warm = |[r, g, b]: Vector| if is_night && r >= b { [r, 0.78 * g, 0.5 * b] } else { [r, g, b] };
+    lights.iter().map(|light| Lamp { diffuse: warm(light.diffuse), ambient: warm(light.ambient), ..*light }).collect()
+}
+
+/// That, for the light of all explosions on one place
+const NEAR: &str = ".9";
 
 /// How deep the darkest place of a picture of the ground lies below the brightest one, in the world
 pub const DEEP_GROUND: &str = "2.2";
@@ -916,6 +945,8 @@ pub const DEEP_GROUND: &str = "2.2";
 const SHINE: &str = ".18";
 
 const REACH: &str = "
+TOGETHER
+bool isNight() { return suns[6].w > 0.; }
 /// The light number `which`, the way to it and how strong it still is here: DX8Wrapper::Set_Light_Environment. 0 if it does not reach so far.
 float reach(int which, out vec3 way) {
   vec4 source = lights[which];
@@ -944,7 +975,7 @@ vec3 lampsAt(vec3 n, out vec3 mirrored) {
     mirrored += hue * pow(max(dot(n, normalize(sight + way)), 0.), 16.);
   }
   // Many at once do not add up to a white spot: one still sees who stands there.
-  return near / (1. + .5 * near);
+  return isNight() ? near * less(near, NEAR) : near / (1. + .5 * near);
 }
 /// What is painted bright and grey is metal or glass, what has a colour or is dark is cloth, paint or dirt.
 float glossOf(vec3 c) {
@@ -997,7 +1028,7 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
       mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), sharp) * max(1. - facing, clamp(4. * dot(bright, way), 0., 1.));
     }
     // Many at once do not add up to a white spot: one still sees who stands there.
-    vec3 part = 1. / (1. + .5 * near);
+    vec3 part = isNight() ? vec3(less(near, NEAR)) : 1. / (1. + .5 * near);
     light += near * part;
     there += nearThere * part;
   }
@@ -1028,6 +1059,7 @@ vec3 bent(vec3 n, vec3 across, vec3 up, float beside, float above, float deep) {
 
 /// The light on a point of the ground, out of the one that its corners have and that was made for `usual`. Those of explosions come to it here.
 const ON_GROUND: &str = "
+TOGETHER
 uniform vec4 suns[7];
 uniform vec4 lights[3 * LIGHTS];
 // `n`: where the ground looks as a whole, `uneven`: where it does at this point
@@ -1041,6 +1073,7 @@ vec3 lightAt(vec3 light, vec3 n, vec3 uneven) {
   vec3 level = suns[0].rgb;
   for (int i = 0; i < 3; i++) level += suns[2 * i + 2].rgb * clamp(suns[2 * i + 1].z, 0., 1.);
   light *= all / max(shone, .02) * pow(max(all, .02) / max(level, .02), vec3(.2));
+  vec3 sum = vec3(0.), sumThere = vec3(0.);
   for (int i = 0; i < near; i++) {
     vec4 source = lights[3 * i], hue = lights[3 * i + 1];
     vec3 way = source.xyz - world;
@@ -1048,11 +1081,18 @@ vec3 lightAt(vec3 light, vec3 n, vec3 uneven) {
     if (distance >= source.w) continue;
     float strength = clamp(1. - (distance - hue.w) / (source.w - hue.w), 0., 1.);
     way /= max(distance, .0001);
-    vec3 even = strength * (hue.rgb * clamp(dot(way, n), 0., 1.) + lights[3 * i + 2].rgb);
-    light += even;
-    all += even;
-    there += strength * (hue.rgb * clamp(dot(way, uneven), 0., 1.5) + lights[3 * i + 2].rgb);
+    sum += strength * (hue.rgb * clamp(dot(way, n), 0., 1.) + lights[3 * i + 2].rgb);
+    sumThere += strength * (hue.rgb * clamp(dot(way, uneven), 0., 1.5) + lights[3 * i + 2].rgb);
   }
+  // By night the eye gets used to a fire, and the blue of the moon fades beside it: on snow both together were white.
+  float part = 1., moon = 1.;
+  if (suns[0].w > 0.) {
+    part = less(sum, NEAR);
+    moon = 1. - .6 * min(part * max(sum.r, max(sum.g, sum.b)), 1.);
+  }
+  light = light * moon + sum * part;
+  all = all * moon + sum * part;
+  there = there * moon + sumThere * part;
   return min(light, 1.) * there / max(all, .004);
 }
 vec3 onGround(vec3 light, float beside, float above) {
@@ -1063,10 +1103,24 @@ vec3 onGround(vec3 light, float beside, float above) {
 
 /// What `UNIT` in shader.rs needs of this file, with all light for each point or with that of the corners
 pub fn lit(is_each: bool) -> String {
-    format!("{REACH}{}", if is_each { LIT.to_string() } else { LAMPS.replace("SHINE", SHINE) })
+    format!("{}{}", REACH.replace("TOGETHER", TOGETHER), if is_each { LIT.to_string() } else { LAMPS.replace("SHINE", SHINE) }).replace("NEAR", NEAR)
 }
 
 /// The same for ground.rs, which has room for so many lights
 pub fn on_ground(lights: usize) -> String {
-    format!("{BENT}{}", ON_GROUND.replace("LIGHTS", &lights.to_string()).replace("DEEP", DEEP_GROUND))
+    format!("{BENT}{}", ON_GROUND.replace("LIGHTS", &lights.to_string()).replace("DEEP", DEEP_GROUND).replace("TOGETHER", TOGETHER).replace("NEAR", NEAR))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Lamp, fires};
+
+    #[test]
+    fn a_fire_is_orange_by_night_and_a_blue_flash_stays_blue() {
+        let lamp = |diffuse| Lamp { diffuse, ambient: diffuse, outer: 90.0, ..Lamp::default() };
+        let (fire, flash) = (lamp([1.0, 1.0, 0.9]), lamp([0.3, 0.4, 1.0]));
+        let [[r, g, b], blue] = [0, 1].map(|k| fires(&[fire, flash], true)[k].diffuse);
+        assert!(r == 1.0 && g < 0.85 && b < 0.5 && blue == flash.diffuse);
+        assert_eq!(fires(&[fire], false)[0].diffuse, fire.diffuse);
+    }
 }

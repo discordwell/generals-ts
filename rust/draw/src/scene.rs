@@ -892,6 +892,7 @@ impl Scene {
         self.show_ours();
         self.prepare_new();
         self.light.set(&self.enhance);
+        self.light.is_night = self.weather.is_night();
         if self.enhance.shapes > 0 {
             self.shapes.work(&self.models, &self.geometry, self.frames.groups.iter().map(|group| group.model), lay_round);
         }
@@ -901,6 +902,7 @@ impl Scene {
             ground.is_smooth = self.enhance.shapes > 1;
             ground.winter.clock = view.time;
             ground.winter.is_night = self.weather.is_night();
+            ground.own.set_night(self.weather.is_night());
             let is_hot = ground.own.is_on(self.enhance) && !ground.winter.is_night;
             let heat = if is_hot { ground.desert * enhance_desert::heat(ground.towards_sun()[2], self.enhance.lively) } else { 0.0 };
             self.light.heat = [heat * view.viewport[3] as f32 / 1080.0, view.time * 0.001 % 1000.0];
@@ -1581,7 +1583,7 @@ impl Scene {
         let view = &self.view;
         let Weather { suns, houses, shade, shroud, .. } = self.weather;
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
-        let lights = self.frames.on_their_way(&self.frames.lights, view.phase);
+        let lights = enhance_light::fires(&self.frames.on_their_way(&self.frames.lights, view.phase), self.weather.is_night() && !self.enhance.is_original());
         let mut picture = Picture {
             camera: view.camera,
             place: [view.place[0], view.place[1], self.enhance.is_original() as u32 as f32, view.place[3]],
