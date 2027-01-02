@@ -33,9 +33,13 @@ def sandstone_house(house, told):
     if b.held: boarded(b, [on_wall(x, s * 17.8, z, 90 * s) for s in (1, -1) for x in at for z in levels] + [on_wall(25.1, y, z, 0) for y in (-10.5, 0, 10.5) for z in (24.5, 33.5)] + [on_wall(-x, s * 21.45, 13.2, 90 * s) for s in (1, -1) for x in (6.3, 19.1)] + ([on_wall(-x, 17.8, 33.2, 90) for x in at] if not hurt else []), 5, 5.4, .7)
     if hurt: scrap(b, (-24, 32), (-32, -24), 11, b.coat, 4); scrap(b, (-26, 30), (23, 31), 9, b.coat, 5); scrap(b, (27, 33), (-16, 16), 6, deck_, 6)
     if ruin: mound(b, (24, -19, -.2), (6, 4.5), 2.4, 5, n=8); mound(b, (-27, -19, -.2), (5, 6), 2.6, 6, n=9); [beam(b, *q, .5, CHAR * 1.4) for q in (((2, 10, 37), (20, -4, 31)), ((3, -12, 34), (17, 9, 32)), ((-3, -10, 20), (-21, 2, 14)))]; gives(b, (-25.6, 0, 25.1), (-21.5, 0, 21.4), (0, 16, 42), lambda x, y, z: (.035 * z * (x > 0), .03 * z * np.sign(-y), 0), .5)
-    return settle(b, lambda P: np.where(P[:, 0] > -.5, 43, 21) if hurt else 45, gain=1.08 if ruin else 1, much=.45 if not ruin else .52)
+    return settle(b, lambda P: np.where(P[:, 0] > -.5, 43, 21) if hurt else 45, gain=1.16 if ruin else 1.05, much=.45 if not ruin else .52)
 
 PLASTERED, BRICK, FLOOR = rgb(228, 215, 190), rgb(138, 92, 66), rgb(126, 120, 98)
+def blackened(paint, at):
+    """Gold over which a fire has gone: dull all over, black round the place `at`"""
+    def skin(c): paint(c); n = cloud(c.P, .16, 5, 3); d = np.hypot(c.x - at[0], c.y - at[1]) / 6.4 + 2.6 * (n - .5); c.col = c.col * (.8 - .22 * step(.35, .6, n))[:, None] * V(.95, .97, 1.05); c.rough = c.rough * 0 + .9; c.lay(.55 * step(1.9, .7, d), rgb(66, 56, 46)); c.lay(.62 * step(1., .3, d), SOOT)
+    return skin
 def old_block(house, told):
     """R and L: the tall houses ahead and behind; F and K: the lower middle to the right and to the left, with the gates; M: between them; T: the shed on the roof."""
     R, L, F, K, M, T = box(19.1, 49, -22.3, 27.3), box(-50.6, -20.7, -22.3, 27.3), box(-20.9, 19.3, -17.3, 2.5), box(-20.8, 19.3, 22.4, 37.3), box(-20.9, 19.3, 2.4, 22.5), box(-41, -10.9, 2.7, 22.3); state = plain(told)
@@ -60,7 +64,7 @@ def old_block(house, told):
     if ruin: put_.append(('R', 180, 19.1, (-14, 10), (26,)))
     spots = [M for n, *q in put_ for M in burst(o[n], wall_spots(*q, [] if o[n].left else o[n].bites), 4.4, 6.2, True)]; raise_(b, blocks); [foot(b, q) for q in (R, L, F, K)]; many(b, spots, 4.4, 6.2, ('lit', 'wood', 'dark', 'lit', 'dark', 'lit', 'wood', 'lit', 'dark') if not hurt else ('out', 'dark', 'wood', 'dark', 'out', 'wood') if not ruin else ('out', 'out', 'wood', 'out'))
     flat(b, [on_wall(*q) for q in ((-50.6, 15, 0, 180), (49, 16, 0, 0), (-41.5, 27.3, 0, 90), (35, -22.3, 0, -90))], 5.6, 8.6, wood); flat(b, [on_wall(20.5, -22.3, 20, -90)] * (not ruin), 3.6, 6.6, niche(3.6, 6.6, 'wood', sill=-.5)); gate(-17.3, -1); gate(37.3, 1)
-    if not ruin: b.dome((34, 2.5, 44.2), 11.2, 6.9, gold((34, 2.5)), cols=20); b.hull([(-20.8, 36.2), (-3, 36.2), (-20.8, 45)], 2.4, lambda c: (smeared(PLASTERED * .86, None, 0)(c), joints(c, (1.6, c.x, 0), dark=.3, wide=.3)), at=[np.eye(4)])
+    if not ruin: b.dome((34, 2.5, 44.2), 11.2, 6.9, gold((34, 2.5)) if not hurt else blackened(gold((34, 2.5)), (31, -2)), cols=20); b.hull([(-20.8, 36.2), (-3, 36.2), (-20.8, 45)], 2.4, lambda c: (smeared(PLASTERED * .86, None, 0)(c), joints(c, (1.6, c.x, 0), dark=.3, wide=.3)), at=[np.eye(4)])
     else: fallen(b, (-17, 2, 45.4), (-7, -11, 37.2), 9, roof)
     steel = metal(rgb(120, 122, 124)); b.round([(0, 1.6), (1.6, 1.6)], put((-40.3, -10.1, 44), UP), steel, cols=8) if not ruin else None; lean = put((-40.3, -10.1, 44), UP) if not ruin else put((-27, 4, 43.6), turned(('y', -62), ('z', 40))); b.round([(1.4, 1.5), (2.4, 2.5), (3.9, 2.8), (5.4, 2.1), (6.6, .5)], lean, lambda c: (steel(c), np.multiply(c.col, (.55 + .6 * ridges(np.arctan2(c.c, c.b) * 10 / (2 * np.pi), 1))[:, None], out=c.col)), cols=12)
     if not ruin: balcony(b, [put((34.1, -22.3, 19.7), turned(('x', 9), ('y', 3)) if hurt else None)], 29.2, 4.2, 3.2, iron, iron, bars=17); stairs()
@@ -68,6 +72,6 @@ def old_block(house, told):
     if hurt: scrap(b, (51, 61), (-24, 22), 11, coat, 4, (2, 4)); scrap(b, (-60, -53), (-12, 26), 8, coat, 5, (2, 4)); scrap(b, (-16, 40), (-34, -25), 9, coat, 6); scrap(b, (-16, 16), (39, 46), 7, roof, 7)
     if state == 'damaged': sinks(b, (-50.6, -35, -20.8, 0, 19.2, 34, 49), (-22.3, -8, 2.5, 13, 27.3, 37.3), 45.3, (.2, 1.4, .6, 2.4, .5, 1.6, 3.), (.4, 2.4, .8, 2., .8, 1.2, 1.8), (.2, 1., .4, 2., .6, .4, .6), (.6, 1.6, 1.2, 3.4, 1.2, .5, .4), (2.6, 1., .4, .8, .2, .3, .4), (0, 0, .4, 2.2, .6, 0, 0))
     if ruin: mound(b, (52, 27, -.2), (7, 8), 4, 7, n=12); [beam(b, *q, .6, CHAR * 1.4) for q in (((21, 20, 30), (40, -4, 15)), ((22, -16, 32), (44, 6, 16)))]; sinks(b, (-50.6, -35, -20.8, 0, 19.2, 49), (-22.3, -8, 2.5, 13, 27.3, 37.3), 45.3, (1.6, 3., 1.2, 1., 2.4, 0), (2., 5., 2., 2.6, 3., 0), (.4, 2., 1.4, 2.4, 4.4, 0), (.2, 1., 1.4, 3.4, 5.6, 0), (.4, 1.2, .8, 1.4, 3.4, 0), (0, 0, .6, 2., 1., 0), aside=lambda x, y: (.8 * (x > 18), 1.2 * (y > 20)))
-    return settle(b, lambda P: np.select([P[:, 2] > 46, np.abs(P[:, 0]) > 19], [56, 45], 36), gain=1.08 if ruin else 1, much=.42 if not ruin else .52)
+    return settle(b, lambda P: np.select([P[:, 2] > 46, np.abs(P[:, 0]) > 19], [56, 45], 36), gain=1.24 if ruin else 1.07, much=.42 if not ruin else .52, smut=.6)
 
 def make(house, state='whole'): return {'cbtaprtmn2': sandstone_house, 'cbtaprtmn1': old_block}[house](house, state)

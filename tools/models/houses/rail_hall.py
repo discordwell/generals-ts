@@ -16,12 +16,12 @@ def skin(c):
 def arches(c):
     """Over the wall: round windows side by side, their frames of orange wood"""
     a, v = c.a, c.b; timber(WOOD_ * .96)(c); w = 80.6 / 8; u = (a % w) - w / 2; r = 3.9; d = np.where(v < 9, np.abs(u) - r, np.hypot(u, v - 9) - r); on = step(.1, -.1, d) * (v > 1.6); c.lay(on, mix(GLASS__ * .62, GLASS__ * 1.3, v / 15), .4); c.lay(band(.0, .7, d, .1) * (v > 1), WOOD_ * 1.14); bar = np.minimum.reduce([np.abs(u), np.abs(np.abs(u) - 2.1), np.abs(v - 8.6)]); c.lay(on * step(.34, .2, bar), WOOD_ * .9); c.lay(.6 * on * step(1, .2, -d), DARK); c.lies -= on
-    if now['much']: gone = on * (one(np.floor(u / 2.1), np.floor(a / w), v > 8.6) < now['much'] * 1.2); c.lay(gone, DARK * .4)
+    if now['much']: gone = on * (one(np.floor(u / 2.1), np.floor(a / w), v > 8.6) < .1 + .5 * now['much'] + heat(c.P, now['fires'])) * step(.1, .3, bar); c.lay(gone, DARK * .4)
 def stone(c): concrete(STONE, (11.5, 5.2), 15.8, 4, .6)(c)
 def lamps(c): stone(c); c.glow = c.glow + LAMP * (.6 * (c.N[:, 0] * c.x < 0) * np.exp(-((np.abs(c.y) - 24) / 5) ** 2 - ((c.z - 11) / 4) ** 2))[:, None]
 
 def make(state='whole'):
-    ruin, whole = state == 'ruin', state == 'whole'; keep, hidden = parts_of('cbnbtraist', state); b = Building(plaster(STONE), state, hidden, 1, keep); b.look |= BRIGHT.get(state, {}); b.soot = b.fires = {'damaged': [(33, -12, 20, 11), (20, 18, 36, 12), (-16, -20, 38, 13), (-33, 16, 18, 11), (-6, 24, 42, 9), (33, 30, 14, 8)], 'ruin': [(33, -10, 22, 15), (18, 8, 36, 20), (-16, -14, 38, 20), (-33, 16, 20, 15), (4, 26, 40, 14), (-20, 24, 34, 13), (10, -34, 40, 10)]}.get(state, [])
+    ruin, whole = state == 'ruin', state == 'whole'; keep, hidden = parts_of('cbnbtraist', state); b = Building(plaster(STONE), state, hidden, 1, keep); b.look |= BRIGHT.get(state, {}); b.grime = 1.6; b.quality = (76, 66) if b.hurt else b.quality; b.soot = b.fires = {'damaged': [(33, -12, 17, 10), (20, 16, 36, 12), (-16, -18, 38, 12), (-33, 16, 17, 10)], 'ruin': [(33, -10, 18, 14), (18, 8, 36, 19), (-16, -14, 38, 19), (-33, 16, 18, 14), (-20, 24, 34, 12)]}.get(state, [])
     flat = state == 'rubble'
     for s in (1, -1):                                                    # the wall and its platform
         x = (30, 33.7) if s > 0 else (-33.7, -30); bites = [] if whole else [(33 * s, -8 * s if not flat else -24 * s, 9 if not ruin else 12, 8)] + ([(33 * s, 20, 24, 2)] if flat else [])

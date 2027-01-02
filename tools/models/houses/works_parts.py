@@ -5,6 +5,7 @@
 #   cistern     a standing tank with a flat cone for a lid, a rim, a hatch and a ladder; torn: what is left of it, open above, its lid fallen in
 #   stack_      a chimney of brick or of painted steel; cut: where it has broken off. `felled`: a piece of one that lies
 #   rack        pipes side by side on trestles of steel, from one place to another
+#   tangle      the paint of a field full of bent pipes, `tray` a block that is full of them: a works between its houses
 #   grate       a walk of steel grating with its rail
 from houses.industry_parts import *
 from buildings.china_parts import shell, casts_shell
@@ -114,8 +115,32 @@ def rack(b, a, e, z, wide=9., n=4, r=1., every=13., colours=PIPES, post=.55, gro
     if top is not None: b.casts([(*(p + s * w * wide * .5),) for p, w in ((a, -1), (e, -1), (e, 1), (a, 1))], (z - r, z + r * .6))
 def around_tube(colour, seed=1):
     """A pipe: bands of its clamps, rust in patches, lighter above"""
-    def paint(c): c.lay(c.all, colour, .6); blotch(c, 1.1, .88, .1, seed); c.lay(.5 * step(.54, .72, cloud(c.P, .17, seed + 3, 3)), IRONRED * .9); c.lies -= .25
+    def paint(c): c.lay(c.all, colour, .6); blotch(c, 1.1, .88, .1, seed); c.lay(.5 * step(.54, .72, cloud(c.P, .17, seed + 3, 3)), IRONRED * .9); c.lies -= .25; c.holds = .8
     return paint
+@functools.cache
+def _runs(wide, high, seed, pitch, along_):
+    """Pipes on a grid of `pitch`, each with two to four bends: (colour, [(corner, corner), ..]), the lowest first. along_: how much likelier a run goes along u than along v"""
+    g = np.random.default_rng(seed); n, m = int(wide / pitch) + 1, int(high / pitch) + 1; out = []
+    for _ in range(int(n * m / 4.6) + 9):
+        p = V(g.integers(0, n + 1), g.integers(0, m + 1)); way = g.uniform() < along_; line = [p]
+        for _ in range(g.integers(2, 5)): p = p + (V(1, 0) if way else V(0, 1)) * g.choice((-1, 1)) * g.integers(2, 11 if way == (along_ >= .5) else 7); line.append(p); way = not way
+        out.append((int(g.choice(5, p=(.26, .30, .10, .22, .12))), [(a * pitch, e * pitch) for a, e in zip(line, line[1:])]))
+    return out
+BLUISH, PALER = (rgb(84, 97, 110), rgb(92, 95, 94), rgb(134, 118, 74), rgb(60, 69, 79), rgb(104, 92, 78)), (rgb(176, 166, 140), rgb(144, 138, 124), rgb(158, 134, 76), rgb(112, 114, 112), rgb(128, 108, 86))
+def tangle(c, u, v, wide, high, seed=1, pitch=2.7, along_=.5, r=.66, tones=BLUISH):
+    """Pipes over pipes, seen from above or from the side: round and lit, each with its shadow on those below it, black between them. tones: five colours of pipes"""
+    tones = np.array(tones); c.lay(c.all, rgb(17, 18, 19), 1.); q = np.c_[u, v]
+    pipe = np.zeros(len(u))
+    for tone, runs in _runs(round(wide), round(high), seed, pitch, along_):
+        d = np.full(len(u), 99.); side = np.zeros(len(u))
+        for a, e in runs: w = e - a; t = np.clip(((q - a) @ w) / max(w @ w, 1e-6), 0, 1); off = q - a - t[:, None] * w; l = np.linalg.norm(off, axis=1); new = l < d; d = np.where(new, l, d); side = np.where(new, off @ V(.45, .9), side)
+        c.col = c.col * (1 - .6 * step(r + .75, r, d))[:, None]; on = step(r + .06, r - .1, d); pipe = np.maximum(on, pipe * (1 - .6 * step(r + .75, r, d))); c.lay(on, tones[tone]); c.col = c.col * (1 + on * (.62 * np.clip(1 - (d / r) ** 2, 0, 1) - .42 + .30 * np.clip(side / r, -1, 1)))[:, None]
+    c.lay(.45 * step(.56, .70, cloud(c.P, .2, seed + 30, 3)), IRONRED * .6); c.lies -= 1 - .5 * pipe; c.holds = .9 * pipe; c.edge.fill(9.)          # snow lies on the pipes and not in the black between them, also when the works are hit
+def tray(b, x, y, z, seed=1, along_=.5, legs=(), pitch=2.7, M=None, **k):
+    """A block full of pipes: from above and from all sides one sees only them. legs: what it stands on, (x, y)"""
+    l, w, h = x[1] - x[0], y[1] - y[0], z[1] - z[0]
+    def paint(c): up = np.abs(c.N[:, 2]) > .5; face_ = np.abs(c.LN[:, 0]) > .5; tangle(c, np.where(up, c.a + l / 2, np.where(face_, c.b + w / 2, c.a + l / 2)), np.where(up, c.b + w / 2, c.c), max(l, w), max(w, h), seed, pitch, along_, **k); c.col = c.col * np.where(up, .84, 1.12)[:, None]
+    gla.plain_box(b, (-l / 2, l / 2), (-w / 2, w / 2), (0, h), paint, at=[put(((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z[0])) if M is None else M], fine=1.25); legs and bars(b, [((*q, -1), (*q, z[0] + .3)) for q in legs], 1.1, sheet_metal(rgb(60, 66, 72), .45))
 def grate(b, a, e, wide=5., z=10., z1=None, rail=True, paint=None, both=True, thick=.5, pitch=1.3, high=3.):
     """A walk from a to e (x, y), at the height z, or rising to z1 as a stair does: bars one sees as bars, and a rail on both sides"""
     a, e = V(*a), V(*e); z1 = z if z1 is None else z1; M = along((*a, z), (*e, z1)); long = math.dist((*a, z), (*e, z1)); coat = sheet_metal(rgb(84, 86, 84), .35) if paint is None else paint

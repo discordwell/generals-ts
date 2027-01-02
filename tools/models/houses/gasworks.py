@@ -1,4 +1,4 @@
-# The gas works: two wide white holders like drums, a shed with a roof of sheet behind, between them a low block with two slender towers of steel full of platforms, two banded stacks, and pipe bridges from the holders' middles back to the works.
+# The gas works: two wide white holders like drums, a shed with a roof of sheet behind, between them a low block with a pale worn roof, a thick tangle of pale pipes before it and along both its sides, two slender towers whose lower half is full of steel vessels, two grey stacks with a few faded red rings, and walks from the holders' middles back to the works.
 from houses.works_parts import *
 
 GREY, SHEET, STEEL_, HOLDER = rgb(150, 148, 142), rgb(96, 100, 104), rgb(122, 114, 98), rgb(214, 206, 196)
@@ -12,20 +12,35 @@ def drum_lid(r, seed=5):
     def paint(c):
         q = np.hypot(c.b, c.c); lid_paint(HOLDER * 1.04, r, .45, seed, 16, rgb(122, 92, 70))(c); a = np.arctan2(c.c, c.b) / np.pi * 4; d = np.abs(a - np.round(a)) * np.pi / 4 * q; c.lay(.55 * step(.8, .4, d) * (q > 6), rgb(74, 74, 76)); c.lay(.35 * band(r * .5 - .6, r * .5 + .6, q, .2), rgb(84, 84, 84))
     return paint
+def vessel(c, z, high):
+    """The skin of a steel vessel: bluish grey, hoops, rust from them"""
+    c.lay(c.all, rgb(126, 138, 142), .5); blotch(c, 1.12, .84, .2, 7); c.col = c.col * (1 - .4 * step(.35, .1, np.abs((z / 5.2) % 1 - .5) * 5.2) + .22 * band(.14, .24, (z / 5.2) % 1 - .3, .05))[:, None]; c.lay(.5 * step(.54, .70, cloud(np.c_[c.x * .5, c.y * .5, c.z * .07], 1., 9, 3)), IRONRED * .85)
+def vessels(c):
+    """A block of such vessels side by side, painted: each round in its light, black between them, here and there a pale pipe instead. From above their lids"""
+    up = c.N[:, 2] > .5; p = 3.4; q = c.t / p; i = np.floor(q); u = (q - i - .5) * 2; row = np.floor(c.z / 17.2 + .35 * (i % 2)); who = chances(6, i, row); head = ((c.z / 17.2 + .35 * (i % 2)) % 1) * 17.2; vessel(c, c.z + 3 * i, 17); round_ = np.sqrt(np.clip(1 - u ** 2, 0, 1)); c.col = c.col * (.42 + .78 * round_ + .16 * u)[:, None]
+    thin_ = who > .66; c.lay(thin_ * step(.34, .26, np.abs(np.abs(u) - .5)), rgb(172, 162, 138)); c.lay(thin_ * step(.26, .36, np.abs(np.abs(u) - .5)) + (1 - thin_) * step(.84, .96, np.abs(u)), DARK); c.lay(step(1.6, .9, head) + step(16.6, 17.1, head), DARK)
+    if up.any(): c.lay(up, rgb(112, 114, 110)); c.lay(up * (1 - np.maximum(ridges(c.x, 2.2), ridges(c.y, 2.2)) ** 2) * .7, DARK)
+    c.lies -= .4
 def tower(b, x, y, high, wide=8.6, levels=(40, 63, 75, 86), core=51.5, M=None, sides=(1,), cut=None):
-    """A slim tower: four legs, braces, a fat pipe and a ladder in its middle, platforms that stand out. It stands in a box of girders, `core` high"""
+    """A slim tower: four legs and braces round pipes and pale pipes, a ladder, platforms that stand out. Below, `core` high, it stands in a block of steel vessels, standing side by side between girders, some of them round and before the others"""
     held = b.lean; b.on('body', lean=M); w = wide / 2; coat = sheet_metal(STEEL_, .5); leg = [(a * w, e * w) for a, e in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; cut = cut or high; at = lambda i, z: (x + leg[i % 4][0], y + leg[i % 4][1], z); n = max(2, round(cut / 13)); zs = np.linspace(0, cut, n + 1)
     bars(b, [(at(i, -1), at(i, cut - (i == 1) * (cut < high) * 5)) for i in range(4)], 1.25, coat); bars(b, [(at(i, z), at(i + 1, z)) for i in range(4) for z in zs[1:]] + [(at(i + k % 2, zs[k]), at(i + 1 - k % 2, zs[k + 1])) for i in range(4) for k in range(n)], .7, coat)
-    for dx, r, col in ((1.2, 1.9, rgb(132, 126, 114)), (-2, 1., rgb(104, 84, 66))): b.tube([(x + dx, y + dx * .6, 0), (x + dx, y + dx * .6, cut - 4)], r, around_tube(col, int(r * 3)), 8)
+    gla.plain_box(b, (x - w + .5, x + w - .5), (y - w + .5, y + w - .5), (max(core, 0) * .96, cut - 1), lambda c: tangle(c, np.where(np.abs(c.LN[:, 0]) > .5, c.b, c.a) + w + 9 * (c.LN[:, 0] + c.LN[:, 1] > .5), c.c + 32, 18, 64, 51, 1.9, .35, .6, PALER), at=[np.eye(4)], fine=1.1)
     climb(b, (x + w + .4, y, 0), (x + w + .4, y, cut), 2.2)
     for k, z in enumerate(levels):
         if z < cut: s = (1, -1, 1, -1, 1)[k] * sides[k % len(sides)]; cage(b, x + s * 4.4, y + (2.5 if k % 2 else -2), z, (13.5, 12, 11, 15, 10)[k % 5], 3.2, M=M)
-    b.on('body', lean=M); v = 8.4
-    if core: c_ = [(x + a * v, y + e * v) for a, e in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; k = min(core, cut); bars(b, [((*p, -1), (*p, k)) for p in c_], 1.5, coat); bars(b, [((*c_[i], z), (*c_[(i + 1) % 4], z)) for i in range(4) for z in (k * .34, k * .67, k)] + [((*c_[(i + j % 2) % 4], k * j / 3), (*c_[(i + 1 - j % 2) % 4], k * (j + 1) / 3)) for i in range(4) for j in range(3)], .9, coat); gla.plain_box(b, (x - v, x + v), (y - v, y + v), (k - .9, k), lambda c: (coat(c), np.multiply(c.col, (.55 + .5 * np.maximum(ridges(c.x, 2.6), ridges(c.y, 2.6)) ** 2)[:, None], out=c.col)))
+    b.on('body', lean=M); v = 8.2
+    if core:
+        k = min(core, cut); c_ = [(x + a * v, y + e * v) for a, e in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; bars(b, [((*p, -1), (*p, k)) for p in c_], 1.3, coat); bars(b, [((*c_[i], z), (*c_[(i + 1) % 4], z)) for i in range(4) for z in (k * .36, k * .70, k)], .9, coat)
+        gla.plain_box(b, (x - v + 1.2, x + v - 1.2), (y - v + 1.2, y + v - 1.2), (0, k - .4), vessels, at=[np.eye(4)], fine=1.)
+        b.share(lathe([(0, 2.5), (k * .62, 2.5), (k * .66, 1.6), (k * .66, 0)], 9, .1), around(lambda c: (vessel(c, c.s, k * .62), c.__dict__.update(col=c.col * 1.05))), [put((x + a, y + e, q), UP) for a, e, q in ((v - .6, -3.4, 0), (v - .6, 3., k * .08), (-3., -v + .6, 0), (3.2, -v + .6, k * .05), (-v + .6, 2.6, k * .04))], fine=.8)
     b.on('body'); b.lean = held; M is None and b.casts(rect(x - w, x + w, y - w, y + w), (0, cut - 2))
 
 def make(state):
-    b = Works(masonry(GREY), state, 1024, BURNS[state], keep=FORTS); b.grime = 1.4; b.look |= dict(dusty=.3); breaks(2.8, 6.4, GREY); hurt, ruin = b.hurt, b.ruin or b.down; wall, inside, deck = masonry(GREY * .96, 3.4, 8, 24, 4), masonry(GREY * .5, 3, 7), (lambda c: (concrete(rgb(80, 80, 80), (9, 9))(c), np.subtract(c.lies, .05, out=c.lies))); stack = bands(rgb(150, 145, 138), rgb(130, 86, 80), 76, 8, .34, 0, .5); coat = sheet_metal(STEEL_, .5); tin = lambda c: (sheet_metal(SHEET, .4)(c), np.multiply(c.col, (.82 + .28 * ridges(c.x, 2.6))[:, None], out=c.col))
+    b = Works(masonry(GREY), state, 1024, BURNS[state], keep=FORTS); b.grime = 1.4; b.look |= dict(dusty=.3, bright=b.look['bright'] * (1.07 if state == 'whole' else .91 if state == 'damaged' else .96)); breaks(2.8, 6.4, GREY); hurt, ruin = b.hurt, b.ruin or b.down; wall, inside, deck = masonry(GREY * .96, 3.4, 8, 24, 4), masonry(GREY * .5, 3, 7), felt(rgb(136, 136, 132), 9, 9, worn=.5, sooty=.8); coat = sheet_metal(STEEL_, .5); tin = lambda c: (sheet_metal(SHEET, .4)(c), np.multiply(c.col, (.82 + .28 * ridges(c.x, 2.6))[:, None], out=c.col))
+    def stack(c):
+        """Weathered grey steel, three red rings of unlike height that the sun has bleached"""
+        sheet_metal(rgb(150, 148, 142), .45)(c); n = cloud(c.P, .5, 6, 3); [c.lay(k * band(z, z + h, c.s, .25) * step(.28, .55, n + .2), rgb(150, 62, 54)) for z, h, k in ((30, 5, .55), (41.5, 3, .7), (62, 6.5, .75))]; c.lay(.6 * step(66, 82, c.s + 5 * (n - .5)), SOOT)
     # The two holders
     if not ruin:
         cisterns(b, [(*p, t, *([2.2] if hurt else [])) for p, t in zip(DRUMS, (90, 90))], 0, 21.4, 34, 4, HOLDER, .8, 4, 28, 0, 180, .5, 7, drum_lid(34))
@@ -39,14 +54,17 @@ def make(state):
     # Pipe bridges from their middles back to the works
     for x in (-43, 43):
         if ruin: rack(b, (x, -34), (x + 3, 30), 5, 9, 4, 1.1, bend=4, seed=x + 50); continue
-        rack(b, (x, -49 + 18), (x, 36), 14.5, 9.4, 4, 1.15, 13, (rgb(134, 128, 112), rgb(104, 84, 66), rgb(98, 100, 102))); coat_ = lambda c: (coat(c), np.multiply(c.col, (.55 + .4 * ridges(c.y, 3))[:, None], out=c.col), np.subtract(c.lies, .25, out=c.lies)); b.bar((x, -57, 27), (x, -26, 23.5), [(-3.6, -1), (3.6, -1), (3.6, .6), (-3.6, .6)], coat_); b.bar((x, -26, 23.5), (x, 38, 19.6), [(-3.6, -1), (3.6, -1), (3.6, .6), (-3.6, .6)], coat_); guard(b, [(x + 3.3, -57, 27.6), (x + 3.3, -26, 24.1), (x + 3.3, 36, 20.2)], 2.8, 9, coat); guard(b, [(x - 3.3, -57, 27.6), (x - 3.3, -26, 24.1), (x - 3.3, 36, 20.2)], 2.8, 9, coat); bars(b, [((x + s * 3.4, y, 0), (x + s * 3.4, y, z)) for s in (-1, 1) for y, z in ((-24, 22.5), (-4, 21.5), (16, 20))], .9, coat)
-    if not ruin: rack(b, (-38, -13), (38, -13), 12, 20, 5, 1.1, 15, (rgb(134, 128, 112), rgb(104, 84, 66), rgb(98, 100, 102)))
-    else: rack(b, (-34, -16), (34, -10), 3.5, 16, 5, 1.1, bend=3, seed=5)
+        tray(b, (x - 4.6, x + 4.6), (-31, 36), (3.4, 15.4), 42, .22, [(x + e * 3.8, y) for e in (-1, 1) for y in (-29, -7, 15, 34)], tones=PALER); coat_ = lambda c: (sheet_metal(rgb(92, 84, 80), .35)(c), np.multiply(c.col, (.82 + .2 * ridges(c.y, 5.5))[:, None], out=c.col), np.subtract(c.lies, .25, out=c.lies)); b.bar((x, -57, 27), (x, -26, 23.5), [(-3.6, -1), (3.6, -1), (3.6, .6), (-3.6, .6)], coat_); b.bar((x, -26, 23.5), (x, 38, 19.6), [(-3.6, -1), (3.6, -1), (3.6, .6), (-3.6, .6)], coat_); guard(b, [(x + 3.3, -57, 27.6), (x + 3.3, -26, 24.1), (x + 3.3, 36, 20.2)], 2.8, 16, coat); guard(b, [(x - 3.3, -57, 27.6), (x - 3.3, -26, 24.1), (x - 3.3, 36, 20.2)], 2.8, 16, coat); bars(b, [((x + s * 3.4, y, 15), (x + s * 3.4, y, z)) for s in (-1, 1) for y, z in ((-24, 22.5), (-4, 21.5), (16, 20))], .9, coat)
+    if not ruin:                                                         # the field of pipes before the block, as high as a house, three fat ones and a vessel over it
+        tray(b, (-38.6, 38.6), (-22, -5.5), (3, 13.4), 41, .8, [(x, y) for x in (-36, -13, 13, 36) for y in (-20, -7)], tones=PALER); tray(b, (-27, -3), (-17, -8), (13.2, 18), 44, .8, tones=PALER)
+        for y, z, r_, col in ((-19.4, 15, 1.3, rgb(158, 148, 122)), (-15.6, 14.6, .9, rgb(116, 108, 96)), (-8, 14.8, 1.1, rgb(170, 160, 134))): b.tube([(-38, y, z), (20, y, z), (20, y + 2.6, z), (38, y + 2.6, z)], r_, around_tube(col, int(y)), 7)
+        b.round([(0, 0), (.4, 2.4), (1.4, 3), (13, 3), (14, 2.4), (14.4, 0)], along((6, -12, 16.4), (21, -12, 16.4)), around(plates(rgb(150, 156, 156), 5, None, .7)), 11)
+    else: [tray(b, (-l, l), (-7, 7), (0, 3.4), 45 + i, .8, M=put(at, turned(('z', t), ('x', u), ('y', w))), tones=PALER) for i, (l, at, t, u, w) in enumerate(((15, (-21, -14, 3), 8, 10, -5), (12, (8, -13, 2.4), -14, -12, 8), (9, (30, -12, 2.2), 20, 9, 9)))]
     # The low block, its pipes; the shed behind it
     bites = [] if not hurt else [(-20, 2, 8, 9)] if not ruin else [(-12, 2, 15, 5), (26, 20, 12, 6), (-51, 24, 9, 7)]; top = 17.2 if not b.down else 12; p = rect(*BLOCK); house(b, p, (-1, top - 1.4), 1.3, storeys(b, p, 0, 6, [(4, 10)], .5, lit=0, cols=3, rows=2, post=.5, stone=SHEET, hollow=ruin), bites, wall, inside); b.roof(EDGE_(BLOCK, .3), top - 1, 1.3, 1, 1, bites, [] if not hurt else [ragged(-16, 20, (8, 7) if not ruin else (17, 10), 4, 15)] + [ragged(12, 16, (8, 7), 5, 13)] * ruin, deck, masonry(rgb(120, 118, 112), 9, 9)); hurt and inside_of(b, p, (), bites); b.casts(EDGE_(BLOCK, -.2), (-1, top - .6 - 3 * ruin))
     if not ruin:
-        for x in (8.6, 17): b.tube([(x, 44, 0), (x, 44, 29), (x, 41, 31.5), (x, 36, 31.5), (x, 31, 27), (x, 31, 16)], 2.1, around_tube(rgb(184, 180, 170), int(x)), 9)
-        for x in (24, 21): b.tube([(x, 44, 24), (x, 37, 27), (x, 33, 24), (x, 33, 16)], 1.5, around_tube(rgb(160, 156, 148), int(x)), 8)
+        for x in (8.6, 17): b.tube([(x, 46, 18), (x, 46, 33), (x, 44, 35.4), (x, 34, 35.4), (x, 31.4, 33), (x, 31.4, 15.4)], 2.6, around_tube(rgb(190, 186, 174), int(x)), 9)
+        for x in (24, 20.4): b.tube([(x, 44, 24), (x, 37, 27), (x, 33, 24), (x, 33, 16)], 1.5, around_tube(rgb(160, 156, 148), int(x)), 7)
         box_vent(b, (-34, 12, 16.2), (9, 7, 5)); b.round([(0, 0), (.4, 2.8), (1.4, 3.4), (11, 3.4), (12, 2.8), (12.4, 0)], along((-2, 9, 20.4), (12, 9, 20.4)), around(plates(rgb(168, 162, 150), 5, None, .6)), 12); gla.plain_box(b, (0, 1.2), (6, 12), (16, 18.6), coat); gla.plain_box(b, (8, 9.2), (6, 12), (16, 18.6), coat)
     q = rect(*SHED); low_, high_ = (19, 30) if not b.down else (4, 14); sb = [] if not hurt else [(30, 37, 9, 12)] if not b.ruin else [(24, 37, 16, 5), (-44, 37, 12, 7), (36, 53.5, 18, 8), (-58, 53.5, 12, 8)]
     if b.down: stumps(b, q, (4, 15), paint=wall, inside=inside, gone=[(10, 37, 9), (-30, 53.5, 9)], seed=5, gap=14); inside_of(b, q)

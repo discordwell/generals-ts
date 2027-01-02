@@ -35,7 +35,7 @@ def scree(c, much):
     """A slab strewn with black grit and pale splinters, thickest in its middle"""
     held = c.col.copy(); k = step(.60, .46, cloud(c.P, .08, 41, 4) + .25 * (cloud(c.P, .7, 42, 2) - .5) + .3 - .55 * much - .16 * step(70, 20, np.hypot(c.x, c.y)))[:, None]; shards(c, CONC * .9, rgb(62, 58, 54), 1.7, 15, .4); c.col = held * (1 - k) + c.col * k; c.heap = 0
 def make(state):
-    b = Works(stained(), state, 1024, BURNS[state]); b.grime = 1.9; b.look |= dict(dusty=.3); hurt, ruin = b.hurt, b.ruin; coat = stained(); wall = stained(CONC, 5, 1.12, 19); dark = rgb(44, 40, 36)
+    b = Works(stained(), state, 1024, BURNS[state]); b.grime = 1.9; b.look |= dict(dusty=.3, bright=b.look['bright'] * {'damaged': .89, 'ruin': .88}.get(state, 1.)); hurt, ruin = b.hurt, b.ruin; coat = stained(); wall = stained(CONC, 5, 1.12, 19); dark = rgb(44, 40, 36)
     def yard(c): concrete(SLAB_, (16, 16), seed=6)(c); inner = step(.4, 1.6, np.minimum(36 - np.abs(c.x), np.minimum(c.y + 64, 60 - c.y))); c.lay(.6 * inner * step(.35, .6, cloud(c.P, .07, 4, 3)), rgb(84, 78, 62)); b.hurt and scree(c, .66 if b.down else .30 if b.ruin else .16)
     b.stack([(-47, -57), (-37, -67), (37, -67), (47, -57), (47, 57), (37, 67), (-37, 67), (-47, 57)], [(-3, 0), (1, 0)], yard, w=.3)
     def sign_(b, M):

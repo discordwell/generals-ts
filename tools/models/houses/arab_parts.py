@@ -463,7 +463,7 @@ ENDS = dict(cbthouse16='d e r g dg n dn ng dng s ds es rs sn dsn', cbthouse15='d
             cbtsmlapt='d e r g gd n dn en gn gdn', cbtarchse='d e r g gd n dn en ng dng gdn', cbtdome='d e r g gd n dn en gn gdn')
 # These get files of their own, in the states held and held_damaged, as soon as soldiers sit in them: in six the sandbags are of one piece with the house then; on the others the original nails boards over shop windows and doors, by which one sees from above that they are held, and its bags stay
 OF_ONE_PIECE = 'cbthouse16', 'cbthouse15', 'cbthouse17', 'cbtsmlapt', 'cbtarchse', 'cbtdome'
-HELD = *OF_ONE_PIECE, 'cbmogdis03', 'cbmogdis04', 'cbthouse05', 'cbthouse11', 'cbthouse09', 'cbthouse12'
+HELD = *OF_ONE_PIECE, 'cbmogdis03', 'cbmogdis04', 'cbthouse05', 'cbthouse11', 'cbthouse09', 'cbthouse12', 'cbmogdis07', 'cbmogdis06', 'cbthouse10', 'cbthouse06'
 HOUSES.update({house: HOUSES[house] + ' whole damaged ruin rubble held held_damaged' for house in HELD})
 # What of the game's stays when soldiers hold one of the others, beside the pole with its flag and the lines of the army's colour
 numbered = lambda name, *a: ' '.join(f'{name}{i:02}' for i in a)
@@ -475,13 +475,70 @@ def forms(house, state):
     """In whose place a file stands, for a house that has not all the models, or has one for its soldiers"""
     men, kind = state.startswith('held'), dict(whole='', damaged='d', ruin='e', rubble='r', held='', held_damaged='d')[state]
     return [f'{house}_{q}'.rstrip('_') for q in ('', *ENDS[house].split()) if ''.join(k for k in q if k in 'der') == kind and ('g' in q) == men or (house not in HELD and 'g' in q and ''.join(k for k in q if k in 'der') == kind)]
-def of_soldiers(house, names, men): return [q for q in names if ('g' in q[len(house):]) == men]
+def plain_(state): return {'held': 'whole', 'held_damaged': 'damaged'}.get(state, state)
+of_both = names
+def names(house, state):
+    """As above, and where soldiers have a file of their own, each of the two names only its own models"""
+    return [q for q in of_both(house, plain_(state)) if house not in HELD or ('g' in q[len(house):]) == state.startswith('held')]
+# ---------------------------------------------------------------- how masonry breaks: stone by stone
+smooth_top, smooth_columns = toolbox.Outline.top, toolbox.Outline.columns
+def steps_of(o, i, course=1.9):
+    """What bites leave of the side i: places along it and its height there, in steps of whole courses, each of another width, none quite level. At a corner both its sides are as high, for that height goes by the place alone."""
+    held = o.__dict__.setdefault('steps', {})
+    if i in held: return held[i]
+    L, g = o.long[i], np.random.default_rng(o.seed * 17 + i); s = np.linspace(0, L, max(2, int(L / .5) + 1)); H = smooth_top(o, i, s); gone = H < o.z1 - .4; line = [(0., o.z1)]
+    def level(h, u): h = max(o.z0 + round((h - o.z0) / course) * course, min((q[3] for q in o.bites if np.linalg.norm(o.P[i] + o.d[i] * u - q[:2]) < q[2] * 1.6), default=h)); return o.z1 if h > o.z1 - .6 else max(h, o.z0 + .4)          # never lower than the bite says: a window may lie just below
+    for a, e in np.nonzero(np.diff(np.r_[0, gone, 0]))[0].reshape(-1, 2):
+        ua, ue = s[a], s[e - 1]; cuts, last = [ua], None; ua > 0 and line.append((ua - .05, o.z1))
+        while cuts[-1] < ue - 1e-6: w = g.uniform(1.6, 4.8) + (1.4 if cuts[-1] == 0 else 0); cuts.append(ue if cuts[-1] + w > ue - (3. if ue > L - .01 else 1.6) else cuts[-1] + w)
+        for u, v in zip(cuts, cuts[1:]):
+            h = level(H[0] if u == 0 else H[-1] if v > L - .01 else np.interp(np.linspace(u, v, 5), s, H).mean() + g.uniform(-1.2, .6), (u + v) / 2); tilt = g.uniform(0, .5, 2) * (h < o.z1) * ((u > 0), (v < L - .01))
+            if u == 0: line = []
+            if h == last: line[-1] = (v - .05 * (v < L - .01), h + tilt[1]); continue
+            line += [(u + .05 * (u > 0), h + tilt[0]), (v - .05 * (v < L - .01), h + tilt[1])]; last = h
+        if ue < L - .01: line.append((ue + .05, o.z1))
+    if line[-1][0] < L - .1: line.append((L, o.z1))
+    q = np.array(line if len(line) > 1 else line + [(L, o.z1)]); held[i] = q[np.r_[True, np.diff(q[:, 0]) > 1e-3]]; return held[i]
+def stepping(o): return getattr(getattr(House, 'now', None), 'stepped', False) and len(o.bites) > 0 and o.z1 - o.z0 > 5
+def top(o, i, u):
+    if not stepping(o): return smooth_top(o, i, u)
+    q = steps_of(o, i); return np.interp(np.atleast_1d(u), *q.T)
+def columns(o, i, a, b):
+    if not stepping(o): return smooth_columns(o, i, a, b)
+    q, L = steps_of(o, i), o.long[i]; u = np.r_[a, q[(q[:, 0] > a + .2) & (q[:, 0] < L - b - .2), 0], L - b]; return u, o.top(i, u)
+toolbox.Outline.top, toolbox.Outline.columns = top, columns; level_grid = toolbox.grid
+def facets(at, normal, hard=((), ())):
+    """The broken upper edge of a wall: each step lies level and each riser stands, where the toolbox lights all of it as if it lay level"""
+    if at.shape[0] != 3 or at.shape[1] < 3 or normal[1:, :, 2].min() < .999 or np.ptp(at[1, :, 2]) < .5: return level_grid(at, normal, hard)
+    c = np.repeat(np.arange(at.shape[1]), 2)[1:-1]; P, N = at[:, c], np.array(normal[:, c]); d = P[1, 1::2] - P[1, ::2]; flat_ = np.linalg.norm(d[:, :2], axis=1); steep = np.abs(d[:, 2]) > .6 * flat_; way = unit(np.c_[d[:, :2], flat_ * 0] + 1e-9); n = unit(np.c_[way[:, :2] * -d[:, 2:], flat_]); N[1:, ::2][:, steep] = n[steep]; N[1:, 1::2][:, steep] = n[steep]; return level_grid(P, N, hard)
+House.stepped, walls_of = True, House.walls
+def walls(b, *a, **k):
+    """As above, and where they are broken they break in steps along their courses"""
+    toolbox.grid = facets
+    try: walls_of(b, *a, **k)
+    finally: toolbox.grid = level_grid
+House.walls, scarred = walls, torn
+def torn(paint, hurt, top, brick=rgb(142, 96, 66), scars=()):
+    """A wall's paint, its `scars` as above, and along its broken edge its stones, one bared three courses deep and the next not at all, no two of one tone; the same on the steps, some of which are black"""
+    rest = scarred(paint, (), top, brick, scars)
+    def skin(c):
+        rest(c)
+        if not len(hurt): return
+        t = np.where(np.abs(c.N[:, 0]) > .6, c.y, c.x); row = np.floor(c.z / 1.9); who = lambda k: men.noise(np.c_[np.floor(t / 3.1 + .5 * (row % 2)), row, row * 0] * 1., 1.37, k); d = np.full(len(c.x), 99.)
+        for x, y, r, least in hurt: q = np.hypot(c.x - x, c.y - y) / r; edge = least + (top - least) * step(.45, 1, q); d = np.minimum(d, np.where(q < 1, np.maximum(edge - c.z, 0), np.hypot((q - 1) * r, np.maximum(least + (top - least) * .7 - c.z, 0))))
+        level = c.N[:, 2] > .5; upright = np.abs(c.N[:, 2]) < .5; tone = mix(brick, V(1, 1, 1) * brick.mean(), .3) * (.50 + .55 * who(7))[:, None]; m = upright * step(.35, -.35, d - 6.5 * np.maximum(who(5) - .42, 0)) + level * step(4, 2.4, d); m = np.clip(m * (c.z < top - .7), 0, 1)
+        c.lay(.88 * m, tone); joint = np.minimum(np.abs(c.z / 1.9 - np.round(c.z / 1.9)) * 1.9, np.abs((t / 3.1 + .5 * (row % 2)) - np.round(t / 3.1 + .5 * (row % 2))) * 3.1); c.col = c.col * (1 - .34 * m * upright * step(.3, .1, joint))[:, None]; c.lay(.7 * m * level * (who(9) > .6), SOOT); c.lies -= .4 * m * level
+    return skin
+def spared(b, plan, z, openings, hurt, closed=True, when=('damaged',)):
+    """Doors, gates and shop fronts of a house that was hit: every one of them is still there. A bite that reaches one would leave a smooth wall in its place, so then the house is not made at all."""
+    still = left(plan, z, openings, hurt, closed=closed)
+    if b.state in when and len(still) < len(openings): raise ValueError(f'{b.replaces[0]}: a bite takes away the door or front at {[(q.side, q.at) for q in openings if q not in still]}: move it, or end it above {max(q.high for q in openings) + .6:.1f}')
+    return still
 class Home(House):
     """A house of the second half. What state it is in says b.state as ever, also when soldiers hold it: that says b.held."""
     def __init__(b, house, coat, state, gone=(), points=512):
-        plain = {'held': 'whole', 'held_damaged': 'damaged'}.get(state, state); super().__init__(house, coat, plain, gone, points); b.held = state.startswith('held')
-        if house in ENDS: b.replaces = forms(house, state)
-        elif house in HELD: b.replaces = of_soldiers(house, b.replaces, b.held)
+        super().__init__(house, coat, plain_(state), gone, points); b.held = state.startswith('held')
+        b.replaces = forms(house, state) if house in ENDS else names(house, state)
 def coursed(base, high=1.9, wide=3.6, seed=4, much=.16, bare=.3, lime=.4, top=None, gain=1.22, light=None, seam=.2, hide=.5):
     """A wall of dressed stones laid in courses, each of its own tone, that from afar is one calm sandstone; in places a smooth old skin lies over it. light: the colour of the paler stones."""
     coat = plastered(base, top, seed, 0, base, gain, None, .3, lime)
@@ -501,7 +558,7 @@ def panes_(wide, high, frame='blue', light=True, leaves=2):
     return fill
 def pair(side, at, low, wide=2.7, high=5.6, apart=3.3, frame='blue', light=True, deep=.9, lit_=True):
     """Two narrow windows side by side with a slender pier between them"""
-    return [opening(side, at + s * apart / 2, wide, low, low + high, wide * .5, deep, panes_(wide, high, frame, light) if lit_ else dark(wide, high, light), .0) for s in (-1, 1)]
+    return [opening(side, at + s * apart / 2, wide, low, low + high, wide * .5, deep, panes_(wide, high, frame, light) if lit_ else smashed(wide, high, light, 'grey', 2 + s, arch=1, shutter=frame), .0) for s in (-1, 1)]
 def few(o, slope):
     """A narrow window's round head has five corners in place of nine: nobody counts them, and a house has forty of them"""
     if o.arch <= 0 or o.wide > 3.6: return any_(o, slope)
@@ -554,14 +611,22 @@ def lobed(one, pale, field, low, high, pitch=3.6, up=lambda c: c.z):
         h = (high - low) / 2; e = h - np.abs(up(c) - (low + high) / 2); u = np.abs((c.t / pitch) % 1 - .5) * pitch; r = min(pitch * .34, h * .40); d = np.minimum.reduce([np.hypot(u, e - r * 1.25) - r * .58, np.hypot(u - r * .72, e - r * .55) - r * .46, np.maximum(u - r * .36, e - r * 1.2)]); c.lay(c.all, field, .9); blotch(c, 1.10, .84, .14, 5); c.lay(.85 * step(.46, .26, d), pale); c.lay(step(.10, -.10, d), one); v = pitch / 2 - u; c.lay(.8 * step(.34, .18, np.minimum(v, np.abs(e - h)) + .25 * np.maximum(v, np.abs(e - h))), one); c.lay(.9 * step(.34, .2, e), pale); c.col = c.col * (1 + .14 * (np.abs(c.N[:, 2]) < .6))[:, None]
     return paint
 BOARD, OLD_PLANK = rgb(214, 138, 44), rgb(128, 114, 92)
-def boarded(b, plan, z, openings, bites=(), colour=BOARD, cross=False, seed=3, closed=True):
-    """What soldiers nail over doors and windows, as in 2003: new orange boards, one over the other, over the glass of shops and doors; cross: two old planks crosswise"""
+def boarded(b, plan, z, openings, bites=(), colour=BOARD, cross=False, seed=3, closed=True, how=None):
+    """What soldiers nail over doors and windows, as in 2003: new orange boards, one over the other, over the glass of shops and doors; cross: two old planks crosswise. how: for each opening a word: `level` three boards, `crossed` one more aslant over them, `grid` two more upright, `one` a single board aslant, `two` two upright, `` none"""
     o = toolbox.Outline(plan, z, closed, 0, bites, 1); places = {}; g = np.random.default_rng(seed)
     def one(M, x, y, long, turn, out): places.setdefault(round(long * 2) / 2, []).append(M @ put((x, y, out), about('z', turn)))
-    for q in openings:
-        if not (o.top(q.side, np.array([q.at])) > q.high + .5).all(): continue
+    for i, q in enumerate(openings):
+        if not (o.top(q.side, np.array([q.at])) > q.high + .5).all() or how and not how[i]: continue
         w, h = q.wide, q.high - q.low; M = o.frame(q.side) @ put((q.at, (q.low + q.high) / 2 - z[0], .15)); r = lambda a: float(g.uniform(-a, a))
         if cross: a = math.degrees(math.atan2(min(h, w * 1.5), w)) * .9; l = math.hypot(w, min(h, w * 1.5)) * .98; one(M, 0, -h * .06, l, a + r(4), 0); one(M, 0, -h * .06, l, -a + r(4), .34); continue
+        if how and w < 12:
+            kind = how[i]
+            if kind in ('level', 'crossed', 'grid'): [one(M, r(.5), h * y, w * 1.55 + r(.6), r(7), 0) for y in (-.29, .0, .27)]
+            if kind == 'crossed': one(M, 0, 0, w * 1.6, 22 * g.choice([-1, 1]) + r(5), .34)
+            if kind == 'grid': [one(M, w * x, 0, h * .96 + r(.5), 90 + r(9), .34) for x in (-.2, .24)]
+            if kind == 'one': one(M, 0, 0, h * .98, 58 + r(6), 0)
+            if kind == 'two': [one(M, w * x, r(.3), h * 1.06, 90 + r(6), 0) for x in (-.2, .24)]
+            continue
         if w > 12:
             m = h * .20; [one(M, x + r(.3), m + r(.6), 9.5 + r(1), 90 + r(13), 0) for x in (-w * .41, -w * .32, -w * .11, -w * .02, w * .07, w * .36, w * .43)]; [one(M, w * .0 + r(.5), m + y, 9 + r(1), t, .34) for y, t in ((2.2, 14), (-1.8, -11))]; one(M, -w * .36, m - 1, 5.5, -16, .34); one(M, w * .39, m + 1, 5.5, 12, .34)
         else: [one(M, r(.5), h * y, w * 1.16 + r(.4), r(9), 0) for y in (-.26, .0, .27)]; [one(M, w * x, r(.5), h * .86 + r(.6), 90 + r(11), .34) for x in (-.17, .2)]
@@ -636,3 +701,52 @@ def roof_of(b, *a, shut=False, **k):
     open_roof(b, *a, **k); z, holes = a[1], k.get('holes', a[5] if len(a) > 5 else ())
     if shut or getattr(b, 'held', False): [b.floor(h.mean(0) + (h - h.mean(0)) * 1.08, z - .16, black_, fine=.3) for h in map(flatly, holes)]
 def black_(c): c.lay(c.all, rgb(14, 12, 11)); c.lies -= 1
+
+# ---------------------------------------------------------------- what a hit does to windows, domes, roofs and pipes
+def tinged(fill, tint):
+    """The same window, which shines in another colour by night"""
+    return _tinged(fill, tuple(map(float, tint)))
+@functools.cache
+def _tinged(fill, tint):
+    def other(c, u, v): had = c.glow.copy(); fill(c, u, v); c.glow = had + (c.glow - had) * V(*tint)
+    return other
+AMBER = V(.84, .54, .10)          # on PALER: the deep yellow of a lamp behind a blind
+def shards_of(u, v, wide, high, seed, long=1.5):
+    """Where glass still sticks in a frame: teeth that stand in from its four sides, each of its own length, some gone"""
+    g = np.random.default_rng(seed); out = np.zeros(len(u), bool)
+    for a, e, l in ((u, v, wide), (u, high - v, wide), (v, u, high), (v, wide - u, high)): n = max(2, int(l / 1.15)); k = np.clip((a / l * n).astype(int), 0, n - 1); deep = g.uniform(.1, 1, n) * long * (g.uniform(size=n) < .7); f = (a / l * n) % 1; out |= e < deep[k] * (1 - np.abs(f - g.uniform(.2, .8, n)[k]) * 1.5)
+    return out
+@functools.cache
+def smashed(wide, high, light=False, frame='brown', seed=1, arch=0., shutter=None, rest=.52):
+    """A window whose panes are out: a black room, a burnt frame with splinters in it, half of its bar. arch: as of its opening; shutter: the colour of what is left of its shutters, at one side below, up to this share `rest` of its height"""
+    def fill(c, u, v):
+        m = high * .5; c.lay(c.all, rgb(15, 13, 12)); c.lies -= 1; top = high - (wide / 2 - np.sqrt(np.clip(wide ** 2 / 4 - (u - wide / 2) ** 2, 0, None)) if arch else 0.); bar = np.maximum(step(.5, .36, np.minimum(np.minimum(u, wide - u), np.minimum(v, top - v))), step(.24, .14, np.abs(v - m + .1 * (u - wide / 2))) * (u < wide * .58) * (shutter is None)); inside = np.minimum(top - v, v) > .3
+        c.lay(.85 * shards_of(u, np.minimum(v, v + high - top), wide, high, seed, min(1.5, wide * .3)) * inside, rgb(112, 126, 132)); c.lay(.9 * bar, PAINTS[frame] * .42)
+        if shutter is not None: low = (v < high * (rest - .5 * np.abs(u / wide - .1 * seed % 1) )) & (u > wide * .08); c.lay(.85 * low, mix(PAINTS[shutter], rgb(70, 78, 78), .5) * (.6 + .5 * ridges(v, 1.))[:, None])
+        if light: c.glow = c.glow + GLOW_ * (.55 * (1 - bar) * step(-.2, .7, v / high))[:, None]
+    return fill
+def smoked(paint, foot, high, holes=(), seed=3, much=.42, grey=.5, spread=1.):
+    """A dome that was hit, and stays one calm shape: smoke has greyed it softly, more towards its top, with faint streaks that run down it, and below each hole soot has run down. holes: (x, y, z, radius); foot, high: where it begins and ends; grey: how much of its own colour it has lost; spread: how wide the soot below a hole runs, for a mark without a hole"""
+    def skin(c):
+        paint(c); a = np.arctan2(c.y, c.x); s = np.clip((c.z - foot) / (high - foot), 0, 1); run = cloud(np.c_[np.cos(a) * 2.6, np.sin(a) * 2.6, s * .55], 1.5, seed, 3); soft = cloud(c.P, .055, seed + 4, 2); way = np.maximum(np.hypot(c.x, c.y), 3.)
+        c.col = mix(c.col, c.col.mean(1)[:, None] * V(1.03, 1., .92), grey); feather = cloud(np.c_[np.cos(a) * 7, np.sin(a) * 7, s * .5], 1.5, seed + 9, 2); dark_ = np.clip(much * (.35 + .65 * step(.05, .95, s + .7 * (soft - .5))) + .55 * (run - .5), 0, .8); c.col = c.col * (1 - dark_)[:, None]; soot = np.zeros(len(c.x))
+        for x, y, z, r in holes:
+            da = np.abs((a - math.atan2(y, x) + np.pi) % (2 * np.pi) - np.pi) * way; below = (z - c.z) / (z - foot); near = np.linalg.norm(c.P - V(x, y, z), axis=1) / r; soot = np.maximum.reduce([soot, .7 * step(1.55, 1., near + .7 * (feather - .5)), .94 * step(1.5, -.1, da / (r * spread * (.50 + .75 * np.clip(below, 0, 1))) + 2.1 * (feather - .5)) * step(-.5, .05, below) * step(1.25, .30, below + .6 * (feather - .5))])
+        c.col = mix(c.col, np.minimum(SOOT * 1.1, c.col), soot); c.glow = c.glow * 0
+    return skin
+def fissured(paint, at, long, seed=3, n=6, wide=.75):
+    """A roof that has cracked where the shell came down: black lines that go out from there, each narrower the farther it goes, with a pale lip"""
+    g = np.random.default_rng(seed); lines = []
+    for i in range(n):
+        p, turn, w, k = V(*at[:2]), 2 * np.pi * (i + g.uniform(-.3, .3)) / n, wide, int(g.integers(3, 6))
+        for j in range(k): turn += g.uniform(-.75, .75); e = p + long * g.uniform(.7, 1.2) / k * V(math.cos(turn), math.sin(turn)); lines.append((p, e, w, w * (1 - (j + 1) / k) + .12)); j == 1 and lines.append((p, p + (e - p) @ np.array([(.6, .7), (-.7, .6)]), w * .6, .1)); p, w = e, w * (1 - 1 / k)
+    def skin(c):
+        paint(c); q = np.c_[c.x, c.y] + .5 * np.c_[cloud(c.P, .5, seed + 3, 2) - .5, cloud(c.P, .5, seed + 5, 2) - .5] * 2; m = np.full(len(q), -9.)
+        for a, e, w0, w1 in lines: d = e - a; t = np.clip((q - a) @ d / (d @ d), 0, 1); m = np.maximum(m, w0 + (w1 - w0) * t - np.linalg.norm(q - a - t[:, None] * d, axis=1))
+        c.lay(.30 * step(-.75, -.3, m), c.col * 1.35); c.lay(.92 * step(-.18, .12, m), rgb(18, 15, 13)); c.lies -= step(-.2, .1, m)
+    return skin
+def hanging(b, plan, z, side, at, top, to, colour, long=10.5, turn=17., r=.5):
+    """The gutter of a house that was hit: its hopper still hangs below the edge, its pipe has broken off and dangles from it before the wall, and its foot stands"""
+    p = lambda a, h, out: spot(plan, z, side, a, h, 0, out)[:3, 3]; M = spot(plan, z, side, at, top) @ put((0, 0, 0), about('z', -6)); coat = metal(colour, 4, .3); w, d = 5., 2.4; t = math.radians(turn)
+    b.add(solid([[(x, h, o) for x, h in ((-w / 2, -2.9 * .55), (-.7, -2.9), (.7, -2.9), (w / 2, -2.9 * .55), (w / 2, 0), (-w / 2, 0))] for o in (0, d)], .15), coat, M, fine=.8)
+    b.pipe([p(at + .1, top - 2.4, 1.2), p(at + .2, top - 4., 1.5), p(at + .2 + long * math.sin(t), top - 4. - long * math.cos(t), 2.5)], r * 1.1, metal(PALE_SHEET * 1.1, 4, .1), 6, False); b.pipe([p(to, 11.4, .9), p(to, 2.6, .9), p(to, 1, 2.3)], r, coat, 6, False)

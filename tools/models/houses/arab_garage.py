@@ -39,7 +39,7 @@ def shaft(b, at, lean=None, paint=PALE_SHEET):
 def body(b, K, H, house):
     top, hurt, bare = TOP, H.get('hurt', []), not b.hurt; z = (-2, top - .6); coat = blocks_(K['wall'], K['brick'], top - 1); dim = b.state in ('whole', 'damaged')
     gates = [opening(0, 23, 16, .1, 18, 0., 1.2, roller(16, 17.9, house, dim, b.state == 'ruin'), .7), opening(2, 19, 16, .1, 18, 0., 1.2, roller(16, 17.9, house, dim, b.state == 'ruin'), .7)]; holes = [opening(s, a, 10.6, 9, 18, 0., 1., barred(10.6, 9, dim and (s == 1 or bare)) if bare or b.state == 'damaged' else dark(10.6, 9), .5) for s, a in ((1, 18.2), (3, 18.2))] + [opening(s, a, 4.4, 9, 13.6, 0., .7, glazed(4.4, 4.6, (2, 1), False, 'grey'), .5) for s, a in ((0, 7), (2, 35))]
-    gates, holes = left(PLAN, z, gates, hurt), left(PLAN, z, holes, hurt); b.walls(PLAN, z, 1.4, gates + holes, hurt, low=ROOF if bare else 15 if b.state == 'damaged' else .5, w=.6, paint=torn(coat, hurt, top, K['brick'], H.get('scars', [])) if b.hurt else coat, inside=within(blocks_(K['wall'] * .62, K['brick'] * .7, 30), ROOF), trim=SILL * .85, sharp=1.1); sills(b, PLAN, z, holes)
+    gates, holes = spared(b, PLAN, z, gates, hurt), left(PLAN, z, holes, hurt); b.walls(PLAN, z, 1.4, gates + holes, hurt, low=ROOF if bare else 15 if b.state == 'damaged' else .5, w=.6, paint=torn(coat, hurt, top, K['brick'], H.get('scars', [])) if b.hurt else coat, inside=within(blocks_(K['wall'] * .62, K['brick'] * .7, 30), ROOF), trim=SILL * .85, sharp=1.1); sills(b, PLAN, z, holes)
 def make(house, state='whole'):
     K, H = HOUSES[house], STATES.get((house, state), STATES.get(state)); b = House(house, blocks_(K['wall'], K['brick'], TOP), state, GONE[state])
     if state == 'rubble': return fallen(b, K, house)

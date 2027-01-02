@@ -14,6 +14,9 @@ BIG, SMALL = (5.2, 8.8), (3.7, 5.2)
 NARROW = [(-12.2, SMALL, 57), (-1.8, BIG, 53.4), (-12.2, SMALL, 41), (-1.8, BIG, 37.4), (-12.4, BIG, 21.8), (-1.6, BIG, 21.8), (8.4, BIG, 21.8), (9.4, BIG, 4)]
 WIDE_ = [(-20.5, BIG, 53.4), (7.6, BIG, 53.4), (20.5, SMALL, 57), (-20.5, BIG, 37.4), (7.6, BIG, 37.4), (20.5, SMALL, 41), (-20.2, BIG, 21.8), (-5.4, BIG, 21.8), (6, BIG, 21.8), (19.4, BIG, 21.8), (-20.8, BIG, 4), (7.6, BIG, 4), (20.5, SMALL, 7)]
 DARK_ONES = {(0, 0), (0, 2), (0, 5), (1, 1), (1, 3), (1, 8), (1, 11), (2, 1), (2, 4), (2, 7), (3, 0), (3, 4), (3, 6), (3, 10)}
+# The boards that soldiers nail over them, as the words of `boarded` say; on both narrow sides and on both wide ones alike, as in the original
+NARROW_BOARDS = 'level', 'crossed', '', 'crossed', 'grid', 'one', 'two', 'crossed'
+WIDE_BOARDS = 'crossed', 'crossed', 'level', 'crossed', '', 'level', 'two', 'crossed', 'grid', 'one', 'crossed', 'grid', ''
 def along_(side, x): return (x + 19.7, x + 28.8, 17 - x, 29.7 - x)[side]
 
 STATES = {
@@ -31,11 +34,11 @@ def kneel(b, mirrored):
 GONE = {'whole': (), 'damaged': ('DAMAGE BITS03',), 'ruin': ('DAMAGE BITS03', 'BOX01'), 'rubble': ('DAMAGE BITS03', 'XDAMAGE BITS03', 'BOX01', 'MESH01', 'TRANS')}
 
 def body(b, L, H):
-    top, hurt, bare = H['top'], H.get('hurt', []), not b.hurt; Z = (-2, top - .8); holes, kinds = [], ('plain', 'blind', 'plain', 'up')
+    top, hurt, bare = H['top'], H.get('hurt', []), not b.hurt; Z = (-2, top - .8); holes, how, kinds = [], [], ('plain', 'blind', 'plain', 'up')
     for side in range(4):
         for n, (x, (w, h), low) in enumerate(NARROW if side % 2 == 0 else WIDE_):
-            on = (side, n) not in DARK_ONES; holes.append(opening(side, along_(side, x), w, low, low + h, deep=.9, frame=0., fill=sash(w, h, kinds[(n + side) % 4], on, L['frame']) if bare else dark(w, h, on and b.state == 'damaged' and n % 2 == 0)))
-    doors = [opening(s, along_(s, -9.5), 14.4, .1, 15.4, deep=2.2, frame=0., fill=entry(14.4, 15.3)) for s in (0, 2)]; holes = left(PLAN, Z, holes, hurt); doors = left(PLAN, Z, doors, hurt); coat = plastered(L['wall'], top - 1, 4, .35, L['brick'], 1.2, 17, .26, .25)
+            on = (side, n) not in DARK_ONES; how.append((NARROW_BOARDS, WIDE_BOARDS)[side % 2][n]); holes.append(opening(side, along_(side, x), w, low, low + h, deep=.9, frame=0., fill=sash(w, h, kinds[(n + side) % 4], on, L['frame']) if bare else dark(w, h, on and b.state == 'damaged' and n % 2 == 0)))
+    doors = [opening(s, along_(s, -9.5), 14.4, .1, 15.4, deep=2.2, frame=0., fill=entry(14.4, 15.3)) for s in (0, 2)]; b.held and boarded(b, PLAN, Z, holes + doors, hurt, how=how + ['door'] * 2); holes = left(PLAN, Z, holes, hurt); doors = spared(b, PLAN, Z, doors, hurt); coat = plastered(L['wall'], top - 1, 4, .35, L['brick'], 1.2, 17, .26, .25)
     roof = H.get('roof', ROOF); inner, MID = ROOF if bare else 38 if top > ROOF else 33, 19.5
     for z, low, which in (((-2, MID), MID - .3, lambda q: q.low < MID), ((MID, Z[1]), inner, lambda q: q.low > MID)):          # in two parts, whose seam the band hides: so they find room in a small picture
         b.walls(PLAN, z, 1.3, [q for q in holes + doors if which(q)], hurt, low=min(low, z[1] - .2), w=.5, paint=torn(coat, hurt, z[1] + .1 if z[1] == MID else top, L['brick'], H['scars']) if b.hurt else coat, inside=within(plastered(L['wall'] * .7, bare=.4, brick=L['brick']), roof), seed=2, sharp=1.6)
@@ -51,7 +54,7 @@ def over(b, L, H):
         for x in (-6.4, 4.2): (b.hurt and x < 0) or (cooler(b, (x, 17.2, z), (5.4, 6, 5.2), 90), pipe_((x, 14, z + 4), (x, 9, z + 4), (x, 5.5, z + .9), (x, -6, z + .9), (x, -6.5, z + 1.6)))
         cooler(b, (-1, -14.2, z), (15, 15, 3.4)) if not b.hurt else cooler(b, (3, -18, z), (11, 11, 3.4), 24); b.hurt or (b.rod((12.4, 24, z), (12.4, 24, z + 3.2), .3, IRON), b.dish((12.4, 24, z + 3.4), 2.1, -60, 38, .28, rgb(190, 188, 178), IRON * 1.5, 14, False))
 def make(house, state='whole'):
-    L, H = HOUSES[house], STATES.get(state); b = House(house, plastered(L['wall'], brick=L['brick']), state, GONE[state])
+    form, state = state, plain_(state); L, H = HOUSES[house], STATES.get(state); b = House(house, plastered(L['wall'], brick=L['brick']), state, GONE[state]); b.held = form != state; b.replaces = names(house, form)
     if state == 'rubble': return fallen(b, L, house)
     b.soot = H.get('soot', []); hurt = H.get('hurt', []); Z = body(b, L, H); tar = tarred(L['roof'], 6, (11.5, 1), L['roof'] * 1.35, .40); strewn(b, H.get('strewn', []), L['wall'] * .72)
     roof, top = H.get('roof', ROOF), H['top']; roof_of(b, PLAN, roof, top, 1.5, hurt, H.get('holes', []), tar, L['cope'])

@@ -22,16 +22,28 @@ def bowl(b, x, y, M=None, hurt=0, cut=()):
     b.add(inner, patched, put((0, 0, 0), UP)); b.add(outer, around(sheet_metal(BOWL * .78, .35)), put((0, 0, 0), UP)); steel_ = sheet_metal(rgb(150, 152, 154), .2)
     if hurt < 3: bars(b, [((math.cos(t) * 17, math.sin(t) * 17, 66.5), (math.cos(t) * 2, math.sin(t) * 2, 100.5)) for t in np.radians((90, 210, 330))], 1.5, steel_); b.add(lathe([(98.6, 1.6), (99.4, 3), (105.6, 3), (107, 2), (107.6, 0)], 10, .2), steel_, put((0, 0, 0), UP)); b.add(lathe([(61, 3.4), (62.4, 3.2), (62.8, 0)], 12, .2), steel_, put((0, 0, 0), UP))
     b.cast.append([type(s)(s.at, s.normal, s.at[:, :2], s.tri) for s in lathe([(z0 - 1, 0), (z0, 5), (z1 - 6, r * .76), *([(z1 - .5, r - .6), (z1 - 1.5, r - 1.4)] if hurt < 2.5 else []), (z1 - 7, r * .7), (z0 + 1, 0)], 16, 0)]); [s.__dict__.update(at=(b.lean @ put((0, 0, 0), UP) @ np.c_[s.at, np.ones(len(s.at))].T).T[:, :3]) for s in b.cast[-1]]; b.on('body'); b.lean = held
+def open_stair(b, x, y, s, z=21., n=11):
+    """A light stair of steel that comes straight up to the tower, its steps free between two rails so that one sees the ground through them, and a landing that lies round a quarter of the tower and touches it. s: 1 or -1, to which side the landing goes"""
+    at = lambda u, v, h: (x - u, y + s * v, h); steel_ = sheet_metal(rgb(112, 114, 112), .3); g = np.radians(np.linspace(8, 100, 6)); ring = lambda q: [(q * math.cos(t), q * math.sin(t)) for t in g]
+    plan = np.array([at(u, v, 0)[:2] for u, v in [(17, -3.5), (17, .5), *ring(12.8), *ring(8.9)[::-1], (8.4, -3.5)]]); plan = plan if toolbox.turning(plan) > 0 else plan[::-1]
+    def floor_(c): c.lay(c.all, rgb(150, 156, 150), .7); hole = (1 - np.maximum(ridges(c.x, 1.5), ridges(c.y, 1.5)) ** 2) * step(.3, .6, c.edge) * (c.N[:, 2] > .5); c.lay(.8 * hole, DARK * 1.1); c.lies -= .45 * hole
+    M = put((0, 0, z)); b.add([panel(M, plan), panel(put((0, 0, z - .5)), plan, (), True), rim(M, plan, .5)], floor_)
+    def tread(c): c.lay(c.all, rgb(146, 148, 144), .6); c.col = c.col * (.72 + .62 * (c.LN[:, 2] > .5) * (.62 + .38 * step(.3, .5, np.abs(c.b))))[:, None]; c.lies -= .3
+    long = lambda t: 32.1 - 15.1 * t; bars(b, [(at(long(t), -3.3, z * t - .1), at(long(t), .3, z * t - .1)) for t in (np.arange(n) + .7) / n], 1.05, tread, .3)
+    bars(b, [(at(32.1, v, -.6), at(17, v, z - .3)) for v in (-3.4, .4)], .35, steel_, .9)          # its two strings, the rails over them, the rail round the landing
+    bars(b, [(at(long(t), v, z * t), at(long(t), v, z * t + 3)) for v in (-3.4, .4) for t in (.03, .5, 1)] + [(at(32.1, v, h), at(17, v, z + h)) for v in (-3.4, .4) for h in (3, 1.6)], .34, steel_)
+    way = [(17, .4), (13, .4), *ring(12.6)[1:]]; bars(b, [(at(*q, z), at(*q, z + 3)) for q in way[1:]] + [(at(*q, z + h), at(*w, z + h)) for q, w in zip(way, way[1:]) for h in (3, 1.6)] + [(at(17, -3.4, z + h), at(9, -3.4, z + h)) for h in (3, 1.6)], .34, steel_)
+    bars(b, [(at(16.6, v, -1), at(16.6, v, z - .4)) for v in (-3, 0)] + [(at(*ring(12)[3], -1), at(*ring(12)[3], z - .4))], .6, steel_)
 def tower_(b, x, y, side, cut=None, M=None, stair=True):
-    """Its foot: a round tower in two colours, the neck, and a stair of steel round it. side: 1 or -1, towards which the stair runs. M: how it leans or lies"""
+    """Its foot: a round tower in two colours, the neck, and the stair to it (open_stair). side: 1 or -1, to which side its landing goes. M: how it leans or lies"""
     def rings(c): concrete(rgb(122, 117, 110) * (1 if M is None or stair else .74), None)(c); k = c.s / 7.3; c.lay(.85 * (k % 2 > 1.02), MAROON * (1.15 if M is None or stair else .9)); c.col = c.col * (1 - .3 * np.exp(-((np.abs(k - np.round(k)) * 7.3) / .3) ** 2))[:, None]; c.lay(.4 * step(.52, .7, cloud(np.c_[c.b * .3, c.c * .3, c.a * .05], 1., 5, 2)), rgb(92, 78, 66))
     if cut: torn(b, x, y, 0, cut, 9.4, .55, rgb(140, 120, 112), .7, 5, 20, lid=False); return
     held = b.lean; b.on('body', lean=M); b.add(lathe([(-2, 9.5), (7, 9.5), (7.3, 9), (29, 9), (29.3, 9.5), (36, 9.5), (43.4, 7.4), (43.7, 4.4), (43.7, 0)], 18, .2), around(rings), put((x, y, 0), UP)); b.add(lathe([(43, 4), (56, 3.6), (60.6, 5.4)], 12, .2), sheet_metal(rgb(132, 134, 138), .3), put((x, y, 0), UP)); casts_round(b, x, y, [(-1, 9), (36, 9), (44, 4), (60, 4)]); b.on('body'); b.lean = held; s = side
     if not stair: return
-    grate(b, (x - 12, y + s * 11), (x - 1, y + s * 11), 4, 21); grate(b, (x - 32, y + s * 5), (x - 11, y + s * 10.4), 3.6, 0, 21); bars(b, [((x - 11, y + s * 12.6, -1), (x - 11, y + s * 12.6, 21)), ((x - 2, y + s * 12.6, -1), (x - 2, y + s * 12.6, 21)), ((x - 22, y + s * 7.6, -1), (x - 22, y + s * 7.6, 10))], .7)
+    open_stair(b, x, y, s)
 
 def make(state):
-    b = Works(masonry(GREY), state, 1024, BURNS[state]); b.look |= dict(dusty=.25); breaks(3, 6.4, GREY); hurt, ruin = b.hurt, b.ruin; wall, inside, roof, coping, pipe_ = masonry(GREY, 4.4, 8, 34, 4, .12, 1.15), masonry(GREY * .5, 4, 8), felt(EARTH, 6, 10, 'y', .3, bare_=0.), masonry(rgb(128, 128, 126), 12, 12, seed=8), around_tube(rgb(140, 138, 132)); p = rect(*BLOCK)
+    b = Works(masonry(GREY), state, 1024, BURNS[state]); b.look |= dict(dusty=.25, bright=b.look['bright'] * {'damaged': .95, 'ruin': .78}.get(state, 1.)); breaks(3, 6.4, GREY); hurt, ruin = b.hurt, b.ruin; wall, inside, roof, coping, pipe_ = masonry(GREY, 4.4, 8, 34, 4, .12, 1.15), masonry(GREY * .5, 4, 8), felt(EARTH, 6, 10, 'y', .3, bare_=0.), masonry(rgb(128, 128, 126), 12, 12, seed=8), around_tube(rgb(140, 138, 132)); p = rect(*BLOCK)
     if b.down:
         stumps(b, p, (5, 22), paint=wall, inside=inside, gone=[(-20, -58.8, 16), (21.8, 10, 9), (-32.8, -30, 12), (0, 58.8, 8)], seed=4, gap=16, lean=10, windows=(8.5, 4, [(6.5, 13)])); inside_of(b, p); heaps(b, rgb(168, 146, 118), ((2, -40, .5), (18, 17), 12, 16), ((0, 2, .5), (21, 22), 15, 22), ((-8, 36, .5), (20, 21), 13, 18), ((26, 10, 0), (8, 14), 5, 14), ((-38, -18, 0), (7, 12), 4.5, 12), ((-2, 63, 0), (12, 6), 4, 10), ((4, -63, 0), (12, 6), 4, 10), earth=rgb(158, 110, 66))
         plate(b, rect(-12, 12, -13, 13), put((-8, 12, 17), turned(('x', 14), ('y', -14), ('z', 20))), 1.2, roof, [ragged(2, 2, 4, 3)], [(12, 13, 8), (-12, -13, 6)]); plate(b, rect(-11, 11, -9, 9), put((2, -26, 16), turned(('x', -16), ('y', 12), ('z', -24))), 1.2, roof, (), [(11, -9, 7)], seed=5)

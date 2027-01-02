@@ -1,6 +1,6 @@
 # Two old factories of stone and brick, each a low hall and a taller one beside it (docs/buildings.md, "The houses of the maps").
 #   cbindwhs01  dark ochre brick, old and stained, pale stone round milky windows in threes, grey coping round felt roofs, two blue skylights, a row of short air pipes, a grey porch behind with a blue-green door, a tall rain pipe in the corner between both halls
-#   cbindwhs02  one dirty brown-red wall full of small windows, no two alike, a cream coping round pale roofs that are black with soot along their edges, air machines, a house of brick on the taller roof, a loading ramp behind
+#   cbindwhs02  brown-red walls full of large windows, no two alike, in which a pale sky stands low down and in the middle, a cream coping round pale roofs that are black with soot along their edges, air machines, a house of brick on the taller roof, a loading ramp behind
 from houses.industry_parts import *
 
 # ---------------------------------------------------------------- the first
@@ -63,7 +63,7 @@ def first(state):
 
 # ---------------------------------------------------------------- the second
 BRICK, CREAM, PALE, GREEN = rgb(162, 108, 86), rgb(160, 145, 115), rgb(172, 168, 164), rgb(84, 98, 88)
-PANES = (rgb(44, 54, 48), rgb(66, 82, 70), rgb(36, 40, 38), rgb(92, 112, 96), rgb(150, 160, 146), rgb(188, 186, 164), rgb(40, 48, 44), rgb(124, 132, 114))          # green in the shade, a few blind or broken
+PANES = (rgb(44, 54, 46), rgb(62, 74, 62), rgb(32, 36, 34), rgb(50, 60, 52), rgb(84, 96, 80))          # green and dark; what they mirror comes on top
 LONG, HIGH, PENT = (-58.6, 7, -30, 16.2), (7, 58, -32.2, 34.2), (32, 47, -29.5, 30.6)
 BURNS2 = {'whole': [], 'damaged': [(-46, -29, 30, 14), (-48, -8, 44, 12), (22, 16, 47, 11), (-14, -12, 44, 9), (44, -32, 26, 12), (50, -30, 44, 11), (-40, 30, 2, 9), (40, 2, 56, 9)],
           'ruin': [(-46, -28, 30, 14), (-40, -12, 40, 14), (-10, -14, 40, 13), (-26, 10, 41, 10), (24, 18, 46, 11), (52, -24, 30, 15), (40, -20, 50, 13), (18, -32, 18, 10), (40, 20, 56, 8), (-20, 26, 2, 14), (-30, -38, 0, 12), (56, 26, 30, 12)], 'rubble': [(-34, -8, 3, 17), (30, 6, 4, 18), (44, -24, 3, 14), (-20, 24, 2, 12), (-6, -36, 0, 11), (-54, 10, 5, 12)]}
@@ -72,8 +72,8 @@ BITES2 = {'damaged': [(-44, -31, 7, 33)], 'ruin': [(-34, -31, 15, 24), (60, -30,
 def second(state):
     """Red brick: five storeys of small green windows, a cream coping, a long house of brick on the taller roof, air machines, a loading ramp behind with a roller door"""
     b = Works(bricks(), state, 1024, BURNS2[state], keep=FORTS); b.look |= dict(dusty=.25); breaks(2.2, 4.4, BRICK * 1.1); b.bites = bites = BITES2.get(state, []); hurt, ruin = b.hurt, b.ruin; low, tall = rect(*LONG), rect(*HIGH)
-    wall, inside, coping, roof, roof2, ramp = masonry(BRICK, 1.5, 3.2, 42, 4, .09, 1.15, .45, .75), masonry(BRICK * .5, 1.5, 3.2), masonry(CREAM, 9, 12, seed=8), felt(PALE, 5, sooty=1.55), felt(PALE * .96, 8, along='y', sooty=1.55), concrete(rgb(122, 118, 110), (9, 8)); steel_ = sheet_metal(rgb(108, 112, 112), .3)
-    plan = [(-49, 16.2), (7, 16.2), (7, 32), (-43, 32), (-49, 27)]; floors = [(4.6, 10.4), (12.2, 18), (19.8, 25.6), (27.4, 33.2), (35, 40.8)]; k = dict(brick=BRICK * 1.08, frame=rgb(200, 178, 152), tones=PANES, lamp=rgb(255, 236, 170), lit=2.2, margin=2.6)
+    wall, inside, coping, roof, roof2, ramp = masonry(BRICK, 1.5, 3.2, 42, 4, .09, 1.30, .40, .55), masonry(BRICK * .5, 1.5, 3.2), masonry(CREAM, 9, 12, seed=8), felt(PALE, 5, sooty=1.55), felt(PALE * .96, 8, along='y', sooty=1.55), concrete(rgb(122, 118, 110), (9, 8)); steel_ = sheet_metal(rgb(108, 112, 112), .3)
+    plan = [(-49, 16.2), (7, 16.2), (7, 32), (-43, 32), (-49, 27)]; floors = [(4.3, 10.7), (11.9, 18.3), (19.5, 25.9), (27.1, 33.5), (34.7, 41.1)]; k = dict(brick=BRICK * 1.26, frame=rgb(216, 168, 130), tones=PANES, lamp=rgb(248, 222, 118), margin=2.6, share=.86, night=.46); sky = lambda a, e, most=2.: lambda s, j: most * 1.35 * max(0, 1 - abs(j - a - (e - a) * s) / 2.1)          # the light lies aslant over a front, as in the original
     b.stack(plan, [(-3, 0), (3, 0)], ramp, w=.35)
     if b.down:
         stumps(b, low, paint=wall, inside=inside, gone=[(-34, -30, 5)], seed=3, windows=(6.7, 4.4, [(4.6, 9.6), (12.2, 17.2)]), lean=6, heights={0: (16, 14, 11, 12, 9), 1: (9, 8), 2: (10, 19, 19, 12, 15), 3: (15, 13, 16)}); stumps(b, tall, paint=wall, inside=inside, gone=[(36, -32, 11)], seed=8, lean=7, windows=(6.5, 4.4, [(4.6, 9.6), (12.2, 17.2)]), heights={0: (8, 6, 12), 1: (13, 17, 20, 26), 2: (26, 22, 18, 20), 3: (20, 14, 9)})
@@ -84,13 +84,13 @@ def second(state):
         b.bent([(-58, -10, 10), (2, 10, 12), (56, 20, 14), (12, -30, 12), (20, 30, 15)], 2, 4.5); [b.rod(a, e, .45, RUST * .9, 4) for a, e in (((-52, 2, 8), (-38, 12, 16)), ((12, 14, 10), (24, 24, 19)), ((50, -4, 9), (57, -18, 17)))]
         b.casts(EDGE_(LONG, -1), (-1, 7)); b.casts(EDGE_(HIGH, -1), (-1, 9)); return b
     since = len(b.pieces); tall_ = {}
-    house(b, low, (-.5, 42.4), 1.3, rowed(b, low, 0, 3, 3, floors, skip=lambda i, j: i == 2 and j == 0, **k) + [door(0, 55, 8.6, 0, 9, rgb(70, 74, 72), 'double', frame=.5), *rowed(b, low, 0, 9, 1, floors[:1], skip=lambda i, j: i != 6, **k)] + rowed(b, low, 2, 3, 3, floors[3:], seed=4, **k) + rowed(b, low, 2, 3, 3, floors[:3], skip=lambda i, j: i < 2, seed=4, **k) + [door(2, 22, 29, 3, 17.4, rgb(104, 110, 112), 'roller', frame=.9)] + rowed(b, low, 3, 2, 3, floors, seed=2, **k), bites, wall, inside); piers(b, low, 0, [1.3, 63.4], 2.4, .7, (0, 41.5), wall); piers(b, low, 2, [64.3], 2.4, .7, (0, 41.5), wall); piers(b, low, 3, [1.3, 44.9], 2.4, .7, (0, 41.5), wall)
+    house(b, low, (-.5, 42.4), 1.3, rowed(b, low, 0, 9, floors, skip=lambda i, j: i > 6 and j == 0, mirror=sky(0, 2.6), **k) + [door(0, 55, 8.6, 0, 9, rgb(70, 74, 72), 'double', frame=.5)] + rowed(b, low, 2, 9, floors, skip=lambda i, j: i < 6 and j < 3, seed=4, mirror=sky(1, 1, 1.2), **k) + [door(2, 22, 29, 3, 17.4, rgb(104, 110, 112), 'roller', frame=.9)] + rowed(b, low, 3, 6, floors, seed=2, mirror=sky(-.5, -.5, 1.4), **k), bites, wall, inside); piers(b, low, 0, [1.3, 63.4], 2.4, .7, (0, 41.5), wall); piers(b, low, 2, [64.3], 2.4, .7, (0, 41.5), wall); piers(b, low, 3, [1.3, 44.9], 2.4, .7, (0, 41.5), wall)
     holes = [] if not hurt else [(-44, -8, (7, 5)), *([(-14, -14, (8, 6)), (-30, 6, (6, 5))] if ruin else [])]
     b.roof(EDGE_(LONG, .8), 42.2, 2, 1.8, 1.4, bites, [ragged(x, y, r, i + 3, 13) for i, (x, y, r) in enumerate(holes)], roof, coping); b.casts(EDGE_(LONG, .2), (-1, 43 if not ruin else 36))
-    air_box(b, (-48.5, -19.5, 42)); air_box(b, (-6.5, 4.5, 42)); hood(b, [put((x, y, 42)) for x, y in ((-15.5, 3.5), (-39.3, -20.8))[:2 - hurt]]); cowls(b, [(-49, 9, 42), (-54, 0, 42), (-21, 3, 42)][:3 - hurt], .9, 6.4)
+    air_box(b, (-48.5, -19.5, 42)); air_box(b, (-6.5, 4.5, 42)); hood(b, [put((x, y, 42)) for x, y in ((-15.5, 3.5), (-39.3, -20.8))[:2 - hurt]]); cowls(b, [(-49, 9, 42), (-54, 0, 42), (-21, 3, 42)][:3 - hurt], .9, 6.4, cols=6)
     if ruin: inside_of(b, low, (20, 30), bites); sunk(b, lambda x, y: 10 * np.exp(-((x + 24) / 20) ** 2 - ((y + 10) / 24) ** 2), 20, 41, b.pieces[since:])
     for x, y, (r, q) in holes: b.floor(rect(x - 11, x + 11, y - 8, y + 8), 35 if not ruin else 26, rgb(40, 34, 30)); b.rods([((x - 10, y + w, 39.6 - 8 * ruin), (x + 10, y + w * .8, 39.2 - 8 * ruin)) for w in (-3, 1, 4.6)], .5, rgb(70, 54, 42))
-    since = len(b.pieces); house(b, tall, (-.5, 45.4), 1.3, rowed(b, tall, 0, 2, 4, floors, seed=1, **k) + rowed(b, tall, 1, 3, 3, floors, seed=3, **k) + rowed(b, tall, 2, 2, 4, floors, seed=5, **k) + rowed(b, tall, 3, 3, 3, floors[2:], skip=lambda i, j: i > 0, seed=6, **k) + [door(3, 8.5, 6, 3, 10, rgb(80, 84, 82), frame=.5)], bites, wall, inside)
+    since = len(b.pieces); house(b, tall, (-.5, 45.4), 1.3, rowed(b, tall, 0, 8, floors, seed=1, mirror=sky(.4, 3.2), **k) + rowed(b, tall, 1, 9, floors, seed=3, mirror=sky(0, 2, 1.6), **k) + rowed(b, tall, 2, 8, floors, seed=5, mirror=sky(1, 1, 1.2), **k) + rowed(b, tall, 3, 9, floors[2:], skip=lambda i, j: i > 2, seed=6, **k) + [door(3, 8.5, 6, 3, 10, rgb(80, 84, 82), frame=.5)], bites, wall, inside)
     for s, long in ((0, 48.4), (1, 63.8), (2, 48.4)): piers(b, tall, s, [1.3, 1.3 + long], 2.4, .7, (0, 44.5), wall)
     b.roof(EDGE_(HIGH, .8), 45.2, 2, 1.8, 1.4, bites, [ragged(21, 20, (6, 7), 6, 13)] if hurt else [], roof2, coping); hood(b, [put((28.4, -23, 45))] if not ruin else []); pent = rect(*PENT)
     house(b, pent, (44.5, 54.8), 1., [door(3, 46, 4.4, 45.6, 52.5, rgb(74, 78, 76), frame=.4)] + [opening(3, q, 5, 48.6, 52, deep=.5, fill=lights(5, 3.4, 2, 1, glass_=GREEN, stone=BRICK * .9)) for q in (10, 22, 34)], [(40, -31, 11, 47)] if ruin else [], wall, inside); b.roof(pent, 55, .9, .7, .8, [(40, -31, 11, 47)] if ruin else [], [], roof2, coping)
@@ -100,7 +100,7 @@ def second(state):
     # Ramp, canopies, the container on the ramp, a rain pipe on the corner
     b.box((2, 7.6), (16.6, 33.4), (10.3, 11.8), steel_, w=.2); b.rods([((3, 32.4, 2), (3, 32.4, 10.5))], .35, IRON, 5)
     if not ruin: b.box((-10.5, 2.4), (-36, -29.8), (9.2, 10.5), steel_, w=.2); b.rods([((x, -35.2, -1), (x, -35.2, 9.4)) for x in (-9.6, 1.5)], .35, IRON, 5)
-    b.box((-21, -14), (17.4, 23), (3, 8.8), lambda c: (sheet_metal(rgb(150, 78, 46), .25)(c), c.lay(c.N[:, 2] > .5, rgb(58, 84, 78)), np.multiply(c.col, (.88 + .2 * ridges(c.t, 1.4) * (np.abs(c.N[:, 2]) < .5) + .12 * (c.N[:, 2] > .5))[:, None], out=c.col)), w=.25); [b.crate(p, s, t, rgb(120, 92, 64)) for p, s, t in (((-24.4, 19, 3), (4, 3.6, 2.8), 8), ((-24.4, 19, 5.8), (2.8, 2.8, 2.6), 24), ((-9, 19.4, 3), (3.4, 3.4, 3), -12))]
+    b.box((-21, -14), (17.4, 23), (3, 8.8), lambda c: (sheet_metal(rgb(150, 78, 46), .25)(c), c.lay(c.N[:, 2] > .5, rgb(58, 84, 78)), np.multiply(c.col, (.88 + .2 * ridges(c.t, 1.4) * (np.abs(c.N[:, 2]) < .5) + .12 * (c.N[:, 2] > .5))[:, None], out=c.col)), w=.25); hurt or FORT[0] or [b.crate(p, s, t, rgb(120, 92, 64)) for p, s, t in (((-24.4, 19, 3), (4, 3.6, 2.8), 8), ((-24.4, 19, 5.8), (2.8, 2.8, 2.6), 24), ((-9, 19.4, 3), (3.4, 3.4, 3), -12))]
     if FORT[0]: army_band(b, EDGE_(LONG, .9), 42, 1.3, 1.3, bites); army_band(b, EDGE_(HIGH, .9), 45, 1.3, 1.3, bites)
     downpipe(b, 59, -32.4, 0, 47, .8, steel_) if not ruin else None
     if hurt:

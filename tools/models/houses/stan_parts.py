@@ -63,7 +63,7 @@ def hole(side, at, wide, low, tall, fill, deep=.55, frame=.45): return Hole(side
 
 HOUSES = {house: program for program, all_ in dict(stan_flats='cbtaprtmn1 cbtaprtmn2', stan_shops='cbtrestrn1 cbtrestrn2 cbtsmlrtl1 cbtsmlrtl03', stan_offices='cbtsvtofc1 cbtsvtofc2', stan_hotels='cbthotel01 cbthotel02', stan_halls='cbmectdrl1 cbmectdrl2', stan_sheds='cbthanger1 cbthanger2 cbquonset1',
     stan_corner='cbtschlhs cbtconvst1 cbtconvst2 cbtsmlrtl2', stan_columns='cbsovbld2 cboldmslm cbtaltower', stan_station='cbtgasstn cbtoutpost cbtoildepo', stan_town='cmtgovbuil_n cbtoxrepos cbsecrtlab').items() for house in all_.split()} | dict(cbtoxrepos='stan_town whole')     # which program makes which house; behind it the states, if it has not all four
-HOUSES |= {house: HOUSES[house] + ' whole damaged ruin rubble held held_damaged' for house in HOUSES if HOUSES[house].split()[0] in ('stan_flats', 'stan_shops', 'stan_offices', 'stan_hotels', 'stan_halls')}     # these have files of their own for the time when soldiers are inside
+HOUSES |= {house: HOUSES[house] + ' whole damaged ruin rubble held held_damaged' for house in HOUSES if ' ' not in HOUSES[house]}     # held: files of their own for the time when soldiers are inside
 KEYS = {'whole': ('', '_g'), 'damaged': ('_d', '_dg'), 'ruin': ('_e',), 'rubble': ('_r',)}
 def names(house, state, weather=True):
     """In whose place one file stands: by day, by night, in snow and by night in snow, and the same where soldiers have moved in. weather=False: a house that has only the first; or the letters of those that it has."""
@@ -87,9 +87,9 @@ SLATE, BLACK, WINE, FRAME = rgb(80, 84, 90), rgb(40, 40, 42), rgb(120, 46, 44), 
 box = lambda x0, x1, y0, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 class House(Building):
-    """A background: matt, a little dust at its foot, one small picture. bright: measured in a match beside the game's, one number or one for each state. gone: the names of the game's parts in whose place it stands (sandbags, wire and flag of soldiers inside stay)."""
+    """A background: matt, a little dust at its foot, one small picture (points: on a side while it is alone, with the town's picture half as many; one number or one for each state). bright: measured in a match beside the game's, one number or one for each state. gone: the names of the game's parts in whose place it stands (sandbags, wire and flag of soldiers inside stay)."""
     def __init__(b, house, coat, state, gone=None, weather=True, points=512, bright=1., **k):
-        house = house.removesuffix('_n'); super().__init__(coat, state, **k); gone = gone or GONE[house.removesuffix('_n')]; b.without, b.replaces, b.points = gone.split('|' if '|' in gone else None), names(house, state, weather), points if state == 'whole' else min(points, 768); b.look |= dict(rim=.12, dusty=.3, dust=rgb(158, 147, 124), deep=.48, side=1., bright=(bright.get(state, 1.) if isinstance(bright, dict) else bright) * {'damaged': 1.06, 'ruin': .84, 'rubble': .78}.get(state, 1.14)); b.sharp = 1
+        house = house.removesuffix('_n'); super().__init__(coat, state, **k); gone = gone or GONE[house.removesuffix('_n')]; b.without, b.replaces, b.points = gone.split('|' if '|' in gone else None), names(house, state, weather), points.get(state, 768) if isinstance(points, dict) else points if state == 'whole' else min(points, 768); b.look |= dict(rim=.12, dusty=.3, dust=rgb(158, 147, 124), deep=.48, side=1., bright=(bright.get(state, 1.) if isinstance(bright, dict) else bright) * {'damaged': 1.06, 'ruin': .84, 'rubble': .78}.get(state, 1.14)); b.sharp = 1
     def walls(b, *a, sharp=2.2, **k):
         """sharp: so much finer than the wall is the picture of its windows."""
         b.sharp = sharp; super().walls(*a, **k); b.sharp = 1
@@ -217,6 +217,9 @@ def shopfront(wide, tall, doors=(.5,), board=(.36, .3, .24), pane=3.2, lit=True)
         c.lay(c.all, mix(rgb(24, 29, 34), rgb(66, 80, 88), .7 * k + .15 * men.noise(np.c_[np.floor(u / gap), u * 0, u * 0] * 1., 1.7, 3)), .5); c.lay(.35 * step(.3, .5, cloud(c.P, .5, 9, 2)) * step(tall * .55, tall * .2, v), rgb(140, 118, 90)); c.lay(np.maximum(post, base * (1 - door)), board); c.lay(door * step(.2, .12, np.abs(np.abs(u[:, None] - wide * np.array(doors or (9,))).min(1) - 1.6)), board * 1.3); c.lay(head, board * .8); c.lay(.6 * step(tall - 1.9, tall - 2.6, v) * step(tall - 3.4, tall - 2.4, v), DARK); c.lies -= 1
         if lit: c.glow = c.glow + EVENING * ((1 - np.maximum(post, np.maximum(head, base))) * .45 * (1 - k * .5))[:, None]
     return paint
+def open_late(front, much=2.1):
+    """A shop front that is brightly lit at night"""
+    return lambda c, u, v: (front(c, u, v), np.multiply(c.glow, much, out=c.glow))
 def flat(b, spots, wide, tall, fill, out=.2, fine=1.5, **k):
     """Something painted that lies on a wall: two triangles for each place. spots: matrices whose X goes along the wall, Y into it, 0 is the middle of its lower edge."""
     if spots: b.share([panel(put((0, -out, 0), about('x', 90)), [(-wide / 2, 0), (wide / 2, 0), (wide / 2, tall), (-wide / 2, tall)])], lambda c: fill(c, c.a + wide / 2, c.c), spots, fine=fine, **k)
@@ -407,15 +410,15 @@ def clipped(P, a, c):
         if u <= 1e-6: out.append(p)
         if (u < -1e-6 and v > 1e-6) or (u > 1e-6 and v < -1e-6): out.append(p + (q - p) * u / (u - v))
     return np.array(out).reshape(-1, 2)
-def lid(b, plan, low, planes, coat, cover, bites=(), pits=(), over=0., thick=.7, seed=1, ends=None, fine=.6, skip=()):
-    """What stands on walls that end level at the height `low`: a roof of one or more slopes and the walls below it. planes: (height at 0, 0; how much it rises with X; with Y), and at each place the lowest of them is the roof. over: how far it stands out. bites: (x, y, radius, ..), corners broken off; pits: (x, y, r), holes.
+def lid(b, plan, low, planes, coat, cover, bites=(), pits=(), over=0., thick=.7, seed=1, ends=None, fine=.6, skip=(), tears=()):
+    """What stands on walls that end level at the height `low`: a roof of one or more slopes and the walls below it. planes: (height at 0, 0; how much it rises with X; with Y), and at each place the lowest of them is the roof. over: how far it stands out. bites: (x, y, radius, ..), corners broken off; pits: (x, y, r), holes; tears: holes as outlines.
     coat: paint of the walls, cover: of the roof, where c.up is the way up its slope. ends: of the roof's thickness. skip: sides of the plan without a wall."""
     whole = flatly(plan); q = bitten(whole, bites, seed) if bites else whole; planes = [V(*p) for p in planes]; f = lambda p: min(k[0] + k[1:] @ p for k in planes); sheets = []
     for i, (a, e) in enumerate(zip(q, np.roll(q, -1, 0))):
         mid = (a + e) / 2; side = [j for j, (u, v) in enumerate(zip(whole, np.roll(whole, -1, 0))) if all(abs(unit(V(u[1] - v[1], v[0] - u[0])) @ (p - u)) < .02 for p in (a, mid, e))]
         if not side or side[0] in skip: continue
         t = sorted({0., 1.} | {float(u) for k in planes for m in planes if abs((k - m)[1:] @ (e - a)) > 1e-9 and 1e-3 < (u := -((k - m)[0] + (k - m)[1:] @ a) / ((k - m)[1:] @ (e - a))) < 1 - 1e-3}); d = unit(e - a); o = V(d[1], -d[0]) * .03; P = np.array([(*(a + o), low - .5), (*(e + o), low - .5)] + [(*(a + (e - a) * u + o), max(f(a + (e - a) * u), low)) for u in t[::-1]]); sh = tank.face(P, V(d[1], -d[0], 0)); far = sh.edge; sh.edge = lambda q, sh=sh, far=far, lo=sh.flat[0], up=unit(np.cross(V(*(sh.flat[1] - sh.flat[0]), 0), V(0, 0, 1.))[:2]): np.where(np.abs((q - lo) @ up) < 1.2, 9., far(q)); sheets.append(sh)
-    sheets and b.add(sheets, coat, fine=fine); out = inset(np.c_[q, 0 * q[:, :1]], V(0, 0, 1), -over, False)[:, :2] if over else q; holes = [ragged(x, y, r, seed + 3 + i, 11) for i, (x, y, r) in enumerate(pits)]; skin = b.painter(cover)
+    sheets and b.add(sheets, coat, fine=fine); out = inset(np.c_[q, 0 * q[:, :1]], V(0, 0, 1), -over, False)[:, :2] if over else q; holes = [ragged(x, y, r, seed + 3 + i, 11) for i, (x, y, r) in enumerate(pits)] + [flatly(q) for q in tears]; skin = b.painter(cover)
     for k in planes:
         P = out
         for m in planes: P = clipped(P, (k - m)[1:], (m - k)[0]) if m is not k and len(P) else P

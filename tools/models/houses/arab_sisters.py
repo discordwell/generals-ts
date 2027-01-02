@@ -56,9 +56,16 @@ HOUSES = {
     'cbthouse03': again('cbthouse08', wall=SAND_, brick=rgb(150, 124, 86), blocks=[turned_in('cbthouse08', 0, tar=rgb(116, 90, 56), open=[(s, x, low, dict(K, one=SAND_ * .9, two=SAND_ * 1.06, fill=lambda b, f=K['fill']: in_sand(f(b)))) for s, x, low, K in courts.HOUSES['cbthouse08']['blocks'][0]['open']])]),
 }
 HURT = {('cbthouse05', state): value for state, value in {
-    'damaged': dict(hurt=[(0, -22.4, -13.4, 10, 24), (0, 22.2, 26.9, 8, 28), (0, 22.2, 4, 5, 33)], holes=[(0, R(-2, 6, (8, 6.6), 4, 12))], scars=[(-8, 26.9, 28, 4.6), (-22.4, 14, 17, 5), (12, -13.4, 26, 4.6)], soot=[(-2, 6, 36, 17), (-19, -10, 33, 15), (19, 24, 35, 13), (-8, 28, 31, 11), (-23, 14, 20, 12), (12, -14, 29, 11), (22, 4, 36, 9), (-8, -14, 13, 8)], strewn=[(-24, -15.5, (8, 7), 3, 17), (24, 28.6, (6, 6), 2.2, 12)]),
+    'damaged': dict(hurt=[(0, 22.2, -13.4, 8, 26), (0, -22.4, 26.9, 7, 33), (0, -22.4, 2, 4, 35)], holes=[(0, R(-2, 6, (8, 6.6), 4, 12))], scars=[(-8, 26.9, 28, 4.6), (-22.4, 14, 17, 5), (12, -13.4, 26, 4.6)], soot=[(-2, 6, 36, 17), (19, -11, 33, 14), (-19, 24, 35, 13), (-8, 28, 31, 11), (-23, 14, 20, 12), (12, -14, 27, 10), (-22, 2, 36, 9), (-8, -14, 13, 8), (-18, -14, 34, 8)], strewn=[(24, -15.5, (7, 6), 2.6, 15), (-24, 28.6, (6, 6), 2.2, 12)]),
     'ruin': dict(hurt=[(0, -22.4, 26.9, 12, 20), (0, 22.2, -4, 6, 30)], holes=[(0, R(0, 7, (8.4, 6.6), 7, 14))], scars=[(-12, 26.9, 15, 5), (11, -13.4, 30, 3.6), (22.2, 14, 20, 4.6)], soot=[(0, 7, 35, 20), (-18, -9, 30, 20), (17, 23, 30, 18), (-12, 28, 20, 12), (11, -14, 34, 12), (23, 10, 24, 12), (-4, -14, 14, 10), (22, -4, 34, 11)], strewn=[(-25, 28, (9, 8), 3.8, 20), (-24, -14, (7, 8), 2.6, 14), (25, -4, (4, 7), 1.8, 9)]),
 }.items()}
+# Where these are hit, and the houses that they are like somewhere else: two in one street may not have one broken corner twice. The same words as in arab_courts.py; what is not said stays as with the other
+HIT = {
+    'cbthouse12': dict(hurt=[(1, 46, 14.2, 6, 34), (1, 53, -10, 5, 35.5), (0, -54, 8.2, 8, 19.2), (0, -18, -25.8, 5, 21)], scars=[(-44, -25.8, 16, 4.2), (53, 6, 15, 5), (-26, 8.2, 20, 4)], soot=[(27, -9, 36, 15), (51, -10, 35, 12), (46, 13, 36, 11), (-37, -10, 22, 14), (-51, 6, 20, 12), (30, 15, 30, 10), (-44, -27, 17, 9), (-18, -26, 22, 9), (54, 6, 18, 11), (46, -27, 33, 8), (15, -27, 15, 8), (-26, 8, 22, 9)], strewn=[(-56, 10, (6, 6), 2.2, 13), (-18, -28, (5, 3), 1.2, 7), (54.6, -10, (4, 5), 1.4, 8)]),
+    'cbthouse11': dict(hurt=[(0, -30.8, 19.2, 7, 17.2), (0, 22, -13.6, 6, 20), (0, 30.8, 6, 5, 19.4)], scars=[(-14, 19.2, 18, 4.), (-30.8, 10, 14, 3.6)], soot=[(14, 3, 22, 17), (-27, 16, 21, 12), (22, -13, 23, 11), (-16, 8, 22, 9), (-14, 20, 20, 10), (-31, 10, 17, 9), (30, 6, 22, 10), (-22, -20, 17, 9), (6, -14, 12, 8)], strewn=[(-32, 21, (6, 6), 2.2, 13), (22, -15.8, (5, 3), 1.2, 7)]),
+    'cbthouse09': dict(hurt=[(0, -36, -20, 7, 19), (0, 9, 20, 6, 22), (1, 39.7, 9.8, 7, 13.6)]),
+    'cbthouse03': dict(hurt=[(0, -56, 39.8, 10, 23.4), (0, 31.6, -36, 8, 23.4), (0, 55.4, 14, 7, 25), (0, -33, -14, 6, 25)]),
+}
 YIELDS = {'cbthouse05': dict(xs=(-22.4, -8, 8, 22.2), ys=(-13.4, 0, 14, 26.9), rows=((-3, -2, -3.5, -4.5), (-3.5, -7, -7.5, -5), (-6, -8.5, -8, -4), (-8, -7, -4, -3)), high=(0, 10, 22, 35.5, 40), to=36., aside=lambda x, y, h: (-1.8 * h + 2.6 * hump(h) * (x < -18), -2.6 * hump(h) * (y < -10) * (abs(x) < 10) + 1.4 * h))}
 def blue_cube(b, K, H, ruin):
     """The house 05, what stands on it and before it"""
@@ -79,27 +86,21 @@ NEW = {'cbthouse11': dict(EDGING=glazed_tiles(RED, ROSE, 2.2), turquoise=russet)
 def once_more(module): spec = importlib.util.spec_from_file_location(module.__name__ + '_once_more', module.__file__); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 def own(house):
     """arab_courts.py once more, for this house alone, with its colours in place of those of the house that it is like"""
-    m, heap = once_more(courts), once_more(arab_rubble); heap.RING = RED * .8; m.shard = heap.shard if house != 'cbthouse05' else m.shard; K = HOUSES[house]; like = K['like']; m.HOUSES[house] = K; m.GONE[house] = dict(zip(('whole', 'damaged', 'ruin', 'rubble'), (q.split(',') for q in GONE[house]))); m.STATES.update(HURT if house == like else {(house, s): courts.STATES[(like, s)] for s in ('damaged', 'ruin')}); m.GIVES.update(YIELDS); m.SPECIAL['cbthouse05'] = blue_cube; m.LEFT[house] = left_05 if house == like else m.LEFT[like]; m.__dict__.update(NEW[house])
+    m, heap = once_more(courts), once_more(arab_rubble); heap.RING = RED * .8; m.shard = heap.shard if house != 'cbthouse05' else m.shard; K = HOUSES[house]; like = K['like']; m.HOUSES[house] = K; m.GONE[house] = dict(zip(('whole', 'damaged', 'ruin', 'rubble'), (q.split(',') for q in GONE[house]))); m.STATES.update(HURT if house == like else {(house, s): dict(courts.STATES[(like, s)], **(HIT.get(house, {}) if s == 'damaged' else {})) for s in ('damaged', 'ruin')}); m.GIVES.update(YIELDS); m.SPECIAL['cbthouse05'] = blue_cube; m.LEFT[house] = left_05 if house == like else m.LEFT[like]; m.__dict__.update(NEW[house])
     if house in ('cbthouse11', 'cbthouse12', 'cbthouse09'): m.gate = lambda w, h, W, H, colour='brown', **k: gate(w, h, W, H, 'brown', **k)
     if house == 'cbthouse03': m.bays = lambda *a, **k: (lambda q: dict(q, one=SAND_ * .9, two=SAND_ * 1.06, fill=lambda b: in_sand(q['fill'](b))))(bays(*a, **k))
     if house == 'cbthouse09':
         like_04 = m.SPECIAL['cbthouse04']; m.SPECIAL['cbthouse04'] = lambda b, K, H, ruin: (like_04(b, K, H, ruin), ruin or shaded(b, [put((x, y, 14.1), turned(('z', t)) @ about('x', 90)) for x, y, t in ((-31, -20, 0), (3.6, -20, 0), (3.6, 20, 180), (-31, 20, 180)) if all(np.hypot(x - q[1], y - q[2]) > q[3] for q in H.get('hurt', []))]))
     return m
-def nailed_up(b, house, m, state):
-    """Where soldiers have nailed boards: new orange ones before the windows and doors of the low houses, old planks crosswise before the gates and great windows of the high ones"""
-    hurts = m.STATES[(house, 'damaged')]['hurt'] if state == 'damaged' else []
-    for i, B in enumerate(HOUSES[house]['blocks']):
-        P, hurt, kinds = flatly(B['plan']), [q[1:] for q in hurts if q[0] == i], ([], [])
-        for side, x, low, K in B['open']:
-            q = K['holes']; wide = max(h.at + h.wide / 2 for h in q) * 2; d = P[(side + 1) % len(P)] - P[side]; k = 0 if abs(d[0]) > abs(d[1]) else 1; high = low + max(h.high for h in q); how = {'cbthouse11': 0 if 5 < wide < 13 else None, 'cbthouse12': (0 if 4.4 < wide < 13 and K.get('size') else None) if i == 0 else 1 if K.get('size') else None, 'cbthouse05': 1 if K.get('size') else None, 'cbthouse09': 1 if 9 < wide < 13 and i == 0 else None}[house]
-            if how is not None: kinds[how].append(opening(side, (x - P[side][k]) * np.sign(d[k]), wide, low + q[0].low, high))
-        z = (-2, B['top'] - .8); [boarded(b, P, z, left(P, z, q, hurt), hurt, OLD_PLANK if cross else BOARD, cross, 3 + i) for cross, q in zip((False, True), kinds) if q]
+# Where soldiers nail boards: 0 new orange ones, before the windows and doors of the low houses, 1 old planks crosswise, before the gates and great windows of the high ones
+NAILED = {'cbthouse11': lambda wide, K, i: 0 if 5 < wide < 13 else None, 'cbthouse12': lambda wide, K, i: (0 if 4.4 < wide < 13 and K.get('size') else None) if i == 0 else 1 if K.get('size') else None, 'cbthouse05': lambda wide, K, i: 1 if K.get('size') else None, 'cbthouse09': lambda wide, K, i: 1 if 9 < wide < 13 and i == 0 else None}
 def make(house, state='whole'):
     plain = {'held': 'whole', 'held_damaged': 'damaged'}.get(state, state); m = own(house)
     if state != plain or house == 'cbthouse03': m.roof_of = functools.partial(roof_of, shut=True)
     if plain == 'rubble' and house != 'cbthouse05':          # theirs are heaps of pale stone
         m.spoil = lambda wall, brick, seed=1, dark=.5, size=1.: spoil(wall * 1.3, mix(brick, wall * 1.2, .7), seed, dark * .8, size); m.grimy = lambda b, top, much, *a: grimy(b, top, much * .5, *a)
+    if plain == 'ruin' and house in ('cbthouse11', 'cbthouse05'): m.grimy = lambda b, top, much, *a: grimy(b, top, much * .45, .8)
     b = m.make(house, plain)
-    if house in HELD: b.replaces = of_soldiers(house, b.replaces, state != plain)
-    if state != plain: nailed_up(b, house, m, plain)
+    b.replaces = names(house, state)
+    if state != plain: nailed_up(b, HOUSES[house], m.STATES[(house, 'damaged')]['hurt'] if plain == 'damaged' else [], NAILED[house])
     return b

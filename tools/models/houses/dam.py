@@ -18,13 +18,13 @@ def poured(c, cracks=()):
     if cracks: cracked(c, side, cracks)
 LEDGES = [(23, .55), (46, 1.), (50, .5), (76, .6), (94, 1.), (113, .55), (122, .8)]          # heights, few and far apart, and how deep the line under each is
 def cracked(c, side, nets):
-    """Cracks over the middle of the wall, as of something that is about to burst: long ones that run through it from end to end and fork, and between them a net of fine ones. nets: (x, z, how far along, how high, half the width of the cracks)"""
+    """Cracks over the wall where the water presses: a fine brown net like that of dried mud, in it a few longer ones that fork, no wider than the rest. One finds them at the second look; black boughs were a dead bush. nets: (x, z, how far along, how high, half the width of the cracks)"""
     for x, z, rx, rz, wide in nets:
         q = np.hypot((c.x - x) / rx, (c.z - z) / rz); on = np.nonzero((side > .5) & (q < 1.3))[0]; at = np.c_[c.x, c.z][on]; d = np.full(len(on), 99.); jag = np.c_[cloud(np.c_[at * .35, 0 * on], 1., 31, 2), cloud(np.c_[at * .35, 0 * on + 9], 1., 32, 2)] * 2.6 - 1.3
         for a, e, w in _branches(x, z, rx, rz, wide): v = e - a; near = np.nonzero(np.abs(at - (a + e) / 2).max(1) < np.abs(v).max() / 2 + 4)[0]; p = at[near] + jag[near] - a; t = np.clip(p @ v / (v @ v), 0, 1)[:, None]; d[near] = np.minimum(d[near], np.linalg.norm(p - t * v, axis=1) - w)
         film = np.zeros(len(c.x)); net = np.zeros(len(on)); w = 5 * np.c_[cloud(np.c_[at * .12, 0 * on], 1., 51, 3) - .5, cloud(np.c_[at * .12, 0 * on + 5], 1., 52, 3) - .5]
-        for size, seed, far_ in ((15, 3, 1.), (7.5, 5, .72)): joint, _ = cells(None, size, seed, .5, (at + w) * (.85, 1.2)); net = np.maximum(net, step(.35, .75, joint) * step(.46, .56, cloud(np.c_[at * .075, 0 * on + seed], 1., 60 + seed, 2)) * step(far_, far_ * .55, q[on] + .35 * (cloud(np.c_[at * .05, 0 * on], 1., 61, 2) - .5)))
-        film[on] = np.maximum(step(.34, -.14, d), .7 * net); wet = np.zeros(len(c.x)); wet[on] = step(3.2, .2, d); near = np.zeros(len(c.x)); near[on] = step(1.05, .3, q[on]); c.col = c.col * (1 - .22 * near * step(.35, .65, cloud(c.P, .12, 6, 3)) - .14 * wet)[:, None]; c.lay(.95 * film, rgb(26, 20, 15)); c.lay(.4 * near * step(.64, .68, cloud(c.P, .26, 16, 3)) * (film < .3), TANC * 1.3)
+        for size, seed, far_ in ((12, 3, 1.05), (6.4, 5, .85)): joint, _ = cells(None, size, seed, .42, (at + w) * (.85, 1.2)); net = np.maximum(net, step(.25, .8, joint) * step(.40, .54, cloud(np.c_[at * .075, 0 * on + seed], 1., 60 + seed, 2)) * step(far_, far_ * .6, q[on] + .35 * (cloud(np.c_[at * .05, 0 * on], 1., 61, 2) - .5)))
+        film[on] = np.maximum(.9 * step(.34, -.14, d), .95 * net); wet = np.zeros(len(c.x)); wet[on] = step(2.4, .2, d); near = np.zeros(len(c.x)); near[on] = step(1.05, .3, q[on]); c.col = c.col * (1 - .22 * near * step(.35, .65, cloud(c.P, .12, 6, 3)) - .07 * wet)[:, None]; c.lay(.54 * film, TANC * .40); c.lay(.4 * near * step(.64, .68, cloud(c.P, .26, 16, 3)) * (film < .3), TANC * 1.3)
 @functools.cache
 def _branches(x, z, rx, rz, wide):
     """(from, to, half the width), each crack a way of short straight pieces that turns little, forks often and ends as a hair"""
@@ -83,9 +83,9 @@ def plant(b, names, low=False):
     for p in b.pieces[since:]: p.fine *= .55                             # the picture is for the wall
 
 def make(state):
-    cracks = {'whole': [], 'damaged': [(-4, 80, 88, 42, .28)], 'ruin': [(0, 80, 130, 54, .42)], 'rubble': [(-4, 82, 148, 62, .5)]}[state]
+    cracks = {'whole': [], 'damaged': [(0, 63, 58, 27, .08)], 'ruin': [(-2, 82, 108, 42, .12)], 'rubble': [(-4, 84, 140, 56, .22)]}[state]
     b = Works(masonry(TANC), state, 2048, BURNS[state]);          # so large since one looks at a whole valley of it, and its cracks are all that tells that it breaks
-    b.grime = 0.; b.look |= dict(dusty=.1); breaks(3, 6, TANC)
+    b.grime = 0.; b.look |= dict(dusty=.1, bright=1.07); breaks(3, 6, TANC)
     body = ('body', ['body'] * 6, ['body'] * 3)
     if state == 'whole' or state == 'damaged': wall_(b, lambda x, z: 'body', cracks); plant(b, body)
     elif b.ruin:                                                         # a hole low in its middle; what was in it flies out on the bones of the game's pieces

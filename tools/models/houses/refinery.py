@@ -7,29 +7,6 @@ BURNS = {'whole': [], 'damaged': [(-47, -8, 40, 13), (0, 40, 34, 14), (2, -40, 1
          'ruin': [(-46, 2, 44, 19), (-38, 38, 30, 16), (8, 44, 30, 18), (2, -42, 15, 21), (2, 12, 17, 15), (48, 30, 15, 20), (50, -30, 17, 16), (-44, -40, 26, 16), (-28, -36, 8, 18), (26, 10, 0, 15), (-46, 50, 20, 14)],
          'rubble': [(-47, 12, 8, 20), (-46, 38, 8, 18), (0, 52, 5, 17), (-52, -33, 5, 17), (2, -46, 4, 20), (2, 4, 4, 18), (48, -20, 4, 20), (48, 26, 4, 20), (-26, -36, 2, 17), (26, 0, 0, 14)]}
 
-@functools.cache
-def _runs(wide, high, seed, pitch, along_):
-    """Pipes on a grid of `pitch`, each with two to four bends: (colour, [(corner, corner), ..]), the lowest first. along_: how much likelier a run goes along u than along v"""
-    g = np.random.default_rng(seed); n, m = int(wide / pitch) + 1, int(high / pitch) + 1; out = []
-    for _ in range(int(n * m / 4.6)):
-        p = V(g.integers(0, n + 1), g.integers(0, m + 1)); way = g.uniform() < along_; line = [p]
-        for _ in range(g.integers(2, 5)): p = p + (V(1, 0) if way else V(0, 1)) * g.choice((-1, 1)) * g.integers(2, 11 if way == (along_ >= .5) else 7); line.append(p); way = not way
-        out.append((int(g.choice(5, p=(.26, .30, .10, .22, .12))), [(a * pitch, e * pitch) for a, e in zip(line, line[1:])]))
-    return out
-def tangle(c, u, v, wide, high, seed=1, pitch=2.7, along_=.5, r=.66):
-    """Pipes over pipes, seen from above or from the side: round and lit, each with its shadow on those below it, black between them"""
-    tones = np.array([rgb(84, 97, 110), rgb(92, 95, 94), rgb(134, 118, 74), rgb(60, 69, 79), rgb(104, 92, 78)]); c.lay(c.all, rgb(17, 18, 19), 1.); q = np.c_[u, v]
-    pipe = np.zeros(len(u))
-    for tone, runs in _runs(round(wide), round(high), seed, pitch, along_):
-        d = np.full(len(u), 99.); side = np.zeros(len(u))
-        for a, e in runs: w = e - a; t = np.clip(((q - a) @ w) / max(w @ w, 1e-6), 0, 1); off = q - a - t[:, None] * w; l = np.linalg.norm(off, axis=1); new = l < d; d = np.where(new, l, d); side = np.where(new, off @ V(.45, .9), side)
-        c.col = c.col * (1 - .6 * step(r + .75, r, d))[:, None]; on = step(r + .06, r - .1, d); pipe = np.maximum(on, pipe * (1 - .6 * step(r + .75, r, d))); c.lay(on, tones[tone]); c.col = c.col * (1 + on * (.62 * np.clip(1 - (d / r) ** 2, 0, 1) - .42 + .30 * np.clip(side / r, -1, 1)))[:, None]
-    c.lay(.45 * step(.56, .70, cloud(c.P, .2, seed + 30, 3)), IRONRED * .6); c.lies -= 1 - .5 * pipe; c.edge.fill(9.)          # snow lies on the pipes and not in the black between them
-def tray(b, x, y, z, seed=1, along_=.5, legs=(), pitch=2.7, M=None):
-    """A block full of pipes: from above and from all sides one sees only them. legs: what it stands on, (x, y)"""
-    l, w, h = x[1] - x[0], y[1] - y[0], z[1] - z[0]
-    def paint(c): up = np.abs(c.N[:, 2]) > .5; face_ = np.abs(c.LN[:, 0]) > .5; tangle(c, np.where(up, c.a + l / 2, np.where(face_, c.b + w / 2, c.a + l / 2)), np.where(up, c.b + w / 2, c.c), max(l, w), max(w, h), seed, pitch, along_); c.col = c.col * np.where(up, .84, 1.12)[:, None]
-    gla.plain_box(b, (-l / 2, l / 2), (-w / 2, w / 2), (0, h), paint, at=[put(((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, z[0])) if M is None else M], fine=1.25); legs and bars(b, [((*q, -1), (*q, z[0] + .3)) for q in legs], 1.1, sheet_metal(rgb(60, 66, 72), .45))
 def grid_roof(b, q, z, t=1.1, r=.8, seed=2):
     """Pipes that lie criss-cross on a flat roof or a frame, each pair at another height"""
     x0, x1, y0, y1 = q; g = np.random.default_rng(seed); cols = [around_tube(c, i) for i, c in enumerate((rgb(70, 82, 92), rgb(124, 110, 64), rgb(82, 76, 68)))]

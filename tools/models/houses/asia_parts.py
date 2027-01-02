@@ -11,7 +11,7 @@ from buildings.kit import *
 from buildings.china_parts import debris, pierce, tiled
 from houses.asia_fits import MASTS, parts_of
 
-HOUSES = dict(cbnaptsingle='gallery_flats', cbnaptbuil='sandstone_block', cbnbank='banded_tower', cbnhotel01='yellow_hotel', cbnretal05='corner_store', cbnretal02='narrow_store', cbnhongk03='framed_tower', cbnmegamal='cube_mall', cbnbtraist='rail_hall', cbnarcade='game_house', cbnoffice1='grid_office', cbnfcitywh='palace_wall', cbnfcitysh='palace_gate', cbnhongk02='court_hotel')          # the house, by the name of the game's model, and its program
+HOUSES = dict(cbnaptsingle='gallery_flats whole damaged ruin rubble held', cbnaptbuil='sandstone_block', cbnbank='banded_tower', cbnhotel01='yellow_hotel', cbnretal05='corner_store', cbnretal02='narrow_store', cbnhongk03='framed_tower', cbnmegamal='cube_mall', cbnbtraist='rail_hall', cbnarcade='game_house', cbnoffice1='grid_office', cbnfcitywh='palace_wall', cbnfcitysh='palace_gate', cbnhongk02='court_hotel')          # the house, by the name of the game's model, and its program
 RENDER, STONE_, SLATE, GLASS_, ROOM, BROKEN = rgb(206, 198, 180), rgb(168, 164, 154), rgb(122, 122, 118), rgb(52, 66, 74), rgb(150, 138, 116), rgb(182, 172, 152)
 oblong = lambda x0, x1, y0, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 field = lambda u, v, u0, u1, v0, v1, s=.1: band(u0, u1, u, s) * band(v0, v1, v, s)

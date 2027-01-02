@@ -4,14 +4,14 @@ from houses.palace_parts import *
 REPLACES = replaces('cbnfcitywh', False, 'gd'); SIZE = 1024; Y = (-71.6, 71.2); EAVE, TOP, HALF = 23.6, 34., 15.9
 WOUNDS = {'damaged': [(0, 30, 31, 9), (4, -34, 32, 7), (-14, -62, 26, 5)], 'ruin': [(2, 34, 31, 17), (-3, -4, 31, 12), (6, -44, 30, 14), (14, 64, 26, 8)]}
 def make(state='whole'):
-    keep, hidden = parts_of('cbnfcitywh', state); b = Building(plaster(STONE), state, hidden, 1, keep); b.unlit, b.burns = True, 1.9; b.look |= BRIGHT.get(state, {}); b.soot = b.fires = [(x, y, z, r * 1.3) for x, y, z, r in WOUNDS.get(state, [])] + {'damaged': [(13, 4, 18, 9), (-13, 40, 16, 9)], 'ruin': [(13, 8, 18, 12), (-13, 40, 16, 13), (-13, -30, 18, 13)]}.get(state, []); long = Y[1] - Y[0]; flat = state == 'rubble'; X = lambda k: oblong(-k, k, *Y)
+    keep, hidden = parts_of('cbnfcitywh', state); b = Building(plaster(STONE), state, hidden, 1, keep); b.unlit, b.grime, b.quality = True, 3. if state == 'ruin' else 2.2, (76, 66) if state != 'whole' else b.quality; b.look |= BRIGHT.get(state, {}); b.soot = b.fires = [(x, y, z, r * 1.3) for x, y, z, r in WOUNDS.get(state, [])] + {'damaged': [(13, 4, 18, 9), (-13, 40, 16, 9)], 'ruin': [(13, 8, 18, 12), (-13, 40, 16, 13), (-13, -30, 18, 13)]}.get(state, []); long = Y[1] - Y[0]; flat = state == 'rubble'; X = lambda k: oblong(-k, k, *Y)
     if flat:
-        b.walls(X(15.3), (0, 11), 2, (), [(15, -20, 26, 3), (-15, 30, 30, 2), (0, 71, 16, 2)], paint=carved(0, 11), fine=.5); b.floor(X(14), .6, STONE * .6, fine=.3); fallen(b, [(0, y, .4, 12, 17, 8, 20) for y in (-48, -14, 22, 52)], CRIMSON * 1.25)
+        b.walls(X(15.3), (0, 11), 2, (), [(15, -20, 26, 3), (-15, 30, 30, 2), (0, 71, 16, 2)], paint=carved(0, 11), fine=.5); b.floor(X(14), .6, STONE * .6, fine=.3); mound(b, oblong(-13, 13, Y[0] + 3, Y[1] - 3), 9, (STONE * .9, CRIMSON * .7, TILES_ * .7, STONE * .6), 4, posts=0)
         for i, y in enumerate((-52, -28, -6, 18, 40, 60)): b.add([grid(np.array([[(-9, -6, 0), (9, -6, 0)], [(-9, 6, 0), (9, 6, 0)]], float), np.broadcast_to(V(0, 0, 1.), (2, 2, 3)))], lambda c: (c.__dict__.update(t=c.a, s=c.b), glazed_tiles()(c)), put(((-4, 5)[i % 2], y, 7.5), turned(('x', (24, -20, 15)[i % 3]), ('y', (12, -26)[i % 2]), ('z', 70 + 31 * i))), fine=.8)
         b.casts(X(12), (-1, 5)); strew(b, X(15), 34, 4, (1, 2.8), (TILES_ * .8, CRIMSON, STONE * .8)); return b
     bites = {'damaged': [(15, 30, 12, 15)], 'ruin': [(14, 34, 22, 8), (-14, -6, 15, 14), (15, -44, 17, 11)]}.get(state, [])
     b.stack(X(15.4), [(-1, 0), (11, 0)], carved(0, 11), w=0, fine=.55)
-    if b.hurt: b.walls(X(13.2), (10.5, 24.5), 1.4, (), bites, paint=red, inside=CRIMSON * .5, fine=.5)
+    if b.hurt: b.walls(X(13.2), (10.5, 24.5), 1.4, (), bites, paint=red, inside=rgb(44, 26, 24), fine=.5)
     else: b.stack(X(13.2), [(10.5, 0), (24.4, 0)], red, w=0, fine=.5)
     since = len(b.pieces); tilt = math.atan2(TOP - EAVE, HALF); far = math.hypot(TOP - EAVE, HALF); n = (13, 3) if b.hurt else (2, 2)
     for s in (1, -1):

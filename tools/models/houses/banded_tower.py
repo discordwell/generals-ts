@@ -1,7 +1,7 @@
 # The bank (AsianBank): a high tower, nearly round, with a deep notch on two sides, all of it in even bands of pale ribbed metal and dark glass; round its foot a low hall with a blue-green roof
 from houses.asia_faces import *
 
-SIZE = 1024; REPLACES = replaces('cbnbank'); METAL, TEAL, POOL, STONE, ROOF_, DARKER = rgb(182, 182, 190), rgb(56, 76, 78), rgb(56, 84, 90), rgb(172, 168, 172), rgb(150, 146, 136), rgb(72, 94, 92)
+SIZE = 1024; REPLACES = replaces('cbnbank'); METAL, TEAL, POOL, STONE, ROOF_, DARKER = rgb(182, 182, 190), rgb(56, 76, 78), rgb(56, 84, 90), rgb(172, 168, 172), rgb(142, 140, 132), rgb(72, 94, 92)
 GOLDEN = V(1., .97, .66); ROUND = [(-37.7, 11.2), (-25.2, 6.1), (-25.2, -6.1), (-37.7, -11.2), (-15.4, -29.5), (15.4, -29.5), (37.7, -11.2), (25.2, -6.1), (25.2, 6.1), (37.7, 11.2), (15.4, 29.5), (-15.4, 29.5)]; HALL = [(-34, -40), (34, -40), (50, -24), (50, 40), (-50, 40), (-50, -24)]
 LEVELS = [13.5 + 8.4 * k for k in range(11)]
 def storey(lit, seed, top=False):
@@ -17,15 +17,21 @@ def hall(shop, seed=3):
     return f
 TILES = {'a': (storey(.85, 3), None), 'b': (storey(.7, 5), None), 'c': (storey(.45, 8), None), 't': (storey(.18, 6), None), 'h': (hall(False), None), 'H': (hall(True, 5), None)}
 def kind(i, j, n, s): return 'abc'[int(dice(i, j, s) * 2.99)] if s < 9 else 't'
-BLOCKS = {'hall': Block(HALL, [0, 13.5], lambda i, j, n, s: 'H' if j == n // 2 else 'h', TILES, 11.5, lambda c: (sheet(POOL, POOL * .74, 5, .8)(c), joints(c, (12, c.x, 0), (12, c.y, 0), dark=.14)), plaster(STONE * 1.05, 4), 2., rooms=False),
-          'tower': Block(ROUND, LEVELS, kind, TILES, 7.4, sheet(ROOF_, ROOF_ * .74, 4, .6), plaster(DARKER, 4), 2.6, seed=4, inside=rgb(104, 100, 92))}
+BLOCKS = {'hall': Block(HALL, [0, 13.5], lambda i, j, n, s: 'H' if j == n // 2 else 'h', TILES, 11.5, sheet(POOL, POOL * .78, 5, .5, 12., joint=.24), plaster(STONE * 1.05, 4), 2., rooms=False),
+          'tower': Block(ROUND, LEVELS, kind, TILES, 7.4, sheet(ROOF_, ROOF_ * .82, 4, .7, 7., patches=[(-24, -12, -16, 4), (18, 26, 8, 20)], stains=[(10, -8, 11), (-10, 17, 7)]), plaster(DARKER, 4), 2.6, seed=4, inside=rgb(104, 100, 92), rooms=False)}
 WOUNDS = {'damaged': dict(tower=[(20, -27, 12, 76)], hall=[(44, -34, 12, 3)]), 'ruin': dict(tower=[(24, -26, 24, 52), (-34, 16, 14, 78)], hall=[(44, -36, 20, 1), (-48, 38, 13, 3)])}
-BURNT = {'damaged': [(0, -30, 26, 15), (-28, -20, 22, 13), (30, -18, 30, 13), (30, 18, 24, 14), (0, 30, 30, 14), (-30, 20, 24, 12), (4, 4, 98, 12), (-12, -36, 13, 9), (46, 10, 13, 9)], 'ruin': [(0, -30, 30, 24), (-28, -20, 40, 22), (30, -18, 30, 20), (30, 18, 44, 24), (0, 30, 40, 24), (-30, 20, 50, 22), (4, 4, 98, 18), (-20, -36, 13, 14), (46, 14, 13, 14), (0, -30, 70, 18), (20, 24, 76, 18), (-26, -20, 76, 16)]}
+BURNT = {'damaged': [(-8, -30, 14, 22), (14, -29, 15, 15), (35, -11, 14, 20), (8, 30, 15, 22), (-14, 30, 14, 15), (-36, 11, 14, 18), (-34, -14, 15, 18), (30, 18, 50, 12), (4, 4, 98, 13), (40, 20, 13.5, 12)], 'ruin': [(-8, -30, 15, 22), (34, -12, 16, 22), (8, 30, 16, 22), (-35, 13, 15, 20), (-34, -14, 16, 17), (28, 20, 58, 14), (-22, 24, 66, 13), (4, 4, 98, 19), (-20, -38, 12, 10), (42, 20, 13.5, 12)]}
 
 def make(state='whole'):
-    b, up = house('cbnbank', state, BLOCKS, WOUNDS, (HALL, None), BURNT.get(state, ()), burns=1.2 if state == 'damaged' else 2.2, colour=STONE * .9)
-    if state == 'rubble': strew(b, HALL, 40, 4); return b
-    ruin = state == 'ruin'; z = 97.5; pale = plaster(rgb(176, 168, 142), 5)
-    if up('tower', 9, -10, 6): b.lean = put((9, -10, z), turned(('x', 8), ('y', -7))) @ put((-9, 10, -z)) if ruin else np.eye(4); b.box((3, 15.8), (-20.6, -1), (z, z + 7.8), lambda c: (pale(c), c.lay(.8 * (np.abs(c.N[:, 2]) < .5) * band(z + 3.4, z + 6.6, c.z, .2) * step(.4, .6, ridges(c.t, 3.2)), DARK), c.lay(.6 * (c.N[:, 2] > .5) * step(4.6, 4.3, np.hypot(c.x - 9.4, c.y + 7)), DARK))); b.box((-11, 3), (-15.4, -10.8), (z, z + 6.6), pale); b.box((-11, -6.8), (-10.8, -3), (z, z + 5.2), pale); b.lean = np.eye(4)
-    up('tower', -10, 16, 4) and plant(b, (-9.7, 16.6, z), (9.6, 10.4, 4.6), 0, rgb(150, 144, 122))
-    b.hurt and strew(b, HALL, 34 if not ruin else 48, 5, (1.2, 3.2)); return b
+    b, up = house('cbnbank', state, BLOCKS, WOUNDS, (HALL, None), BURNT.get(state, ()), grime=2.3 if state == 'ruin' else 1.2, panes=1.8 if state == 'ruin' else 1., colour=STONE * .9)
+    if state == 'rubble':                                                # the tower lies within its hall, a black hill higher than what is left of the walls
+        mound(b, [(-32, -37), (32, -37), (47, -22), (47, 37), (-47, 37), (-47, -22)], 24, (METAL * .9, TEAL * 1.3, STONE * .8, rgb(92, 84, 76)), 4, posts=7, tall=(14, 24), peak=(-2, 2), steep=.5)
+        for x, y, z, l, t, p in ((-20, -10, 20, 26, 30, 30), (18, 14, 19, 24, 200, 36), (14, -20, 15, 20, 110, 24)): b.add([panel(np.eye(4), oblong(-l / 2, l / 2, -8, 8)), panel(put((0, 0, -.6)), oblong(-l / 2, l / 2, -8, 8), (), True)], lambda c: storey(0., 3)(c, c.a % 7.4, (c.b + 8) % 8, 7.4, 8), put((x, y, z), turned(('x', p), ('z', t))), fine=.8)
+        plant(b, (8, 2, 24), (11, 15, 6), 30, rgb(150, 146, 128)); strew(b, HALL, 50, 4, (1.3, 3.8), (METAL * .8, STONE * .6, SOOT * 1.3)); return b
+    ruin = state == 'ruin'; z = 97.5; pale = plaster(rgb(184, 178, 156), 5); parapet_casts(b, ROUND, z, 2.6, 1.1, [(q[0], q[1], q[2]) for q in WOUNDS.get(state, {}).get('tower', ())])
+    if up('tower', 9, -10, 6):
+        b.lean = put((9, -10, z), turned(('x', 8), ('y', -7))) @ put((-9, 10, -z)) if ruin else np.eye(4)
+        throws(b, (9.4, -10.8, z), (12.8, 19.6, 7.4)); throws(b, (-4, -13, z), (13, 4.4, 4.8)); b.box((3, 15.8), (-20.6, -1), (z, z + 7.4), lambda c: (pale(c), c.lay(.8 * (np.abs(c.N[:, 2]) < .5) * band(z + 3, z + 6.2, c.z, .2) * step(.4, .6, ridges(c.t, 3.2)), DARK), c.lay(.62 * (c.N[:, 2] > .5) * step(4.6, 4.3, np.abs(c.x - 9.4)) * step(3.3, 3., np.minimum(np.abs(c.y + 15), np.abs(c.y + 6.6))) * (.6 + .4 * ridges(c.y, 1.3)), rgb(70, 68, 62))))
+        ducts(b, [(3, -13), (-9, -13), (-9, -3)], z, 4.6, 4.8, rgb(206, 208, 208)); b.lean = np.eye(4)
+    if up('tower', -10, 16, 4): coolers(b, (-9.7, 16.6, z), 2, 5.4, 0, 4.4, rgb(178, 172, 152)); throws(b, (-9.7, 16.6, z), (10.8, 5.2, 4.4)); up('tower', 16, 12, 3) and skylight(b, (16, 13, z), (5, 7), 20)
+    b.hurt and strew(b, HALL, 44 if not ruin else 54, 5, (1.2, 3.6), (METAL * .9, STONE * .6, SOOT * 1.3)); return b

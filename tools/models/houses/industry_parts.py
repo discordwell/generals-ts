@@ -21,9 +21,11 @@ from buildings.kit import *
 from buildings.gla_parts import chances, cells, litter, ashes, torn_cast, scraps
 from vehicles import kit as tank
 from vehicles.kit import face, lathe
+from houses import town
 from houses.weather import weathered
 
 toolbox.write = weathered(toolbox.write)
+town.LEAST = 400.                                                        # square units of a wall or roof for which it is worth being cut up, so that a part of it comes from the picture of the town: with the 25 of town.py hit houses had up to a third more faces, and files a fifth heavier
 
 # What looks up gets a quarter more light from the drawing than what stands upright: so roofs are painted darker than they seem.
 STONE, OCHRE, FELT, COPING, TIN = rgb(150, 146, 142), rgb(178, 144, 94), rgb(89, 85, 84), rgb(112, 109, 110), rgb(104, 106, 108)
@@ -129,11 +131,11 @@ def kinds(**programs):
 
 class Works(Building):
     """size: points of its one picture, 512 or, above 100 units of length, 1,024. burns: (x, y, z, radius). keep: parts of the game's that stay when it is fortified; of a hit house not the plate of colour below its roof, or one would see that through the holes."""
-    def __init__(b, coat, state, size=512, burns=(), hidden=(), keep=()): super().__init__(coat, state, hidden, 1, [q for q in keep if state == 'whole' or q not in ('HOUSECOLOR', 'HOUSECOLOR01')]); b.look['bright'] = {'whole': 1., 'damaged': .96, 'ruin': .93, 'rubble': 1.}[state]; b.size, b.soot, b.ruin, b.down = size, [(x, y, z, r * {'damaged': 1.05, 'ruin': .88}.get(state, .8)) for x, y, z, r in burns], state == 'ruin', state == 'rubble'; b.fires = b.soot
+    def __init__(b, coat, state, size=512, burns=(), hidden=(), keep=()): super().__init__(coat, state, hidden, 1, [q for q in keep if state == 'whole' or q not in ('HOUSECOLOR', 'HOUSECOLOR01')]); b.look['bright'] = {'whole': 1., 'damaged': 1.11, 'ruin': 1.08, 'rubble': 1.04}[state]; b.size, b.soot, b.ruin, b.down = size, [(x, y, z, r * {'damaged': 1.05, 'ruin': .88}.get(state, .8)) for x, y, z, r in burns], state == 'ruin', state == 'rubble'; b.fires = b.soot
     grime = 1.                                                           # how much of a hurt house is grimed beside its burns: 0 where no fire was
     def painter(b, paint):
-        coat = super().painter(paint); much = {'damaged': .32, 'ruin': .46, 'rubble': .46}.get(b.state, 0) * b.grime; lain = {'damaged': .02, 'ruin': -.34, 'rubble': -.34}.get(b.state, .24)
-        def skin(c): coat(c); c.lies += lain * (step(.90, .97, c.N[:, 2]) if lain > 0 else step(.3, .6, c.N[:, 2])); much and burnt(c, b.fires, much)          # the toolbox's rule stops at .75 of snow in the open. Where it has burnt less has come down since, or black and white would be camouflage
+        coat = super().painter(paint); much = {'damaged': .32, 'ruin': .46, 'rubble': .46}.get(b.state, 0) * b.grime; lain = {'damaged': .02, 'ruin': -.14, 'rubble': -.20}.get(b.state, .24)
+        def skin(c): coat(c); held = getattr(c, 'holds', 0); c.lies += (lain * (1 - held) + .24 * held) * (step(.90, .97, c.N[:, 2]) if lain > 0 else step(.3, .6, c.N[:, 2])); much and burnt(c, b.fires, much)          # the toolbox's rule stops at .75 of snow in the open. Where it has burnt less has come down since, or black and white would be camouflage
         return skin
     def floor(b, plan, z, paint=None, holes=(), **k):
         """Under a roof with holes no snow lies, or each would be a white field"""
@@ -147,6 +149,11 @@ class Works(Building):
                 q = m + (h - m) * size; ok = left(q).min() > rim_ + .6 and all(np.linalg.norm(q - b_[:2], axis=1).min() > b_[2] * 1.08 + .6 for b_ in bites)
                 if ok: good.append(q); break
         super().roof(plan, z, rim_, high, skirt, bites, good, *a, **k)
+    def tube(b, path, r, paint=None, cols=5, **k):
+        """A pipe that bends upright as well: the toolbox's turns its rings about the vertical, and where a pipe goes straight up they twist, so that it is as thin as a neck there"""
+        p = np.array(path, float); d = unit(np.diff(p, axis=0)); level = d[np.abs(d[:, 2]) < .95]; side = V(-level[0][1], level[0][0], 0) if len(level) else None
+        if side is None or len(level) == len(d) or np.abs(d @ side).max() > .02: return super().tube(path, r, paint, cols, **k)
+        b.add(soft(tank.men.pipe(path, np.broadcast_to(r, len(path)), cols, up=tuple(unit(side)), close=(True, True)), True), paint, fine=k.pop('fine', .5), **k)
     def burnt(b, *p, k=1.): return any(np.linalg.norm(V(*p) - V(*q[:3])) < k * q[3] for q in b.soot)
 
 
@@ -173,18 +180,24 @@ def sheet_metal(base=TIN, rust=.35, seed=4, gain=1.15, seams=None):
     return paint
 
 
+_LIES = np.linspace(.1, .6, 60); _SHOWN = step(0, .6, .874 * step(0, .5, _LIES) - .16) * (.6 + .4 * step(.2, .5, _LIES))
+def thin(left):
+    """How much has to lie (the red of the second picture) so that the drawing shows `left` of closed snow, 0 to 1: it is white from .5 on and gone at .1 (`covered`, rust/draw/src/enhance_lain.rs), and only between them grey"""
+    return np.where(left > .02, np.interp(left, _SHOWN, _LIES), 0)
+WIND = math.radians(24)                                                  # all burns of a house run out to this side, in streaks
 def burnt(c, fires, much, seed=7):
-    """What a fire leaves. Upright: black tongues that rise from where it was, frayed, and grime in long runs over all of the wall, `much` of it. Level: a burn that is thrown out to one side, in rags. No clean edge, no round cloud and no star (rays of one length were palm trees)."""
-    up = upright(c); tall = c.P * V(1, 1, .22); wave, run, fine = cloud(tall, .13, seed, 3), cloud(tall, .62, seed + 3, 3), cloud(c.P, .8, seed + 6, 2); rough = 1.1 * (wave - .5) + 1.3 * (run - .5) + .8 * (fine - .5)
-    much = much * (1 - .8 * getattr(c, 'heap', 0)); k = much * np.where(up > .5, step(.34, .74, .55 * wave + .45 * run + .12 * much), .72 * step(.30, .84, .55 * cloud(c.P, .09, seed + 9, 4) + .45 * cloud(c.P, .42, seed + 10, 3) + .12 * much))
+    """What a fire leaves. Upright: black tongues that rise from where it was, frayed, and grime in long runs over all of the wall, `much` of it. Level: soot that is black only in its heart, pales over a long way and is drawn out to one side, and broad grey veils over the rest. On a roof in winter the snow thins with it from white over grey to none: cut off at once it was a black patch on white, a cow's hide. c.holds: what keeps its snow beside the burns, as pipes do"""
+    up = upright(c); tall = c.P * V(1, 1, .22); wave, run, fine = cloud(tall, .13, seed, 3), cloud(tall, .62, seed + 3, 3), cloud(c.P, .8, seed + 6, 2); rough = 1.1 * (wave - .5) + 1.3 * (run - .5) + .8 * (fine - .5); calm = (1 - .8 * getattr(c, 'heap', 0)) * (1 - .75 * getattr(c, 'holds', 0)); much = much * calm
+    along_, over = c.x * math.cos(WIND) + c.y * math.sin(WIND), c.y * math.cos(WIND) - c.x * math.sin(WIND); drawn = cloud(np.c_[along_ * .06, over * .16, c.z * .05], 1., seed + 14, 3) - .5; hair = cloud(np.c_[along_ * .22, over * .62, c.z * .05], 1., seed + 15, 3) - .5; soft = cloud(c.P, .10, seed + 9, 3) - .5
+    wall = much * step(.34, .74, .55 * wave + .45 * run + .12 * much); veil = np.clip(much / .4, 0, 1.2) * step(-.10, .22, .6 * soft + .9 * drawn + .25 * hair); heat = np.zeros(len(c.x))
     for i, (x, y, z, r) in enumerate(fires):
-        dx, dy, dz = c.x - x, c.y - y, c.z - z; w = 2.4 * i + .13 * x; u, v = dx * math.cos(w) + dy * math.sin(w), dy * math.cos(w) - dx * math.sin(w); q = np.where(up > .5, np.hypot(np.hypot(dx, dy) / .66, dz / np.where(dz > 0, 1.2, .55)), np.hypot(np.hypot(u / 1.12, v / .74), dz / .8)) / r; on = np.nonzero(q < 2)[0]
+        dx, dy, dz = c.x - x, c.y - y, c.z - z; u, v = dx * math.cos(WIND) + dy * math.sin(WIND), dy * math.cos(WIND) - dx * math.sin(WIND); q = np.where(up > .5, np.hypot(np.hypot(dx, dy) / .66, dz / np.where(dz > 0, 1.2, .55)), np.hypot(np.hypot(u / np.where(u > 0, 1.35, .95), v / .88), dz / .8)) / r; on = np.nonzero(q < 2)[0]
         if not len(on): continue
-        P = np.c_[dx[on], dy[on], 0 * on]; way = P / np.maximum(np.linalg.norm(P, axis=1), .1)[:, None]; hair = cloud(way * 17 + 3 * i, 1., seed + i, 2) - .5; torn_ = 1.5 * (cloud(c.P[on], .11, seed + 14, 3) - .5) + 1.1 * (cloud(c.P[on], .42, seed + 15, 3) - .5)          # thrown out more to one side, its rim in rags and fine hairs, flecks beyond
-        k[on] = np.maximum(k[on], np.clip(1.22 - 1.15 * q[on] + np.where(up[on] > .5, 1.35 * rough[on] - .08, torn_ + .55 * hair * step(.2, .7, q[on]) + .5 * (fine[on] - .5)), 0, 1) * step(1.9, 1.2, q[on]))
-    film, core = step(.06, .60, k), step(.50, .90, k - .10 * up); c.col = c.col * (1 - film[:, None] * V(.60, .63, .65)); c.lay(.92 * core, toolbox.SOOT * (.8 + .8 * fine)[:, None])
-    chip = step(.60, .66, cloud(c.P, .55, seed + 12, 3)) * step(.12, .4, k) * (1 - core) * up; c.col = c.col * (1 + .55 * chip)[:, None]          # plaster that the heat has thrown off
-    c.team = c.team * (1 - .7 * core); c.lies -= .7 * film + .3 * core; c.glow = c.glow * (1 - step(.3, .6, k))[:, None]; c.bare = np.maximum(c.bare, .7 * film)
+        wall[on] = np.maximum(wall[on], np.clip(1.10 - .90 * q[on] + .55 * rough[on], 0, 1) * step(1.9, 1.1, q[on])); heat[on] = np.maximum(heat[on], np.clip(1.02 - .74 * q[on] + (.7 * drawn[on] + .9 * hair[on]) * step(.1, .7, q[on]) + .5 * soft[on], 0, 1) * step(1.9, 1.1, q[on]))
+    level = step(.3, .7, np.abs(c.N[:, 2])); film, core = step(.02, .74, wall) * (1 - level) + np.maximum(step(.02, .80, heat), .42 * veil) * level, .74 * step(.46, 1.05, wall - .04) * (1 - level) + .90 * step(.54, 1.02, heat) * level; c.col = c.col * (1 - film[:, None] * V(.60, .63, .65)); c.lay(core, toolbox.SOOT * (.8 + .8 * fine)[:, None])
+    chip = step(.57, .69, cloud(c.P, .55, seed + 12, 3)) * step(.12, .4, wall) * (1 - core) * up; c.col = c.col * (1 + .32 * chip)[:, None]          # plaster that the heat has thrown off
+    left = 1 - np.maximum(.97 * step(.04, .86, heat), .5 * veil); c.lies = np.where(level > .5, np.where(left < .97, np.minimum(c.lies, thin(left) - .75), c.lies), c.lies - .7 * film - .3 * core)          # .75 is what the toolbox lays on all that is level and open
+    c.team = c.team * (1 - .7 * core); c.glow = c.glow * (1 - step(.3, .6, np.maximum(wall * (1 - level), heat * level)))[:, None]; c.bare = np.maximum(c.bare, .7 * film)
 
 
 # ---------------------------------------------------------------- windows
@@ -203,24 +216,25 @@ def lights(wide, high, cols=3, rows=1, lit=(), out=False, post=1.3, stone=OCHRE 
     """tones: colours that its panes have by chance, in place of glass_; lamp: that of the light behind them"""
     return _lights(round(wide, 2), round(high, 2), cols, rows, tuple(lit), out, post, tuple(stone), tuple(glass_), seed, tuple(map(tuple, tones)), tuple(lamp))
 @functools.cache
-def _rowed(wide, high, n, seed, lit, out, brick, frame, tones, lamp, share):
-    brick, frame, tones = V(*brick), V(*frame), np.array(tones)
+def _rowed(wide, high, seed, pale, lit, out, brick, frame, tones, lamp, share):
+    brick, frame, tones = V(*brick), V(*frame), np.array(tones); g = np.random.default_rng([seed, pale]); pick, far_ = g.integers(len(tones), size=4), g.uniform(.82, 1.14, 4); blind = g.permutation(4)[:1 + seed % 2]; white = np.array([rgb(246, 243, 240), rgb(226, 226, 230), rgb(250, 242, 232), rgb(206, 210, 212)]) * 1.18
     def fill(c, u, v):
-        p = wide / n; i = np.clip(np.floor(u / p), 0, n - 1); w, h = p * share / 2, high / 2 - .1; a, e = u - (i + .5) * p, v - high / 2; d = np.maximum(np.abs(a) - w, np.abs(e) - h); inside = step(.05, -.12, d + .45); pane = np.minimum(np.abs(a), np.abs(e - h * .1)); j, k = (a > 0) * 1., (e > h * .1) * 1.; who = chances(seed, i * 2 + j + 3, k + 7.); all_ = chances(seed + 4, i * 3 + 1, i * 0 + seed); pick = np.where(who > .84, who * 7 % 1, all_); tone = tones[np.minimum(pick * len(tones), len(tones) - 1).astype(int)] * (.84 + .32 * who)[:, None]
-        c.lay(c.all, brick * (.9 + .2 * chances(seed + 2, np.floor(u / 3.2 + .5 * (np.floor(v / 1.5) % 2)), np.floor(v / 1.5)))[:, None], .9); c.lay(step(.05, -.1, d), frame * (.9 if not out else .5)); c.lay(inside, tone if not out else tone * .28); c.col = c.col * (1 - .3 * inside * step(h - 1.6, h, e))[:, None]; c.lay(inside * step(.24, .10, pane), frame * (.72 if not out else .3)); c.lies -= 1
-        on = np.isin(i, lit); c.glow = c.glow + (on * inside * (1 - .7 * step(.24, .10, pane)) * (.8 + .2 * who))[:, None] * V(*lamp)
+        w, h = wide * share / 2, high / 2 - .1; a, e = u - wide / 2, v - high / 2; d = np.maximum(np.abs(a) - w, np.abs(e) - h); inside = step(.05, -.12, d + .34); k = ((a > 0) * 1 + (e > h * .1) * 2).astype(int); bar = np.minimum(np.abs(a), np.abs(e - h * .1)); bar = np.maximum(step(.36, .16, bar), .8 * step(-.75, -.42, d)); up = e / h; slope = .5 + .5 * np.clip(.6 * a / w - .8 * up, -1, 1); who = cloud(np.c_[u, v, u * 0 + seed], .5, 3, 2)
+        tone = tones[pick[k]]; clear = {0: .08, 1: .40, 2: .97}[pale] * (.68 + .32 * slope) * (1 - .6 * (pale == 2) * np.isin(k, blind)) * (.7 + .6 * who); tone = mix(tone, white[(pick[k] + seed) % 4], np.clip(clear, 0, 1)) * far_[k][:, None]          # its lower corner mirrors the sky
+        c.lay(c.all, brick * (.9 + .2 * chances(seed + 2, np.floor(u / 3.2 + .5 * (np.floor(v / 1.5) % 2)), np.floor(v / 1.5)))[:, None], .9); c.col = c.col * (1 - .22 * step(1.1, .1, d) * (d > 0))[:, None]; c.lay(step(.05, -.1, d), frame * (.9 if not out else .5)); c.lay(inside, tone if not out else tone * .25); c.col = c.col * (1 - .42 * inside * step(h - 1.5, h, e))[:, None]; c.lay(inside * bar, mix(DARK, brick, .35) * (1 if not out else .5)); c.lies -= 1
+        if lit: some = (k % 2 == seed % 2) if lit < 0 else c.all; soft = .78 + .30 * who + .14 * slope; c.glow = c.glow + (inside * (1 - .62 * bar) * soft * (.2 + .8 * some) * abs(lit))[:, None] * V(*lamp) * V(1, 1 - .05 * (abs(lit) < .6), 1 - .25 * (abs(lit) < .6))
     return fill
-def rowed(b, plan, side, of, n, floors, margin=1.5, lit=3, seed=0, skip=lambda i, j: False, brick=OCHRE, frame=STONE, tones=(DUSTY,), lamp=NIGHTLIGHT, share=.76, kinds_=6, top=99.):
-    """A side full of small windows with four panes each, no two beside each other alike: `of` fields a storey, each with n windows and the bricks between them, in kinds_ sorts. They lie before the wall, which has no holes: 200 windows are 400 triangles, and no light edge runs round them. lit: one window in so many burns at night. Say b.bites before: where the wall is gone there are none. It gives back no openings"""
-    long = side_of(plan, side); wide = round((long - 2 * margin) / of, 2); places = {}; p = flatly(plan); a, d = p[side], unit(p[(side + 1) % len(p)] - p[side])
+def rowed(b, plan, side, n, floors, margin=1.5, night=.34, seed=0, skip=lambda i, j: False, brick=OCHRE, frame=STONE, tones=(DUSTY,), lamp=NIGHTLIGHT, share=.8, mirror=lambda s, j: 0, top=99.):
+    """A side full of windows with four panes each, n a storey. They lie before the wall, which has no holes: 200 windows are 400 triangles, and no light edge runs round them. mirror(how far along, 0 to 1, storey): 0 to 2, how much of the pale sky stands in them. night: how many of them burn, in loose groups, some dim, some only on one side, few near the ground. Say b.bites before: where the wall is gone there are none. It gives back no openings"""
+    long = side_of(plan, side); wide = round((long - 2 * margin) / n, 2); places = {}; p = flatly(plan); a, d = p[side], unit(p[(side + 1) % len(p)] - p[side]); chance_ = lambda i, j, k: float(np.random.default_rng([i, j, k, seed, side]).uniform())
     for j, (low, high) in enumerate(floors):
-        for i, at in enumerate(spread(long, of, margin)):
-            edge = [a + d * (at + wide * t) for t in np.linspace(-.5, .5, 7)]
+        for i, at in enumerate(spread(long, n, margin)):
+            edge = [a + d * (at + wide * t) for t in np.linspace(-.5, .5, 3)]
             if skip(i, j) or any(h + (top - h) * step(.3, 1., math.hypot(*(q - (x, y))) / (r * 1.2)) < high + 1 for x, y, r, h in getattr(b, 'bites', ()) for q in edge if h < high): continue
-            gone = b.burnt(*(a + d * at), (low + high) / 2, k=.9); k = int(np.random.default_rng([i, j, seed, side]).integers(kinds_)); on = () if gone or not lit else tuple(q for q in range(n) if ((q + 3) * 7919 ^ (k + 5) * 104729) % 97 < 97 / lit); nailed = FORT[0] and not gone and (i * 7 + j * 3 + side * 5) % 4
-            places.setdefault((round(high - low, 2), k, on, gone, bool(nailed)), []).append(wall_at(plan, side, at, low, .22) @ np.array([(0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1.)]))
-    for (high, k, on, gone, nailed), M in places.items():
-        fill = _nailed(wide, high, n, k, tuple(brick), share) if nailed else _rowed(wide, high, n, k, on, gone, tuple(brick), tuple(frame), tuple(map(tuple, tones)), tuple(lamp), share)
+            gone = b.burnt(*(a + d * at), (low + high) / 2, k=.9); k = int(np.random.default_rng([i, j, seed, side]).integers(5)); group = float(cloud(np.array([[i * .62, j * .80, seed * 3.7 + side * 1.9]]), 1., 9, 1)[0]); share_ = night * (1.7 if group > .5 else .5) * (.5 if low < 6 else 1); who = chance_(i, j, 31); on = 0 if gone or chance_(i, j, 3) > share_ else 1. if who > .52 else .66 if who > .30 else .34 if who > .14 else -.9; nailed = FORT[0] and not gone and (i * 7 + j * 3 + side * 5) % 4
+            places.setdefault((round(high - low, 2), k, int(np.clip(round(mirror((i + .5) / n, j) + 1.1 * (chance_(i, j, 17) - .5)), 0, 2)), on, gone, bool(nailed)), []).append(wall_at(plan, side, at, low, .22) @ np.array([(0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1.)]))
+    for (high, k, pale, on, gone, nailed), M in places.items():
+        fill = _nailed(wide, high, 1, k, tuple(brick), share) if nailed else _rowed(wide, high, k, pale, on, gone, tuple(brick), tuple(frame), tuple(map(tuple, tones)), tuple(lamp), share)
         b.share([panel(np.eye(4), [(-wide / 2, 0), (wide / 2, 0), (wide / 2, high), (-wide / 2, high)])], lambda c, fill=fill: (fill(c, c.a + wide / 2, c.b), c.edge.fill(9.)), M, fine=1.5)
     return []
 @functools.cache
@@ -369,17 +383,17 @@ def rubble(b, at, r, high, colour=STONE, n=12, seed=1, earth=BROWN_EARTH, burnt=
         ends = []
         for _ in range(3): a, q = g.uniform(0, 2 * np.pi), g.uniform(.2, .7); p = V(at[0] + rx * q * math.cos(a), at[1] + ry * q * math.sin(a), at[2] + high * (.9 - q)); d = unit(V(math.cos(a) + g.uniform(-.6, .6), math.sin(a) + g.uniform(-.6, .6), g.uniform(.15, 1.1))); ends.append((p - d * 2, p + d * g.uniform(.3, .65) * high))
         for a, e in ends: gla.plain_box(b, (0, math.dist(a, e)), (-.45, .45), (-.3, .3), rgb(50, 42, 36), at=[along(a, e)], fine=.4)
-def strewn(b, plan, n=26, far=13., tones=(STONE, TIN * .7, OCHRE), seed=3, size=(.8, 2.6), free=()):
-    """Splinters round a house, most of them near its walls, some far out. free: (x, y, radius) where none lie"""
+def strewn(b, plan, n=26, far=13., tones=(STONE, TIN * .7, OCHRE), seed=3, size=(.8, 2.6), free=(), flat=False, ground=lambda x, y: 0.):
+    """Splinters round a house, most of them near its walls, some far out. free: (x, y, radius) where none lie. flat: torn sheets of steel that lie on the ground, three faces each. ground(x, y): the height of what they lie on, a slab perhaps"""
     g = np.random.default_rng(seed); p = flatly(plan); long = np.linalg.norm(np.roll(p, -1, 0) - p, axis=1); places = [[] for _ in tones]; inside = ways([plan])
     for i in range(n):
         s = g.choice(len(p), p=long / long.sum()); d = unit(p[(s + 1) % len(p)] - p[s]); q = p[s] + d * long[s] * g.uniform() + V(d[1], -d[0]) * (1.5 + far * g.uniform() ** 1.7); k = g.uniform(*size)
-        if not any(math.hypot(q[0] - x, q[1] - y) < r for x, y, r in free): M = put((*q, .12 * k), turned(('x', g.uniform(-14, 14)), ('y', g.uniform(-14, 14)), ('z', g.uniform(0, 360)))); M[:3, :3] *= k * V(g.uniform(.8, 1.7), g.uniform(.5, 1), 1); places[i % len(tones)].append(M)
+        if not any(math.hypot(q[0] - x, q[1] - y) < r for x, y, r in free): M = put((*q, .12 * k + ground(*q)), turned(('x', g.uniform(-14, 14)), ('y', g.uniform(-14, 14)), ('z', g.uniform(0, 360)))); M[:3, :3] *= k * V(g.uniform(.8, 1.7), g.uniform(.5, 1), 1); places[i % len(tones)].append(M)
     for i, (q, tone) in enumerate(zip(places, tones)):
-        if q: b.add([gla.shard(seed + i, 4, .3)], lambda c, tone=tone, i=i: (c.lay(c.all, tone, .95), np.multiply(c.col, (.7 + .5 * cloud(c.L, 2.6, seed + i, 2))[:, None], out=c.col), np.subtract(c.lies, .4, out=c.lies), setattr(c, 'bare', c.all)), q, fine=1.4)
+        if q: b.add([gla.shard(seed + i, 4, .3) if not flat else panel(np.eye(4), ragged(0, 0, (.62, .5), seed + i, 5, .35))], lambda c, tone=tone, i=i: (c.lay(c.all, tone, .95), np.multiply(c.col, (.7 + .5 * cloud(c.L, 2.6, seed + i, 2))[:, None], out=c.col), np.subtract(c.lies, .4, out=c.lies), setattr(c, 'bare', c.all)), q, fine=1.4)
 def inside_of(b, plan, levels=(), bites=(), ground=.6, colour=rgb(84, 76, 66), back=2.5, seed=4):
     """What one sees through a breach: a dirty floor and the floors above it, torn back behind the break"""
-    p = inset(np.c_[flatly(plan), 0 * flatly(plan)[:, :1]], up_, 1.25, False)[:, :2]; stone = concrete(colour, (7, 7)); dirty = lambda c: (stone(c), np.subtract(c.lies, 1.3, out=c.lies)) if c.P[:, 2].min() > 1 else stone(c); b.floor(p, ground, dirty, fine=.5)
+    p = inset(np.c_[flatly(plan), 0 * flatly(plan)[:, :1]], up_, 1.25, False)[:, :2]; stone = concrete(colour, (7, 7)); dirty = lambda c: (stone(c), np.subtract(c.lies, 1.3, out=c.lies)) if c.P[:, 2].min() > 1 or not (b.ruin or b.down) else (stone(c), np.minimum(c.lies, thin(.34) - .75, out=c.lies)); b.floor(p, ground, dirty, fine=.5)
     for i, z in enumerate(levels): q = bitten(p, [(x, y, r + back, 0) for x, y, r, h in bites if h < z], seed + i); M = put((0, 0, z)); b.add([panel(M, q), rim(M, q, 1.1)], dirty, fine=.5)
 def heaps(b, colour, *list_, **k): [rubble(b, at, r, high, colour, n, i + 1, **k) for i, (at, r, high, n) in enumerate(list_)]
 def slab(b, a, e, high, lean=0., windows=(), paint=None, inside=None, z0=-1., thick=1.3, seed=1, rough=1.3, cast=True, **k):
