@@ -6,7 +6,7 @@
 //                                         With a folder in which both games lie the page has them already, and one click on Play begins, with sound. The address that it prints has a secret at the end, without
 //                                         which nobody gets the files. With #{} before that the game begins without a click and without sound; what may stand there is Start in worker.ts
 
-import { build, type BuildOptions } from 'esbuild'
+import { build, type BuildOptions, type Plugin } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -100,9 +100,22 @@ const NET = join(root, 'rust/enlarge/textures.net')
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
 interface Names { worker?: string; picture?: string; search?: string; line?: string; waits?: string; alike?: string; host?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string; sold?: string }
+/**
+ * One letter that is not among the first 256 of Unicode, and a browser keeps the whole script with two bytes for each letter, in each worker that runs it: 11 MB more in the engine's alone, as it is served here. esbuild writes such a
+ * letter as \u2019 in a text, but in a regular expression it leaves it as it is.
+ */
+const oneByte: Plugin = {
+  name: 'one byte',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]src[\\/].*\.ts$/ }, ({ path }) => {
+      const text = readFileSync(path, 'utf8'), contents = text.replace(/[^\0-\xff]/g, letter => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`)
+      return contents === text ? null : { contents, loader: 'ts' }
+    })
+  },
+}
 const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), WAITS: JSON.stringify(names.waits ?? 'waits.js'), ALIKE: JSON.stringify(names.alike ?? 'alike.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null), SOLD: JSON.stringify(names.sold ?? null), HOST: JSON.stringify(names.host ? { worker: names.host, program: names.several, helper: names.helper } : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), WAITS: JSON.stringify(names.waits ?? 'waits.js'), ALIKE: JSON.stringify(names.alike ?? 'alike.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null), SOLD: JSON.stringify(names.sold ?? null), HOST: JSON.stringify(names.host ? { worker: names.host, program: names.several, helper: names.helper } : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' }, plugins: [oneByte],
 })
 
 /** rust/hostpage: the engine in Rust as `web` has it, and with it a page can work the match of its room out for all (docs/hosted.md, "The computer of a player"). Nobody has it who has not built it: `rust/x wasm hostpage`. */
@@ -204,7 +217,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
     if (ENTRY.test(`/${path}`) && rooms.relay.entryOf(path.split('/')[2]!) !== 'none') return send('text/plain', rooms.entryFor(request))
     if (/^[a-z0-9]+\/stream$/.test(path)) return send('text/html', readFileSync(STREAM.html))
     if (/^[a-z0-9]+\/stream\.js$/.test(path)) return send('text/javascript', (await build({ ...settings(true, true), target: 'chrome103', entryPoints: { stream: STREAM.script }, write: false, outdir: root })).outputFiles![0]!.contents)
-    if (path === 'sold.js') return send('text/javascript', (await build({ ...settings(true, true, built('drawpage') ? { crate: 'drawing.wasm' } : {}), entryPoints: { sold: ENTRIES.worker }, plugins: [asSold], write: false, outdir: root })).outputFiles!.find(({ path }) => path.endsWith('.js'))!.contents) // The fonts come with it.
+    if (path === 'sold.js') return send('text/javascript', (await build({ ...settings(true, true, built('drawpage') ? { crate: 'drawing.wasm' } : {}), entryPoints: { sold: ENTRIES.worker }, plugins: [asSold, oneByte], write: false, outdir: root })).outputFiles!.find(({ path }) => path.endsWith('.js'))!.contents) // The fonts come with it.
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
     if (typeof art === 'string' && /^art\/(index|[0-9a-f]{2}\/[0-9a-f]{14})$/.test(path)) {
@@ -270,7 +283,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   }
   names.worker = await write('worker', ENTRIES.worker, names)
   // Its places are lines of the engine, and whoever changes one of them has still to be able to build the page: test/assold.test.ts says which it was.
-  try { names.sold = await write('sold', ENTRIES.worker, own, { plugins: [asSold] }) }
+  try { names.sold = await write('sold', ENTRIES.worker, own, { plugins: [asSold, oneByte] }) }
   catch (error) { console.warn(`This page plays the recordings of the program of 2005 as all others, and they come to another end: ${/.*has changed.*/.exec((error as Error).message)?.[0] ?? String(error)}`) }
   writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
   const stream = await write('stream', STREAM.script, {}, { target: 'chrome103' })
