@@ -14,6 +14,7 @@ import type { Drawing } from '../rust/drawing.ts'
 import { savesData, Turn } from '../net/errands.ts'
 import { collect } from './garbage.ts'
 import type { Larger } from './larger.ts'
+import { hasAlpha, toCard, unpack, type Unpacked } from './truecolours.ts'
 
 /** What the engine says of a model of the game: the addresses of our file, from where the scripts of the page lie, with a blank between them, that of the movements if it is one of our men, those of the pictures that lie beside it by
  * their names, what the table of traits says of it, and on what it has to fit. `thing`: the name of the thing that has it, if that table asks for it. `until`: OwnAddress in cratemodels.ts */
@@ -51,8 +52,9 @@ const RESTS = 60_000, RESTING = 256, ROOM = 64e6, EACH = 1000, ASKS = 100
 /** One for each picture, however many models have it. */
 class Picture {
   private readonly source: Blob
+  private readonly hasAlpha: boolean
   /** Unpacked, on its way to the card */
-  bitmap: ImageBitmap | null = null
+  bitmap: Unpacked | null = null
   texture: WebGLTexture | null = null
   /** It is packed by now, for the next look */
   packed: WebGLTexture | null = null
@@ -71,18 +73,21 @@ class Picture {
 
   private coming: { isResting: boolean; done: Promise<void> } | null = null
 
-  constructor(bytes: Uint8Array<ArrayBuffer>, type: string) { this.source = new Blob([bytes], { type }) }
+  constructor(bytes: Uint8Array<ArrayBuffer>, type: string) {
+    this.source = new Blob([bytes], { type })
+    this.hasAlpha = hasAlpha(bytes)
+  }
   /** Once, whoever asks. */
-  unpack(isResting = false): Promise<void> {
+  unpack(gl: WebGL2RenderingContext, isResting = false): Promise<void> {
     this.isResting = isResting
     if (this.coming?.isResting === isResting) return this.coming.done
-    const coming = { isResting, done: this.make(isResting).finally(() => { if (this.coming === coming) this.coming = null }) }
+    const coming = { isResting, done: this.make(gl, isResting).finally(() => { if (this.coming === coming) this.coming = null }) }
     this.coming = coming
     return coming.done
   }
-  private async make(isResting: boolean): Promise<void> {
+  private async make(gl: WebGL2RenderingContext, isResting: boolean): Promise<void> {
     const [resizeWidth, resizeHeight] = this.size.map(side => Math.max(1, Math.round(side * RESTING / Math.max(...this.size)))) as [number, number]
-    const bitmap = await createImageBitmap(this.source, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(isResting && { resizeWidth, resizeHeight, resizeQuality: 'high' }) })
+    const bitmap = await unpack(gl, this.source, this.hasAlpha, isResting ? { resizeWidth, resizeHeight, resizeQuality: 'high' } : {})
     if (Math.max(bitmap.width, bitmap.height) > MOST.picture) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
     if (this.isResting !== isResting) return bitmap.close() // Meanwhile somebody wants it in its other size.
     this.drop()
@@ -325,7 +330,7 @@ export class OwnModels {
     if (this.unpacked.has(ready) || (!isSmall && [...this.unpacked].filter(({ points }) => points > SMALL_PICTURES).length >= UNPACKED)) return false
     this.unpacked.add(ready)
     this.due++
-    void Promise.all(rest.map(picture => picture.unpack())).catch((error: unknown) => {
+    void Promise.all(rest.map(picture => picture.unpack(this.gl))).catch((error: unknown) => {
       if (this.files.get(address) === ready) this.files.set(address, null)
       this.unpacked.delete(ready)
       this.failed.add(address)
@@ -366,7 +371,7 @@ export class OwnModels {
   }
   private resize(picture: Picture, isResting: boolean): void {
     this.changing.add(picture)
-    picture.unpack(isResting).then(() => { if (![...this.pictures()].includes(picture)) picture.drop() /* Its game is over. */ }, (error: unknown) => {
+    picture.unpack(this.gl, isResting).then(() => { if (![...this.pictures()].includes(picture)) picture.drop() /* Its game is over. */ }, (error: unknown) => {
       console.warn(error)
       this.changing.delete(picture)
     })
@@ -396,7 +401,7 @@ export class OwnModels {
     if (this.away === 'gone') {
       this.away = 'coming'
       const gone = new Set([...this.pictures(false)].filter(({ number, texture, bitmap }) => number > 0 && !texture && !bitmap))
-      void Promise.all([...gone].map(picture => picture.unpack())).catch(console.warn).then(() => void (this.away = 'there'))
+      void Promise.all([...gone].map(picture => picture.unpack(this.gl))).catch(console.warn).then(() => void (this.away = 'there'))
     }
     if (this.away !== 'there') return false
     // One at a time: all of them are some hundred megabytes, and the game would stand still for so long.
@@ -506,7 +511,7 @@ export class OwnModels {
       gl.bindTexture(gl.TEXTURE_2D, texture)
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
       gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(Math.max(width, height))), gl.RGBA8, width, height)
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
+      toCard(gl, bitmap)
       gl.generateMipmap(gl.TEXTURE_2D)
       if (finer) gl.texParameterf(gl.TEXTURE_2D, finer.TEXTURE_MAX_ANISOTROPY_EXT, 4)
       this.beside?.pack(texture, width, height, this.filters, packed => void (picture.packed = packed), () => picture.round !== round)
