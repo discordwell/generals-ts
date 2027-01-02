@@ -29,6 +29,16 @@ fields! {
     }
 }
 fields! {
+    /// What one sort of damage has taken from one kind of its own, in money. It fades in some minutes.
+    #[derive(Clone)]
+    pub struct Hurt, state {
+        m_thing: ThingTemplateRef = ThingTemplateRef::NONE, state;
+        /// A DamageType
+        m_sort: i32, state;
+        m_taken: Real, state;
+    }
+}
+fields! {
     /// What one kind of an enemy's soldiers has taken from it, in money. It fades in some minutes.
     #[derive(Clone)]
     pub struct Grief, state {
@@ -97,6 +107,7 @@ fields! {
         m_troops: Vec<Troop>, state;
         m_own: Vec<Own>, state;
         m_griefs: Vec<Grief>, state;
+        m_hurts: Vec<Hurt>, state;
         /// Who goes to be repaired, or is
         m_patients: Vec<ObjectID>, state;
         m_scout: ObjectID, state;

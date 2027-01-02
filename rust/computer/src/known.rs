@@ -102,6 +102,20 @@ impl AISkirmishPlayer {
         let mut griefs = std::mem::take(&mut w[this].m_brutal.m_griefs);
         griefs.iter_mut().for_each(|it| it.m_taken *= 1.0 - 1.0 / ways::MOURNS());
         griefs.retain(|it| it.m_taken > 10.0);
+        // And by what sort of damage: that is what an armor is bought for.
+        let mut hurts = std::mem::take(&mut w[this].m_brutal.m_hurts);
+        hurts.iter_mut().for_each(|it| it.m_taken *= 1.0 - 1.0 / ways::MOURNS());
+        hurts.retain(|it| it.m_taken > 10.0);
+        for it in &before {
+            let left = all.binary_search_by_key(&it.m_id, |own| own.m_id).map_or(0.0, |i| all[i].m_left);
+            let body = w.findObjectByID(it.m_id).and_then(|it| Some((w[it].m_template, Object::getActiveBody(w, it)?)));
+            let Some((m_thing, body)) = body.filter(|_| left < it.m_left) else { continue };
+            let m_sort = w[body].m_lastDamageInfo.in_.m_damageType.0;
+            match hurts.iter_mut().find(|hurt| hurt.m_thing == m_thing && hurt.m_sort == m_sort) {
+                Some(hurt) => hurt.m_taken += it.m_left - left,
+                None => hurts.push(Hurt { m_thing, m_sort, m_taken: it.m_left - left }),
+            }
+        }
         for it in &before {
             let now = all.binary_search_by_key(&it.m_id, |own| own.m_id).ok().map(|i| &all[i]);
             let (left, by) = now.map_or((0.0, it.m_by), |now| (now.m_left, now.m_by));
@@ -113,7 +127,7 @@ impl AISkirmishPlayer {
                 None => griefs.push(Grief { m_thing: by, m_taken: it.m_left - left }),
             }
         }
-        (w[this].m_brutal.m_own, w[this].m_brutal.m_griefs) = (all, griefs)
+        (w[this].m_brutal.m_own, w[this].m_brutal.m_griefs, w[this].m_brutal.m_hurts) = (all, griefs, hurts)
     }
     /// What is left of supplies, if one of its own sees them. Of those in the dark it knows only that they were there when the game began.
     pub(crate) fn suppliesAt(w: &W, this: Idx<AISkirmishPlayer>, source: Obj) -> Option<i32> {

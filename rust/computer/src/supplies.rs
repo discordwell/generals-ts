@@ -158,7 +158,9 @@ impl AIPlayer {
             .filter(|(_, center)| !hasStatus(w, *center, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) && hasSupplies(*center))
             .collect();
         let side = rules(w).TheAIData.m_sideInfo.iter().find(|it| it.m_side == w[player].m_side);
-        let wanted = side.map_or(3, |side| side.m_hard) + ways::TRUCKS() as i32;
+        // One more at each center has to wait for his turn: that pays only where he costs little.
+        let price = Self::findMaker(w, this, KindOfType::KINDOF_HARVESTER, true).map_or(0, |(thing, _)| rules(w).thing(thing).m_buildCost);
+        let wanted = side.map_or(3, |side| side.m_hard) + if f32::from(price) <= ways::CHEAP() { ways::TRUCKS() as i32 } else { 0 };
         for info in &mut w[player].m_pBuildList {
             (info.m_isSupplyBuilding, info.m_desiredGatherers, info.m_currentGatherers) = (false, 0, 0)
         }

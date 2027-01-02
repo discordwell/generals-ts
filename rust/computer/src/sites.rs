@@ -62,6 +62,9 @@ impl AISkirmishPlayer {
             // Once it has been hit by somebody whom nobody saw, one that finds the hidden is worth more.
             let finds = rules(w).thing(*thing).m_behaviorModuleInfo.iter().any(|module| module.first == "StealthDetectorUpdate");
             let fight = if finds && w[this].m_brutal.m_isHitByHidden { fight * 2.0 } else { fight };
+            // A house out of which men shoot holds what no man on foot holds, and men who shoot far are what it has.
+            let holdsMen = rules(w).thing(*thing).m_behaviorModuleInfo.iter().any(|module| module.first == "GarrisonContain");
+            let fight = if holdsMen && ways::HOUSES() > 0.0 { fight * ways::HOUSES() } else { fight };
             // What shoots by somebody who comes out of it has no weapon of its own.
             if it.isArmed() { fight } else { 0.5 * others.iter().map(|(_, cost)| cost).sum::<Real>() }
         };

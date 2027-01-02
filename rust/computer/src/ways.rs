@@ -23,6 +23,8 @@ ways! {
     AIRFIELD = 20.0;
     /// With less at home than so many times what an enemy has there, all money goes into soldiers.
     ALARM = 2.6;
+    /// An armor is worth so many times what it would have kept away in the last minutes. 0: what has hurt its soldiers does not count
+    ARMORS = 0.0;
     /// The share of its money for soldiers and guns
     ARMY = 2.0;
     /// So much more with each minute
@@ -39,6 +41,8 @@ ways! {
     CENTERS = 4.0;
     /// The most of them in the first minutes
     CENTERS_EARLY = 2.0;
+    /// So much at most may somebody who gathers cost if there is to be one more at each supply center
+    CHEAP = 10000.0;
     /// Who is out comes home with less than so many times what stands against him.
     COURAGE = 0.1;
     /// Minutes in which the first share for income holds
@@ -75,6 +79,8 @@ ways! {
     HACKERS = 8.0;
     /// Minutes until the first of them
     HACKERS_FROM = 5.0;
+    /// How many times more a house out of which men shoot is worth among guns than what it shoots by itself. 0: as it shoots
+    HOUSES = 0.0;
     /// A vehicle with less than this share of its health is repaired.
     HURT = 0.75;
     /// The same for soldiers on foot, if a place for it is near

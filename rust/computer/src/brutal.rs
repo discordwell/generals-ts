@@ -462,6 +462,18 @@ impl AISkirmishPlayer {
             (now != then).then_some((now, then))
         };
         let kinds = Self::kindsOf(&Self::trainers(w, standing));
+        // An armor is worth what it would have kept away of all that has hurt them lately.
+        let spares = |it: &Hurt| {
+            let Some((now, then)) = changes(it.m_thing) else { return 0.0 };
+            let thing = rules(w).thing(it.m_thing);
+            let share = |armor: ArmorTemplateRef| if armor.is_some() { rules(w).TheArmorStore[armor].m_damageCoefficient[it.m_sort as usize] } else { 1.0 };
+            let (now, then) = (share(now.armorOf(thing)), share(then.armorOf(thing)));
+            if now > 0.0 && then < now { it.m_taken * (1.0 - then / now) } else { 0.0 }
+        };
+        let spared = ways::ARMORS() * w[this].m_brutal.m_hurts.iter().map(spares).sum::<Real>();
+        if spared > 0.0 && !kinds.iter().any(|kind| changes(*kind).is_some()) {
+            return spared;
+        }
         if !kinds.iter().any(|kind| changes(*kind).is_some()) {
             return 0.0;
         }
@@ -475,7 +487,7 @@ impl AISkirmishPlayer {
         };
         let has: Real = Self::byKinds(w, Self::soldiers(w, player).into_iter()).into_iter().map(more).sum();
         let best = |also| Self::scoresOf(w, this, standing, &kinds, also).into_iter().fold(0.01, |best: Real, it| if it > best { it } else { best });
-        has + ways::SOON() * (best(Some(name)) / best(None) - 1.0)
+        spared + has + ways::SOON() * (best(Some(name)) / best(None) - 1.0)
     }
     /// Everybody whom it knows of an enemy, by kind, with what they cost together. As long as it knows nobody it reckons with somebody like itself.
     pub(crate) fn opponents(w: &Now, this: Idx<AISkirmishPlayer>, whatItTrains: &[ThingTemplateRef]) -> Vec<(Fighter, Real)> {

@@ -45,6 +45,13 @@ pub(crate) struct Upgraded {
     armor: bool,
     health: Real,
 }
+impl Upgraded {
+    pub(crate) fn armorOf(&self, thing: &ThingTemplate) -> ArmorTemplateRef {
+        let mut plates = ArmorSetFlags::default();
+        plates.set(ArmorSetType::ARMORSET_PLAYER_UPGRADE, self.armor);
+        thing.findArmorTemplateSet(plates).map_or(ArmorTemplateRef::NONE, |i| thing.m_armorTemplateSets[i as usize].m_template)
+    }
+}
 /// What this kind is with those upgrades that `has` says yes to
 pub(crate) fn upgradedBy(w: &W, thing: ThingTemplateRef, has: impl Fn(&AsciiString) -> bool) -> Upgraded {
     let mut it = Upgraded::default();
@@ -118,8 +125,6 @@ pub(crate) fn fighterWith(w: &W, thing: ThingTemplateRef, upgraded: Upgraded) ->
     let template = rules(w).thing(thing);
     let mut set = WeaponSetFlags::default();
     set.set(WeaponSetType::WEAPONSET_PLAYER_UPGRADE, upgraded.weapons);
-    let mut plates = ArmorSetFlags::default();
-    plates.set(ArmorSetType::ARMORSET_PLAYER_UPGRADE, upgraded.armor);
     let weapons = template.findWeaponTemplateSet(set).map(|i| template.m_weaponTemplateSets[i as usize].m_template);
     let mut guns: Vec<Gun> = weapons.into_iter().flatten().filter(|weapon| weapon.is_some()).map(|weapon| gunOf(w, weapon, upgraded.bonus)).collect();
     // Some shoot by those who stand on them.
@@ -131,7 +136,7 @@ pub(crate) fn fighterWith(w: &W, thing: ThingTemplateRef, upgraded: Upgraded) ->
             guns.iter_mut().for_each(|gun| gun.damage *= many as Real)
         }
     }
-    let armor = template.findArmorTemplateSet(plates).map_or(ArmorTemplateRef::NONE, |i| template.m_armorTemplateSets[i as usize].m_template);
+    let armor = upgraded.armorOf(template);
     let body = template.m_behaviorModuleInfo.iter().find_map(|module| rules(w).moduleDatas.find::<ActiveBodyModuleData>(module.data));
     Fighter {
         guns,
