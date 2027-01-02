@@ -108,6 +108,8 @@ Two to four of you can lead one army through any mission or the Generals Challen
 
 Orders, names and chat go through the machine of whoever hosts, and a map of the host's own. None of the game's files do: everybody opens their own. [multiplayer.md](multiplayer.md) says how it works, and [relay.md](relay.md) how to run it all year.
 
+**To go on with a large battle another day** the host presses Escape and **Save this battle**, and next time in a new room More and **Go on with a saved battle**. Everybody comes by the new link with the name that he had. Who has a new browser presses **Play** first and then writes that name. An army of the host's own in it means that he waits three minutes for the file: [hosting.md](hosting.md).
+
 ## From this repository
 
 The newest version, some hours or a day ahead of the download:
