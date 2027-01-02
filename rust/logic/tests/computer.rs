@@ -834,6 +834,29 @@ fn among_many_it_grows() {
     }
 }
 
+/// The scripts of the original sell all that a computer has when it is down to 2,000 dollars without a finished supply center. Among many up to one in three of the Air Force General's were out so in their second minute: barracks and dozers had
+/// been bought before the center stood. With more money than a small war begins with nobody has to wait.
+#[test]
+fn among_many_the_first_supply_center_comes_before_all_else() {
+    for (money, waits) in [(10000, true), (60000, false)] {
+        let mut s = among((FAST, 60), 9);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.w[me].m_money.m_money = money;
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+        (0..30 * 60).for_each(|_| logic::update(&mut s.w));
+        let bought = |s: &mut Skirmish| s.w.ask(|w| Player::objects(w, me).filter(|it| !Object::isKindOf(w, *it, KindOfType::KINDOF_COMMANDCENTER)).count());
+        // The dozer that it began with, two plants of its list, and the barracks
+        assert_eq!(bought(&mut s) <= 4, waits, "${money}: {}", s.says());
+        s.put("Depot", 1, 1000.0, -600.0);
+        let before = bought(&mut s);
+        (0..60 * 60).for_each(|_| logic::update(&mut s.w));
+        assert!(bought(&mut s) > before, "${money}, when it stands: {}", s.says())
+    }
+}
+
 /// Whoever has money and no factory builds that, before he takes more land that nobody could defend. And where next to nothing is left to fetch he builds no supply centre at all.
 #[test]
 fn among_many_a_factory_comes_before_land() {

@@ -129,7 +129,7 @@ impl AIPlayer {
         w[this].m_income.m_isCrowded = units > MOST_UNITS;
         Self::forgetWhatNobodyBuilds(w, this);
         Self::earnMore(w, this, &growth.earning, growth.keeps);
-        if !Self::isRich(w, this, growth) {
+        if !Self::isRich(w, this, growth) || Self::waitsForItsFirstCenter(w, this, growth) {
             return;
         }
         if growth.buysUpgrades {
@@ -165,6 +165,20 @@ impl AIPlayer {
         }
     }
 
+    /// Its scripts give up whoever has less than 2,000 dollars and neither a finished supply center, nor somebody who fetches, nor oil: he sells all that he has, and is out. They reckon with the money of a small war and with nobody who spends
+    /// it beside them. Who bought barracks and dozers of it at once was out in the second minute, hit by nobody: up to one in three of the Air Force General's. So the first center comes before all that is bought here, but where there is more money
+    /// than that, or none stands after so long.
+    fn waitsForItsFirstCenter(w: &W, this: Idx<AIPlayer>, growth: &Growth) -> bool {
+        const SMALL_WAR: u32 = 10000;
+        const PATIENCE: i32 = 180;
+        let player = w[this].m_player;
+        // Workers of the GLA fetch too, and it has one from the beginning.
+        let isIncome = |it: Obj| {
+            let isBuilt = !hasStatus(w, it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
+            Object::isKindOf(w, it, KindOfType::KINDOF_HARVESTER) || isBuilt && Object::isKindOf(w, it, KindOfType::KINDOF_FS_SUPPLY_CENTER)
+        };
+        w.getFrame() < seconds(w, PATIENCE) as u32 && w[player].m_money.countMoney() <= SMALL_WAR + growth.keeps && !Player::objects(w, player).any(isIncome)
+    }
     /// What comes next, could be paid for and has still not been begun after two minutes comes next no more: there is no room for it, or nobody gets there. Only the first of these is ever tried, so one such place once kept a computer with
     /// 60,000 dollars from building anything else. Its scripts may ask for it again.
     fn forgetWhatNobodyBuilds(w: &mut Now, this: Idx<AIPlayer>) {
