@@ -79,9 +79,10 @@ def torn(m):
     N = m.part('trunk').net; low = int(N[..., 2].mean(1).argmin()); N[low, ::2, 2] -= .22; N[low, 1::2, 2] += .12
 
 # ---------------------------------------------------------------- poison
+# A sick green on all three, pale as a toadstool where it lies thick and nowhere bright, so that by night he is as dark as all others. Which poison it was one sees by its cast: yellow, cold as verdigris, or bruised violet in the folds.
 #             in the folds        the coat itself     where light falls    where it lies thick
-POISON = dict(green=(rgb(0, 140, 14), rgb(26, 214, 10), rgb(86, 236, 16), rgb(214, 252, 84)), blue=(rgb(0, 30, 236), rgb(0, 94, 255), rgb(26, 168, 255), rgb(170, 232, 255)), violet=(rgb(84, 0, 224), rgb(150, 0, 255), rgb(226, 20, 255), rgb(255, 176, 255)))
-FORM, LIGHT = dict(green=.6, blue=.6, violet=1.3), dict(green=1., blue=1.1, violet=1.1)          # how much darker than the rest are his legs and what is turned away from the light: violet glows so evenly that without it arms, chest and thighs are one patch. LIGHT: how much of its own colour it keeps in the shade: blue and violet sink into sand without it
+POISON = dict(green=(rgb(20, 56, 9), rgb(56, 105, 20), rgb(88, 126, 33), rgb(137, 146, 73)), blue=(rgb(5, 49, 47), rgb(29, 96, 74), rgb(61, 120, 88), rgb(114, 144, 112)), violet=(rgb(59, 18, 70), rgb(85, 64, 85), rgb(93, 114, 64), rgb(129, 137, 97)))
+FORM, LIGHT = dict(green=.6, blue=.6, violet=.6), .5          # FORM: how much darker than the rest are his legs and what is turned away from the light. LIGHT: how much of its own colour it keeps in the shade
 PACK = ('pack', 'pack-back', 'wall', 'loop', 'box')
 def poisoned(m, colour):
     """A soft wet coat over all of him, in the colour of that poison: what was light below it is light, what was dark is dark. It lies thickest on head and shoulders and runs down from there over everything."""
@@ -101,7 +102,7 @@ def poisoned(m, colour):
         c.col = np.stack([np.interp(k, [.10, .42, .74, 1.10], ramp[:, i]) for i in range(3)], -1); c.H = (.45 if head else .26) * c.H + .05 * pool + .04 * light_; c.rough = np.full_like(c.rough, .45); c.team[:] = 0; c.open = .75          # it fills the folds, and light goes through it
         if head: c.col = c.col * (.30 + .70 * step(.04, .24, v))[..., None]          # mouth and eyes stay dark
         if not head and min(c.h, c.w) > 24: c.col = kit.blur(c.col, 1.3)          # wet and soft, and a smaller picture
-        bright = np.clip(c.col @ V(.3, .59, .11), 0, 1); c.glow = c.col * (LIGHT[colour] * (1 - np.minimum(kit.DEPTH[0] + kit.DEPTH[1] * bright, 1)))[..., None]          # kit.depth makes dark cloth darker; a poison keeps its colour
+        bright = np.clip(c.col @ V(.3, .59, .11), 0, 1); c.glow = c.col * (LIGHT * (1 - np.minimum(kit.DEPTH[0] + kit.DEPTH[1] * bright, 1)))[..., None]          # kit.depth makes dark cloth darker; a poison keeps its colour
     over(m, coat); return m
 W_PACK = chain(('hips',), ('spine', Z, 8.2, 9.3), ('pack', Z, 9.4, 10.7))          # a pack of cloth: its lower half bends with his back
 def worn(m, first):

@@ -96,11 +96,11 @@ def wound_feet(m, thong=rgb(206, 184, 138), dust=rgb(160, 132, 92)):
 
 # ---------------------------------------------------------------- on his back
 WARHEAD = [(-.72, .24), (-.50, .42), (-.14, .72), (.16, .82), (.48, .76), (1.44, .40), (2.16, .16), (2.44, .11), (2.46, 0)]          # of a rocket, along x: pointed before, tapering behind
-def rocket_paint(m, at=None, R=None, long=1.):
-    """Green behind, a pale ring, red before, whoever's it is, and a fuze of bare metal at its tip; at, R: of a rocket that stands somewhere on him."""
+def rocket_paint(m, at=None, R=None, long=1., head=None):
+    """Green behind, a pale ring, red before, whoever's it is, and a fuze of bare metal at its tip; at, R: of a rocket that stands somewhere on him; head: its colour in place of red."""
     L = m.look
     def paint(c):
-        a = c.a if at is None else (c.P - at) @ R[:, 0] / long; metal(c, L['tube'] * 1.1, .24, .24); red = step(.30, .34, a); c.lay(red, L['rocket'], .7, .02); c.lay(band(.24, .33, a, .015), rgb(170, 152, 104), .7); c.lay(step(2.10, 2.14, a), rgb(150, 146, 130), .5)
+        a = c.a if at is None else (c.P - at) @ R[:, 0] / long; metal(c, L['tube'] * 1.1, .24, .24); red = step(.30, .34, a); c.lay(red, L['rocket'] if head is None else head, .7, .02); c.lay(band(.24, .33, a, .015), rgb(170, 152, 104), .7); c.lay(step(2.10, 2.14, a), rgb(150, 146, 130), .5)
         c.col = c.col * (1 + red * (.16 * step(.2, 1, c.LN[..., 2]) if at is None else .20 * step(-.3, .6, -c.N[..., 0]) - .08))[..., None]
     return paint
 def open_bag(m, name, axis, along, out, wide, deep, paint, boxy=3.2, cols=12, mouth=.34, **k):
@@ -114,13 +114,13 @@ def bag_paint(m, colour, top, team=.34):
         c.lay(step(top - team - .02, top - team + .02, c.z) * (1 - inside), ARMY, .9, .05, team=True); c.lay(inside, m.look['web'] * .35, .95)
     return paint
 def spare(m, i, at, up, long=.95, thick=.48):
-    """One of the rockets that he still has: its head, as far as one sees it. at: its thickest place, in the bag."""
-    m.add(f'spare{i}', turned([(a * long, r * thick) for a, r in WARHEAD[3:]], 6) @ up.T + V(*at), solid('pack'), rocket_paint(m, V(*at), up, long), fine=.8, **({'like': 'spare0'} if i else {}))
+    """One of the rockets that he still has: its head, as far as one sees it. at: its thickest place, in the bag. Green like its tube: only the one that he shoots is red, or a row of them seen from behind is a red army."""
+    m.add(f'spare{i}', turned([(a * long, r * thick) for a, r in WARHEAD[3:]], 6) @ up.T + V(*at), solid('pack'), rocket_paint(m, V(*at), up, long, head=m.look['tube'] * 2.1), fine=.8, **({'like': 'spare0'} if i else {}))
 def rocket_pack(m, colour, top=11.5):
-    """A tall pack of brown canvas whose mouth stands open round three spare rockets: a third of each is in it. The next one is fetched there, over his left shoulder."""
-    L = m.look; x = -1.72; rim = bag_paint(m, colour, top)
+    """A tall pack whose mouth stands open round three spare rockets: a third of each is in it. The next one is fetched there, over his left shoulder. colour: 'army', a shade darker than his mantle."""
+    L = m.look; x = -1.72; army = isinstance(colour, str); colour = ARMY * .74 if army else colour; rim = bag_paint(m, colour, top)
     def body(c):
-        rim(c); on = (c.u < c.row(4)) * (c.x < x - .3); e = np.maximum(np.abs(c.y) - .66, np.abs(c.z - 9.85) - .55); c.lay((1 - step(-.03, .03, e)) * on, colour * 1.10, rise=.06); flap = np.maximum(np.abs(c.y) - .70, np.abs(c.z - 10.28) - .17); c.lay((1 - step(-.02, .02, flap)) * on, colour * .88, rise=.04)
+        rim(c); c.team = np.maximum(c.team, army * (c.u < c.row(4))); on = (c.u < c.row(4)) * (c.x < x - .3); e = np.maximum(np.abs(c.y) - .66, np.abs(c.z - 9.85) - .55); c.lay((1 - step(-.03, .03, e)) * on, colour * 1.10, rise=.06, team=army or None); flap = np.maximum(np.abs(c.y) - .70, np.abs(c.z - 10.28) - .17); c.lay((1 - step(-.02, .02, flap)) * on, colour * .88, rise=.04, team=army or None)
         for q in (-.42, .42): c.lay(band(q - .07, q + .07, c.y, .015) * on * (c.z < top - .36), L['web'], rise=.03)
     open_bag(m, 'pack', ((x + .02, 0, 9.0), (x, 0, top)), (0, 1, 0), (1, 0, 0), 1.06, .58, body, boxy=4.5)
     for i, (y, back_, lean) in enumerate(((-.62, .12, 7), (0, -.16, 0), (.62, .12, -7))): spare(m, i, (x + back_, y, top - .50), about('x', lean) @ about('y', -98 - 3 * (i % 2)))

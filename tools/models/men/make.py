@@ -22,7 +22,7 @@ if not grey:
     for p in ps:
         if p.like: continue
         c = Canvas(p, p.rect[2], p.rect[3]); p.paint(c); cs.append(c)
-    C, T, R = finish(cs, pose, getattr(who, 'PLAIN', False)); print('shade', kit.TRACED if kit.TRACED is not None else 'not traced, .8 everywhere'); write_glb(out, {f'{k} {who.CHOICES[k[0]][0]}' if ':' in k else k: m for k, m in meshes.items()}, np.dstack([C, T]), R, name, dict(replaces=who.REPLACES, carries=who.CARRIES, **({'brings': who.BRINGS} if hasattr(who, 'BRINGS') else {}), **({'without': who.WITHOUT} if hasattr(who, 'WITHOUT') else {}), **({} if kit.TRACED is None else {'shade': kit.TRACED}))); smaller.file(out); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start), 's')
+    C, T, R = finish(cs, pose, getattr(who, 'PLAIN', False)); print('shade', kit.TRACED if kit.TRACED is not None else 'not traced, .8 everywhere'); write_glb(out, {f'{k} {who.CHOICES[k[0]][0]}' if ':' in k else k: m for k, m in meshes.items()}, np.dstack([C, T]), R, name, dict(replaces=who.REPLACES, carries=who.CARRIES, **({'without': who.WITHOUT} if hasattr(who, 'WITHOUT') else {}), **({'brings': who.BRINGS} if hasattr(who, 'BRINGS') else {}), **({'needs': man.needs} if getattr(man, 'needs', None) else {}), **({} if kit.TRACED is None else {'shade': kit.TRACED}))); smaller.file(out); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start), 's')
 
 portrait = value('--portrait')
 if portrait:
@@ -35,10 +35,10 @@ look = value('--look')
 if look:
     os.makedirs(look, exist_ok=True); mats = [stage.matter('grey', plain_=(.42, .42, .40))] if grey else [stage.matter(f'worn{i}', mix(C, C * V(*a), T), R) for i, a in enumerate([(.95, .80, .06), (.18, .34, .98), (.92, .16, .11)])]
     def things(pose, choice=1, army=0):
-        """The man in a pose, with this choice of everything there is."""
+        """The man in a pose, with this choice of everything there is, and nothing of what only some have (tools/models/forty.ts shows those)."""
         for k, m in meshes.items():
-            n = sum(q.startswith(k[:2]) for q in meshes)
-            if ':' not in k or int(k[2:]) == (choice - 1) % n + 1: co, normal = m.posed(pose); yield co, m.tri, m.uv, normal, mats[army % len(mats)]
+            n = sum(q.startswith(k[:2]) and '/' not in q for q in meshes)
+            if ':' not in k or '/' not in k and int(k[2:]) == (choice - 1) % n + 1: co, normal = m.posed(pose); yield co, m.tri, m.uv, normal, mats[army % len(mats)]
     act = lambda what, t=0.: moves.pose(f'{who.CARRIES}/{what}', t); show = lambda P, k, mid, turn, far, pitch, size, army=0: stage.shoot(list(things(P, k, army)), mid, turn, far, pitch, size)
     S = act('stand'); A = act('aim') if f'{who.CARRIES}/aim' in moves.all else act('walk', .2); eye = (1.0, -.3, 7.2); big = (600, 900)
     stage.sheet(f'{look}/large.png', [[show(P, k, eye, a, 23, 14, big, k - 1) for P, k, a in ((S, 1, 35), (A, 2, 48), (S, 3, 205))]])

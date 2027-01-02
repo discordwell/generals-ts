@@ -14,7 +14,7 @@ def nearest(a, b, c, d):
     s = np.linspace(0, 1, 9)[None, :, None]; P = a[:, None] + (b - a)[:, None] * s; Q = c[:, None] + (d - c)[:, None] * s; return np.linalg.norm(P[:, :, None] - Q[:, None], axis=-1).min((1, 2))
 def check(m):
     """{what: (how much, in which second)} and the list of faults."""
-    W, out, bad = m.W, {}, []; speed = m.about.get('way', 0) / m.seconds; n = m.n
+    W, out, bad = m.W, {}, []; held = {**W, 'weapon': W['other']} if m.of('weapon.size').max() < .5 < m.of('other.size').min() else W; speed = m.about.get('way', 0) / m.seconds; n = m.n
     def say(what, row, most, unit_='', least=False):
         i = int(np.argmin(row) if least else np.argmax(row)); v = float(row[i]); out[what] = (round(v, 3), round(i / RATE, 2))
         if (v < most) if least else (v > most): bad.append(f'{what}: {v:.2f}{unit_} at {i / RATE:.2f} s')
@@ -29,7 +29,7 @@ def check(m):
         tw, bend, dev = m.about['_wrist'][k]; free = 1 - m.loose[f'hand_{k}']; say(f'wrist {k} twisted', np.abs(tw) * free, 110); say(f'wrist {k} bent', np.maximum(np.abs(bend), np.abs(dev)) * free, 75)
         if k == 'l' or 'hand_r' in m.holds or 'weapon' in m.holds:                       # is the hand where the thing is that it holds?
             if f'hand_{k}' in m.holds and m.holds[f'hand_{k}'][0].space == 'weapon' and not m.holds[f'hand_{k}'][1]:
-                h = m.holds[f'hand_{k}'][0]; p, R = W[f'hand_{k}']; g = p + mul(R, SKELETON.way(f'hand_{k}', HELD[k])); w = h.world(W, n)[0]; say(f'hand {k} off the weapon', np.linalg.norm(g - w, axis=1), .1)
+                h = m.holds[f'hand_{k}'][0]; p, R = W[f'hand_{k}']; g = p + mul(R, SKELETON.way(f'hand_{k}', HELD[k])); w = h.world(held, n)[0]; say(f'hand {k} off the weapon', np.linalg.norm(g - w, axis=1), .1)
     ends = [(W[a][0] + mul(W[a][1], V(*x)), W[b][0] + mul(W[b][1], V(*y)), r, a) for a, x, b, y, r in LIMBS]
     for i, j in APART:
         a, b = ends[i], ends[j]; d = a[2] + b[2] - nearest(a[0], a[1], b[0], b[1]); d[0] = d[0]; say(f'{a[3]} in {b[3]}', d, .45)

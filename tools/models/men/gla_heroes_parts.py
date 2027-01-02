@@ -220,11 +220,6 @@ def high_boots(m, top=2.35, sole=.30, k=.92, dark=rgb(58, 46, 34)):
     def shoe(c): suede(c, c.z); x = c.a - .2; seam(c, np.where(c.z > sole + .05, x - 1.20 + (c.y - .78 - np.maximum(x, 0) * .087) ** 2 * .9, 9), .04, .02, .28); seam(c, np.where((c.z > sole + .05) & (c.z < 1.1), x + .42, 9), .03, .02, .2)
     p.__init__(p.name, limb([(c, *r, 2.1) for c, *r in R], round_(10), ((1, 0, 0), (0, 1, 0))), W_LEG, shaft, both=True, fine=.9); m.part('foot').paint = shoe
 
-def army_boots(m, top=0, k=.92):
-    """Boots in the army's colour above their dark soles, up over the ankle when what is on the legs begins higher (`top`)."""
-    for n in ('shaft', 'foot'): over(m, n, lambda c: c.lay(step(.24, .28, c.z), ARMY * k, .85, team=True))
-    if top: over(m, 'trouser', lambda c: c.lay(1 - step(top - .03, top + .03, c.z), ARMY * k, .85, .03, team=True))
-
 # ---------------------------------------------------------------- explosive
 PAPER, WIRE, UPRIGHT = rgb(188, 82, 62), rgb(64, 60, 56), about('y', -90)
 def stick(m, name, at, bones, R=UPRIGHT, r=.155, h=.60, cols=6, like=None):

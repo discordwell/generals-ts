@@ -292,6 +292,9 @@ def going(f, carry, way, **k):
     return hands_on(m.hold('weapon', bounced(c[way], w, 2.5 if way == 'run' else .8)), c)
 def run(carry, **k): return going(running, carry, 'run', **k)
 def walk(carry, **k): return going(walking, carry, 'walk', **k)
+def run_across(carry):
+    """With a long launcher: both hands hold it across him, its tail high over the right shoulder and the red tip low on his left, and it stays so while his shoulders turn below it. So one sees its whole length, from wherever one looks."""
+    m = run(carry); w = 2 * np.pi * m.t / m.seconds; m.about['side'] = 0.; return m.hold('weapon', level(m, CARRY[carry]['run'], rows(0, .09 * np.cos(w - .6), .15 * np.cos(2 * w - 2.0)), 60 + 2 * np.cos(w), 30 + 2.5 * np.cos(2 * w - 1.6), 16, .3))
 def snap(t, at=0., rise=.034, hold=.02, fall=.1):
     """A blow: nearly all of it is there in the first picture, it stays as long as `hold`, and goes back softly."""
     s = t - at; x = np.clip(s / rise, 0, 1); return (1 - (1 - x) ** 2) * (1 - soft((s - rise - hold) / fall))
@@ -326,8 +329,8 @@ carried('long', {'load': (.85, 0, -.1), 'muzzle': (8, 0, .6), 'ends': (8.7, -3, 
 # a launcher with both grips below it, one behind the other: rocket launchers of the east. The rocket in its mouth is the `load`
 RPG_AIM = {'hips.place': (-.05, -.1, 7.25), 'hips.turn': (-32, 4, 0), 'back.turn': (4, 8, 1), 'look.turn': (0, 5, 12), 'elbow_r': (-.1, -.75, -.7), 'elbow_l': (.1, .4, -.9), 'knee_l.out': 6, 'knee_r.out': 10}; RPG_FEET = ((1.9, .95, -4), (-1.75, -1.1, -46))
 RPG_ON_SHOULDER = seen_from(EASE, EASE_FEET, 'chest', (2.0, -1.75, 11.95), (1, .05, -.27), (.25, -.1, 1))          # its tail high behind his head, its mouth low: so one sees the whole tube from above, also while he goes and runs
-carried('rpg', {'load': (4.2, 0, .62), 'muzzle': (5.3, 0, .62), 'ends': (6.7, -6.5, .4)}, EASE, EASE_FEET, RPG_ON_SHOULDER,
-    left=Hold('weapon', (1.3, 0, -.05), (.75, -.65, 0), (-.25, 0, .97)), right=Hold('weapon', (0, 0, -.05), (.9, .45, 0), (-.2, 0, .98)), rest=(80, 1.), aim=RPG_AIM, aim_feet=RPG_FEET, eye=(-1.1, .95, 1.15), run=seen_from(EASE, EASE_FEET, 'chest', (2.0, -1.8, 12.2), (1, .05, -.03), (0, -.1, 1)),
+carried('rpg', {'load': (4.2, 0, .62), 'muzzle': (5.3, 0, .62), 'ends': (7.1, -7.9, .4)}, EASE, EASE_FEET, RPG_ON_SHOULDER,
+    left=Hold('weapon', (1.3, 0, -.05), (.75, -.65, 0), (-.25, 0, .97)), right=Hold('weapon', (0, 0, -.05), (.9, .45, 0), (-.2, 0, .98)), rest=(80, 1.), aim=RPG_AIM, aim_feet=RPG_FEET, eye=(-1.1, .95, 1.15), run=Hold('chest', (2.85, .6, 2.0), (.66, .71, -.19), (.35, -.05, 1)),          # as in `run_across`
     strap=Hold('weapon', (-.6, 0, 1.3), (0, 0, -1), (1, 0, 0)), slung=Hold('chest', (1.2, -3.0, -4.1), (1, -.12, -.06), (.06, 0, 1)), fall=Hold('chest', (3.2, -2.5, -1.2), (.1, .8, .6), (-.95, -.1, .3)))
 # a heavy gun that is fired from the hip
 carried('hip', {'load': (.9, 0, -.5), 'muzzle': (5.2, 0, .2), 'ends': (7.4, -1.1, .5)}, {'hips.place': (-.05, -.1, 7.55), 'hips.turn': (-14, 0, 1), 'back.turn': (-4, 1, -1), 'look.turn': (4, 1, 0), 'elbow_r': (-.3, -1, -.3), 'elbow_r.own': .2}, EASE_FEET,
@@ -395,12 +398,12 @@ FORTH = {'hips.place': ((.24, (-1.35, -.4, 6.7)), (.5, (.15, -.1, 7.4)), (.74, (
 def gone(m, kick=True):
     """The rocket is out of the mouth in the first picture, and the mouth stays empty: for who takes the next one in his hand (`next_rocket`), and for who is hit before it is there. kick: one was in it."""
     return m.set('load.size', 1. * (m.t < .01) * kick)
-PUSHED = ((0, 0), (.034, 0), (.1, -2.6), (.36, -2.6), (.43, -1.5), (.55, .16), (.63, -.04), (.7, 0))                             # (second behind the shot, how far the next rocket is from its place in the mouth). Who fires faster than once a second has it there too: men_play.rs knows when (NEXT_ROCKET)
+PUSHED = ((0, 0), (.034, 0), (.05, -2.6), (.1, -2.6), (.14, -1.5), (.2, .16), (.26, -.04), (.32, 0))                     # (second behind the shot, how far the next rocket is from its place in the mouth). In 2003 it was away for a single picture, and one knows him by it: so it is there again before the flash is out. men_play.rs knows when (NEXT_ROCKET)
 IN_TUBE = .57                                                                                              # so large is a rocket while it is inside: its warhead is thicker than the tube
 def size_inside(x): return IN_TUBE + (1 - IN_TUBE) * soft((x + 1.25) / 1.1)
 def pushed(m, carry):
-    """The rocket is out of the mouth in the first picture, and while the launcher comes down again the next one is pushed forward out of the tube into the mouth: one knows him by it, so it is never away for long. Inside it is smaller, or it would come through the tube's wall."""
-    x = curve(PUSHED, m.t)[:, 0]; return m.hold('load', Hold('weapon', V(*CARRY[carry]['lie']['load']) + rows(x, 0, 0))).set('load.size', np.where(m.t < .01, 1., size_inside(x) * (m.t > .37)))
+    """The rocket is out of the mouth in the first picture, and behind the flash the next one is pushed forward out of the tube into the mouth: one knows him by it, so it is hardly ever away. Inside it is smaller, or it would come through the tube's wall."""
+    x = curve(PUSHED, m.t)[:, 0]; return m.hold('load', Hold('weapon', V(*CARRY[carry]['lie']['load']) + rows(x, 0, 0))).set('load.size', np.where(m.t < .01, 1., size_inside(x) * (m.t > .095)))
 def nod(t):
     """How far he goes forward with the rocket that comes into the mouth: his trunk, his head and the mouth of the launcher."""
     return curve([(0, 0), (.38, 0), (.54, 1), (.6, 1), (.8, 0)], t)[:, 0]
@@ -715,7 +718,7 @@ burst = lambda c: shot(c, .8, .8, 10, 13, 8, 12, .55, .3)
 def but(fs, *names): return {k: f for k, f in fs.items() if k not in names}
 # Names are those that rust/draw/src/men_play.rs asks for: unpack, pack, ready, strike, busy and so on are what the states of the game's units are called there.
 SETS = {'tube': __import__('moves_tube').MOVES_OF_THE_TUBE,
-        'rpg': ALL | dict(fire=launch, brace=brace, fire_on=launch_on, fire_on_2=lambda c: launch_on(c, 1., 1.1, -.5, .75), fire_on_3=lambda c: launch_on(c, 1., .95, .6, 1.3, .7), recover=recover, load=feed_rocket, shift_weight=shift_weight, helmet=helmet),
+        'rpg': ALL | dict(run=run_across, fire=launch, brace=brace, fire_on=launch_on, fire_on_2=lambda c: launch_on(c, 1., 1.1, -.5, .75), fire_on_3=lambda c: launch_on(c, 1., .95, .6, 1.3, .7), recover=recover, load=feed_rocket, shift_weight=shift_weight, helmet=helmet),
         'rifle': ALL | dict(fire=burst, load=new_magazine, helmet=helmet, unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), ready_b=throw_ready, strike_b=throw, slide_down=slide_down),
         'bayonet': ALL | dict(fire=lambda c: shot(c, .95, .6, 14, 20, 8, 20, 1.5, .6, .08, .55, rides=1.), load=new_magazine, helmet=helmet, unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), slide_down=slide_down),
         'commando': ALL | dict(fire=lambda c: shot(c, .9, 1.25, 24, 19, 9, 27, .85, .5, .12, .55), load=new_magazine, unpack=lay_charge, ready_b=stab_ready, strike_b=stab, climb=climb, slide_down=slide_down),
@@ -740,7 +743,8 @@ def sweep_ring(c):
     m = sweep(c).add('back.turn', V(0, 9, 0)).add('hips.place', V(.15, 0, -.2)); s_ = np.sin(2 * np.pi * m.t / m.seconds); a, p = np.radians(3 + 44 * s_), np.radians(52); ca, sa = np.cos(a), np.sin(a)          # the pole always points down by p, so the ring lies flat and close over the ground wherever it is
     return m.hold('weapon', Hold('ground', rows(2.1 - .6 * s_ ** 2, -.4 + 1.4 * s_, 6.0), rows(ca * np.cos(p), sa * np.cos(p), -np.sin(p)), rows(ca * np.sin(p), sa * np.sin(p), np.cos(p)))).hold('hand_r', Hold('weapon', (0, 0, 0))).hold('hand_l', Hold('weapon', (1.05, .66, .35), (1, 0, -.25), (0, -1, 0)))
 SETS['worker'] = {n: with_tool(f, {'hammer': 'weapon', 'aim': 'load', 'carry': 'other', 'hold': 'other'}.get(n)) for n, f in {**SETS['worker'], 'aim': sweep_ring}.items()}
-LIKE = {'stinger': 'rpg', 'thrower': 'bare', 'burning': 'bare', 'gas': 'bare'}          # they carry it in the same way
+CARRY['stinger'] = {**CARRY['rpg'], 'run': seen_from(EASE, EASE_FEET, 'chest', (2.0, -1.8, 12.2), (1, .05, -.03), (0, -.1, 1))}          # a heavy square box stays on the shoulder while he runs
+LIKE = {'thrower': 'bare', 'burning': 'bare', 'gas': 'bare'}          # they carry it in the same way
 def empty(make):
     """The same for who has just fired and not loaded yet: no rocket is in the mouth, and none comes back into it while he falls."""
     return lambda c: gone(make(c), False)
@@ -755,5 +759,10 @@ SETS = __import__('moves_usa_crew').mended(SETS)          # the pilot with his r
 SETS = __import__('moves_china').mended(SETS)          # the gun of many barrels, the hacker's aerial and dish, an officer's sign
 SETS['lotus'] = __import__('moves_lotus').hers(ALL)          # China's heroine: the case, and an aerial out of it
 SETS = __import__('moves_bomber').mended(SETS)          # the terrorist's charge
+SETS = __import__('moves_march').mended(SETS)          # on parade, and who gives himself up
 SETS = __import__('moves_folk').mended(SETS)          # who is in no army: the people of the maps, the angry mob, partisans, who burns or dies of poison
+SETS = __import__('moves_hat').mended(SETS)          # two of China's soldiers: who holds his hat on, and who has too large a helmet
+LIKE |= {c: c.split('_')[0] for c in SETS if c.endswith(('_hat', '_helmet', '_goose'))}
+SETS = __import__('moves_usa_traits').mended(SETS)          # America's: who steers on without a car, who throws like a pitcher, who sits on his helmet
+LIKE |= {'pilot_wheel': 'pilot', 'rifle_pitch': 'rifle', 'tube_seat': 'tube'}
 MOVES = {f'{c}/{n}': (lambda f=f, c=c: f(LIKE.get(c, c))) for c, fs in SETS.items() for n, f in fs.items()}

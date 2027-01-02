@@ -6,7 +6,7 @@ REPLACES, CARRIES = 'nithnt_skn', 'tube'          # the game's model in whose pl
 CHOICES = {'a': ('head', 'dark glasses and two tubes of night vision', 'an open face and the bracket alone', 'dark glasses and one tube')}
 
 def make():
-    m = Man(vest=rgb(76, 70, 50), web=rgb(64, 58, 42), cloth=(rgb(72, 92, 52), rgb(96, 110, 68), rgb(54, 72, 40)), cover=(rgb(186, 186, 158), rgb(210, 206, 184), rgb(146, 150, 122)), olive=rgb(38, 46, 34), iron=rgb(42, 46, 42), rubber=rgb(34, 36, 34), leather=rgb(190, 184, 154), lace=rgb(140, 134, 110), sole=rgb(64, 60, 50)); m.trunk(); m.braces()
+    m = Man(vest=rgb(76, 70, 50), web=rgb(64, 58, 42), cloth=(rgb(84, 126, 46), rgb(108, 148, 64), rgb(64, 102, 36)), cover=(rgb(186, 186, 158), rgb(210, 206, 184), rgb(146, 150, 122)), tube=rgb(38, 43, 36), gleam=rgb(138, 147, 128), iron=rgb(42, 46, 42), case=rgb(74, 80, 70), rubber=rgb(34, 36, 34), leather=rgb(190, 184, 154), lace=rgb(140, 134, 110), sole=rgb(64, 60, 50)); m.trunk(); m.braces()
     m.trousers(colour=(rgb(88, 142, 44), rgb(112, 164, 64), rgb(68, 116, 34))); m.knees(); m.boots(); m.cargo(); m.neck(); m.sleeves(); m.hands()
     V_ = m.look['vest']
     m.pouch('mag', (1, 0, 10.05), .70, 1.10, .34); m.pouch('mags', (1, .74, 10.03), .70, 1.10, .34, both=True); m.pouch('chest', (1, 0, 11.08), 1.25, .50, .16, flap=.5, tab=False)

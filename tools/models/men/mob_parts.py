@@ -1,6 +1,7 @@
 # What the people of a crowd wear and hold who have run together in the street: shirts that hang over the trousers, old pistols, a stone, a bottle with a rag in it. And lighter(), which leaves out of the mesh of a finished man what nobody would miss.
 import copy
 from gla_street_parts import *
+from weapons import kalashnikov
 from women_parts import hung, goes_with, SEEN, FOLLOWS
 from suits_parts import face as no_ridge
 import stage
@@ -341,6 +342,14 @@ def old_pistol(m, long_=2.35, revolver=False, grip=rgb(104, 62, 36), k=1.):
         on('slide', block([-.80, .5, long_], -.18, .18, .28, .78, .06), slide, flat=3, fine=1.1); on('frame', block([-.66, long_ * .66], -.15, .15, .08, .32, .04), metal(.85), flat=3, fine=.8); m.add('magazine', block([-.30, .16], -.13, .13, -.48, -.32, .03, at=(-.10, 0, 0)), solid('load'), metal(.8), space='load', flat=3, fine=.6)
     back = -.72 if revolver else -.98; on('hammer', block([back, back + .32], -.06, .06, .52, .86, .03), metal(.8), flat=3, fine=.5); on('grip', pipe([(.08, 0, .30), (-.02, 0, -.04), (-.14, 0, -.42), (-.24, 0, -.74)], [(.15, .25), (.15, .22), (.15, .23), (.17, .28)], 7, up=(0, 1, 0)), wood, fine=.8)
     on('guard', pipe([(.24, 0, .16), (.32, 0, -.12), (.62, 0, -.14), (.76, 0, .16)], [.05] * 4, 4, up=(0, 1, 0), close=(False, False)), metal(.85), fine=.4)
+def rifle(m, wood=rgb(74, 46, 30)):
+    """The rifle that each of them has once the mob is armed (BRINGS on his page): the Russian one. It lies on `other`, which is seen only in movements that name it (`angry_rifle`), and what he had before stays on `weapon`. The flash hangs on `muzzle`, and that on `weapon`: the movements set it at the end of this barrel. To be called behind lighter(), which looks at him in his usual way."""
+    n, look, rest = len(m.parts), m.look, {b: REST[b] for b in ('load', 'muzzle')}; m.look = {**look, 'wood': wood}; kalashnikov(m); m.look = look; REST.update(rest)          # those two are where his own weapon has them
+    def stouter(q):          # as in 2003 it is thicker than any soldier's, or one would not see from above what has changed. Its stock goes straight back, since he holds it upright by the grip and his arm lies beside it
+        net = q.net + (V(1.0, 0, .2) if q.space == 'load' else 0)
+        if q.name == 'stock': net[..., 2] += .36 * step(-.7, -2.6, net[..., 0]); return net
+        return net if q.name in ('grip', 'guard') else V(0, 0, .5) + (net - V(0, 0, .5)) * V(1, 1.5, 1.2)
+    m.parts[n:] = [Part('rifle-' + p.name, stouter(p), solid('other'), p.paint, loop=p.loop, flat=p.flat, space='other', fine=p.fine, point=p.point, only=p.only) for p in m.parts[n:]]
 IN_PALM = V(.10, .12, .04)          # the middle of a round thing that lies in the closed hand, from `weapon`
 def stone(m, name='stone', size=.60, colour=rgb(146, 144, 138), seed=3, out=(0, 0, 0)):
     """A broken stone with edges, as large as a hand can hold. He has it until he throws it: it hangs on `weapon`."""

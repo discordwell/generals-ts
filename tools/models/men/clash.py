@@ -14,7 +14,7 @@ import stage
 RATE, CELL = 30, .08
 LIMB = {**dict.fromkeys(('hips', 'spine', 'chest', 'shoulder'), 'trunk'), 'neck': 'head', 'head': 'head', **dict.fromkeys(('arm', 'forearm', 'twist'), 'arm'), **dict.fromkeys(('hand', 'thumb', 'index', 'index2', 'fist', 'fist2'), 'hand'), **dict.fromkeys(('leg', 'shin', 'foot', 'toes'), 'leg')}
 JOINT = {('head', 'trunk'): 'neck', ('arm', 'trunk'): 'arm', ('arm', 'hand'): 'hand', ('leg', 'trunk'): 'leg'}          # where two limbs grow out of each other
-HELD = ('weapon', 'load', 'other')
+HELD = ('weapon', 'load', 'other'); TALL = REST['hips'][2, 3]
 FIRST = ('hips', 'spine', 'chest', 'neck', 'head', 'arm', 'forearm', 'leg', 'shin', 'foot', 'pack', 'bag') + HELD          # bones from which a point is carried back; the small ones between them follow
 def limb_of(bone): b, _, side = bone.partition('_'); return LIMB.get(b, b) + ('_' + side if side else '')
 
@@ -122,10 +122,16 @@ def find_cloth(pieces):
         p.cloth = True
 def clashing(p, q): return bool(p.only and q.only and p.only != q.only and p.only[:2] == q.only[:2])          # two choices of one thing
 
+def dressed(parts, brings, wears):
+    """A man who wears something that brings movements of its own (`brings` of his page) is a man by himself: who wears it, or all the others without any of it. Who is brought to them by a state of the game (`armed`) wears what the others do."""
+    if not (wears and ':' in wears): return [p for p in parts if not p.only or p.only.split('/')[0] not in brings]
+    for p in parts:
+        if p.only and p.only.split('/')[0] == wears: p.only = None
+    return [p for p in parts if not p.only or p.only[:2] != wears[:2] and p.only.split('/')[0] not in brings]
 class Figure:
     """Everything of one man that does not change from movement to movement."""
-    def __init__(s, name):
-        s.who = importlib.import_module(name); man = s.who.make(); s.pieces = [Piece(p, rest, side) for p in man.parts for _, rest, side in p.places]; find_cloth(s.pieces); heaps = {}
+    def __init__(s, name, wears=None):
+        s.who = importlib.import_module(name); man = s.who.make(); man.parts = dressed(man.parts, getattr(s.who, 'BRINGS', {}), wears); s.pieces = [Piece(p, rest, side) for p in man.parts for _, rest, side in p.places]; find_cloth(s.pieces); heaps = {}
         for p in s.pieces:          # a hand is too thin for anything to be deep in it
             if p.cloth: heaps['cloth', p.only, p.name()] = [p]                # closed with a lid, for what he holds: a muzzle that is under his coat
             elif p.limb[:4] != 'hand': heaps.setdefault((p.limb, p.only), []).append(p)
@@ -181,11 +187,11 @@ class Figure:
 # ---------------------------------------------------------------- the movements
 def frames(moves, name):
     """Turns and places of all bones against rest, (pictures, bones), and the sizes of what can be away."""
-    m = moves.all[name]; n = int(round(m['seconds'] * RATE)) + 1; t = np.arange(n) / RATE; local = {b: np.repeat((stage.at_rest(PARENT[b], b) if PARENT[b] else place((0, 0, 0), about('x', -90)))[None], n, 0) for b in NAMES}; size = {b: np.ones(n) for b in HELD}; size['other'][:] = 0
+    m = moves.all[name]; n = int(round(m['seconds'] * RATE)) + 1; t = np.arange(n) / RATE; local = {b: np.repeat((stage.at_rest(PARENT[b], b) if PARENT[b] else place((0, 0, 0), about('x', -90)))[None], n, 0) for b in NAMES}; size = {b: np.ones(n) for b in HELD}; size['other'][:] = 0; tall = REST['hips'][2, 3] / TALL          # a smaller man goes by smaller ways (usa_crew_parts.smaller)
     for bone, what, k, y in m['rows']:
         i = np.clip(np.searchsorted(k, t + 1e-6, 'right') - 1, 0, max(len(k) - 2, 0)); j = np.minimum(i + 1, len(k) - 1); u = np.clip((t - k[i]) / np.maximum(k[j] - k[i], 1e-9), 0, 1)[:, None]; v = y[i] + (y[j] - y[i]) * u
         if what == 'rotation': x, y_, z, w = unit(v).T; local[bone][:, :3, :3] = np.stack([1 - 2 * (y_ * y_ + z * z), 2 * (x * y_ - z * w), 2 * (x * z + y_ * w), 2 * (x * y_ + z * w), 1 - 2 * (x * x + z * z), 2 * (y_ * z - x * w), 2 * (x * z - y_ * w), 2 * (y_ * z + x * w), 1 - 2 * (x * x + y_ * y_)], -1).reshape(-1, 3, 3)
-        elif what == 'translation': local[bone][:, :3, 3] = v
+        elif what == 'translation': local[bone][:, :3, 3] = v * tall
         else: size[bone] = v[:, 0]
     pose = {}
     for b in NAMES: pose[b] = pose[PARENT[b]] @ local[b] if PARENT[b] else place((0, 0, 0), about('x', 90)) @ local[b]
@@ -267,16 +273,16 @@ def skeleton(man, moves, name):
     import check; from moves import MOVES
     if name not in MOVES: return ['not in moves.py, so nothing measured of its bones']
     m = MOVES[name](); hasattr(m, 'W') or m.solve(); bad = [b for b in check.check(m)[1] if not any(f' in {limb}' in b for limb, *_ in check.LIMBS)]; R, T, pose, size = frames(moves, name)
-    if len(R) != m.n or max(np.abs(pose[b][:, :3, 3] - m.W[b][0]).max() for b in ('hips', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'weapon')) > .1: bad.append('movements.glb has it otherwise than moves.py makes it now; check.py measures moves.py')
+    if len(R) != m.n or max(np.abs(pose[b][:, :3, 3] / (REST['hips'][2, 3] / TALL) - m.W[b][0]).max() for b in ('hips', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r', 'weapon')) > .1: bad.append('movements.glb has it otherwise than moves.py makes it now; check.py measures moves.py')
     for k, side in (('l', 'left'), ('r', 'right')):
         if f'hand_{k}' not in m.holds or name.endswith('/pack'): continue          # `pack` is `unpack` backwards, and its holds are not
-        first, then = m.holds[f'hand_{k}']; on = np.full(m.n, first.space == 'weapon') & (size['weapon'] > .5) & (size['other'] < .5)
-        for a, b, h, *_ in then: on &= m.t <= a; on |= (m.t >= b) & (h.space == 'weapon') & (size['weapon'] > .5) & (size['other'] < .5)
+        first, then = m.holds[f'hand_{k}']; brought = size['weapon'].max() < .5 < size['other'].min(); there = np.full(m.n, True) if brought else (size['weapon'] > .5) & (size['other'] < .5); on = np.full(m.n, first.space == 'weapon') & there          # brought: what he is armed with lies on `other`
+        for a, b, h, *_ in then: on &= m.t <= a; on |= (m.t >= b) & (h.space == 'weapon') & there
         b = NAMES.index(f'hand_{k}'); x = R[:, b] @ REST['other' if k == 'l' else 'weapon'][:3, 3] + T[:, b]; away = np.full(m.n, 9.)
         for S in man.solids:
-            if S.limb in ('weapon', 'load') and not S.only: B = S.bones[0]; away = np.minimum(away, np.where(size[S.limb] > .5, S.away(np.einsum('fji,fj->fi', R[:, B], x - T[:, B])), 9))
+            if S.limb in (('other',) if brought else ('weapon', 'load')) and not S.only: B = S.bones[0]; away = np.minimum(away, np.where(size[S.limb] > .5, S.away(np.einsum('fji,fj->fi', R[:, B], x - T[:, B])), 9))
         row = np.where(on[:len(away)], away, 0); i = int(row.argmax())
-        if row[i] > OFF and any(S.limb == 'weapon' for S in man.solids): bad.append(f'{side} hand {row[i]:.2f} away from the weapon it holds at {i / RATE:.2f} s')
+        if row[i] > OFF and any(S.limb == ('other' if brought else 'weapon') for S in man.solids): bad.append(f'{side} hand {row[i]:.2f} away from the weapon it holds at {i / RATE:.2f} s')
     return bad
 
 # ---------------------------------------------------------------- pictures
@@ -290,23 +296,24 @@ def look(man, moves, f, size=(480, 480), far=(11, 25)):
     if floor: g, e = np.meshgrid(np.arange(-30, 31, 2.), np.arange(-30, 31, 2.)); q = np.stack([np.stack([g + a, e + b, 0 * g], -1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, -1), (1, 1), (-1, 1))], -2).reshape(-1, 3); things.append((q, np.arange(len(q)).reshape(-1, 3), np.zeros((len(q), 2)), np.tile(V(0, 0, 1.), (len(q), 1)), V(.25, .17, .09)))
     at = np.asarray(f.at, float); mid = pose['chest'][i, :3, 3] * .6 + at * .4; return [stage.quick(things, mid if d > 20 else at, f.view[1], d, f.view[2], size, floor=0 if floor else -9) for d in far]
 
-def report(name, movements, folder=None, most=99):
-    """All of one man, in words; the faults of one pair of things together, the worst first."""
-    start = time.time(); man = Figure(name); moves = stage.Moves(movements); mine = [m for m in moves.all if m.startswith(man.who.CARRIES + '/')]; pairs, unseen, bones = {}, 0, []
+def report(name, movements, folder=None, most=99, wears=None):
+    """All of one man, in words; the faults of one pair of things together, the worst first. wears: who has this, with the movements that it brings and the usual ones that it does not."""
+    start = time.time(); man = Figure(name, wears); moves = stage.Moves(movements); way = man.who.BRINGS[wears] if wears else man.who.CARRIES; mine = [m for m in moves.all if m.startswith(way + '/')]; mine += [m for m in moves.all if wears and ':' in wears and m.startswith(man.who.CARRIES + '/') and f"{way}/{m.split('/')[1]}" not in moves.all]; pairs, unseen, bones = {}, 0, []
     for m in mine:
         faults, u = clashes(man, moves, m); unseen += u; bones += [f"  {m.split('/')[1]}: {b}" for b in skeleton(man, moves, m)]
         for f in faults: pairs.setdefault(f.pair, []).append(f)
     pairs = sorted((sorted(v, key=lambda f: -f.weight) for v in pairs.values()), key=lambda v: -v[0].weight)
-    print(f"{name} ({man.who.CARRIES}): {len(mine)} movements, {sum(round(moves.all[m]['seconds'] * RATE) + 1 for m in mine)} pictures, {time.time() - start:.0f} s. {len(pairs)} things go through each other, {sum(v[0].worst for v in pairs)} of them among the worst; {unseen} more times that no side shows")
+    print(f"{name} ({way}): {len(mine)} movements, {sum(round(moves.all[m]['seconds'] * RATE) + 1 for m in mine)} pictures, {time.time() - start:.0f} s. {len(pairs)} things go through each other, {sum(v[0].worst for v in pairs)} of them among the worst; {unseen} more times that no side shows")
     for i, v in enumerate(pairs): print(f"{i + 1:3} {'WORST' if v[0].worst else '     '} {v[0].words}: {v[0]}" + ''.join(f'; {f}' + (f' ({f.words})' if f.words != v[0].words else '') for f in v[1:]))
     clean = [m.split('/')[1] for m in mine if not any(f.move == m for v in pairs for f in v) and not any(b.startswith(f"  {m.split('/')[1]}:") for b in bones)]; print(' nothing found in:', ', '.join(clean) or '-')
     if bones: print(' of his bones (check.py):'); print('\n'.join(bones))
     if folder:
         os.makedirs(folder, exist_ok=True)
-        for i, v in enumerate(pairs[:most]): stage.sheet(f'{folder}/{name}-{i + 1:02}.png', [look(man, moves, v[0])])
+        for i, v in enumerate(pairs[:most]): stage.sheet(f"{folder}/{name}{'-' + way if wears else ''}-{i + 1:02}.png", [look(man, moves, v[0])])
     return pairs
 
 if __name__ == '__main__':
     words = sys.argv[1:]; value = lambda w, other=None: words[words.index(w) + 1] if w in words else other; kept = {k: v.copy() for k, v in REST.items()}
     for name in [w for i, w in enumerate(words) if not w.startswith('--') and (not i or words[i - 1] not in ('--moves', '--look'))]:
-        REST.update({k: v.copy() for k, v in kept.items()}); report(os.path.basename(name).removesuffix('.py'), value('--moves', os.path.join(HERE, '../../../models/men/movements.glb')), value('--look'))
+        name = os.path.basename(name).removesuffix('.py')
+        for wears in [None, *getattr(importlib.import_module(name), 'BRINGS', {})]: REST.update({k: v.copy() for k, v in kept.items()}); report(name, value('--moves', os.path.join(HERE, '../../../models/men/movements.glb')), value('--look'), wears=wears)

@@ -4,7 +4,7 @@ from gla_street_parts import *
 REPLACES, CARRIES = 'uiwrkr_skn', 'worker'
 CHOICES = {'a': ('head', 'a moustache and a beard of some days', 'an older one, a grey beard', 'young')}
 
-SHIRT = (rgb(250, 190, 80), rgb(255, 218, 136), rgb(228, 160, 58))          # as the sun on white cloth: white itself is lost on snow
+SHIRT = (rgb(244, 220, 150), rgb(250, 232, 178), rgb(218, 190, 118))          # as the sun on white cloth: white itself is lost on snow, and deeper yellow is orange in a desert's evening, so that one takes a blue army's worker for a red one
 def make():
     m = Man(skin=rgb(228, 142, 70), hair=rgb(48, 38, 34))
     cloth = thin_cloth(m); bare_trunk(m, cloth); waist_cord(m)
