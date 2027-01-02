@@ -42,6 +42,9 @@ export function lackingForRust(): string {
   return WebAssembly.validate(SIMD) ? '' : 'SIMD' // Browsers from before 2022, and processors from before 2008.
 }
 
+/** What the page says when the worker that draws has given up: the engine's own worker draws from there on, without the better graphics. The player plays on, so a tool has to listen for it. */
+export const DRAWS_ITSELF = 'The engine draws by itself now'
+
 /** In the address of the page: ?engine=rust or ?engine=ts, and ?rust for the first. A match of many armies is for the one in Rust alone (src/rust/match), and so is the blind trial (blind.ts). Null: nothing is said there. */
 export function askedFor(words: URLSearchParams): Which | null {
   const engine = words.get('engine')

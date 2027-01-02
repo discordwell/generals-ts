@@ -53,6 +53,7 @@ import { BEST } from '../src/browser/page/settings.ts'
 import { lookAtFight } from './armies.ts'
 import { USUAL } from '../src/browser/page/which.ts'
 import { makeEyes, type Button, type Eyes, type Look, type Role, type Thing } from './eyes.ts'
+import { DRAWS_ITSELF } from '../src/browser/page/which.ts'
 import { matchOf, openGame, type Game } from './play.ts'
 
 declare const eyes: Eyes
@@ -1862,6 +1863,7 @@ export class Robot {
 if (isMain) {
   mkdirSync(options.out, { recursive: true })
   const said = new Map<string, number>()
+  let hasLostPainter = false
   const game = await openGame(folder, {
     ...(options.generals && { isGenerals: true }),
     width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], ...(options.mods && { withMods: true }), isCardIdle: isBlind, ...(options.browser && { browser: options.browser as 'firefox' | 'webkit' }), ...((options.drawn || options['by-hand']) && { isDrawn: true }), draw: options.draw, rust: options.rust, link: options.link, match: matchOf(options.match), graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
@@ -1870,6 +1872,7 @@ if (isMain) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)
       if (count === 1) console.log(`[page] ${text.slice(0, 2000)}`)
+      if (text.startsWith(DRAWS_ITSELF)) hasLostPainter = true
     },
   })
   const robot = new Robot(game)
@@ -1915,6 +1918,7 @@ if (isMain) {
     await robot.keep('fault').catch(() => {})
     console.log(await game.state().catch(() => 'the engine has stopped'))
   } finally {
+    if (hasLostPainter) robot.fault('the worker that draws has given up, and the better graphics are gone')
     robot.report()
     console.log(await game.times().catch(() => 'the engine has stopped'))
     await game.close()

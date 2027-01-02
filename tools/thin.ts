@@ -17,6 +17,7 @@ import { middleOfMap } from './armies.ts'
 import { type Eyes, makeEyes, type Role } from './eyes.ts'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { MOST } from '../src/rust/enhance.ts'
+import { DRAWS_ITSELF } from '../src/browser/page/which.ts'
 import { openGame } from './play.ts'
 import { many } from './thinmany.ts'
 import { guerrilla } from './thinguerrilla.ts'
@@ -91,7 +92,12 @@ if (!options.armies && options.only === '' || options.only.split(',').includes('
 const game = await openGame(folder, {
   width, height, rust: options.typescript ? '0' : options.threads, draw: options.draw, isCardIdle: isBlind, fast: isBlind, isUnlimited: isBlind,
   ...options.armies ? { asked: { armies: options.armies, play: options.play, army: options.army, seed: options.seed, map: options.map }, settings: {} } : { skirmish: { map: options.map, seed: 1, slots: options.slots ?? `HPlayer,0,0,TT,-1,${options.only.includes('guerrilla') ? 4 : 2},0,-1,1:CE,-1,3,1,-1`, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES, proRules: options.pro, set: options.set && readFileSync(options.set, 'utf8') } },
-  onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
+  onMessage(text) {
+    console.log(`[page] ${text.slice(0, 1000)}`)
+    if (!text.startsWith(DRAWS_ITSELF)) return
+    console.log('NO  the worker that draws has given up, and the better graphics are gone')
+    failures++
+  },
 })
 const { mouse } = game.page
 const only = options.only === '' ? null : new Set(options.only.split(',').filter(name => name !== 'menu'))

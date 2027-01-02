@@ -75,7 +75,7 @@ import { playableSides, sheetOf } from '../../packs/sheet.ts'
 import { canStayAwake, neverIdle } from './neveridle.ts'
 import { watchPutAway } from './putaway.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
-import { isWebKit, lackingForRust, leavesOf } from './which.ts'
+import { DRAWS_ITSELF, isWebKit, lackingForRust, leavesOf } from './which.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
 import { Still } from './still.ts'
@@ -388,7 +388,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       readers.shift()!(picture, width, height)
     }))
     way.on<ToEngine['broken']>('broken', error => run(() => {
-      console.error(`The engine draws by itself now: ${error}`)
+      console.error(`${DRAWS_ITSELF}: ${error}`)
       removeRows()
       recorder.cooperative = D3DERR_DEVICENOTRESET
       card.hasCrate = false
