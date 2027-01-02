@@ -244,7 +244,9 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   const isInRows = isOnWay && victim !== null && order?.victim === victim.getID()
   if (isInRows) for (let deeper = order!.depth; deeper > 0 && first + 1 < trace.count && reaches(trace.cells[first + 1]!); deeper--) ++first
   const place = trace.cells[first]!
-  const turn = Math.max(0, first - BEFORE)
+  // The search does not leave its sheet: for a place on a bridge, or right behind one, it begins where the way comes onto it.
+  let turn = first
+  while (turn > 0 && turn > first - BEFORE && ground.map.sheetOf(trace.cells[turn - 1]!) === ground.map.sheetOf(place)) turn--
   trace.putAside(0, turn + 1)
   noteUnits(ground, trace.cells[turn]!, obj)
   const far = Math.sqrt(distanceOf(place)) + PATHFIND_CELL_SIZE_F
@@ -272,7 +274,7 @@ export function largeFindAttackPath(pathfinder: Pathfinder, obj: Object, locomot
   if (!isOnWay) return null
   const part = partOf(ground, start)
   const behind = nearestWhere(ground, place, BEHIND, cell => ground.cells[cell]! > 0 && ground.cells[cell]! < SITE && isFree(cell) && partOf(ground, cell) === part)
-  if (behind < 0 || ground.map.sheetOf(behind) !== ground.map.sheetOf(start) || apart(ground, behind, place) + WORTH_IT > apart(ground, start, place)) return 'stays'
+  if (behind < 0 || apart(ground, behind, place) + WORTH_IT > apart(ground, start, place)) return 'stays'
   return largeFindPath(pathfinder, obj, locomotorSet, from, placeOfCell(ground, behind, isCenter, attackPos))
 }
 /** Is this cell nobody else's goal? */

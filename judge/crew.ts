@@ -125,7 +125,7 @@ function play(rust: RustLogic | null, line: OwnLine, mission: string, behind: (f
     G.TheNetwork.UPDATE()
     if (!G.TheNetwork.isFrameDataReady()) return
     ;(rust ?? logic).UPDATE()
-    if (logic.getFrame() > 0 && (Pro.repairs !== 0) !== values.optimized) throw new Error('it goes by the other rules')
+    if (logic.isInGame() && logic.getFrame() > 0 && (Pro.repairs !== 0) !== values.optimized) throw new Error('it goes by the other rules')
     if (logic.getFrame() > 0 && G.TheNetwork?.isInGame()) behind(G.TheNetwork.getLastFrame())
   }
 }
