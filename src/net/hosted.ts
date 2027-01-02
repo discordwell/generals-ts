@@ -283,7 +283,7 @@ export class HostedLine {
     this.line = null
     this.isOpen = this.isAnswered = false
     line?.close()
-    this.triesAt = this.now + this.retry
+    this.triesAt = Math.max(this.now, this.triesAt + this.retry) // Counted from when it was opened: whoever has waited for an answer need not rest besides.
     this.retry = Math.min(this.retry * 2, LONGEST_RETRY)
     for (const each of this.blocks) each.at = -Infinity
   }
