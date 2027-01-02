@@ -15,12 +15,14 @@ export const collect = (): void => {
 
 /**
  * The same at once and to the end, and what is free goes back to the system: of 190 MB that the engine's worker had for its objects 80 were free, and stayed its own behind the other way. A browser that cannot give so much looks first
- * whether there is garbage, four times. That holds the engine's worker up for a quarter of a second, one with few objects for some milliseconds.
+ * whether there is garbage, four times. That holds the engine's worker up for a quarter of a second, one with few objects for some milliseconds. One that says no at once has not looked, as Firefox and Safari.
  */
 export const collectNow = (): void => {
+  const begun = performance.now()
   try {
     new ArrayBuffer(2 ** 34)
   } catch {}
+  if (performance.now() - begun < 1) collect()
 }
 
 /**
