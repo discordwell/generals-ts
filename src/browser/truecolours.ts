@@ -75,7 +75,7 @@ const POINT = [201, 100, 50, 1] as const, POINT_FILE = 'UklGRloAAABXRUJQVlA4WAoA
 /** Asked of the browser itself, on the way that all pictures go, and once for whole ones and once for smaller ones. */
 const loses: [whole?: Promise<boolean>, smaller?: Promise<boolean>] = []
 async function tryPoint(gl: WebGL2RenderingContext, how: ImageBitmapOptions): Promise<boolean> {
-  const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(POINT_FILE), letter => letter.charCodeAt(0))], { type: 'image/webp' }), how), point = new Uint8Array(4)
+  const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(POINT_FILE), letter => letter.charCodeAt(0))], { type: 'image/webp' }), how), point = Uint8Array.from(POINT)
   const before = [gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null, gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null] as const, texture = gl.createTexture(), frame = gl.createFramebuffer()
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, picture)
@@ -87,7 +87,7 @@ async function tryPoint(gl: WebGL2RenderingContext, how: ImageBitmapOptions): Pr
   gl.deleteFramebuffer(frame)
   gl.deleteTexture(texture)
   picture.close()
-  if (point[3] === 0) throw new Error('the card is away') // Nothing was read at all, so the next picture asks once more.
+  if (point[3] === 0 || gl.isContextLost()) throw new Error('the card says nothing')
   return POINT.some((part, i) => Math.abs(part - point[i]!) > 16)
 }
 
@@ -106,7 +106,10 @@ function pointsOf(picture: ImageBitmap): Uint8ClampedArray<ArrayBuffer> {
 /** `mayLose`: its file has an alpha. */
 export async function unpack(gl: WebGL2RenderingContext, source: Blob, mayLose: boolean, smaller: Smaller = {}): Promise<Unpacked> {
   const how = { ...AS_IT_IS, ...smaller }, way = 'resizeWidth' in smaller ? 1 : 0
-  const solid = mayLose && await (loses[way] ??= tryPoint(gl, { ...how, ...(way && { resizeWidth: 2, resizeHeight: 2 }) }).catch(() => { loses[way] = undefined; return false })) ? await withoutAlpha(new Uint8Array(await source.arrayBuffer())) : null
+  const solid = mayLose && await (loses[way] ??= tryPoint(gl, { ...how, ...(way && { resizeWidth: 2, resizeHeight: 2 }) }).catch(() => {
+    loses[way] = undefined // The next picture asks once more, and this one goes the way that is right in each browser.
+    return true
+  })) ? await withoutAlpha(new Uint8Array(await source.arrayBuffer())) : null
   if (!solid) return createImageBitmap(source, how)
   const colours = await createImageBitmap(solid, how), { width, height } = colours, points = pointsOf(colours), alpha = pointsOf(await createImageBitmap(source, { ...how, premultiplyAlpha: 'premultiply' }))
   for (let i = 3; i < points.length; i += 4) points[i] = alpha[i]!
