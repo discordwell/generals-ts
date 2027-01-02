@@ -138,8 +138,9 @@ class Member {
       return !home || Math.hypot(home.x - at.x, home.y - at.y) < 300
     })
   }
-  /** Puts everybody of his part under his arm, as a click on one of them does. */
-  choosesOne(which: number): Promise<number> {
+  /** Puts everybody of his part under his arm, as a click on one of them does. In some missions his people come only when the opening is over. */
+  async choosesOne(which: number): Promise<number> {
+    await this.until('somebody of his own', async () => (await this.now()).units > 0, 30)
     return this.ask(which => {
       const { G, KindOfType } = Engine, all = []
       for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === G.ThePlayerList!.getLocalPlayer() && it.isSelectable() && !it.isEffectivelyDead() && !it.isKindOf(KindOfType.KINDOF_STRUCTURE) && it.getDrawable()) all.push(it)
