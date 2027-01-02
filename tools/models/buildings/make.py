@@ -7,7 +7,9 @@ from buildings import evenly, kit
 import smaller
 
 words = sys.argv[1:]; name, out = words[:2]; start = time.time(); who = importlib.import_module(f'buildings.{name}'); state = words[words.index('--state') + 1] if '--state' in words else 'whole'
-b = who.make(state); made = kit.finish(b, '--grey' in words); leant = evenly.lean(made) if getattr(who, 'EVENLY', False) else []; extras = kit.extras(b, who.REPLACES[state]); kit.write(out, b, made, name, extras); leant and evenly.add(out, leant); smaller.file(out)
+b = who.make(state); made = kit.finish(b, '--grey' in words); leant = evenly.lean(made) if getattr(who, 'EVENLY', False) else []; extras = kit.extras(b, who.REPLACES[state]); kit.write(out, b, made, name, extras); leant and evenly.add(out, leant)
+if hasattr(who, 'after'): who.after(out, b)                               # bridge_parts.py: the shadow of each piece by itself, and the ends that run out
+smaller.file(out)
 at = np.concatenate([q[0] for parts, _ in made for q in parts.values()]); count = {}; [count.__setitem__(k, count.get(k, 0) + len(q[3])) for parts, _ in made for k, q in parts.items()]
 print('size', *(f'{a:.1f} to {b:.1f}' for a, b in zip(at.min(0), at.max(0)))); print('triangles', sum(count.values()), count, 'shadow', sum(len(s.tri) for q in b.cast for s in q)); print('extras', extras); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start, 1), 's')
 
