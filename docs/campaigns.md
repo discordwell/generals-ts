@@ -56,6 +56,18 @@ missions: {
 
 `node tools/pack.ts check FOLDER` says what is wrong in it, by file and line.
 
+## What "Two Wolves" has taught us
+
+`packs/wolves` is a mission for one or two that was made with the editor from an empty map. Two bands want a village, each stronger than you, and you lure them into each other. What went wrong on the way goes wrong for others too:
+
+- **Play it as somebody who has read nothing.** We had won it eleven times in a row by the plan, and thought it good. Then somebody sent each group at the camp beside it, and won in a minute: whoever was shot at left for the market and turned his back. Now a band goes for anybody who comes near on foot.
+- **A dozen games say something, two do not.** `node judge/storyplay.ts FOLDER packs/wolves --who careful,camps,nothing` plays them without a screen, some seconds each, and says who has won and what was left. It is balanced when the plan wins most of the time, a bad plan never, and nobody wins by looking on.
+- **One mistake should cost something and not all.** "Begins hunting" sends everybody at the nearest enemy until he is dead. "Begins guarding an area" sends them there, and leaves time to think.
+- **Every mission needs an end, whatever happens.** A clock that one sees, after which they come by themselves, and nobody waits for ever.
+- **Who hunts does not touch houses.** A task such as "save the village" has to count people.
+- **Without a command center there is no radar.** The sentence "Force enable the radar" gives one; the editor puts it into each new map. Who shall plan needs to see where everybody is: "Reveal the entire map permanently".
+- **Drive each way once.** A bank that was too steep closed our ford, and our men took the bridge past the camp. What is red under "Ground" is too steep.
+
 ## How it is made
 
 - `src/packs/campaign.ts` reads and writes the file, and says where it goes on.

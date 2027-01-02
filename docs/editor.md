@@ -1,12 +1,12 @@
 # The editor
 
-**New here?** [A mission in five minutes](five-minutes.md).
+**New here?** [A mission in five minutes](five-minutes.md). And "Take 'Two Wolves' apart" opens a whole mission that was made here, with all that happens in it. To play it: `?pack=examples/wolves`.
 
 Put `?edit` behind the address of the page, and choose the folder of your game as ever. What you open there is a map of your own game, a `.map` file, or one that you have edited before. **Play (F5)** is the mission as it stands, and F5 again brings you back to the same place.
 
 **New map** asks for a size, a country, who fights whom, and what shall be there to begin with: a river, a road with its bridges, a village, woods, ambushes along the way. All of it is ordinary ground and ordinary things, and you change it by hand.
 
-What works so far: things, roads' ends, way points and areas can be put down, moved, turned, copied and deleted. Every step can be taken back, as far as the day on which you opened the map, and your browser keeps all of it as you go. "Save to disk" gives a `.map` file as the original's own.
+What works so far: things, roads' ends, way points and areas can be put down, moved, turned, copied and deleted. Every step can be taken back, as far as the day on which you opened the map, and your browser keeps all of it as you go. "Save to disk" gives a `.map` file as the original's own, and the name of the map is on its card on the right when nothing is chosen.
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ What works so far: things, roads' ends, way points and areas can be put down, mo
 | Ctrl C, V, X, D, Z, Y, S | copy, paste where the mouse is, cut, double, undo, redo, save to disk |
 | Delete | delete |
 
-**What happens** is a tab of its own, in the original's sentences, 446 of them, whose blanks are blue: click on one, and then on the map, or choose or write what belongs there. An ambush, a wave, help, a task, a clock, won and lost are put in with one press and a click or two. Whoever gets a new name has it in every sentence at once. What a mission still lacks stands there too, such as that nothing says when it is lost, and often a button that mends it.
+**What happens** is a tab of its own, in the original's sentences, 446 of them, whose blanks are blue: click on one, and then on the map, or choose or write what belongs there. An ambush, a wave, help, a task, a clock, won and lost are put in with one press and a click or two. Whoever gets a new name has it in every sentence at once. **Who is in it** stands on the right: each side with its name, army and colour, how it stands to you, and which of the others it fights. Pull a box around some on the map, press "Make a group of them", and sentences can speak of them by that name. What a mission still lacks stands there too, such as that nothing says when it is lost, and often a button that mends it.
 
 **Campaign** is the third tab: missions in an order, with words, picture and voice before each, which go out as one file: [campaigns.md](campaigns.md).
 

@@ -13,6 +13,7 @@ import { type Start, startMap } from '../../../editor/start.ts'
 import { writeZip } from '../../../formats/zip.ts'
 import { unpackFile } from '../../../packs/pack.ts'
 import { saveFile } from '../../desktop-page.ts'
+import { PackPlace } from '../packs.ts'
 import type { Link } from '../../link.ts'
 import { type Answer, type Desk, folderOf, type Origin, type Panel, type PanelKind } from './desk.ts'
 import { CAMPAIGN_TAB, takeCampaign } from './campaign.ts'
@@ -186,7 +187,7 @@ export class Editor implements Desk {
       if (one) void this.openFile(one).catch(error => this.say(`${one.name} cannot be opened: ${error instanceof Error ? error.message : error}.`, true))
     }
     const open = make('div', { className: 'open' },
-      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a map or a campaign from your disk', () => file.click()), press('Learn it in five minutes', () => this.learn()), file),
+      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a map or a campaign from your disk', () => file.click()), press('Learn it in five minutes', () => this.learn()), press('Take "Two Wolves" apart', () => void this.openExample('wolves').catch(error => this.say(`It cannot be opened: ${error instanceof Error ? error.message : error}`, true)), 'A mission for one or two that was made here from an empty map, with all that happens in it'), file),
       list('Yours', mine.map(map => ({
         title: map.title, more: new Date(map.changed).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), open: () => void this.begin(map, false),
         remove: () => void (confirm(`Delete ${map.title} from this browser?`) && this.shelf!.remove(map.id).then(() => this.offer())),
@@ -212,6 +213,13 @@ export class Editor implements Desk {
     if (!path || !map) throw new Error('there is no map in it')
     const folder = path.slice(0, path.lastIndexOf('/') + 1), name = path.slice(folder.length)
     return take(name.replace(/\.map$/i, ''), map, [...files].flatMap(([other, bytes]) => other !== path && other.startsWith(folder) && !other.slice(folder.length).includes('/') ? [{ name: other.slice(folder.length), bytes }] : []))
+  }
+  /** A pack of this repository, which lies beside the page, as if somebody had opened its file */
+  private async openExample(name: string): Promise<void> {
+    this.say('It is coming')
+    const place = new PackPlace(`examples/${name}`), { versions: [newest] } = await place.shelf(), bytes = newest && await place.pack(newest)
+    if (!bytes) throw new Error('it does not come')
+    await this.openFile(new File([bytes], `${name}.zip`))
   }
   private wantsMap: ((map: Extract<FromStage, { is: 'map' }> | null) => void) | null = null
   /** One of the game's own maps by its folder, or null */

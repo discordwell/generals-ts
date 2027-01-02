@@ -177,6 +177,17 @@ try {
   await page.getByRole('button', { name: 'Maps', exact: true }).click()
   await page.locator('.edit .open').getByText('Called otherwise').first().waitFor()
 
+  // An example to take apart: its map, its campaign, and nothing is missing in it
+  await page.getByRole('button', { name: 'Take "Two Wolves" apart' }).click()
+  await page.waitForFunction(() => editor.doc.map.scripts.size > 15 && document.querySelector<HTMLElement>('.edit')?.dataset.state === 'open', null, { timeout: 120_000 })
+  await page.locator('.edit .saga li').getByText('Two Wolves').first().waitFor()
+  await shot('19-example')
+  await page.getByRole('button', { name: 'What happens', exact: true }).click()
+  await page.waitForTimeout(500)
+  assert.equal(await page.locator('.edit .lacks li, .edit .lack').count(), 0, 'nothing is missing in it')
+  await shot('19-what-happens')
+  await page.getByRole('button', { name: 'Maps', exact: true }).click()
+
   // A new map out of a few choices, and on it a stroke of each kind
   await page.getByRole('button', { name: 'New map' }).click()
   await page.locator('dialog.newmap').getByLabel('Ambushes').selectOption('3')

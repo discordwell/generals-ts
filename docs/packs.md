@@ -95,13 +95,14 @@ A place is two numbers from the lower left corner of the map, or shares of it: `
 - **Whoever can get stuck should not live for ever:** `lives: { for: 240 }`. Else a game waits for its last one and never ends.
 - **Income makes a game easy faster than anything else.** Give money for what somebody does, and count what he has left at the end.
 
-## Three games to take apart
+## Four games to take apart
 
 They lie in `packs/`, and you may copy from them what you like. Put the words behind the address of the page:
 
 - **Wizard Wars,** `?pack=examples/wizards`: a side with new units, their models, voices and spells, and every two minutes more of the dead.
 - **The Last Pass,** `?pack=examples/towers`: a tower defence for one or two. Everything that one turns to make it harder stands in two files.
-- **Snow Hill,** `?pack=examples/hill`: a hill, a snowman each, and nothing to build. The shortest of the three.
+- **Snow Hill,** `?pack=examples/hill`: a hill, a snowman each, and nothing to build. The shortest of the four.
+- **Two Wolves,** `?pack=examples/wolves`: a mission for one or two, with a story. No rules of its own: a map, sentences and a picture, all made with [the editor](editor.md), which opens it with one press.
 
 ## What a pack cannot do
 
