@@ -265,6 +265,8 @@ export class Larger {
     if (Math.max(width, height) > LARGEST || width % 4 || height % 4) return
     this.ask({ sum: [0, 0], colour: 0 }, { from, level: 0, x: 0, y: 0, width, height, layer: 0, square: null, target: { size: null, layers: 1, isFlat: true, filters, name: null, missing: 1, done, isGone } }, 1, Kind.THING)
   }
+  /** Whoever has packed a picture gives it back here: its bytes count for the room that all of them have. */
+  readonly letGo = (texture: WebGLTexture): void => this.delete(texture)
   /** Has the simpler forms of a model of our own worked out beside: `done` gets the words that come behind those of the model, or null when nobody has done it in time. */
   readonly simplify = (words: Uint32Array, done: (less: Uint32Array | null) => void): void => {
     const id = ++this.last, own = words.slice()

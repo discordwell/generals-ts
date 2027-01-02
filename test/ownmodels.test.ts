@@ -140,7 +140,7 @@ test('a model comes when a worker beside has made its simpler forms, and without
   Object.assign(globalThis, { self: { location: { href: 'http://localhost/picture.js' } }, fetch: async () => new Response(many as Uint8Array<ArrayBuffer>) })
   try {
     const models = new OwnModels({} as WebGL2RenderingContext, [0]), drawing = { setOwn: (number: number, _: Uint32Array, less: Uint32Array | null) => taken.push([number, less?.length]) > 0 } as unknown as Drawing
-    const beside = { pack: () => {}, simplify: (_: Uint32Array, done: (less: Uint32Array | null) => void) => void asked.push(done) }
+    const beside = { pack: () => {}, letGo() {}, simplify: (_: Uint32Array, done: (less: Uint32Array | null) => void) => void asked.push(done) }
     for (const number of [0, 1]) models.want(number, { address: 'good.glb', men: null, ...theirs })
     models.look(drawing, beside, () => false)
     assert.equal(models.waiting, 0, 'nobody on the map has it, so it is not fetched')
@@ -165,7 +165,7 @@ test('with Original our own models have no picture on the card, and they come ag
   try {
     const card = new CardCount(new IdleCard(true).gl), models = new OwnModels(card.gl, [0]), told: string[] = [], packs: { done(packed: WebGLTexture): void; isGone(): boolean }[] = []
     const drawing = { setOwn: () => true, addTexture: (number: number) => void told.push(`picture ${number & 255}`), ownBack: () => void told.push('back') } as unknown as Drawing
-    const beside = { pack: (_from: WebGLTexture, _width: number, _height: number, _filters: number[], done: (packed: WebGLTexture) => void, isGone = (): boolean => false) => void packs.push({ done, isGone }), simplify: (_: Uint32Array, done: (less: null) => void) => done(null) }
+    const beside = { pack: (_from: WebGLTexture, _width: number, _height: number, _filters: number[], done: (packed: WebGLTexture) => void, isGone = (): boolean => false) => void packs.push({ done, isGone }), letGo: (texture: WebGLTexture) => card.gl.deleteTexture(texture), simplify: (_: Uint32Array, done: (less: null) => void) => done(null) }
     const count = (): number => card.look().kinds.textures.alive, settle = async (): Promise<void> => {
       for (let i = 0; i < 20; i++) {
         models.look(drawing, beside)
@@ -197,6 +197,39 @@ test('with Original our own models have no picture on the card, and they come ag
     assert.equal(count(), 2, 'the next game may have the same armies')
     await play('tank.glb')
     assert.equal(count(), 1)
+  } finally {
+    Object.assign(globalThis, { fetch: before[0], self: before[1], createImageBitmap: before[2] })
+  }
+})
+
+// After ten minutes with eight armies the pictures of our models had 384 MB on the card, and nobody near the picture had any longer what 329 of these were for.
+test('pictures of a model that nobody near has had for a minute are small on the card until somebody has it again', async context => {
+  const before = [globalThis.fetch, globalThis.self, globalThis.createImageBitmap] as const, sides: number[] = []
+  let now = 1000, here = 0
+  context.mock.method(performance, 'now', () => now)
+  Object.assign(globalThis, {
+    self: { location: { href: 'http://localhost/picture.js' } }, fetch: async () => new Response(file({ hasPicture: true }) as Uint8Array<ArrayBuffer>),
+    createImageBitmap: async (_: Blob, { resizeWidth = 2048, resizeHeight = 1024 }) => { sides.push(resizeWidth); return { width: resizeWidth, height: resizeHeight, close() {} } },
+  })
+  try {
+    const card = new CardCount(new IdleCard(true).gl), models = new OwnModels(card.gl, [0]), taken = (): number => Math.round(card.look().bytes / 1e6)
+    const drawing = { setOwn: () => true, addTexture() {}, ownBack() {} } as unknown as Drawing, play = async (seconds: number): Promise<void> => {
+      for (let i = 0; i < 20 * seconds; i++, now += 50) {
+        models.look(drawing, null, number => number >= here)
+        await new Promise(resolve => setImmediate(resolve))
+      }
+    }
+    for (let number = 0; number < 8; number++) models.want(number, { address: `tank${number}.glb`, men: null, ...theirs })
+    await play(3)
+    here = 6
+    await play(55)
+    assert.deepEqual([taken(), sides], [89, Array(8).fill(2048)])
+    await play(20)
+    // It ends when they have less than 64 MB together.
+    assert.deepEqual([taken(), sides.splice(0).slice(8)], [56, [256, 256, 256]])
+    here = 0
+    await play(1)
+    assert.deepEqual([taken(), sides], [89, [2048, 2048, 2048]])
   } finally {
     Object.assign(globalThis, { fetch: before[0], self: before[1], createImageBitmap: before[2] })
   }

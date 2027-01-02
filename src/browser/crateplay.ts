@@ -6,8 +6,8 @@ import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
 import { collectNow } from './garbage.ts'
-import { COMPARES, type Larger, picturesOf } from './larger.ts'
-import { type OwnFile, OwnModels, type OwnWish } from './ownmodels.ts'
+import { COMPARES, picturesOf } from './larger.ts'
+import { type OwnFile, type Beside, OwnModels, type OwnWish } from './ownmodels.ts'
 import { OwnGrounds, OwnPuffs } from './ownpaint.ts'
 
 export class CratePlayer implements CrateHere {
@@ -17,7 +17,7 @@ export class CratePlayer implements CrateHere {
   drawing: Drawing | null = null
   /** Hears of each texture with which it draws. */
   onBound: ((texture: WebGLTexture | null) => void) | null = null
-  beside: Pick<Larger, 'pack' | 'simplify'> | null = null
+  beside: Beside | null = null
   isUnseen = false
   private readonly begun = new Float32Array(VIEW_WORDS)
   /** How many of its units are in the picture. */

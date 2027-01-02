@@ -38,6 +38,9 @@ const UNPACKED = 3
 const SMALL_PICTURES = 1 << 19, SMALL_SHAPE = 500, A_LOOK = 3
 /** So many milliseconds what was not hit yet may stand for what is: whoever is nearly done has to look like it, if need be as the game's own. */
 const STANDS = 4000
+/** What nobody in or near the picture has had for so many milliseconds rests: its pictures have no more than so many points on a side then. Where one usually plays one hardly sees it, and a moment after somebody has it again it is whole, 2^20 points in each picture.
+ * That begins when all of them together take so many bytes of the card, with the oldest, a few each second. Who is there is asked ten times a second. */
+const RESTS = 60_000, RESTING = 256, ROOM = 64e6, EACH = 1000, ASKS = 100
 
 /** One for each picture, however many models have it. */
 class Picture {
@@ -49,17 +52,34 @@ class Picture {
   packed: WebGLTexture | null = null
   /** In the crate. 0: it has not heard of it */
   number = 0
-  /** Goes up when its textures are given back. */
+  /** Goes up when its textures are given back, or another one takes their place. */
   round = 0
+  /** When somebody has had it last */
+  seenAt = 0
+  /** It has the size of RESTING, or gets it now. */
+  isResting = false
+  /** As it is when it is whole */
+  size: readonly [width: number, height: number] = [0, 0]
+  /** Of the card, more or less */
+  bytes = 0
 
-  private coming: Promise<void> | null = null
+  private coming: { isResting: boolean; done: Promise<void> } | null = null
 
   constructor(bytes: Uint8Array<ArrayBuffer>, type: string) { this.source = new Blob([bytes], { type }) }
   /** Once, whoever asks. */
-  unpack(): Promise<void> { return (this.coming ??= this.make().finally(() => (this.coming = null))) }
-  private async make(): Promise<void> {
-    const bitmap = await createImageBitmap(this.source, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+  unpack(isResting = false): Promise<void> {
+    this.isResting = isResting
+    if (this.coming?.isResting === isResting) return this.coming.done
+    const coming = { isResting, done: this.make(isResting).finally(() => { if (this.coming === coming) this.coming = null }) }
+    this.coming = coming
+    return coming.done
+  }
+  private async make(isResting: boolean): Promise<void> {
+    const [resizeWidth, resizeHeight] = this.size.map(side => Math.max(1, Math.round(side * RESTING / Math.max(...this.size)))) as [number, number]
+    const bitmap = await createImageBitmap(this.source, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(isResting && { resizeWidth, resizeHeight, resizeQuality: 'high' }) })
     if (Math.max(bitmap.width, bitmap.height) > MOST.picture) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
+    if (this.isResting !== isResting) return bitmap.close() // Meanwhile somebody wants it in its other size.
+    this.drop()
     this.bitmap = bitmap
   }
   drop(): void {
@@ -67,6 +87,7 @@ class Picture {
     this.bitmap = null
   }
 }
+export type Beside = Pick<Larger, 'pack' | 'simplify' | 'letGo'>
 interface Ready { model: OwnModel; pictures: Picture[]; /** Of its own pictures together */ points: number; /** Out of a pack: also with the original's graphics */ isAlways: boolean }
 
 export class OwnModels {
@@ -101,6 +122,13 @@ export class OwnModels {
   private readonly ahead: OwnFile[] = []
   private isAhead = false
   private last = SKINS
+  /** The models that the crate has, by their numbers */
+  private readonly given = new Map<number, Ready>()
+  /** Pictures that are on the card and get their other size */
+  private readonly changing = new Set<Picture>()
+  private askedAt = 0
+  private restedAt = 0
+  private beside: Beside | null = null
   /** The movements of our men. Null: they are on their way, or of no use. */
   private men: Men | null | undefined
   /** The crate that draws now has them. */
@@ -134,6 +162,7 @@ export class OwnModels {
     this.hasMen = false
     this.seenAt = Infinity
     this.unpacked.clear()
+    this.given.clear()
     const before = new Set([...this.pictures(), ...this.shared.values()])
     // What the game before this one did not need either goes. Over an evening with all armies that would be all there are.
     for (const [address, ready] of this.files) if (ready && !this.used.has(ready) && !this.fresh.has(ready)) this.files.delete(address)
@@ -156,11 +185,13 @@ export class OwnModels {
    * `isThere`: somebody on the map has this model. What the engine has only read, whatever may be built in this game, stays where it lies. But what somebody has had comes to its end also when he is gone: debris lives for a second or two,
    * and the next one wants it as well. True if there was something.
    * Without `isBetter` the graphics are the original's, and only what a pack brings is looked at. `isSeen`: somebody will see this picture, and it is none that is drawn behind the loading screen. */
-  look(drawing: Drawing, beside: Pick<Larger, 'pack' | 'simplify'> | null = null, isThere: (number: number) => boolean = () => true, isBetter = true, isSeen = true): boolean {
+  look(drawing: Drawing, beside: Beside | null = null, isThere: (number: number) => boolean = () => true, isBetter = true, isSeen = true): boolean {
     this.queued = 0
+    this.beside = beside
     this.seenAt = isSeen ? Math.min(this.seenAt, performance.now()) : Infinity
-    if (isBetter && this.away) return this.comeBack(drawing, beside?.pack ?? null)
+    if (isBetter && this.away) return this.comeBack(drawing)
     for (const picture of this.pictures()) if (picture.packed) this.change(picture, drawing)
+    if (isBetter) this.rest(drawing, isThere)
     const begun = performance.now()
     let hasChanged = false
     for (const one of this.wishes) if (isBetter || one.wish.isAlways) {
@@ -187,7 +218,7 @@ export class OwnModels {
           } catch (error) {
             console.warn(`${wish.address} has its traits as the names of its meshes say: ${(error as Error).message}`)
           }
-          one.words = fitOwnModel(model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men, wish.isAlways)
+          one.words = fitOwnModel(model, wish, this.skinsOf(ready, drawing), this.men, wish.isAlways)
           if (beside && one.words[1]! > SMALL_SHAPE) {
             this.due++
             beside.simplify(one.words, less => {
@@ -199,6 +230,7 @@ export class OwnModels {
           }
         } else if (one.less === undefined) continue
         this.wishes.splice(this.wishes.indexOf(one), 1)
+        this.given.set(number, ready)
         if (wish.men !== null && !this.hasMen) {
           const words = wordsOfMen(this.men!)
           drawing.setMen(words)
@@ -232,9 +264,10 @@ export class OwnModels {
     one.stands = 0
     const ready = this.files.get(before.address)!
     try {
-      const words = fitOwnModel(byTable(ready.model, before.traits ?? [], one.wish.thing), one.wish, this.skinsOf(ready, drawing, null))
+      const words = fitOwnModel(byTable(ready.model, before.traits ?? [], one.wish.thing), one.wish, this.skinsOf(ready, drawing))
       if (!drawing.setOwn(one.number, words)) return false
       one.stands = performance.now()
+      this.given.set(one.number, ready)
       return true
     } catch {
       return false // It does not fit on these bones, so the game's own stands there.
@@ -262,10 +295,52 @@ export class OwnModels {
     return false
   }
 
+  /** What was seen in this picture or near it is whole, and of what was not for long some more rests. */
+  private rest(drawing: Drawing, isThere: (number: number) => boolean): void {
+    let points = 0
+    for (const picture of this.changing) if (picture.bitmap && points < 1 << 20) {
+      points += picture.bitmap.width * picture.bitmap.height
+      this.give(picture, drawing)
+      if (!picture.isResting) this.askedAt = 0 // There is room for the next one.
+    }
+    const now = performance.now()
+    if (now - this.askedAt < ASKS) return
+    this.askedAt = now
+    for (const [number, { pictures }] of this.given) if (isThere(number)) for (const picture of pictures) {
+      picture.seenAt = now
+      if (picture.isResting && !this.changing.has(picture) && this.changing.size < UNPACKED) this.resize(picture, false)
+    }
+    if (now - this.restedAt < EACH) return
+    this.restedAt = now
+    const all = [...new Set(this.pictures())], isOld = ({ texture, isResting, size, seenAt }: Picture): boolean => texture !== null && !isResting && Math.max(...size) > RESTING && now - seenAt >= RESTS
+    let bytes = all.reduce((sum, picture) => sum + picture.bytes, 0)
+    for (const picture of all.filter(isOld).sort((a, b) => a.seenAt - b.seenAt)) {
+      if (bytes <= ROOM || this.changing.size >= UNPACKED) return
+      bytes -= picture.bytes
+      this.resize(picture, true)
+    }
+  }
+  private resize(picture: Picture, isResting: boolean): void {
+    this.changing.add(picture)
+    picture.unpack(isResting).then(() => { if (![...this.pictures()].includes(picture)) picture.drop() /* Its game is over. */ }, (error: unknown) => {
+      console.warn(error)
+      this.changing.delete(picture)
+    })
+  }
+
+  private letGo(texture: WebGLTexture | null): void {
+    if (!texture) return
+    if (this.beside) this.beside.letGo(texture)
+    else this.gl.deleteTexture(texture)
+  }
   private free(picture: Picture): void {
-    for (const texture of [picture.texture, picture.packed]) if (texture) this.gl.deleteTexture(texture)
+    for (const texture of [picture.texture, picture.packed]) this.letGo(texture)
     picture.texture = picture.packed = null
+    picture.bytes = 0
     picture.round++ // What is being packed is of no use any more.
+    this.changing.delete(picture)
+    if (picture.isResting) picture.drop()
+    picture.isResting = false
   }
   /** The card gets back what it holds for them. The crate has been told to show the game's own: Drawing.giveBack. */
   giveBack(): void {
@@ -273,7 +348,7 @@ export class OwnModels {
     if (this.away !== 'coming') this.away = 'gone'
   }
   /** True when they are there again. */
-  private comeBack(drawing: Drawing, pack: Larger['pack'] | null): boolean {
+  private comeBack(drawing: Drawing): boolean {
     if (this.away === 'gone') {
       this.away = 'coming'
       const gone = new Set([...this.pictures(false)].filter(({ number, texture, bitmap }) => number > 0 && !texture && !bitmap))
@@ -282,7 +357,7 @@ export class OwnModels {
     if (this.away !== 'there') return false
     // One at a time: all of them are some hundred megabytes, and the game would stand still for so long.
     for (const picture of this.pictures(false)) if (picture.number > 0 && picture.bitmap) {
-      this.give(picture, drawing, pack)
+      this.give(picture, drawing)
       return false
     }
     this.away = null
@@ -366,27 +441,36 @@ export class OwnModels {
   }
 
   /** The numbers of its pictures in this crate. */
-  private skinsOf(ready: Ready, drawing: Drawing, pack: Larger['pack'] | null): number[] {
+  private skinsOf(ready: Ready, drawing: Drawing): number[] {
     this.used.add(ready)
     this.unpacked.delete(ready)
-    return ready.pictures.map(picture => this.give(picture, drawing, pack))
+    return ready.pictures.map(picture => this.give(picture, drawing))
   }
   /** It is on the card from now on, if it was not, and the crate knows it by this number. */
-  private give(picture: Picture, drawing: Drawing, pack: Larger['pack'] | null): number {
-    const { gl } = this, { bitmap, round } = picture
+  private give(picture: Picture, drawing: Drawing): number {
+    const { gl } = this, { bitmap } = picture, before = bitmap ? [picture.texture, picture.packed] : []
     picture.number ||= this.last++
     if (bitmap) {
+      const { width, height } = bitmap, round = ++picture.round
+      picture.packed = null
+      picture.bytes = 4 * width * height * 4 / 3
+      if (!picture.isResting) {
+        picture.size = [width, height]
+        picture.seenAt = performance.now()
+      }
       const texture = picture.texture = gl.createTexture(), finer = gl.getExtension('EXT_texture_filter_anisotropic')
       gl.bindTexture(gl.TEXTURE_2D, texture)
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-      gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(Math.max(bitmap.width, bitmap.height))), gl.RGBA8, bitmap.width, bitmap.height)
+      gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(Math.max(width, height))), gl.RGBA8, width, height)
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
       gl.generateMipmap(gl.TEXTURE_2D)
       if (finer) gl.texParameterf(gl.TEXTURE_2D, finer.TEXTURE_MAX_ANISOTROPY_EXT, 4)
-      pack?.(texture, bitmap.width, bitmap.height, this.filters, packed => void (picture.packed = packed), () => picture.round !== round)
+      this.beside?.pack(texture, width, height, this.filters, packed => void (picture.packed = packed), () => picture.round !== round)
       picture.drop()
+      this.changing.delete(picture)
     }
     drawing.addTexture(picture.number, picture.texture!, 0, this.filters)
+    for (const texture of before) this.letGo(texture)
     return picture.number
   }
   private get filters(): number[] { return [this.gl.LINEAR_MIPMAP_LINEAR, this.gl.LINEAR, this.gl.REPEAT, this.gl.REPEAT] }
@@ -396,7 +480,8 @@ export class OwnModels {
     const before = picture.texture
     picture.texture = picture.packed
     picture.packed = null
+    picture.bytes /= 4
     drawing.addTexture(picture.number, picture.texture!, 0, this.filters)
-    this.gl.deleteTexture(before)
+    this.letGo(before)
   }
 }

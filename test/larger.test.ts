@@ -183,6 +183,22 @@ test('when the room is full a picture of several layers is asked for with all of
   assert.equal(asked.length, 3, 'there is room again')
 })
 
+// Each game of an evening left the bytes of its models in the count, until there was no room for any larger picture.
+test('a packed picture that is given back makes room for larger ones', () => {
+  const { card } = silentCard(), asked: number[] = [], packed: WebGLTexture[] = []
+  const larger = Larger.on(card, { send: (_: string, { id }: { id: number }) => void asked.push(id), expect() {} } as unknown as LargerWorkers, () => {})!, skin = {} as WebGLTexture
+  larger.setStep(1)
+  for (let i = 0; i < 80; i++) larger.pack({}, 2048, 2048, [], name => packed.push(name))
+  for (const id of asked.splice(0)) larger.there({ id, picture: { width: 2048, height: 2048, format: 0x8e8c, levels: Array.from({ length: 12 }, (_, level) => new Uint8Array(16 * Math.ceil((2048 >> level) / 4) ** 2)) } })
+  while (packed.length < 80) larger.work()
+  larger.addSkin(1, [pictured(64).texture], skin, [], 2)
+  larger.onBound(skin)
+  assert.equal(asked.length, 0, 'it is full')
+  packed.forEach(larger.letGo)
+  larger.onBound(skin)
+  assert.equal(asked.length, 1)
+})
+
 test('of a picture that nobody wants any more nothing stays on the card, also when only some of its layers had come', () => {
   const { card, calls } = silentCard(), asked: number[] = []
   const larger = Larger.on(card, { send: (kind: string, { id }: { id: number }) => void (kind === 'ask' && asked.push(id)), expect() {} } as unknown as LargerWorkers, () => {})!, skin = {} as WebGLTexture

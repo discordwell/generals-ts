@@ -15,6 +15,7 @@ import type { Cut } from './cuts.ts'
 import { Kind, Larger, type LargerWorkers, picturesOf } from './larger.ts'
 import { OP, type Tape, TELL, type ToEngine } from './d3d8tape.ts'
 import { programsSoFar } from './newprograms.ts'
+import type { Beside } from './ownmodels.ts'
 import { Places } from './places.ts'
 
 /** `View` of rust/draw/src/scene.rs */
@@ -29,7 +30,7 @@ export interface CrateHere {
   setRelief(number: number, relief: Uint8Array): void
   onBound: ((texture: WebGLTexture | null) => void) | null
   /** Packs its own pictures: larger.ts */
-  beside: Pick<Larger, 'pack' | 'simplify'> | null
+  beside: Beside | null
   /** What it draws now nobody will see: `rehearse`. */
   isUnseen: boolean
   /** How many pictures it still waits for. Until they are there the game's own are shown. */
