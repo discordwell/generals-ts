@@ -13,3 +13,5 @@ export const MAX_SLOTS: number = isForMany ? 64 : SLOTS
 export const MAX_PLAYER_COUNT: number = isForMany ? 80 : PLAYERS
 /** So many counters, flags and lists of targets the scripts can have: those of each computer have names of their own. MAX_COUNTERS, MAX_FLAGS and MAX_ATTACK_PRIORITIES of ScriptEngine.h */
 export const MAX_SCRIPT_NAMES: number = isForMany ? 0xffff : 256
+/** Of so many armies the scripts of computers may speak: 16 in the C++, and the game has 13 with the civilians. A mod with four more has the last ones behind them, and their computers did nothing. */
+export const MOST_SKIRMISH_SIDES = 64

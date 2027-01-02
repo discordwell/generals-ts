@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: Scripts.h and Scripts.cpp. The lists of names of Scripts.cpp are in enums.ts, SignalUIInteraction is in shellhooks.ts.
 
 import {
-  Condition_ConditionType, Coord3D, type DataChunkInfo, type DataChunkInput, G, KindOfMaskType, KindOfType, MAKE_OBJECT_STATUS_MASK, MAX_PARMS, MAX_PLAYER_COUNT, NameKeyType,
+  Condition_ConditionType, Coord3D, type DataChunkInfo, type DataChunkInput, G, KindOfMaskType, KindOfType, MAKE_OBJECT_STATUS_MASK, MAX_PARMS, MOST_SKIRMISH_SIDES, NameKeyType,
   ObjectStatusMaskType, ObjectStatusTypes, Parameter_ParameterType, ScriptAction_ScriptActionType, Snapshot, THIS_PLAYER, THIS_TEAM, TScriptListReadInfo, type Xfer, compareNoCase,
   ref, refTo, RTS,
 } from './all.ts'
@@ -1051,7 +1051,7 @@ export class ScriptList extends Snapshot {
   m_firstGroup: ScriptGroup | null = null
   m_firstScript: Script | null = null
   static m_curId = 0
-  static s_readLists: (ScriptList | null)[] = new Array(MAX_PLAYER_COUNT).fill(null)
+  static s_readLists: (ScriptList | null)[] = new Array(MOST_SKIRMISH_SIDES).fill(null)
   static s_numInReadList = 0
 
   /** Note that dtors for groups and script lists delete the whole list, so don't need to traverse here. */
@@ -1142,7 +1142,7 @@ export class ScriptList extends Snapshot {
 
   static ParseScriptListDataChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
     const pInfo = userData as TScriptListReadInfo
-    if (pInfo.numLists >= MAX_PLAYER_COUNT) return false
+    if (pInfo.numLists >= MOST_SKIRMISH_SIDES) return false
     pInfo.readLists[pInfo.numLists] = new ScriptList()
     const cur = pInfo.numLists
     pInfo.numLists++
@@ -1267,7 +1267,7 @@ export class ScriptList extends Snapshot {
       ScriptList.s_readLists[i] = null
     }
     const readInfo = new TScriptListReadInfo()
-    for (let i = 0; i < MAX_PLAYER_COUNT; i++) readInfo.readLists[i] = null
+    for (let i = 0; i < MOST_SKIRMISH_SIDES; i++) readInfo.readLists[i] = null
     readInfo.numLists = 0
     if (file.parse(readInfo)) {
       ScriptList.s_numInReadList = readInfo.numLists

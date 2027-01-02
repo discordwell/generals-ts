@@ -20,7 +20,7 @@
 
 import {
   type AISideBuildList, BuildListInfo_MAX_RESOURCE_GATHERERS, BuildListInfo_UNLIMITED_REBUILDS, CachedFileInputStream, Coord2D, Coord3D, type DataChunkInfo, DataChunkInput, Dict,
-  type FieldParse, G, INI, MAX_PLAYER_COUNT, ObjectID, Pro, type Ref, ScriptList, type Shadow, Snapshot, SubsystemInterface, TheKey_playerAllies, TheKey_playerDisplayName,
+  type FieldParse, G, INI, MAX_PLAYER_COUNT, MOST_SKIRMISH_SIDES, ObjectID, Pro, type Ref, ScriptList, type Shadow, Snapshot, SubsystemInterface, TheKey_playerAllies, TheKey_playerDisplayName,
   TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerName, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type Xfer, nextToken, ref, refTo,
   translate_AsciiString,
 } from './all.ts'
@@ -34,7 +34,7 @@ const UNLIMITED_REBUILDS = BuildListInfo_UNLIMITED_REBUILDS >>> 0
 
 /** The variables of the file. */
 export const SidesListFile = {
-  static_readPlayerNames: new Array<string>(MAX_PLAYER_COUNT).fill(''),
+  static_readPlayerNames: new Array<string>(MOST_SKIRMISH_SIDES).fill(''),
 }
 
 /** A side corresponds to a Player in the game. */
@@ -194,7 +194,7 @@ function ParsePlayersDataChunk(file: DataChunkInput, info: DataChunkInfo, userDa
   if (info.version >= K_PLAYERS_NAMES_FOR_SCRIPTS_VERSION_2) readDicts = file.readInt()
   const numNames = file.readInt()
   for (let i = 0; i < numNames; i++) {
-    if (i >= MAX_PLAYER_COUNT) break
+    if (i >= MOST_SKIRMISH_SIDES) break
     SidesListFile.static_readPlayerNames[i] = file.readAsciiString()
     if (readDicts) file.readDict()
   }
@@ -231,7 +231,7 @@ export class SidesList extends SubsystemInterface implements Snapshot {
   m_sides: SidesInfo[] = Array.from({ length: MAX_PLAYER_COUNT }, () => new SidesInfo())
 
   m_numSkirmishSides = 0
-  m_skirmishSides: SidesInfo[] = Array.from({ length: MAX_PLAYER_COUNT }, () => new SidesInfo())
+  m_skirmishSides: SidesInfo[] = Array.from({ length: MOST_SKIRMISH_SIDES }, () => new SidesInfo())
 
   m_teamrec = new TeamsInfoRec()
   m_skirmishTeamrec = new TeamsInfoRec()
@@ -295,7 +295,7 @@ export class SidesList extends SubsystemInterface implements Snapshot {
 
     file.registerParser('PlayerScriptsList', info.label, ScriptList.ParseScriptsDataChunk)
     if (!file.parse(null)) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
-    const scripts = new Array<ScriptList | null>(MAX_PLAYER_COUNT).fill(null)
+    const scripts = new Array<ScriptList | null>(MOST_SKIRMISH_SIDES).fill(null)
     count = ScriptList.getReadScripts(scripts)
     for (let i = 0; i < count; i++) {
       if (i < TheSidesList.getNumSides()) {
@@ -346,7 +346,7 @@ export class SidesList extends SubsystemInterface implements Snapshot {
     }
     this.m_teamrec.clear()
 
-    for (let i = 0; i < MAX_PLAYER_COUNT; i++) this.m_skirmishSides[i]!.clear()
+    for (const side of this.m_skirmishSides) side.clear()
     this.m_numSkirmishSides = 0
 
     for (let i = 0; i < this.m_numSides; i++) {
@@ -376,7 +376,7 @@ export class SidesList extends SubsystemInterface implements Snapshot {
         file.registerParser('ScriptsPlayers', '', ParsePlayersDataChunk)
         file.registerParser('ScriptTeams', '', ParseTeamsDataChunk)
         if (!file.parse(this)) return
-        const scripts = new Array<ScriptList | null>(MAX_PLAYER_COUNT).fill(null)
+        const scripts = new Array<ScriptList | null>(MOST_SKIRMISH_SIDES).fill(null)
         const count = ScriptList.getReadScripts(scripts)
         for (let i = 0; i < count; i++) {
           let curSide = -1
@@ -406,10 +406,8 @@ export class SidesList extends SubsystemInterface implements Snapshot {
   emptySides(): void {
     this.m_numSides = 0
     this.m_numSkirmishSides = 0
-    for (let i = 0; i < MAX_PLAYER_COUNT; i++) {
-      this.m_sides[i]!.clear()
-      this.m_skirmishSides[i]!.clear()
-    }
+    for (const side of this.m_sides) side.clear()
+    for (const side of this.m_skirmishSides) side.clear()
   }
 
   emptyTeams(): void {
@@ -429,7 +427,7 @@ export class SidesList extends SubsystemInterface implements Snapshot {
   addMissingSides(players: readonly string[]): void {
     if (Pro.repairs < 4) return
     for (const name of players) {
-      if (!name.startsWith('Skirmish') || this.findSkirmishSideInfo(name) || this.m_numSkirmishSides >= MAX_PLAYER_COUNT) continue
+      if (!name.startsWith('Skirmish') || this.findSkirmishSideInfo(name) || this.m_numSkirmishSides >= MOST_SKIRMISH_SIDES) continue
       const d = new Dict()
       d.setAsciiString(TheKey_playerName.key(), name)
       d.setAsciiString(TheKey_playerFaction.key(), `Faction${name.slice('Skirmish'.length)}`)

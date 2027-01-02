@@ -1005,7 +1005,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           const file = new DataChunkInput(theInputStream)
           file.registerParser('PlayerScriptsList', '', ScriptList.ParseScriptsDataChunk)
           if (!file.parse(null)) return
-          const scripts: (ScriptList | null)[] = new Array(MAX_PLAYER_COUNT).fill(null)
+          const scripts: (ScriptList | null)[] = []
           const count = ScriptList.getReadScripts(scripts)
           if (count) {
             const pSL = G.TheSidesList!.getSideInfo(0)!.getScriptList()

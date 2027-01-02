@@ -191,6 +191,9 @@ fn teamOf(player: &AsciiString) -> AsciiString {
     [b"team", &player[..]].concat().into()
 }
 
+/// Of so many armies a file of scripts may speak: 16 in the original, and a mod with armies of its own has more.
+const MOST_SKIRMISH_SIDES: i32 = 64;
+
 /// Of a file of scripts: whose they are, and the kinds of teams that they speak of
 #[derive(Default)]
 struct ScriptFile {
@@ -235,7 +238,7 @@ impl ScriptFile {
     }
     fn ParsePlayersDataChunk(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut ScriptFile) -> Result<bool> {
         let hasDicts = info.version >= 2 && file.readInt() != 0;
-        for at in 0..file.readInt().min(MAX_PLAYER_COUNT) as usize {
+        for at in 0..file.readInt().min(MOST_SKIRMISH_SIDES) as usize {
             let name = file.readAsciiString();
             match to.players.get_mut(at) {
                 Some(before) => *before = name,
@@ -583,6 +586,8 @@ mod tests {
         let players = |names: &[&str]| {
             chunk("ScriptsPlayers", &[(names.len() as i32).to_le_bytes().to_vec(), names.iter().flat_map(|name| word(name)).collect()].concat())
         };
-        assert_eq!(read(&[players(&["x", "y"]), players(&["z"])]).1, ["z", "y"])
+        assert_eq!(read(&[players(&["x", "y"]), players(&["z"])]).1, ["z", "y"]);
+        // A mod has more armies than the game.
+        assert_eq!(read(&[players(&["a"; 20])]).1.len(), 20)
     }
 }

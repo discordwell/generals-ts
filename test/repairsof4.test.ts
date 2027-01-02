@@ -30,6 +30,13 @@ test('a computer plays a general also on a map of the first game', () => {
     return sides.m_skirmishSides.slice(0, sides.m_numSkirmishSides).map(({ m_dict }) => m_dict.getAsciiString(TheKey_playerFaction.key()))
   })
   assert.deepEqual(names, [['FactionRed'], ['FactionRed', 'FactionRedGeneral']])
+
+  // A mod has more armies than the sixteen of the C++ have room for.
+  const many = new SidesList(), before = Pro.repairs
+  Pro.repairs = 4
+  many.addMissingSides(Array.from({ length: 20 }, (_, i) => `SkirmishOfMod${i}`))
+  Pro.repairs = before
+  assert.equal(many.m_numSkirmishSides, 20)
 })
 
 test('what lies in the files is repaired by the number, and taken back', () => {

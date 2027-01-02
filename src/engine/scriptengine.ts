@@ -21,7 +21,7 @@
 import {
   ActionTemplate, AudioEventRTS, COMBAT_ZONE, Condition, ConditionTemplate, Condition_ConditionType, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, ENEMY_INNER_PERIMETER,
   ENEMY_OUTER_PERIMETER, type FieldParse, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, INI, INNER_PERIMETER, KindOfType, LOCAL_PLAYER, LOGICFRAMES_PER_SECOND, Large,
-  MAX_PLAYER_COUNT, MAX_SCRIPT_NAMES, MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL,
+  MAX_PLAYER_COUNT, MAX_SCRIPT_NAMES, MOST_SKIRMISH_SIDES, MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL,
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, Player, PlayerType, PolygonTrigger,
   REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType,
   ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface,
@@ -56,7 +56,7 @@ export class NamedReveal {
 
 export class TScriptListReadInfo {
   numLists: number = 0
-  readLists: (ScriptList | null)[] = Array.from({ length: MAX_PLAYER_COUNT }, () => null)
+  readLists: (ScriptList | null)[] = Array.from({ length: MOST_SKIRMISH_SIDES }, () => null)
 }
 
 export class TCounter {
