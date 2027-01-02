@@ -8,6 +8,8 @@ import { downHosted, upHosted } from '../../src/net/hosted.ts'
 /** The relay's end of a line to a machine. What is given to it before the line is open waits. */
 export interface Far {
   send(bytes: Buffer): void
+  /** The guest takes nothing for the moment, or something again. */
+  waits?(is: boolean): void
   close(): void
 }
 export interface FromFar {
@@ -106,8 +108,12 @@ export function leadOn(guest: Socket, first: (host: string) => Buffer, next: () 
           bytes = head.subarray(at)
           head = null
         }
-        for (const frame of down.take(bytes)) guest.write(frame)
-        if (guest.writableLength > WAITING) end()
+        let isFull = false
+        for (const frame of down.take(bytes)) isFull = !guest.write(frame)
+        if (isFull && line.waits) {
+          line.waits(true)
+          guest.once('drain', () => line.waits!(false))
+        } else if (guest.writableLength > WAITING) end()
       },
       gone() {
         if (isGone || isOver || far !== line) return

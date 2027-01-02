@@ -20,7 +20,11 @@ class Guest extends EventEmitter {
   readonly got: Buffer[] = []
   isGone = false
   writableLength = 0
-  write(bytes: Buffer): void { this.got.push(Buffer.from(bytes)) }
+  isFull = false
+  write(bytes: Buffer): boolean {
+    this.got.push(Buffer.from(bytes))
+    return !this.isFull
+  }
   destroy(): void { this.isGone = true }
 }
 class Machine {
@@ -84,4 +88,15 @@ test('whoever is sent away by the machine, or never gets through to one, is not 
     await wait(80)
     assert.deepEqual([count, guest.isGone], [1, true])
   }
+})
+
+test('a guest whose line takes nothing for a moment does not lose it: the machine waits for him', () => {
+  const guest = new Guest(), waits: boolean[] = []
+  let from!: FromFar
+  leadOn(guest as unknown as Socket, () => Buffer.from(FIRST), () => ({ leads: (_, hears) => (from = hears, { send() {}, close() {}, waits: is => void waits.push(is) }), isOther: false }))
+  from.came(Buffer.from(ANSWER))
+  Object.assign(guest, { isFull: true, writableLength: 2 << 20 })
+  from.came(frame(new Uint8Array(60_000)))
+  guest.emit('drain')
+  assert.deepEqual([waits, guest.isGone], [[true, false], false])
 })

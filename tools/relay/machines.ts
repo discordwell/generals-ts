@@ -83,7 +83,7 @@ class Addressed implements Way {
     line.setNoDelay(true)
     line.on('error', () => line.destroy()).on('close', () => from.gone()).on('data', (piece: Buffer) => from.came(piece)).once('timeout', () => line.destroy())
     line.once(isSecure ? 'secureConnect' : 'connect', () => line.setTimeout(0))
-    return { send: bytes => void line.write(bytes), close: () => void line.destroy() }
+    return { send: bytes => void line.write(bytes), waits: is => void (is ? line.pause() : line.resume()), close: () => void line.destroy() }
   }
   close(): void {
     this.isClosed = true
@@ -138,7 +138,7 @@ class Machine {
       }, gone,
     })
     return {
-      send: bytes => far.send(bytes),
+      ...far,
       close: () => {
         this.guests.delete(gone)
         far.close()
