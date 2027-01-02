@@ -31,6 +31,14 @@ The ready sets lie in `rules/`, and others may when their writers want it.
 
 `node judge/balance.ts <folder of Zero Hour> FILE` says the same without the page: mistakes, and what is different. With `--chance 1-20` in the place of a file computers play sets by chance, and `--broken 1-200 FILE` changes letters of a set and of its list, to see that both engines play it or refuse it and nothing stops.
 
+### The form beside the text
+
+"Write one…" opens the text with a form beside it. Choose a side and somebody by his picture, and his numbers stand there, each with a slider, a field and the game's own number beside it: a quarter of it on the left, four times as much on the right. "↺" goes back to the game's own. Ticks ban somebody, or say how many of him there may be at once. "A new one like this…" begins a new thing, which has the same form.
+
+Text and form are one file, and the file is the text. What you do in the form is written there while you do it, and your comments, your order and your empty lines stay. What you write in the text stands in the form as soon as it is right. Where several sides have a thing of one name you say whether you mean all of them or that side's alone, and the entry says it too: `"Ranger"` or `"USA: Ranger"`.
+
+Names, pictures and numbers come out of your own copy each time, and nothing of them is kept. `src/packs/form.ts` reads the form out of a text, `strokes.ts` and `pen.ts` write into it, and `src/browser/page/setform.ts` is what one sees. `node tools/formpages.ts FOLDER` plays it through.
+
 ## The words
 
 These tables are written from the code (`node tools/packs.ts`).

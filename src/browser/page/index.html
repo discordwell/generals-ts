@@ -95,6 +95,48 @@
   .shield > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 .6em; text-align: right }
   .shield small { color: var(--dim) }
   .write { width: min(46rem, 100vw - 1.5rem) }
+  .write:has(.form) { width: min(78rem, 100vw - 1.5rem); max-width: none }
+  .write .views { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); gap: 1.4rem; height: max(20rem, min(42rem, 100dvh - 11.5rem)) }
+  .write .views > * { display: flex; flex-direction: column; min-height: 0 }
+  .write .views textarea { flex: 1 1 12rem; height: auto; resize: none }
+  .write .views .said { flex: 0 1 auto; max-height: 40% }
+  @media (max-width: 50rem) { .write .views { grid-template-columns: minmax(0, 1fr); height: auto } .write .views > * { max-height: 85dvh } .write .views textarea { min-height: 14rem } }
+  .form { gap: .7rem; font-size: .9rem; accent-color: var(--mark) }
+  .form[inert] > :not(.waits) { opacity: .45 }
+  .form .waits { margin: 0 }
+  .form .waits:empty { display: none }
+  .form select, .form input:is([type=text], [type=number], :not([type])) { box-sizing: border-box; padding: .15rem .4rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: #131310; color: inherit; font: inherit }
+  .form .head { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem }
+  .form .faces { flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr)); gap: .2rem; max-height: 11.4rem; padding: .2rem; overflow-y: auto; border-radius: .25rem; background: #131310 }
+  .form .face, .form .changed { position: relative; display: grid; justify-items: center; align-content: start; gap: .15rem; padding: .25rem .1rem; border: max(1px, .05rem) solid #0000; border-radius: .25rem; font-size: .72rem; line-height: 1.15; text-align: center; cursor: pointer }
+  .form .faces input { position: absolute; opacity: 0; pointer-events: none }
+  .form .faces canvas { width: 3.75rem; height: 3rem; border-radius: .15rem; background: #24231c }
+  .form .faces span { overflow-wrap: anywhere }
+  .form .faces label:hover { background: #24231c }
+  .form .faces label:has(:checked) { border-color: var(--mark); background: #24231c }
+  .form .faces label:has(:focus-visible) { outline: .12rem solid var(--ink) }
+  .form .changed span { color: var(--mark) }
+  .form .one { flex: 1 1 0; min-height: 9rem; overflow-y: auto; padding-right: .3rem }
+  .form .title { display: flex; align-items: center; gap: .7rem; font-size: 1rem }
+  .form .title canvas { flex: none; width: 3.1rem; height: 2.5rem; border-radius: .15rem; background: #24231c }
+  .form .title select { margin-left: auto; font-size: .9rem }
+  .form .ticks { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0 }
+  .form .ticks label { display: flex; align-items: center; gap: .4rem }
+  .form .ticks label + label { margin-left: 1.2rem }
+  .form .ticks [type=number] { width: 3.6rem }
+  .form h3, .form summary { margin: .7rem 0 .1rem; font-size: .85rem; font-weight: 500; color: var(--dim) }
+  .form summary { cursor: pointer }
+  .form .number { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(3rem, 1fr) 4.4rem .9rem 4.4rem 1.5rem; align-items: center; gap: 0 .5rem; min-height: 1.85rem }
+  .form .number [type=range] { width: 100%; margin: 0; background: linear-gradient(var(--edge), var(--edge)) no-repeat center / .1rem .9rem }
+  .form .number [type=range][min="0"] { background: none }
+  .form .number [type=text] { width: 100%; text-align: right; font-variant-numeric: tabular-nums }
+  .form .number .many { grid-column: 2 / 5; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .25rem }
+  .form .number .own { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: var(--dim) }
+  .form .number.other > span:first-child { color: var(--mark) }
+  .form .back { padding: 0; border: 0; background: none }
+  .form .another { margin-top: .4rem }
+  .form .another input { width: 12rem; margin-right: .5rem }
+  .form .another button { padding: .1rem .8rem; font-weight: 400 }
   .write textarea { box-sizing: border-box; width: 100%; height: min(22rem, 45dvh); padding: .6rem .7rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: #131310; color: inherit; font: .8rem/1.45 ui-monospace, monospace; white-space: pre; resize: vertical }
   .write .said { max-height: 9rem; margin-top: .6rem; overflow-y: auto; font-size: .85rem }
   .write .buttons select { border: 0; background: none }

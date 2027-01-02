@@ -1,4 +1,4 @@
-// Balance sets (docs/balance.md) beside the menu: what the one of this game makes different, for everybody, and for whoever chooses it the dialog in which he writes his own. Whatever stands in a set is shown as text and never as HTML:
+// Balance sets (docs/balance.md) beside the menu: what the one of this game makes different, for everybody, and for whoever chooses it the dialog in which he writes his own, as a text and beside it as a form (setform.ts). Whatever stands in a set is shown as text and never as HTML:
 // it may come from a stranger.
 
 import type { Word } from '../../packs/compile.ts'
@@ -7,6 +7,8 @@ import { saveFile } from '../desktop-page.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import { ofBrowser } from './kept.ts'
+import { made } from './made.ts'
+import { setForm } from './setform.ts'
 
 /** The set of a game, as the worker has looked at it */
 export interface SetNow {
@@ -41,12 +43,6 @@ export interface Own { name: string; text: string }
 export const ownSets = (): Own[] => ofBrowser.read<Own[]>(KEPT) ?? []
 const keepOwn = (own: Own): void => ofBrowser.set(KEPT, JSON.stringify([own, ...ownSets().filter(({ name }) => name !== own.name)].slice(0, MOST)))
 
-const made = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', kind = ''): HTMLElementTagNameMap[K] => {
-  const element = document.createElement(tag)
-  if (text !== '') element.textContent = text
-  if (kind !== '') element.className = kind
-  return element
-}
 /** "Raptor (USA): reload 12 s → 4 s" */
 export function listOf(what: readonly Difference[]): HTMLElement {
   const list = made('ul', '', 'what')
@@ -63,6 +59,13 @@ export const titleOf = ({ name, version, sign }: SetNow): string => `${name} ${v
 export function takeSet(link: Link, text: string, refused: () => void): void {
   link.on<SetSaid>('set', ({ mistakes }) => { if (mistakes.length > 0) refused() })
   link.send('set', { text, isTaken: true, isTest: false })
+}
+
+/** The line in which two texts part */
+const firstOther = (one: string, other: string): number => {
+  let at = 0
+  while (at < one.length && one[at] === other[at]) at++
+  return other.slice(0, at).split('\n').length
 }
 
 /** The dialog in which one writes. `done` has the text when it is taken. `canTest`: a game can begin at once, as nobody has to agree. */
@@ -84,7 +87,16 @@ export function writeSet(link: Link, text: string | null, canTest: boolean, done
   const look = (isTaken = false, isTest = false): void => {
     clearTimeout(waiting)
     link.send('set', { text: area.value, isTaken, isTest })
+    if (!isTaken) form.look()
   }
+  const form = setForm(link, () => area.value, text => {
+    const line = firstOther(area.value, text)
+    area.value = text
+    // Where it has become another one, so that he sees what his hand has written
+    area.scrollTop = Math.max(0, (line - 4) * parseFloat(getComputedStyle(area).lineHeight))
+    clearTimeout(waiting)
+    waiting = setTimeout(() => look(), 150)
+  })
   area.addEventListener('input', () => {
     clearTimeout(waiting)
     waiting = setTimeout(() => look(), 400)
@@ -139,7 +151,10 @@ export function writeSet(link: Link, text: string | null, canTest: boolean, done
     sides.value = ''
   })
   link.on<{ sides?: [string, string][]; text?: string }>('sheet', ({ sides: all, text }) => {
-    if (all) sides.append(...all.map(([name, side]) => new Option(name, side)))
+    if (all) {
+      sides.append(...all.map(([name, side]) => new Option(name, side)))
+      form.sides(all)
+    }
     if (text !== undefined) put(text)
   })
   const use = button('Use', () => look(true))
@@ -148,7 +163,10 @@ export function writeSet(link: Link, text: string | null, canTest: boolean, done
   test.hidden = !canTest
   const buttons = made('div', '', 'buttons')
   buttons.append(sides, button('Open', () => input.click()), button('Save', () => saveFile('set.json5', new Blob([area.value], { type: 'text/plain' }))), button('Cancel', () => dialog.close()), test, use)
-  dialog.append(made('h2', 'Rule set'), area, said, buttons, input)
+  const views = made('div', '', 'views'), right = made('div')
+  right.append(area, said)
+  views.append(form.element, right)
+  dialog.append(made('h2', 'Rule set'), views, buttons, input)
   document.body.append(dialog)
   dialog.showModal()
   link.send('sheet', null)

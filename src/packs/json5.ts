@@ -25,8 +25,11 @@ const WORD = /[\p{L}_$][\p{L}\p{N}_$]*/uy
 const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_%$])/uy
 const ESCAPED: Record<string, string> = { n: '\n', t: '\t', r: '', '\n': '' }
 
-export function readJson5(text: string): Node {
-  let at = 0, line = 1
+/** Where in the text something stands, from its first letter to behind its last one: of an entry its name too. For whoever changes the text, as pen.ts does */
+export type Spans = Map<Node | Entry, readonly [from: number, to: number]>
+
+export function readJson5(text: string, spans?: Spans): Node {
+  let at = 0, line = 1, added = 0
   const wrong = (what: string): never => { throw new Mistake(line, what) }
   const take = (pattern: RegExp): string => {
     pattern.lastIndex = at
@@ -80,18 +83,26 @@ export function readJson5(text: string): Node {
     }
   }
   function value(depth: number): Node {
+    next()
+    const from = at, node = valueAt(depth)
+    spans?.set(node, [from - added, at - added])
+    return node
+  }
+  function valueAt(depth: number): Node {
     const c = next(), begun = line
     if (depth > DEEPEST) wrong('too many brackets in each other')
     if (c === '{') {
       const all: Entry[] = [], names = new Set<string>()
       each('}', () => {
         next()
-        const its = line, word = name()
+        const its = line, from = at, word = name()
         if (names.has(word)) wrong(`"${word}" stands here twice`)
         names.add(word)
         if (next() !== ':') wrong(`a : belongs behind ${word}`)
         at++
-        all.push({ name: word, line: its, value: value(depth + 1) })
+        const entry = { name: word, line: its, value: value(depth + 1) }
+        spans?.set(entry, [from - added, at - added])
+        all.push(entry)
       })
       return { line: begun, is: 'group', all }
     }
@@ -112,7 +123,7 @@ export function readJson5(text: string): Node {
   text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
   if (next() === '') wrong('there is nothing in it')
   // Whoever leaves the outermost brackets away means the same.
-  if (text[at] !== '{') [text, at, line] = [`{${text}\n}`, 0, 1]
+  if (text[at] !== '{') [text, at, line, added] = [`{${text}\n}`, 0, 1, 1]
   const all = value(0)
   if (next() !== '') wrong(`behind the last } stands ${shown()}`)
   return all

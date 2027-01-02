@@ -66,8 +66,9 @@ import type { People } from './people.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
 import type { SetNow, SetSaid } from './sets.ts'
-import { compile } from '../../packs/compile.ts'
+import { compile, type Compiled } from '../../packs/compile.ts'
 import { differences } from '../../packs/differences.ts'
+import { formOf, type Wish } from '../../packs/form.ts'
 import { playableSides, sheetOf } from '../../packs/sheet.ts'
 import { canStayAwake, neverIdle } from './neveridle.ts'
 import { watchPutAway } from './putaway.ts'
@@ -80,6 +81,7 @@ import type { Pairing, Ran } from './dice.ts'
 import { pairedSkirmish, type Trial, trialSkirmish, watchTrial } from './trial.ts'
 import { Stage } from './edit/stage.ts'
 import type { ToStage } from './edit/words.ts'
+import { picturesOf } from './unitpictures.ts'
 
 export interface Start {
   /** The first game and not Zero Hour. */
@@ -830,11 +832,14 @@ link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRu
   pref.setReach(reach)
   pref.write()
 })
+/** The text that was read last. The form beside it asks for the same one. */
+let written: { text: string; compiled: Compiled } | null = null
+const compiledOf = (text: string): Compiled => (written?.text === text ? written : written = { text, compiled: compile(text) }).compiled
 /** A balance set that somebody has written here, to be looked at or to be taken. */
 link.on<{ text: string; isTaken: boolean; isTest: boolean }>('set', ({ text, isTaken, isTest }) => {
   // It is looked at by doing it and taking it back, and with it would go what the game has that began while somebody was writing.
   if (!rulesNow) return
-  const { list, pro, name, version, mistakes, notes } = compile(text), isFine = mistakes.length === 0
+  const { list, pro, name, version, mistakes, notes } = compiledOf(text), isFine = mistakes.length === 0
   link.send('set', { mistakes, notes, isTaken, set: isFine && list !== '' ? { name, version, sign: signOf(list).slice(0, 8), what: differences(list), text } : null, pro } satisfies SetSaid)
   if (!isTaken || !isFine || !rulesNow?.isMine) return
   if (G.TheLAN) {
@@ -852,6 +857,11 @@ link.on<{ text: string; isTaken: boolean; isTest: boolean }>('set', ({ text, isT
 link.on('no set', () => (G.TheLAN ? G.TheLAN.RequestBalance('') : G.TheSkirmishGameInfo?.setBalance('')))
 /** The file to begin with for a side, and which sides there are */
 link.on<string | null>('sheet', side => link.send('sheet', side === null ? { sides: playableSides() } : { side, text: sheetOf(side) }))
+/** The same text as a form shows it */
+link.on<{ id: number; text: string; wish: Wish }>('form', ({ id, text, wish }) => {
+  if (rulesNow) link.send('form', { id, form: formOf(text, compiledOf(text), wish) })
+})
+link.on<string[]>('unit pictures', names => void picturesOf(names).then(all => link.send('unit pictures', all, [...all.values()])))
 link.on('fix rules', () => G.TheLAN?.FixRules())
 
 /** So many times are kept, of the last ten seconds and more. */
