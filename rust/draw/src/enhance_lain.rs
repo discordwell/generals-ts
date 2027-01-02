@@ -165,8 +165,30 @@ pub const VERTEX: &str = "
 #endif
 ";
 
+/// Written once, for the shader as `COVERED`, and for a test
+macro_rules! in_both {
+    ($name:ident($first:ident $(, $more:ident)*) $value:expr) => {
+        #[cfg(test)]
+        fn $name($first: f32 $(, $more: f32)*) -> f32 {
+            $value
+        }
+        const COVERED: &str = concat!("float ", stringify!($name), "(float ", stringify!($first), $(", float ", stringify!($more),)* ") { return ", stringify!($value), "; }\n");
+    };
+}
+// Snow where the painter of a model has said where it stays: closed or not at all, with a soft edge. He says it with the thin film of a desert in mind, where a third is much. Taken for how thick it lies here too, that left whole bases
+// brown on white ground.
+in_both!(covered(ready, told, wild) smoothstep(0.0, 0.6, ready * smoothstep(0.0, 0.5, told) - 0.32 * wild));
+#[cfg(test)]
+fn smoothstep(from: f32, to: f32, at: f32) -> f32 {
+    let part = ((at - from) / (to - from)).clamp(0.0, 1.0);
+    part * part * (3.0 - 2.0 * part)
+}
+
+pub fn pixel() -> String {
+    format!("{COVERED}{PIXEL}")
+}
 /// How much of a point that looks towards `n` is covered. `his`: how much of it is the player's colour
-pub const PIXEL: &str = "
+const PIXEL: &str = "
 float chanceAt(vec2 p) { p = fract(p * vec2(.1031, .11369)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 float wildAt(vec2 p) {
   vec2 whole = floor(p), part = p - whole;
@@ -179,7 +201,7 @@ vec3 snowIn(vec3 light) {
   vec3 c = snow * light;
   return mix(c, .8 + .12 * (1. - exp((.8 - c) / .12)), step(.8, c));
 }
-/// `told`: how much stays here by the word of the model itself, below 0 if it says nothing. `below`: the colour that is there
+/// `told`: where something stays by the word of the model itself, and how much if it is sand; below 0 if it says nothing. `below`: the colour that is there
 float coverAt(vec3 n, float his, float told, vec3 below) {
   float much = abs(lain);
   bool isSand = much > 1.5;
@@ -190,7 +212,7 @@ float coverAt(vec3 n, float his, float told, vec3 below) {
   float edge = smoothstep(.45 - .2 * much, .95 - .25 * much, n.z);
   float wide = wildAt(lainAt * .13), wild = .45 * wide + .35 * wildAt(lainAt * .5) + .2 * wildAt(lainAt * 2.1);
   snow *= .9 + .2 * wide + .08 * wild;
-  float shown = mix(1., isSand ? .35 : .3, lain < 0. ? 1. : his) * (told < 0. ? 1. : told);
+  float shown = mix(1., isSand ? .35 : .3, lain < 0. ? 1. : his) * (isSand && told >= 0. ? told : 1.);
   // Sand is a film that lets one see what is below, a little thicker here than there. Leaves, nets and fences hold none.
 #ifdef ALPHA_TEST
   if (isSand) return 0.;
@@ -198,9 +220,8 @@ float coverAt(vec3 n, float his, float told, vec3 below) {
   // Neither does what is green or blue, as the lawn around a house and the water in a well.
   float most = max(below.g, below.b);
   if (isSand) return (much - 2.) * .78 * smoothstep(.35, .85, n.z) * smoothstep(.1, .75, wild) * shown * smoothstep(.22, .1, (most - below.r) / max(most, .01));
-  // Who painted the model has said where it lies and where it ends: there it is closed, and only a little thicker here than there.
-  // On the others it lies thick where it lies, its edge is soft, and from what is flat the wind takes some of it again.
-  float cover = told < 0. ? smoothstep(.0, .2, 1.15 * much * edge - .3 * much * smoothstep(.93, .99, n.z) - .95 * wild - .06) : smoothstep(.0, .6, 1.15 * much * edge - .32 * wild);
+  // On models that say nothing it lies thick where it lies, its edge is soft, and from what is flat the wind takes some of it again.
+  float cover = told < 0. ? smoothstep(.0, .2, 1.15 * much * edge - .3 * much * smoothstep(.93, .99, n.z) - .95 * wild - .06) : covered(1.15 * much * edge, told, wild);
   return cover * (.8 + .2 * wildAt(lainAt * 5.3)) * shown;
 }
 ";
@@ -208,6 +229,14 @@ float coverAt(vec3 n, float his, float told, vec3 below) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// China's bases and the old town stood dry in the snow: on most of their roofs a third was painted, for the desert.
+    #[test]
+    fn a_roof_on_which_a_third_stays_is_white_in_the_snow() {
+        let roof = |told: f32| covered(1.15 * MOST[1], told, 0.5);
+        assert!(roof(0.33) > 0.85 && roof(1.0) == 1.0);
+        assert_eq!(covered(1.15, 0.0, 0.0), 0.0);
+    }
 
     const SNOW: Here = Here { snow: 1.0, sand: 0.0, flies: false, is_burnt: false };
 

@@ -350,9 +350,11 @@ impl Own {
             _ if class.is(SNOWED) => (class.kind >> 8 & 255) as f32 / 255.0,
             _ => 0.0,
         };
-        // What grows would not be seen below snow. Paving, rock and earth are swept, steep or trodden, and say little.
+        // What grows would not be seen below snow. Rock and earth are steep or trodden, and say little. What men have paved they sweep, and a house brings it with it: it says nothing.
         let none = match class.kind() {
             Some(Kind::Grass | Kind::Litter) => 1.0,
+            Some(Kind::Concrete | Kind::Asphalt) => 0.0,
+            _ if class.is(LAID) => 0.0,
             _ => 0.25,
         };
         Evidence { snow, none: none * (1.0 - snow) }

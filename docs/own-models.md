@@ -27,7 +27,7 @@ Our files lie in the folder `models/`, one `.glb` for each, and the houses of th
 - **The shadow** of a building or vehicle is thrown by an object with the name `shadow`, if there is one: closed, a little inside the walls, 1,000 triangles at most. Nobody sees it. Without it the shadow is that of our own faces, and of a simpler form when there are more than 8,000. Soldiers have the game's dark spot.
 - **Tracks and tyres:** the picture of a mesh whose name ends in `_left` or `_right` goes on along its width as far as that side of the vehicle does over the ground, so what touches the ground stands still on it, in a turn as well. How long the picture is
   there and how far the sides lie apart is read out of the lowest fifth of the mesh, which lies on the ground. A track may have an inner side. The game's own track is left out by `without`.
-- **Where snow, dust and mud stay:** `lies`, beside `replaces`, with the value `red`: the red of the metal and roughness picture says it, 1 all and 0 nothing.
+- **Where snow, dust and mud stay:** `lies`, beside `replaces`, with the value `red`: the red of the metal and roughness picture says it, 1 all and 0 nothing. Of sand and dust so much stays. Snow lies closed on a house from about .3 on, and not at all below .15.
 - **Where shots start** is a bone of the game's. The end of the barrel has to lie there.
 - **Materials, up to eight:** colour, normals (OpenGL, green is up), metal and roughness, and shade in the red of that picture if the material also names it as occlusion. Each can be a picture or a plain number. Pictures are PNG, JPEG or WebP in the file
   itself, or beside it. `alphaMode` MASK makes holes. Not taken: BLEND, colours of corners, a second unfolding.

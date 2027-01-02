@@ -279,6 +279,8 @@ pub struct Ground {
     sandy: Rc<[u8]>,
     /// For each corner how much snow lies on what stands there, of 255: `snow_around`. Empty if there is none on this map.
     snowy: Vec<u8>,
+    /// The map calls its weather snowy.
+    is_winter: bool,
     /// The same on the card
     pub cold: Cold,
     /// For each corner until when it is bare since something has burnt there, in milliseconds of the game's clock. Empty until then.
@@ -412,6 +414,7 @@ impl Ground {
             desert: 0.0,
             sandy: Rc::default(),
             snowy: Vec::new(),
+            is_winter: false,
             cold: Cold::default(),
             bare: Vec::new(),
             holes,
@@ -624,11 +627,28 @@ impl Ground {
 
     /// `snowy`
     fn snow_around(&self) -> Vec<u8> {
-        let of = |which: fn(Evidence) -> f32| self.around_corners(enhance_snow::BESIDE, move |class| (256.0 * which(self.own.evidence(class))) as u32);
-        of(|evidence| evidence.snow)
-            .zip(of(|evidence| evidence.none))
-            .map(|((snow, _), (none, _))| (255.0 * enhance_snow::lies(snow as f32, none as f32)) as u8)
+        let of = |beside: u32, which: fn(Evidence) -> f32| self.around_corners(beside, move |class| (256.0 * which(self.own.evidence(class))) as u32);
+        let snow = |beside: u32| of(beside, |evidence| evidence.snow);
+        if self.is_winter {
+            return snow(enhance_snow::IN_SIGHT)
+                .map(|(snow, cells)| (255.0 * enhance_snow::lies_in_winter(snow as f32 / (256 * cells) as f32)) as u8)
+                .collect();
+        }
+        let none = |beside: u32| of(beside, |evidence| evidence.none);
+        let (near, far) = (snow(enhance_snow::BESIDE).zip(none(enhance_snow::BESIDE)), snow(enhance_snow::BEYOND).zip(none(enhance_snow::BEYOND)));
+        near.zip(far)
+            .map(|(((snow, _), (none, _)), ((far_snow, _), (far_none, _)))| {
+                let with = |near: u32, far: u32| (near as f32 + enhance_snow::FAINT * far as f32) / 256.0;
+                (255.0 * enhance_snow::lies(with(snow, far_snow), with(none, far_none))) as u8
+            })
             .collect()
+    }
+
+    /// What the map calls its weather
+    pub fn set_winter(&mut self, is_winter: bool) {
+        if std::mem::replace(&mut self.is_winter, is_winter) != is_winter {
+            self.is_unknown = true;
+        }
     }
 
     /// Something has burnt here.
@@ -1572,6 +1592,24 @@ mod tests {
         // A base stands on concrete and trodden earth in the middle of the snow.
         assert!(two([Kind::Concrete, Kind::Snow], 40).snow_at([350.0, 200.0, 0.0]) > 0.5);
         assert_eq!(two([Kind::Grass, Kind::Sand], 40).here([200.0, 200.0, 0.0], HOUSE, 0.0), Here::default());
+    }
+
+    /// A fifth of the houses of a snowy mission were dry, since each stands on its own lawn and paving.
+    #[test]
+    fn on_a_snowy_map_a_house_on_a_lawn_has_snow_too() {
+        let mut town = two([Kind::Grass, Kind::Snow], 40);
+        town.set_winter(true);
+        town.look_at_kinds();
+        let snow = |x: f32| town.here([x, 200.0, 0.0], HOUSE, 0.0).snow;
+        assert_eq!((snow(600.0), snow(300.0), snow(200.0), snow(20.0)), (1.0, 1.0, 1.0, 0.0));
+    }
+
+    /// What a house brings with it says nothing of the weather, on any map.
+    #[test]
+    fn in_the_middle_of_paving_the_land_around_it_says_whether_snow_lies() {
+        let town = two([Kind::Concrete, Kind::Snow], 40);
+        assert!(town.snow_at([290.0, 200.0, 0.0]) > 0.8 && town.snow_at([170.0, 200.0, 0.0]) < 0.1);
+        assert_eq!(two([Kind::Concrete, Kind::Grass], 40).snow_at([200.0, 200.0, 0.0]), 0.0);
     }
 
     #[test]

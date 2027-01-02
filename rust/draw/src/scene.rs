@@ -93,6 +93,7 @@ impl View {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Weather {
+    /// In the fourth place of the way to the first one: the map calls its weather snowy.
     pub suns: [[f32; 4]; SETS * shader::SET_SIZE],
     pub houses: [[f32; 4]; shader::HOUSES],
     pub shade: [f32; 4],
@@ -104,6 +105,10 @@ impl crate::format::Plain for Weather {}
 impl Weather {
     fn is_night(&self) -> bool {
         self.suns[6][3] > 0.0
+    }
+    /// By the word of the map itself
+    fn is_snowy(&self) -> bool {
+        self.suns[0][3] > 0.0
     }
     /// By its number in the game
     fn hour(&self) -> Hour {
@@ -913,6 +918,7 @@ impl Scene {
             ground.winter.clock = view.time;
             ground.winter.is_night = self.weather.is_night();
             ground.own.set_night(self.weather.is_night());
+            ground.set_winter(self.weather.is_snowy());
             let is_hot = ground.own.is_on(self.enhance) && !ground.winter.is_night;
             let heat = if is_hot { ground.desert * enhance_desert::heat(ground.towards_sun()[2], self.enhance.lively) } else { 0.0 };
             self.light.heat = [heat * view.viewport[3] as f32 / 1080.0, view.time * 0.001 % 1000.0];

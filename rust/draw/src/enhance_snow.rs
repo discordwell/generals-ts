@@ -36,6 +36,13 @@ pub const DEEPER: &str = "pixel.rgb = pow(vec3(min(dot(pixel.rgb, vec3(.3, .59, 
 const LEAST: f32 = 0.15;
 /// Whether it lies on a thing say the cells around it, so many each way: a base stands on paving and trodden earth, and the snow begins beside it.
 pub const BESIDE: u32 = 8;
+/// Where these say nothing, as in a paved town, those do that lie farther out: a cell there counts for so much of one near by.
+pub const BEYOND: u32 = 24;
+pub const FAINT: f32 = 0.01;
+/// A few cells with snow behind a town do not make it winter there: against so many cells it has to hold.
+const DOUBT: f32 = 6.0;
+/// On a map that calls its weather snowy it has snowed on all that stands there, also on a lawn: only where there is no snow so far around, none lies.
+pub const IN_SIGHT: u32 = 32;
 
 /// Behind those of enhance_ground.rs
 pub const LIES: u32 = 13;
@@ -61,9 +68,14 @@ fn bright([r, g, b]: Vector) -> f32 {
     0.3 * r + 0.59 * g + 0.11 * b
 }
 
-/// How much of the snow on the ground lies on things too where so much around them says that there is some, and so much that there is none
+/// How much of the snow on the ground lies on things too where so many cells around them say that there is some, and so many that there is none
 pub fn lies(snow: f32, none: f32) -> f32 {
-    if snow > 0.0 { smooth(0.12, 0.5, snow / (snow + none)) } else { 0.0 }
+    smooth(0.12, 0.5, snow / (snow + none + DOUBT))
+}
+
+/// The same on a map that calls its weather snowy, where so much of all in sight is snow
+pub fn lies_in_winter(snow: f32) -> f32 {
+    smooth(0.0, 0.03, snow)
 }
 
 /// Where snow lies on things, for the water of enhance_light.rs: a texel for each `STEP` by `STEP` corners of the map

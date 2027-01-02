@@ -2,7 +2,7 @@
 
 import {
   answersOf, type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, type DrawableInfo, G, type HAnimClass, type HTreeClass, KindOfType, looksOf, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, ModelConditionFlagType, ObjectStatusTypes, PLAIN, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DModelDrawModuleData,
-  type W3DProjectedShadow, W3DVolumetricShadow,
+  type W3DProjectedShadow, W3DVolumetricShadow, Weather,
 } from '../engine/all.ts'
 import { brightnessOf } from '../engine/manycolours.ts'
 import { type CrateModels, HOUSES, type Known } from './cratemodels.ts'
@@ -303,6 +303,7 @@ export function weather(scene: RTS3DScene, palette: readonly number[], wash = 0)
     }
     words.set([...shine, set === 1 ? data.m_timeOfDay : data.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT ? 1 : 0], at + 4 * 6)
   })
+  words[3] = data.m_weather === Weather.WEATHER_SNOWY ? 1 : 0
   palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, i === 0 ? wash : brightnessOf(colour)], 4 * (21 + i)))
   const shade = G.TheW3DShadowManager!.getShadowColor()
   words.set([((shade >> 16) & 255) / 255, ((shade >> 8) & 255) / 255, (shade & 255) / 255, 1], 4 * (21 + HOUSES))

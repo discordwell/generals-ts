@@ -625,7 +625,7 @@ pub fn unit_program(traits: Traits) -> Program {
         &format!(
             "{}{SHROUD_AT}{}{}{}{PIXEL}",
             between("in"),
-            if traits.0 & FINE != 0 { enhance_light::lit(traits.0 & EACH_POINT != 0) + enhance_lain::PIXEL } else { String::new() },
+            if traits.0 & FINE != 0 { enhance_light::lit(traits.0 & EACH_POINT != 0) + &enhance_lain::pixel() } else { String::new() },
             if traits.0 & MATTER != 0 { enhance_matter::MADE_OF } else { "" },
             if traits.0 & OURS != 0 { enhance_own::MADE } else { "" }
         )
