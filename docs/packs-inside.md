@@ -18,7 +18,7 @@ What a pack is and how one is made says [packs.md](packs.md). This page is for w
 - **Words** stand in one table each, and the documents and the page's lists are written from them (`node tools/packs.ts`): numbers and blocks in `src/packs/fields.ts`, new things in `births.ts`, events in `events.ts` and `deeds.ts`, looks in `assets.ts`.
 - **A new word wants three places:** `compile.ts` and its kin make lines of it, `check.ts` says whether somebody else may send such a line, `differences.ts` and `told.ts` say it to everybody in the room before the start. The engine in Rust looks at lines once more (`rust/rules/src/ends.rs`, `deeds.rs`).
 - **Everything comes from strangers,** see below. Nothing in a pack is an address that is called while one plays.
-- **Mods for the old program** go on working as they are.
+- **Mods for the old program** go on working as they are, and `tools/modpack.ts` makes packs of them: one engine reads the game and another one the game with the mod, and what differs becomes words (`tools/modpack/rules.ts`). A new word for authors is found there by itself when it stands in `fields.ts`. `node judge/modpack.ts GAME` tries it with a small mod that is made out of the player's own copy and has to come through whole.
 
 ## What comes from strangers, and where it ends
 

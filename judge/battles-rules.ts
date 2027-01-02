@@ -1,6 +1,7 @@
 /** What the player's own files offer for a battle: the maps for several players, in the order of their names, and how many sides. */
 import { resolve } from 'node:path'
 import { G, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry } from '../src/engine/all.ts'
+import type { DiskFolder } from '../src/engine/disk.ts'
 import { nodeFolder } from './disk.ts'
 
 /** What one player can play. Campaigns are numbered as in Campaign.ini, those without a map left out; the maps that belong to none come last, in the order of their names, as campaign -1. */
@@ -23,8 +24,9 @@ function missionsOf(): Mission[] {
   return [...missions, ...others.map((file, i) => ({ campaign: -1, mission: i + 1, begin: (level: number) => `map ${level} ${file}` }))]
 }
 
-export function rulesOf(game: string, isGenerals: boolean): { maps: { name: string; players: number }[]; sides: number; missions: Mission[] } {
-  mountFolder('', nodeFolder(resolve(game)))
+/** `over` puts something over the files, such as a mod. */
+export function rulesOf(game: string, isGenerals: boolean, over = (folder: DiskFolder): DiskFolder => folder): { maps: { name: string; players: number }[]; sides: number; missions: Mission[] } {
+  mountFolder('', over(nodeFolder(resolve(game))))
   if (isGenerals) playGenerals()
   else {
     mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))

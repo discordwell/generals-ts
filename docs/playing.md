@@ -98,7 +98,11 @@ The game keeps a recording of each game against others, under the time and the n
 
 ## Mods
 
-Put the `.big` files of the mod into the folder of Zero Hour beside the game's own, and load the page anew. One that changes the rules or the models is left out until you press "Use it" in the line under the buttons, since only those with the same rules can play with each other. In a room it counts only when everybody there has the same one, and else it is left out by itself. One that only brings texts, hotkeys, pictures or sounds is there at once. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`.
+Put the `.big` files of the mod into the folder of Zero Hour beside the game's own, and load the page anew. One that changes the rules or the models is left out until you press "Use it" in the line under the buttons, since only those with the same rules can play with each other. In a room it counts only when everybody there has the same one, and else it is left out by itself. One that only brings texts, hotkeys, pictures or sounds is there at once. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`. What the game itself has open in its folder `Data/Scripts` counts behind the scripts of a mod that is in use, so you need not move it away: in the original computers do nothing with a mod's new army until one has.
+
+A mod may ask for a program beside the game, such as GenTool. What it is asked for most, a control bar that one sees the map through and a picture as wide as the screen, is there without it. Programs of a mod itself, `.exe` and `.dll`, do nothing here. Some mods say that the missions do not work with them, and then they do not here either.
+
+Whoever has made a mod can turn it into a [pack](packs.md#from-a-mod-for-the-old-program), which others open with a link.
 
 ## Missions with friends
 

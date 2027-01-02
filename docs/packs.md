@@ -65,6 +65,20 @@ As soon as you have a picture you want a folder:
 
 **To give it to others** it gets an address of its own, and a page with your logo, your picture and your colours: [pack-brand.md](pack-brand.md).
 
+## From a mod for the old program
+
+A mod that you have made for the game of 2003 goes on working as it is ([playing.md](playing.md#mods)). As a pack it opens by a link, and nobody has to install it:
+
+    node tools/modpack.ts MOD OUT --game GAME --name "My Mod" --author somebody
+
+`MOD` is your `.big`, or the folder with all that you put into that of Zero Hour. `GAME` is your own copy, without the mod. `OUT` is the new folder, and `?pack=mine` tries it. It wants [this repository](playing.md#from-this-repository).
+
+- **What comes along:** new units and buildings, each as a copy of the one of the game that it is most like, with its own price, health, speed, armor, weapons, needs and place on a bar; an army's builder, and out of him all that it builds; changed numbers; what nobody builds any more; models, pictures, voices, maps, and names in other languages.
+- **What does not,** `OUT.missing.txt` says by the names of your files and with numbers, those first that most of your units have. Look there before you go on by hand: some of it has another word here ([balance.md](balance.md), [events.md](events.md)).
+- **Each number is held against the mod's** when the pack is done, and that file says which came out otherwise.
+- **A large mod has more than a pack has room for:** rules have 64 KB, some 50 units. `--army "My Army"`, as it is called in the menu, takes the new things of one army alone.
+- **A pack holds only what you have made, or may hand on.** What is the same as in the game's files, byte for byte, stays out by itself. Whose the rest is the program cannot know.
+
 ## I want ...
 
 | I want | I write |
@@ -121,6 +135,6 @@ Five kinds of maps and mods that people play today, as one would write them with
 | **Towers against each other:** whoever buys a monster sends it down his neighbour's road | Roads, towers, income | "The next player" as somebody whom an event can mean, and "when he trains this one" |
 | **Heroes on three roads,** with small ones who march along by themselves | Heroes, roads, waves from both sides, coming back after death | A hero who keeps his rank when he comes back, things that he buys at a shop and carries, and a second army besides the one |
 | **The infected:** whoever falls to them rises as one of them | The first ones, the last who is left, hiding places | "Killed by whom", and "where he fell" as a place |
-| **Large mods,** with new generals and hundreds of units of their own | New units from old ones, with models, voices, pictures and other numbers | A side of its own with flag, colours and first buildings; movements for what is no man and nothing that the game has; fire and smoke of one's own; computers who know how to play it |
+| **Large mods,** with new generals and hundreds of units of their own | New units from old ones, with models, voices, pictures and other numbers, and a whole army out of one builder | A side of its own with flag, colours and first buildings; upgrades, powers and general's points of its own; a shell, a kind of damage, fire and smoke of its own; a second model for what is damaged; more than one turret's place; computers who know how to play it |
 
 Who works on the engine finds the rules for it in [packs-inside.md](packs-inside.md).
