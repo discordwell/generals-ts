@@ -103,6 +103,7 @@ export class GuestMatch {
     const isIn = this.begun !== -1 && !this.starts && G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame(), { letters } = this
     if (letters?.backTo != null) {
       this.say(`Back to ${timeOfFrame(letters.backTo)}`)
+      ;(G.TheVictoryConditions as VictoryConditions).goBack()
       letters.backTo = null
     }
     if (this.times.loaded === 0 && isIn && !G.TheGameLogic!.isLoadingMap()) this.times.loaded = now

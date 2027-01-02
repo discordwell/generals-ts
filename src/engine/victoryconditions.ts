@@ -171,6 +171,12 @@ export class VictoryConditions extends VictoryConditionsInterface {
     for (const [i, player] of this.m_players.entries()) if (player && !player.isLocalPlayer() && player.m_isPlayerDead) this.m_isDefeated[i] = true
   }
 
+  /**
+   * Not in the C++: what is shown goes on from an earlier moment, when more than one side was alive. So whoever gave up as the last one and then sees the rest minutes late is alive there again, and would have won: of all others only the
+   * winner was left, and that was not asked again.
+   */
+  goBack(): void { this.m_singleAllianceRemaining = false }
+
   hasAchievedVictory(player: Player | null): boolean {
     if (!player) return false
 
