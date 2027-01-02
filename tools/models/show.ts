@@ -169,7 +169,9 @@ async function show(order: ShowOrder): Promise<Shown & { half: Drawn | null }> {
     for (let i = 0; i < (own.isWarm ? 1 : 6); i++) draw()
     own.isWarm = true
     paper.drawImage(canvas, x * size, y * size + HEAD)
-    write(says, x * size + 6, (y + 1) * size + HEAD - 6)
+    // What is too long for one line goes on above it.
+    const lines = says.split(', ').reduce<string[]>(([last, ...rest], word) => (last === undefined ? [word] : paper.measureText(`${last}, ${word}`).width < size - 12 ? [`${last}, ${word}`, ...rest] : [word, `${last},`, ...rest]), [])
+    lines.forEach((line, up) => write(line, x * size + 6, (y + 1) * size + HEAD - 6 - 17 * up))
     // Once more for counting: the shadow on the ground is no part of the model.
     if (!onGround) look(null)
     drawing.setShadows('none')
