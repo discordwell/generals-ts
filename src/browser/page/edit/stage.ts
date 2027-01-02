@@ -2,8 +2,8 @@
 // that it is known which is which. The tools work here too, where the picture is. What they do is shown at once, and when the button is let go the page hears of it as one deed (words.ts). Nothing of this runs while the mission is played.
 
 import {
-  Bridge, BridgeBehavior, BridgeTowerType, BuildableStatus, Coord3D, DebugStrings, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, LOGICFRAMES_PER_SECOND, MapObject, NAMEKEY, normalizeAngle,
-  type Object as GameObject, type ObjectID, PathfindLayerEnum, PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, type W3DTerrainLogic, type W3DView, WorldHeightMap, TBlendTileInfo, TCliffInfo, TXTextureClass, GDIFileStream, openTexClass,
+  Bridge, BridgeBehavior, BridgeTowerType, Coord3D, DebugStrings, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GUICommandType, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, LOGICFRAMES_PER_SECOND, MapObject, NAMEKEY, normalizeAngle,
+  type Object as GameObject, type ObjectID, PathfindLayerEnum, PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, missionsInOrder, titleOfCampaign, type W3DTerrainLogic, type W3DView, WorldHeightMap, TBlendTileInfo, TCliffInfo, TXTextureClass, GDIFileStream, openTexClass,
   type TileData, terrainTypeNames,
 } from '../../../engine/all.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
@@ -42,8 +42,8 @@ export function dictOf(props: Props): Dict {
 
 /** So many points of the picture from it somebody still means a way point, a corner or a tree. */
 const NEAR = 12
-/** Beyond every map */
-const FAR = 1e5
+/** From so high above one sees a map of a hundred cells whole. */
+const HIGH = 5
 /** So far he has to pull before something moves. */
 const PULL = 4
 
@@ -53,7 +53,8 @@ type Hold =
   | { is: 'move'; from: Spot; things: Thing[]; areas: Area[]; hasMoved: boolean; one: Chosen }
   | { is: 'turn'; of: Thing }
   | { is: 'corner'; of: Area; corner: number }
-  | { is: 'box'; from: Spot; to: Spot; with: Chosen }
+  /** `click`: what it was begun on, which is meant when it is not pulled */
+  | { is: 'box'; from: Spot; to: Spot; with: Chosen; click?: Chosen }
   | { is: 'put'; thing: Thing }
   /** `level` is the height where he began. */
   | { is: 'brush'; work: GroundWork; level: number; last: Spot; from: Spot; texture: number }
@@ -136,16 +137,23 @@ export class Stage {
     const cache = G.TheMapCache!, ours = toLower(pathOfMap()), paths: string[] = []
     cache.updateCache()
     for (const folder of [cache.getMapDir(), cache.getUserMapDir()]) G.TheFileSystem!.getFileListInDirectory(`${folder}\\`, '*.map', paths, true)
+    // A mission has no title in the list of maps. It is known by its campaign and its number there.
+    const missions = new Map(G.TheCampaignManager!.m_campaignList.flatMap(campaign => { const of = titleOfCampaign(campaign.m_name); return of === '' ? [] : missionsInOrder(campaign).map(({ m_mapName, m_generalName }, n): [string, string] => [toLower(m_mapName), campaign.m_isChallengeCampaign ? `Challenge: ${G.TheGameText!.fetch(m_generalName)}` : `${of} ${n + 1}`]) }))
     const maps = [...new Map(paths.map(path => [toLower(path), path])).values()].filter(path => toLower(path) !== ours).map((path): MapEntry => {
       const data = cache.findMap(toLower(path)), name = path.split('\\').at(-1)!.replace(/\.map$/i, '')
       const title = data?.m_displayName ?? ''
-      return { path, title: title === '' || /^MISSING|\.map$/i.test(title) ? name : title, isOfGame: !toLower(path).startsWith(toLower(cache.getUserMapDir())), players: data?.m_numPlayers ?? 0, size: data ? [data.m_extent.hi.x - data.m_extent.lo.x, data.m_extent.hi.y - data.m_extent.lo.y] : null }
+      return { path, title: title === '' || /^MISSING|\.map$/i.test(title) ? missions.get(toLower(path)) ?? name : title, isMission: missions.has(toLower(path)), isOfGame: !toLower(path).startsWith(toLower(cache.getUserMapDir())), players: data?.m_numPlayers ?? 0, size: data ? [data.m_extent.hi.x - data.m_extent.lo.x, data.m_extent.hi.y - data.m_extent.lo.y] : null }
     })
     const sides = [...new Set(Array.from({ length: G.ThePlayerTemplateStore!.getPlayerTemplateCount() }, (_, n) => G.ThePlayerTemplateStore!.getNthPlayerTemplate(n)!.getSide()).filter(side => side !== ''))]
-    const kinds = []
+    const kinds = [], built = new Map<ThingTemplate, string>()
+    for (let button = G.TheControlBar!.m_commandButtons; button; button = button.getNext()) {
+      const made = button.getCommandType() === GUICommandType.GUI_COMMAND_UNIT_BUILD || button.getCommandType() === GUICommandType.GUI_COMMAND_DOZER_CONSTRUCT ? button.getThingTemplate() : null
+      if (made && !built.has(made)) built.set(made, G.TheGameText!.fetch(button.getTextLabel()).replace('&', ''))
+    }
     for (let kind = G.TheThingFactory!.firstTemplate(); kind; kind = kind.friend_getNextTemplate()) {
       const sort = EditorSortingNames[kind.m_editorSorting] ?? 'NONE'
-      if (sort !== 'NONE' && sort !== 'SYSTEM' && sort !== 'ROAD' && sort !== 'WAYPOINT') kinds.push({ name: kind.getName(), title: kind.getDisplayName(), side: kind.getDefaultOwningSide(), sort, room: Math.max(6, kind.getTemplateGeometryInfo().getBoundingCircleRadius()), isBuilt: kind.getBuildable() === BuildableStatus.BSTATUS_YES })
+      const title = [kind.getDisplayName(), built.get(kind) ?? ''].find(title => /[\p{L}\d]/u.test(title)) ?? '' // Some are called '.', and some have a name on their button alone.
+      if (sort !== 'NONE' && sort !== 'SYSTEM' && sort !== 'ROAD' && sort !== 'WAYPOINT') kinds.push({ name: kind.getName(), title, side: kind.getDefaultOwningSide(), sort, room: Math.max(6, kind.getTemplateGeometryInfo().getBoundingCircleRadius()), isBuilt: built.has(kind) })
     }
     const grounds: Swatch[] = []
     for (let one = G.TheTerrainTypes!.m_terrainList; one; one = one.m_next) if (one.getTexture() !== '') grounds.push(swatchOf(one.m_name, false))
@@ -242,16 +250,20 @@ export class Stage {
   private opens: { camera: Camera | null } | null = null
   /** What he had in his hand when the map was loaded once more */
   private again: { tool: Tool; chosen: Chosen } | null = null
-  /** Who edits a map may look beyond its edge, and from high above. Who plays it may not. */
+  /** From where one sees all of this map */
+  private get highest(): number { const [size] = this.doc?.map.ground.sizes ?? []; return HIGH * Math.max(1, (size?.x ?? 0) / 100, (size?.y ?? 0) / 100) }
+  /** Who edits a map may look beyond its edge, and from high above, but the middle of the picture stays on the map: out there is nothing by which to find back. Who plays it may not. */
   private free(is: boolean): void {
     const view = this.view as W3DView
     view.setZoomLimited(!is)
     if (is) {
-      view.m_maxZoom = 5
+      view.m_maxZoom = this.highest
       view.calcCameraConstraints = () => {
         const { lo, hi } = view.m_cameraConstraint
-        lo.x = lo.y = -FAR
-        hi.x = hi.y = FAR
+        const [size = { x: 0, y: 0 }] = this.doc?.map.ground.sizes ?? []
+        lo.x = lo.y = 0
+        hi.x = size.x * CELL
+        hi.y = size.y * CELL
         view.m_cameraConstraintValid = true
       }
     } else {
@@ -621,6 +633,11 @@ export class Stage {
       return this.choose({ things: turned(things, thing), areas: turned(areas, area) })
     }
     const one: Chosen = thing !== null ? { things: this.withJoined([thing]), areas: [] } : { things: [], areas: [area!] }
+    // Between trees a box cannot begin beside one of them. So a tree is moved only when it is chosen already.
+    if (!isIn && thing !== null && EditorSortingNames[this.kindOf(map.things.get(thing)!)?.m_editorSorting ?? 0] === 'SHRUBBERY') {
+      this.choose({ things: [], areas: [] })
+      return void (this.hold = { is: 'box', from: [pixel.x, pixel.y], to: [pixel.x, pixel.y], with: this.chosen, click: one })
+    }
     if (!isIn) this.choose(one)
     this.hold = { is: 'move', from: at, things: this.chosen.things.map(id => map.things.get(id)!), areas: this.chosen.areas.map(id => map.areas.get(id)!), hasMoved: false, one }
   }
@@ -727,7 +744,7 @@ export class Stage {
     if (!hold || hold.is === 'pan') return
     const doc = this.doc!
     if (hold.is === 'put') return this.do(`Put ${this.kindOf(hold.thing)?.getDisplayName() || hold.thing.name}`, [{ in: 'things', was: null, is: hold.thing }])
-    if (hold.is === 'box') return this.choose(this.chosen)
+    if (hold.is === 'box') return this.choose(hold.click && Math.hypot(hold.to[0] - hold.from[0], hold.to[1] - hold.from[1]) < PULL ? hold.click : this.chosen)
     if (hold.is === 'village') {
       const { tool } = this
       if (tool.is === 'village') this.stroke('Village', stroke => village(stroke, hold.middle, hold.angle, tool.size, COUNTRIES[tool.country], CIVIL, this.taken(), new Chance(performance.now())))
@@ -816,7 +833,7 @@ export class Stage {
   // ---- The camera
 
   private zoom(notches: number): void {
-    if (this.doc && !this.isPlaying) this.view.setZoom(Math.min(6, Math.max(0.15, this.view.getZoom() * 0.9 ** notches)))
+    if (this.doc && !this.isPlaying) this.view.setZoom(Math.min(this.highest, Math.max(0.15, this.view.getZoom() * 0.9 ** notches)))
   }
   /** Once for each picture, before it is drawn */
   private drift(): void {
@@ -825,7 +842,7 @@ export class Stage {
     this.brush(passed)
     if (turn !== 0) this.view.setAngle(this.view.getAngle() + turn * passed * 1.5)
     if (x === 0 && y === 0) return
-    const angle = this.view.getAngle(), far = 700 * this.view.getZoom() * passed, at = this.looksAt
+    const angle = this.view.getAngle(), far = 700 * Math.min(2.5, this.view.getZoom()) * passed, at = this.looksAt
     this.view.lookAt(new Coord3D(at.x + (x * Math.cos(angle) - y * Math.sin(angle)) * far, at.y + (x * Math.sin(angle) + y * Math.cos(angle)) * far, 0))
   }
   private drifted = 0

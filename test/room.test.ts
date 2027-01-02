@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { Clock, G, GameSlot, LANRoom, LANRoomFile, Money, PlayedBy, SlotState, StartPressed, enterRoom, ownProgram, startWhenMapIsThere, sumOfMap, type Player, hearsOfBeacon, textOfBeacon, whyStopped } from '../src/engine/all.ts'
+import { Clock, G, GameSlot, LANRoom, LANRoomFile, Money, PlayedBy, SlotState, StartPressed, enterRoom, ownProgram, startWhenMapIsThere, sumOfMap, type Player, writeChanges, hearsOfBeacon, textOfBeacon, whyStopped } from '../src/engine/all.ts'
 import { settingsOf } from '../src/net/machines.ts'
 import { emptySeat } from '../src/net/member.ts'
 import { ANTI_MAPHACK, type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
@@ -474,4 +474,24 @@ test('the host reads what has stopped his countdown', () => {
     whyStopped(before, room(seat(0), seat(1), seat(2, { isReady: false }))), whyStopped(before, room(seat(0))), whyStopped(before, room(seat(0), seat(1, { isHere: false }))), whyStopped(before, room(seat(0), seat(1, { isReady: false }))),
     whyStopped(before, room(seat(0), seat(1), seat(2, { place: 64 }))),
   ], ['P2 has taken a place.', 'P1 has left the room.', 'P1 has lost the connection.', 'P1 is not ready any more.', ''])
+})
+
+test('a campaign of a pack is chosen with its pack, which the room gives to everybody, and one of the game without any', () => {
+  const sum = 'ab12'.repeat(16), list = writeChanges({ name: 'The Salt Road', version: '1', all: [], text: '', pack: { address: '', version: '1', sum } }), values = new Map([['balance', 'left from before'], ['pro', 'x']])
+  const room = { values, seats: [], me: 0, host: 0, wait: { each: 0, inAll: 0, then: 'stands' }, phase: 'room' }, before = { ...G }, { pack } = LANRoomFile
+  const missions = (name: string) => ({ m_name: name, getMission: () => ({ m_mapName: `maps\\${name}\\${name}.map` }) })
+  const lan = Object.assign(Object.create(LANRoom.prototype) as object, { m_currentGame: { isGameInProgress: () => false }, m_sets: new Map([['', '']]), m_room: room, m_lobby: { tell: (words: { kind: string; name: string; value: string }) => void (words.kind === 'set' && values.set(words.name, words.value)) } }) as unknown as LANRoom
+  const choose = (campaign: string): void => lan.RequestCrew({ campaign, mission: 'm1', difficulty: 1, rankPoints: 0, armies: 1, side: -1 })
+  try {
+    Object.assign(G, { TheCampaignManager: { m_campaignList: [missions('story'), missions('usa')] }, TheGameState: { realMapPathToPortableMapPath: (path: string) => path }, TheWritableGlobalData: { getPath_UserData: () => '' } })
+    LANRoomFile.pack = { has: () => true, bytes: () => new Uint8Array(77), word: () => '', listOf: campaign => (campaign === 'story' ? list : ''), take: async () => {}, get: async () => false }
+    choose('story')
+    assert.deepEqual([values.get('pack'), values.get('pro')], [`${sum.slice(0, 16)} 77`, ''])
+    assert.notEqual(values.get('balance'), '')
+    choose('usa')
+    assert.deepEqual([values.get('pack'), values.get('balance')], ['', ''])
+  } finally {
+    Object.assign(G, before)
+    LANRoomFile.pack = pack
+  }
 })

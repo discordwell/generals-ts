@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { sayAll, THEN } from '../src/editor/blanks.ts'
-import { type Draft, draftOfPack, type MapFolder, packOfDraft, withChange, withMission, withoutMission } from '../src/editor/campaignwork.ts'
+import { type Draft, draftOfPack, type MapFolder, packOfDraft, withChange, withMission, withOrder, withoutMission } from '../src/editor/campaignwork.ts'
 import { ARRIVE, carryInto } from '../src/editor/carry.ts'
 import { MapDoc } from '../src/editor/doc.ts'
 import { membersOf, newSide, setCount } from '../src/editor/people.ts'
@@ -105,6 +105,10 @@ test('a campaign of the editor becomes a pack, and that the same campaign again'
   draft = withMission(draft, 'Winter: the end', 'a')
   assert.deepEqual(draft.missions.map(({ won }) => won), ['mission2', 'mission3', ''])
   draft = withChange(draft, 'mission1', { lost: 'mission3', briefing: { text: 'One\n\nTwo', picture: '', voice: 'ines.ogg' }, carries: { units: '*', money: true, counters: ['houses'] } })
+  // Whoever moves one wants them played in that order. Only who led elsewhere leads there still.
+  const ways = (draft: Draft): string => draft.missions.map(({ key, won }) => `${key} ${won}`).join(', ')
+  assert.equal(ways(withOrder(draft, 'mission1', 2)), 'mission2 mission3, mission3 mission1, mission1 ')
+  assert.equal(ways(withOrder(withChange(draft, 'mission1', { won: 'mission3' }), 'mission3', -1)), 'mission1 mission3, mission3 mission2, mission2 ')
   const folder = (title: string): MapFolder => ({ title, files: name => [{ name: `${name}.map`, bytes: bytes(title) }, { name: 'map.str', bytes: bytes('texts') }] })
   const { files, mistakes } = packOfDraft(draft, new Map([['a', folder('The Gate')], ['b', folder('Fürth & the gate?')]]))
   assert.deepEqual(mistakes, [])

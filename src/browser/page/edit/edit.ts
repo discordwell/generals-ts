@@ -3,7 +3,7 @@
 import { COUNTRIES, type CountryName, countryOf, isCountry } from '../../../editor/countries.ts'
 import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from '../../../editor/deeds.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
-import type { Played } from '../../../editor/trace.ts'
+import { outcome, type Played } from '../../../editor/trace.ts'
 import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Thing, type Value } from '../../../editor/map.ts'
 import { besideOf, readMap, writeMap } from '../../../editor/mapfile.ts'
 import { namesOf, rename, textOf } from '../../../editor/names.ts'
@@ -16,7 +16,7 @@ import { PackPlace } from '../packs.ts'
 import type { Link } from '../../link.ts'
 import { type Games, NAMES } from '../folders.ts'
 import type { TheirMap } from './alikeworker.ts'
-import { type Answer, type Desk, folderOf, type Origin, type Panel, type PanelKind, type Whose } from './desk.ts'
+import { type Answer, type Desk, folderOf, inUse, type Origin, type Panel, type PanelKind, type Whose } from './desk.ts'
 import { CAMPAIGN_TAB, takeCampaign } from './campaign.ts'
 import { newMap } from '../../../editor/newmap.ts'
 import { HAPPENS } from './happens.ts'
@@ -150,6 +150,7 @@ export class Editor implements Desk {
         this.chosen = words.chosen
         return this.drawRight()
       case 'at':
+        this.mouse = [words.x, words.y]
         if (words.height !== 0) this.place.textContent = `${Math.round(words.x)}, ${Math.round(words.y)}   height ${words.height.toFixed(1)}`
         return
       case 'answer': {
@@ -162,6 +163,7 @@ export class Editor implements Desk {
       case 'over':
         this.isPlaying = false
         this.played = words.played
+        this.say(outcome(this.doc.map, words.played))
         this.lesson?.played()
         this.panel?.now.redraw()
         this.root.classList.remove('playing')
@@ -189,7 +191,7 @@ export class Editor implements Desk {
       draw('')
       return make('section', {}, make('h2', { textContent: title }), all.length > 12 ? text('', () => {}, { placeholder: 'Search', oninput: event => draw((event.target as HTMLInputElement).value) }) : null, all.length > 0 ? lines : make('p', { textContent: empty }))
     }
-    const file = make('input', { type: 'file', accept: '.map,.zip', hidden: true })
+    const file = make('input', { type: 'file', accept: '.map,.zip', hidden: true }), rank = ({ isMission, players }: MapEntry): number => (isMission ? 0 : players > 1 ? 1 : 2) // At the end those that the game never shows: scenes, and trials of its makers.
     file.onchange = () => {
       const [one] = file.files ?? []
       if (one) void this.openFile(one).catch(error => this.say(`${one.name} cannot be opened: ${error instanceof Error ? error.message : error}.`, true))
@@ -200,7 +202,7 @@ export class Editor implements Desk {
         title: map.title, more: new Date(map.changed).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), open: () => void this.begin(map, false),
         remove: () => void (confirm(`Delete ${map.title} from this browser?`) && this.shelf!.remove(map.id).then(() => this.offer())),
       })), 'Nothing yet. Open a map, and what you do to it is kept here.'),
-      list('Maps of your game', this.lists.maps.toSorted((a, b) => Number(a.players > 1) - Number(b.players > 1) || a.title.localeCompare(b.title)).map((map: MapEntry) => ({ title: map.title, more: map.players > 1 ? `${map.players} players` : 'Mission', open: () => {
+      list('Maps of your game', this.lists.maps.toSorted((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title, undefined, { numeric: true })).map((map: MapEntry) => ({ title: map.title, more: map.players > 1 ? `${map.players} players` : map.isMission ? 'Mission' : '', open: () => {
         this.say(`Opening ${map.title}`)
         this.tell({ do: 'read', path: map.path })
       } })), 'No map was found.'))
@@ -328,6 +330,7 @@ export class Editor implements Desk {
     this.chosen = NOBODY
     this.played = null
     const stops = [this.doc.hear((deed, by) => {
+      this.say('') // That was about the one before.
       if (by !== 'stage') this.tell({ do: 'deed', deed })
       this.drawTop()
       this.drawRight()
@@ -509,7 +512,7 @@ export class Editor implements Desk {
     const all = this.lists.kinds.filter(({ name, title, side: own }) => wish.every(word => `${title} ${name}`.toLowerCase().includes(word)) && (wish.length > 0 || own === side || own === '' || own === 'Civilian'))
     const parts: Node[] = []
     for (const [sort, title] of Object.entries(TITLES)) {
-      const some = all.filter(kind => kind.sort === sort).sort((a, b) => Number(b.side === side) - Number(a.side === side) || Number(b.isBuilt) - Number(a.isBuilt) || (a.title || a.name).localeCompare(b.title || b.name)).slice(0, wish.length > 0 ? 120 : 60)
+      const some = all.filter(kind => kind.sort === sort).sort(inUse(side)).slice(0, wish.length > 0 ? 120 : 60)
       if (some.length === 0) continue
       parts.push(make('h3', { textContent: title }), ...some.map(({ name, title }) => {
         const button = make('button', { type: 'button', title: name, ariaPressed: String(this.tool.is === 'put' && this.tool.name === name), data: { is: `put ${name}` }, onclick: () => this.take({ is: 'put', name, props: this.propsOfNew() }) }, title || name, title ? make('small', { textContent: name }) : null)
@@ -688,6 +691,7 @@ export class Editor implements Desk {
     this.tell({ do: 'chosen', chosen: picked })
     this.drawRight()
   }
+  /** Where it is on the map */
   private mouse: [number, number] = [0, 0]
 
   /** For a panel: what does he click on next? Null when he does something else. */

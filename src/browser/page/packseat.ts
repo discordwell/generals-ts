@@ -8,6 +8,7 @@ import type { Link } from '../link.ts'
 import { storeZip } from '../../formats/zip.ts'
 import type { PackWish } from './brand.ts'
 import { isOfMap } from './ownmap.ts'
+import { campaignOf } from './story.ts'
 import { type Heard, makeReady, mountMaps, openHere, type PackHere, rulesOf, type SaidBefore } from './packwork.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -95,6 +96,7 @@ export class PackSeat {
     has: sum => this.worn?.here.mark.sum.startsWith(sum) ?? false,
     bytes: () => this.worn!.file,
     word: () => ` ${this.worn!.here.brand.colors.mark}`,
+    listOf: campaign => (this.worn && campaign === campaignOf(this.worn.here) ? this.worn.rules.list : ''),
     take: async (bytes, list) => {
       const { name, version, pack: mark } = readChanges(list)!, file = new Uint8Array(bytes)
       this.isBusy = true

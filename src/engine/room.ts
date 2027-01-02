@@ -100,6 +100,8 @@ export const LANRoomFile = {
     bytes(): Uint8Array
     /** What a room says of it behind its sum */
     word(): string
+    /** Its list when this is its own campaign (docs/campaigns.md), or ''. */
+    listOf(campaign: string): string
     /** One that the host has sent, for this list. Throws with a word when it is not that one, or broken. */
     take(bytes: Uint8Array, list: string): Promise<void>
     /** From its author, when it is too large for the way over the room, or from this browser. False when it is at neither. */
@@ -1155,10 +1157,9 @@ export class LANRoom {
     game.setMap(map)
     game.setMapSize(strtoul(values.get('mapSize') ?? '0'))
     game.setMapCRC(strtoul(values.get('mapCRC') ?? '0'))
-    const list = this.m_sets.get(values.get('balance') ?? '')
-    game.setBalance(list ?? '')
-    const crew = crewOf(room)
-    // A mission of a pack wants the page of that pack: the link of the room leads there.
+    const list = this.m_sets.get(values.get('balance') ?? ''), crew = crewOf(room)
+    game.setBalance(crew ? '' : list ?? '') // Who plays a mission alone plays it without the rules of its pack too.
+    // A mission of a pack wants that pack: the room hands it over, and lays its maps (story.ts).
     this.m_hasMap = (!crew || mapOfCrewMission(crew) !== '') && values.has('mapCRC') && sumOfMap(map) === values.get('mapCRC') && list !== undefined && (!values.get('pack') || !LANRoomFile.pack || LANRoomFile.pack.has(values.get('pack')!.slice(0, 16)))
     for (let i = 0; i < Math.min(MAX_SLOTS, slots); ++i) game.getSlot(i)!.setMapAvailability(i === me ? this.m_hasMap : seats[i]!.isBeside || seats[i]!.values.get('has') === neededOf(values))
   }
@@ -1338,7 +1339,10 @@ export class LANRoom {
     if (slotsIn(this.m_room!) !== USUAL_SLOTS) this.m_lobby.tell({ kind: 'slots', count: USUAL_SLOTS })
     this.RequestGameSetting(CREW, wordOfCrew(mission))
     this.RequestGameSetting('rules', rules)
-    for (const name of ['pro', 'balance', 'pack', 'mapOf'] as const) if (values.get(name)) this.RequestGameSetting(name, '')
+    for (const name of ['pro', 'mapOf'] as const) if (values.get(name)) this.RequestGameSetting(name, '')
+    // A campaign of a pack goes to everybody in the room with its pack. All others are played without any.
+    const list = LANRoomFile.pack?.listOf(mission.campaign) ?? ''
+    if (list !== '' || values.get('balance') || values.get('pack')) this.RequestBalance(list)
     this.RequestGameSetting('mapCRC', sumOfMap(map))
     this.RequestGameSetting('mapSize', G.TheMapCache!.findMap(map)?.m_filesize ?? 0)
     this.RequestGameSetting('map', G.TheGameState!.realMapPathToPortableMapPath(map))

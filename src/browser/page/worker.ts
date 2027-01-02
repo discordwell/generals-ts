@@ -579,13 +579,13 @@ function openLines(rooms: Rooms): void {
 /** Of the editor of maps */
 let stage: Stage | null = null
 const manySeats = new ManySeats(link)
-const crewSeat = new CrewSeat(link, () => story.forSeveral())
 const packs = new PackSeat(link)
 /** The campaign of a pack */
 const story = new StorySeat(link, kept, name => {
   const rules = engine?.m_logicElsewhere
   return rules instanceof RustLogic && rules.isPlaying ? rules.flag(name) : G.TheScriptEngine!.m_flags.some(flag => flag.name === name && flag.value)
 })
+const crewSeat = new CrewSeat(link, story)
 packs.onPut = here => story.take(here)
 link.on<BeginStory>('begin story', words => run(() => story.begin(words)))
 link.on('leave story', () => run(() => story.leave()))

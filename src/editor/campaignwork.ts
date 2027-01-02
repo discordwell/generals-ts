@@ -49,6 +49,12 @@ export function withoutMission(draft: Draft, key: string): Draft {
   const next = (to: string): string => to === key ? (gone.won === key ? '' : gone.won) : to, or = (to: string): string => to === key ? '' : to
   return { ...draft, missions: draft.missions.filter(one => one !== gone).map(one => ({ ...one, won: next(one.won), early: or(one.early), lost: or(one.lost) })) }
 }
+/** One of them so many places further on. Who led to the next one in the list does so still, whichever that is now. */
+export function withOrder(draft: Draft, key: string, by: number): Draft {
+  const next = (all: readonly DraftMission[], one: DraftMission): string => all[all.indexOf(one) + 1]?.key ?? '', { missions } = draft, at = missions.findIndex(one => one.key === key), order = [...missions]
+  order.splice(at + by, 0, ...order.splice(at, 1))
+  return { ...draft, missions: order.map(one => (one.won === next(missions, one) ? { ...one, won: next(order, one) } : one)) }
+}
 export const withChange = (draft: Draft, key: string, change: Partial<DraftMission>): Draft => ({ ...draft, missions: draft.missions.map(one => one.key === key ? { ...one, ...change } : one) })
 /** The files of it that a mission needs */
 const usedFiles = ({ missions }: Draft): Set<string> => new Set(missions.flatMap(({ briefing: { picture, voice } }) => [picture, voice]).filter(name => name !== ''))

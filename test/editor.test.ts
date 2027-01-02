@@ -273,6 +273,9 @@ test('a village beside a river leaves the river where it is', () => {
   stroke(doc, all => village(all, [620, 600], 0, 3, COUNTRIES.green, 'teamPlyrCivilian', new Taken(doc.map, () => 20), new Chance(3)))
   assert.ok(before > 500)
   assert.equal(wet(), before)
+  const work = new GroundWork(doc.map.ground), ends = [...doc.map.things.values()].filter(({ name }) => name === COUNTRIES.green.street)
+  assert.ok(ends.length > 8)
+  for (const { x, y } of ends) assert.equal(waterAt(doc.map, work, [x, y]), null, `a street ends in the river at ${x}, ${y}`)
 })
 
 test('a village stands on level ground beside its streets, and a wood stands in nobody\'s way', () => {

@@ -5,7 +5,7 @@
  *
  *   --generals       the first game
  *   --pack NAME      on the page of a pack with a campaign (docs/campaigns.md), from the folder --packs: then --campaign is not needed
- *   --file ZIP       each of them opens this pack from his own disk, with ?pack=mine
+ *   --file ZIP       the host opens this pack from his own disk, with ?pack=mine, and the room gives it to the others
  *   --optimized      by these rules, which the host chooses in the room
  *   --armies 2       each has an army of his own (docs/own-armies.md), so many there have to be then; in a battle of the Challenge the second one that of the general with this --side
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
@@ -38,7 +38,7 @@ function check(is: boolean, what: string): void {
 }
 const { address, ticket, server } = await serve(0, folder, undefined, [], undefined, values.packs && resolve(values.packs))
 /** The link of a room of the first game says so, and then there is no word for the files of this machine in it: a guest chooses the folder himself. */
-const linkOf = (code: string): string => `${address}${code}?engine=${values.engine}${values.file ? '&pack=mine' : values.pack && `&pack=examples/${values.pack}`}#${values.generals && code !== '' ? 'generals' : ticket}`
+const linkOf = (code: string): string => `${address}${code}?engine=${values.engine}${values.file ? (code === '' ? '&pack=mine' : '') : values.pack && `&pack=examples/${values.pack}`}#${values.generals && code !== '' ? 'generals' : ticket}`
 const START = 'LanGameOptionsMenu.wnd:ButtonStart', OK = 'ScoreScreen.wnd:ButtonOk', NAMES = ['Fred', 'Anna', 'Omar', 'Ines'], PARTS = ['Army', 'Base', 'Scouts', 'Aircraft']
 
 /** What one of them knows of the mission. */
@@ -67,7 +67,7 @@ class Member {
   /** A page that was in the room before goes in by itself. */
   async enters(): Promise<void> {
     if (this.page.url().endsWith('#generals') && await this.page.locator('#folder').count() > 0) await this.page.locator('#folder').setInputFiles(join(folder, 'ZH_Generals'))
-    if (values.file) {
+    if (this.page.url().includes('pack=mine')) {
       const [chooser] = await Promise.all([this.page.waitForEvent('filechooser'), this.page.getByRole('button', { name: 'Open ZIP' }).click()])
       await chooser.setFiles(values.file)
       await this.until('the pack', () => this.page.locator('#start.brand').isVisible(), 30)

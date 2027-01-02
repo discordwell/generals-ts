@@ -172,7 +172,18 @@ export function village({ map, work, newId }: Stroke, at: Spot, angle: number, s
   for (let row = 0; row < rows; row++) work.level([corner(-0.3, row), corner(columns - 0.7, row)], rows > 1 ? 11 : 9, () => level, may)
   const yard = country.textures.find(({ use }) => use === 'yard'), texture = yard ? work.texture(yard.name, yard.wide) : null
   if (texture !== null) for (let row = 0; row < rows; row++) work.paint([corner(-0.2, row), corner(columns - 0.8, row)], 8, texture, 0.5, may)
-  const angled = FLAG.roadAngled, street = (from: Spot, to: Spot): void => {
+  const angled = FLAG.roadAngled, street = (begin: Spot, end: Spot): void => {
+    // As far as the ground is dry: a street has no bridge.
+    const way = angleTo(begin, end), steps = Math.round(distance(begin, end) / CELL), runs: [from: number, to: number][] = []
+    for (let n = 0; n <= steps; n++) {
+      const last = runs.at(-1)
+      if (waterAt(map, work, ahead(begin, way, n * CELL)) !== null) continue
+      if (last?.[1] === n - 1) last[1] = n
+      else runs.push([n, n])
+    }
+    const [a, b] = runs.reduce((most, run) => (run[1] - run[0] > most[1] - most[0] ? run : most), [0, 0])
+    if (b - a < 5) return
+    const from = a === 0 ? begin : ahead(begin, way, (a + 1) * CELL), to = b === steps ? end : ahead(begin, way, (b - 1) * CELL)
     all.push(...pair(newId, country.street, from, to, FLAG.roadFrom | angled, FLAG.roadTo | angled))
     taken.line(from, to, 25)
   }

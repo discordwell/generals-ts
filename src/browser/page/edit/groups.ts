@@ -6,7 +6,7 @@ import { freeName } from '../../../editor/deeds.ts'
 import type { Props, Side, Team, Value } from '../../../editor/map.ts'
 import { namesOf, rename, textOf, usesOf } from '../../../editor/names.ts'
 import { groupOf, isNeeded, isSpare, laterOf, membersOf, nameOf, newSide, playerOf, setCount, withLater, withoutSide } from '../../../editor/people.ts'
-import type { Desk } from './desk.ts'
+import { type Desk, inUse } from './desk.ts'
 import { check, choice, field, make, press, text } from './look.ts'
 import { type Option, pick } from './pick.ts'
 
@@ -16,7 +16,7 @@ const armyOf = (desk: Desk, side: Side | undefined): string => desk.names.armies
 /** Who can be in a group of this side: his own first */
 function fighters(desk: Desk, side: Side | undefined): Option[] {
   const own = armyOf(desk, side)
-  return desk.kinds.filter(({ sort }) => sort === 'INFANTRY' || sort === 'VEHICLE').sort((a, b) => Number(b.side === own) - Number(a.side === own) || (a.title || a.name).localeCompare(b.title || b.name)).map(({ name, title, side }) => ({ value: name, says: title || name, more: title ? `${side} ${name}` : side }))
+  return desk.kinds.filter(({ sort }) => sort === 'INFANTRY' || sort === 'VEHICLE').sort(inUse(own)).map(({ name, title, side }) => ({ value: name, says: title || name, more: title ? `${side} ${name}` : side }))
 }
 export const soldierOf = (desk: Desk, side: Side): string => {
   const { soldiers } = desk.names, army = armyOf(desk, side)

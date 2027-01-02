@@ -59,20 +59,24 @@ function campaigns(): Campaigns[] {
 /** Those who have a ladder, in the order of the menu */
 const generals = (): General[] => (G.TheChallengeGenerals?.getChallengeGenerals() ?? []).filter(it => it.getCampaign() !== '').map(it => ({ side: G.ThePlayerTemplateStore!.getTemplateNumByName(it.getPlayerTemplateName()), name: G.TheGameText!.fetch(it.getBioName()) })).filter(({ side }) => side >= 0)
 
+/** The campaign of the pack that is played now, and '' for none */
+interface Own { readonly id: string; forSeveral(): Omit<Campaigns, 'isChallenge'> | null }
+
 export class CrewSeat {
   private readonly link: Link
   private told = ''
   private box = ''
-  private hasCampaigns = false
+  /** With which one of a pack the page has been told the campaigns. It may come with the room, when the friend is there already. */
+  private saidWith: string | null = null
   /** Null: no such room */
   private asksName: boolean | null = null
 
   /** That of the pack of this page (story.ts) */
-  private declare readonly ownCampaign: () => Omit<Campaigns, 'isChallenge'> | null
+  private declare readonly own: Own
 
-  constructor(link: Link, ownCampaign: () => Omit<Campaigns, 'isChallenge'> | null) {
+  constructor(link: Link, own: Own) {
     this.link = link
-    this.ownCampaign = ownCampaign
+    this.own = own
     link.on<CrewWish>('crew wish', wish => this.hear(wish))
   }
 
@@ -89,9 +93,9 @@ export class CrewSeat {
     return isCrew
   }
   private sayCampaigns(): void {
-    if (this.hasCampaigns) return
-    this.hasCampaigns = true
-    const own = this.ownCampaign()
+    if (this.saidWith === this.own.id) return
+    this.saidWith = this.own.id
+    const own = this.own.forSeveral()
     this.link.send('crew campaigns', [...own && own.missions.length > 0 ? [{ ...own, isChallenge: false }] : [], ...campaigns()])
     this.link.send('crew generals', generals())
   }
@@ -133,7 +137,7 @@ export class CrewSeat {
     if (wish.mission === null) return lan.RequestCrew(null)
     if (wish.mission !== '') return lan.RequestCrew({ ...wish.mission, rankPoints: 0 })
     const all = campaigns(), first = all.find(({ isChallenge, missions }) => !isChallenge && missions.length > 1) ?? all[0] // The training is a campaign of one mission, and stands before them.
-    const own = this.ownCampaign(), [ofPack] = own?.missions ?? []
+    const own = this.own.forSeveral(), [ofPack] = own?.missions ?? []
     // On the page of a pack it is that campaign which one wants to play.
     if (own && ofPack) return lan.RequestCrew({ campaign: own.id, mission: ofPack.id, difficulty: 1, rankPoints: 0, armies: ofPack.armies, side: -1 })
     const last = lan.lastCrew() ?? (first && { campaign: first.id, mission: first.missions[0]!.id, difficulty: 1, rankPoints: 0, armies: 1, side: -1 })

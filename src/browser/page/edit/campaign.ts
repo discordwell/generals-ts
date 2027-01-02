@@ -1,6 +1,6 @@
 // The tab 'Campaign': the missions in their order, what one reads and hears before each, where it goes on, and what comes along. It is kept as it is made, and goes out as a pack (docs/campaigns.md).
 
-import { type Draft, type DraftMission, draftOfPack, freePath, type MapFolder, packOfDraft, pathName, withChange, withMission, withoutMission } from '../../../editor/campaignwork.ts'
+import { type Draft, type DraftMission, draftOfPack, freePath, type MapFolder, packOfDraft, pathName, withChange, withMission, withOrder, withoutMission } from '../../../editor/campaignwork.ts'
 import { inOrder, MapDoc } from '../../../editor/doc.ts'
 import { alignedTo, CHANGES, changesOf, deedFor, makeWhole, readChanges, writeChanges } from '../../../editor/changes.ts'
 import type { MapData } from '../../../editor/map.ts'
@@ -172,11 +172,7 @@ class CampaignTab implements Panel {
     if (!draft) return [make('h3', { textContent: 'Campaign' }), make('p', { textContent: 'Missions in an order, with what one reads before each. This map becomes the first one.' }), make('div', { className: 'row' }, Object.assign(press('Begin a campaign', () => this.begin()), { className: 'main' }))]
     const nameOf = (key: string): string => draft.missions.find(one => one.key === key)?.name ?? '', others = this.maps.filter(({ id }) => id !== kept.id)
     const ways = ({ won, early, lost }: DraftMission): string => [`won: ${won === '' ? 'the end' : nameOf(won)}`, ...early === '' ? [] : [`early: ${nameOf(early)}`], ...lost === '' ? [] : [`lost: ${nameOf(lost)}`]].join(', ')
-    const at = draft.missions.findIndex(({ key }) => key === this.key), move = (by: number): void => {
-      const missions = [...draft.missions], [one] = missions.splice(at, 1)
-      missions.splice(at + by, 0, one!)
-      this.set({ ...draft, missions })
-    }
+    const at = draft.missions.findIndex(({ key }) => key === this.key), move = (by: number): void => this.set(withOrder(draft, this.key, by))
     const earlier = press('↑', () => move(-1), 'Earlier'), later = press('↓', () => move(1), 'Later')
     earlier.disabled = at <= 0
     later.disabled = at < 0 || at === draft.missions.length - 1

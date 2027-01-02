@@ -10,7 +10,7 @@ import { type Ground, NEW, PATTERNS, type PatternName } from '../../../editor/pa
 import { playerOf } from '../../../editor/people.ts'
 import { find } from '../../../editor/search.ts'
 import { clock, endOf } from '../../../editor/trace.ts'
-import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
+import { type Answer, type Desk, inUse, type Panel, type PanelKind } from './desk.ts'
 import { groupCard, groupList, sideTitles, soldierOf, whoIsIn } from './groups.ts'
 import { check, choice, make, press, text, wear } from './look.ts'
 import { type Option, pick } from './pick.ts'
@@ -212,7 +212,7 @@ class Happens implements Panel {
     if (script) return this.right.replaceChildren(...this.ofScript(script), this.lacks())
     const groups = groupList(this.desk), group = this.card.startsWith('group ') ? this.card.slice(6).split('\n')[0]! : ''
     this.right.replaceChildren(make('h2', { textContent: 'The mission' }), make('small'), this.lacks(), whoIsIn(this.desk, this.card, this.turn), make('section', {}, make('h3', { textContent: 'Groups' }),
-      ...groups.length > 0 ? [pick(groups, group, name => this.turn(`group ${name}`))] : [make('p', { textContent: 'There is none yet. An ambush or a wave makes one.' })], ...group ? [this.group(group)] : []))
+      ...groups.length > 0 ? [pick(groups, group, name => this.turn(`group ${name}`))] : [make('p', { textContent: 'There is none yet. An ambush or a wave makes one, and so does "Make a group of them" for what you choose under Map.' })], ...group ? [this.group(group)] : []))
   }
   /** `card` holds the group and what is open in it. */
   private group(name: string): HTMLElement {
@@ -348,7 +348,7 @@ class Happens implements Panel {
       const options: Option[] = [
         ...(about.choices ?? []).map(({ value, says }) => ({ value: String(value), says })),
         ...about.named === 'side' ? sideTitles(this.desk).filter(([name]) => name !== '').map(([value, says]) => ({ value, says })) : about.named === 'group' ? groupList(this.desk) : about.named ? namesOf(this.map, about.named).map(value => ({ value, says: value })) : [],
-        ...about.ofGame === 'object' ? this.desk.kinds.map(({ name, title, side }) => ({ value: name, says: title || name, more: title ? `${side} ${name}` : side })) : about.ofGame ? (lists[about.ofGame] ?? []).map(value => ({ value, says: value })) : kind === 'FACTION_NAME' ? this.desk.sides.map(value => ({ value, says: value })) : [],
+        ...about.ofGame === 'object' ? this.desk.kinds.toSorted(inUse('')).map(({ name, title, side }) => ({ value: name, says: title || name, more: title ? `${side} ${name}` : side })) : about.ofGame ? (lists[about.ofGame] ?? []).map(value => ({ value, says: value })) : kind === 'FACTION_NAME' ? this.desk.sides.map(value => ({ value, says: value })) : [],
       ]
       if (options.length === 0 && !about.named && !about.ofGame) return [text(String(now), put)]
       return [pick(options, String(now), put, about.named !== 'side' && about.named !== 'bridge')]

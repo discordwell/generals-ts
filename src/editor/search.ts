@@ -13,7 +13,7 @@ const OFTEN: ReadonlyMap<ReadonlyMap<string, Kind>, readonly string[]> = new Map
 ])
 /** Words that people look for, and the original's for the same */
 const ALSO: readonly (readonly [theirs: RegExp, ours: string])[] = [
-  [/team/, 'group crowd'], [/trigger area|area/, 'place region'], [/waypoint/, 'way point'], [/victor|win\b/, 'won win'], [/defeat/, 'lost lose'], [/timer|countdown/, 'clock time'], [/string|text|caption/, 'say read talk write message'], [/speech|dialog/, 'say talk voice'],
+  [/\bunit\b/, 'building thing'],  [/team/, 'group crowd'], [/trigger area|area/, 'place region'], [/waypoint/, 'way point'], [/victor|win\b/, 'won win'], [/defeat/, 'lost lose'], [/timer|countdown/, 'clock time'], [/string|text|caption/, 'say read talk write message'], [/speech|dialog/, 'say talk voice'],
   [/reinforcement|spawn/, 'help arrive come wave new'], [/hunt|attack/, 'fight'], [/money|credits/, 'cash dollars'], [/destroyed|kill|lethal/, 'dead die gone'], [/reveal|shroud/, 'fog see'], [/camera/, 'look film'], [/flag/, 'mark done'], [/garrison/, 'house building'], [/guard/, 'hold defend'],
 ]
 const wordsOf = ({ name, menu, pieces }: Kind): string => {

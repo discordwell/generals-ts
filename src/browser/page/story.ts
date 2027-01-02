@@ -29,6 +29,8 @@ export type FromStory =
 export interface BeginStory { key: string; difficulty: number; carried: Carried }
 
 const NAME = 'story'
+/** Its name in the game's list: of this pack alone, so a saved game or a room that says it means no other one. */
+export const campaignOf = ({ mark }: PackHere): string => `${NAME}_${mark.sum.slice(0, 8)}`
 /** In a mission in which each has his own army */
 const SECOND = 'Second'
 
@@ -48,8 +50,8 @@ export class StorySeat implements Story {
   private declare readonly isFlagSet: (name: string) => boolean
   private here: PackHere | null = null
   private made: EngineCampaign | null = null
-  /** Of this pack alone: a saved game or a room that says it means no other one. */
-  private get id(): string { return `${NAME}_${this.here!.mark.sum.slice(0, 8)}` }
+  /** '' without one */
+  get id(): string { return this.here ? campaignOf(this.here) : '' }
   private hasMaps = false
   private readonly missions = new Map<string, EngineMission>()
   /** The one that is played */
@@ -96,6 +98,7 @@ export class StorySeat implements Story {
     const wanted = [...campaign!.missions.values()].flatMap(({ briefing: { picture, voice } }) => [picture, voice]).filter(file => file !== '')
     this.tell({ is: 'here', name, author, campaign: campaign!, files: new Map(wanted.flatMap(file => assets.has(file) ? [[file, assets.get(file)!]] : [])) })
     this.wasInMenu = false
+    if (G.TheLAN) this.forSeveral() // It has come with the room, which looks for the maps now.
   }
   /** Between two frames */
   look(): void {

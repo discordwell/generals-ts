@@ -37,4 +37,6 @@ export function endOf(map: MapData, { scripts }: Played): 'won' | 'lost' | null 
   }
   return null
 }
+/** In one line, for whoever does not look at all that happens */
+export const outcome = (map: MapData, played: Played): string => `You have played for ${clock(played.seconds)}${{ won: ', and won', lost: ', and lost', none: '' }[endOf(map, played) ?? 'none']}. "What happens" shows when each thing came.`
 export const clock = (second: number): string => `${Math.floor(second / 60)}:${String(Math.floor(second % 60)).padStart(2, '0')}`

@@ -42,6 +42,8 @@ export interface Desk {
   /** One line below the map */
   say(words: string, isWrong?: boolean): void
 }
+/** In a list: what belongs to this army first, and of that what it builds */
+export const inUse = (army: string) => (a: Kind, b: Kind): number => Number(b.side === army) - Number(a.side === army) || Number(b.isBuilt) - Number(a.isBuilt) || (a.title || a.name).localeCompare(b.title || b.name)
 /** Two places beside the map, and one over its lower edge. `redraw` is called when the map or what is chosen has changed, by whomever. */
 export interface Panel { readonly left: HTMLElement; readonly right: HTMLElement; readonly below?: HTMLElement; redraw(): void; end?(): void }
 export interface PanelKind { readonly name: string; open(desk: Desk): Panel }

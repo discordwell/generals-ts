@@ -57,7 +57,7 @@ const STYLE = `
 .edit .open li small { grid-area: auto; margin-left: .6rem }
 .edit.playing { display: block }
 .edit.playing > :not(.return) { display: none }
-.edit .return { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; gap: .8rem; align-items: center; padding: .3rem .7rem; border-radius: 0 0 .5rem .5rem; background: #1f1f1ae0 }
+.edit .return { position: absolute; top: 2.4rem; right: 0; display: flex; gap: .8rem; align-items: center; padding: .3rem .7rem; border-radius: .5rem 0 0 .5rem; background: #1f1f1ae0 }
 .edit:not(.playing) .return { display: none }
 `
 export function dress(): void {

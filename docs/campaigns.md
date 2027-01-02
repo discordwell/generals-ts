@@ -47,7 +47,7 @@ missions: {
 | `people` | For how many it is made, as `2` or `[1, 2]`, up to 4. As soon as one mission is for several the whole campaign can be played together |
 | `armies` | `"one for all"`: they lead one army together. `"each his own"`: see below |
 
-- **Together:** the host opens the page of the pack, makes a room, and presses "Campaign together" ([together.md](together.md)). The link of the room leads the others to the same page. If the pack has no address yet, each of them opens the same file there with "Open ZIP". What comes along goes on for all.
+- **Together:** the host opens the page of the pack, makes a room, and presses "Campaign together" ([together.md](together.md)). The others come by the link of the room. If the pack has no address yet, the room gives them the file of the host, up to 8 MB. What comes along goes on for all.
 - **Each his own army:** put a way point `Second` on the map. Whatever of the player's stands within 200 around it is the second person's from the beginning, also buildings. In the room the host chooses "Armies: One each". Whoever plays alone has all of it.
 - **When is it won early?** When a script of the mission has set the flag `won early` before it says that the mission is won.
 - **Who comes along** stands on the next map around the way point `Arrive`, or else where the player is looking at the beginning. If that map has a group of the same name they are in it, so its scripts can speak of them.
