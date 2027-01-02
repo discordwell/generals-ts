@@ -34,7 +34,7 @@ export function hasAlpha(bytes: Uint8Array): boolean {
 }
 
 /** The same picture with nothing to see through. Null for one that nobody takes apart here: a PNG that comes in seven rounds, a WebP that moves. */
-async function withoutAlpha(bytes: Uint8Array<ArrayBuffer>): Promise<ImageBitmapSource | null> {
+async function withoutAlpha(bytes: Uint8Array<ArrayBuffer>): Promise<Blob | null> {
   const pieces = piecesOf(bytes)
   if (!isPng(bytes)) {
     const colours = pieces.find(({ name }) => name === 'VP8 ')
@@ -46,14 +46,16 @@ async function withoutAlpha(bytes: Uint8Array<ArrayBuffer>): Promise<ImageBitmap
     return new Blob([file], { type: 'image/webp' })
   }
   if ((bytes[25]! & 4) === 0) return new Blob([bytes.subarray(0, 8), ...pieces.filter(({ name }) => name !== 'tRNS').map(({ from, to }) => bytes.subarray(from, to))], { type: 'image/png' })
-  return bytes[28] === 0 ? solidPoints(bytes, pieces.filter(({ name }) => name === 'IDAT')) : null
+  return bytes[28] === 0 ? asBMP(bytes, pieces.filter(({ name }) => name === 'IDAT')) : null
 }
-/** Of a PNG whose points have their alpha beside them, by the PNG specification, 9. */
-async function solidPoints(bytes: Uint8Array<ArrayBuffer>, pieces: readonly Piece[]): Promise<ImageData> {
+/** Of a PNG whose points have their alpha beside them, by the PNG specification, 9. It becomes a BMP, blue before green before red and the lowest row first: a file goes through Safari also where points do not, on a Mac without a graphics card. */
+async function asBMP(bytes: Uint8Array<ArrayBuffer>, pieces: readonly Piece[]): Promise<Blob> {
   const view = new DataView(bytes.buffer, bytes.byteOffset), width = view.getUint32(16), height = view.getUint32(20), each = bytes[24]! / 8, colours = bytes[25] === 6 ? 3 : 1, step = (colours + 1) * each, row = width * step + 1
   const packed = new Uint8Array(await new Blob(pieces.map(({ at, end }) => bytes.subarray(at, end))).arrayBuffer()), rows = await through(packed, new DecompressionStream('deflate'), row * height)
-  const picture = new ImageData(width, height), points = picture.data.fill(255)
-  for (let y = 0, to = 0; y < height; y++) {
+  const wide = 3 * width + 3 & ~3, file = new Uint8Array(54 + wide * height), head = new DataView(file.buffer)
+  file.set([0x42, 0x4d])
+  for (const [at, value] of [[2, file.length], [10, 54], [14, 40], [18, width], [22, height], [26, 24 << 16 | 1]] as const) head.setUint32(at, value, true)
+  for (let y = 0; y < height; y++) {
     const start = y * row + 1, filter = rows[start - 1]!
     for (let at = start, end = start + row - 1; filter > 0 && at < end; at++) {
       const left = at - step < start ? 0 : rows[at - step]!, up = y === 0 ? 0 : rows[at - row]!
@@ -65,9 +67,9 @@ async function solidPoints(bytes: Uint8Array<ArrayBuffer>, pieces: readonly Piec
         rows[at]! += toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up : corner
       }
     }
-    for (let x = 0, at = start; x < width; x++, at += step, to += 4) for (let c = 0; c < 3; c++) points[to + c] = rows[at + (colours === 3 ? c * each : 0)]!
+    for (let x = 0, at = start, to = 54 + (height - 1 - y) * wide; x < width; x++, at += step, to += 3) for (let c = 0; c < 3; c++) file[to + 2 - c] = rows[at + (colours === 3 ? c * each : 0)]!
   }
-  return picture
+  return new Blob([file], { type: 'image/bmp' })
 }
 
 /** One point of this colour, at 1 of 255 */
