@@ -1,7 +1,7 @@
 # The guard tower: an eight-sided shaft of grey stone, near its top a gallery with a rail of white boards in dark frames, a room of windows, and over all a wide roof of stone slates; on the rail a searchlight.
 from houses.posts_parts import *
 
-STONE_, SLATE, WHITE, FRAME, LAMP_ = rgb(98, 91, 85), rgb(54, 50, 49), rgb(236, 234, 228), rgb(62, 58, 56), rgb(108, 108, 110)
+STONE_, OLIVE_, SLATE, WHITE, FRAME, LAMP_ = rgb(98, 91, 85), rgb(112, 108, 90), rgb(54, 50, 49), rgb(236, 234, 228), rgb(62, 58, 56), rgb(108, 108, 110)
 TURN, N = 25., 8                                                         # where its first corner lies, and how many it has
 GALLERY, RAIL, EAVES_, APEX = 38.6, 43.2, 47.7, 55.2
 oct_ = lambda r, z=None: ring(N, r, TURN, z)
@@ -12,8 +12,8 @@ SOOTED = {'damaged': [(0, 0, 25, 3.6, 11), (4, 0, 25, 3.4, 10), (6, .6, 26, 3, 9
 DOOR, WINDOWS = 5, (0, 2, 4, 6)                                          # the sides of the shaft in which they are
 
 def make(state):
-    b = Post(None, state, BURNS, HIDDEN, KEEP, film=(0, .07, .26, .40), charred=.34); state, hurt, ruin, down = b.state, b.hurt, b.ruin, b.down; pocks = {'whole': 0, 'damaged': .2, 'ruin': .32, 'rubble': .42}[state]; side = 2 * 8.7 * math.sin(math.pi / N); [b.tongue(oct_(8.2), s, 8.2 * math.sin(math.pi / N) + x, z, w, up) for s, x, z, w, up in SOOTED.get(state, [])]
-    b.coat = wall = stones(STONE_, 1.75, 2.9, seed=3, rough=.30, dark=.26, top=GALLERY - 2, stain=.35, pocks=pocks, foot=6.); b.look |= dict(dusty=.10); L = np.eye(4) if not ruin else turned_(-9.5, 1.)          # in the ruin all of it leans
+    b = Post(None, state, BURNS, HIDDEN, KEEP, film=(0, .07, .26, .40), charred=.34, wire=WIRE); state, hurt, ruin, down = b.state, b.hurt, b.ruin, b.down; pocks = {'whole': 0, 'damaged': .2, 'ruin': .32, 'rubble': .42}[state]; side = 2 * 8.7 * math.sin(math.pi / N); [b.tongue(oct_(8.2), s, 8.2 * math.sin(math.pi / N) + x, z, w, up) for s, x, z, w, up in SOOTED.get(state, [])]
+    b.coat = wall = stones(STONE_, 1.75, 2.9, seed=3, rough=.30, dark=.26, top=GALLERY - 2, stain=.35, pocks=pocks, foot=6.) if not b.winter else weathered(pocks); b.look |= dict(dusty=.10); L = np.eye(4) if not ruin else turned_(-9.5, 1.)          # in the ruin all of it leans
     b.on('body', lean=L); b.add(solid([oct_(9.5, -4), oct_(9.5, .3), oct_(9., 1.2)], .25), stones(STONE_ * .9, 1.75, 3.2, seed=6), fine=.7)
     low, high = 8.7, (GALLERY if not ruin else 32.) - .6; lean = (low - (6.95 if not ruin else 7.2)) * math.cos(math.pi / N)
     holes = [q for s in WINDOWS for q in [opening(s, side / 2, 3.5, 22.4, 29., deep=.4, fill=pane_window(3.5, 6.6, 2, 3, lit=not ruin, out=ruin or hurt and s in (0, 6), glow=rgb(255, 250, 214)), frame=.42)]] + [opening(DOOR, side / 2, 3.4, .6, 7.2, deep=.6, fill=shutter(3.4, 6.6, rgb(108, 78, 66)), frame=.45)]
@@ -22,7 +22,7 @@ def make(state):
     b.casts(oct_(low - .2), (0, 6)) if down else shade_of(b, L, [oct_(low - .2, 0), oct_(6.8, high)]); down and b.cast.append(solid([oct_(7.8, 5), oct_(7, 15)], 0))
     b.held and nailed(b, [on_wall(oct_(7.9), s, 7.9 * math.sin(math.pi / N), 23.2, .25) for s in WINDOWS], 3.5, 6., 4, 4)
     if b.winter:                                                         # snow on the sills and at the foot
-        down or b.share(solid([rect_(-2.2, 2.2, -.1, 1., 0), rect_(-2.1, 2.1, -.1, .8, .55), rect_(-1.7, 1.7, -.1, .35, .8)], 0), lambda c: (c.lay(c.all, SNOW), c.__setattr__('lies', c.lies - .6)), [put(M[:3, 3] - (0, 0, 0), np.stack([M[:3, 0], M[:3, 2], M[:3, 1]], 1)) for s in WINDOWS for M in [on_wall(oct_(low - lean * 22 / high / math.cos(math.pi / N)), s, (low - lean * 22 / high) * math.sin(math.pi / N), 22.1, 0)]], fine=.7)
+        down or b.share(solid([rect_(-1.85, 1.85, -.3, .55, -.1), rect_(-1.7, 1.7, -.3, .5, .22), rect_(-1.15, 1.2, -.3, .1, .5)], 0), lambda c: (c.lay(c.all, SNOW * V(.86, .88, .93)), c.__setattr__('lies', c.lies - .8)), [put(M[:3, 3] - (0, 0, 0), np.stack([M[:3, 0], M[:3, 2], M[:3, 1]], 1)) for s in WINDOWS for M in [on_wall(oct_(low - lean * 22 / high / math.cos(math.pi / N)), s, (low - lean * 22 / high) * math.sin(math.pi / N), 22.1, 0)]], fine=.7)
         drift(b, oct_(9.2), .6, 1.1, 1.1)
     b.on('body')
     if down: fallen(b); return b
@@ -35,6 +35,12 @@ def turned_(x, y):
     """Leaning about the foot, degrees"""
     return put((0, 0, 0), turned(('x', x), ('y', y)))
 
+def weathered(pocks):
+    """In winter its shaft is grey and olive: plaster that has come off the stones in places, long runs of water down it, and frost where the wind has blown snow against it"""
+    below = stones(OLIVE_, 1.5, 2.5, seed=3, rough=.26, dark=.2, pocks=pocks, foot=5.)
+    def paint(c):
+        below(c); up = np.abs(c.N[:, 2]) < .6; n, run = cloud(c.P * V(1, 1, .55), .17, 8, 3), cloud(c.P * V(1, 1, .07), .8, 11, 3); bare = step(.47, .56, n); c.lay(.62 * up * (1 - bare), OLIVE_ * 1.05); c.lay(.5 * up * step(.52, .66, run), OLIVE_ * .55); c.lay(.34 * up * step(.47, .34, run), rgb(158, 158, 154)); c.lay(.4 * up * step(.57, .68, cloud(c.P, .24, 15, 2)), rgb(74, 56, 40)); c.lay(.5 * up * step(30, 38, c.z + 4 * n), OLIVE_ * .6); c.lay(.55 * up * step(5.5, 1., c.z + 5 * (n - .5)), SNOW * .8)
+    return paint
 def boards(c):
     """A rail: three white boards in a dark frame"""
     u, v = c.a, c.c - c.c.min(); c.lay(c.all, FRAME, .8); row = (v - .35) / 1.28; on = step(.10, .17, row % 1) * step(.90, .83, row % 1) * (v > .35) * (v < 4.19) * (np.abs(u) < 4.45); c.lay(on, WHITE); c.col = c.col * (1 - .12 * on * (chance(np.floor(row), seed=4) - .2))[:, None]; streaks_ = cloud(np.c_[u * .8, v * .1, u * 0], 1., 5, 2); c.lay(.3 * on * step(.5, .7, streaks_), FRAME * 1.6)
@@ -64,20 +70,21 @@ def head(b, state, M, R):
     b.on('body', lean=R); holes = {'whole': {}, 'damaged': {0: [(.4, 4.6, (2.7, 3.))], 2: [(-1.2, 3., (1.5, 1.4))]}, 'ruin': {0: [(.2, 4.4, (2.6, 3.2))], 2: [(-.6, 4.2, (2.2, 2.6))]}}[state]; low, high = oct_(13.2, EAVES_), oct_(.05, APEX)
     slate = slated(SLATE, 1.5, 2.3); slopes(b, low, high, slate if not ruin else lambda c: (slate(c), c.lay(.5 * step(.58, .70, cloud(np.c_[np.arctan2(c.b, c.a) * 7, np.hypot(c.a, c.b) * .14, c.a * 0], .8, 6, 3)), rgb(132, 126, 120))), holes, eave=.55)
     b.round([(-.5, .9), (.35, .75), (.45, .3), (.3, 0)], put((0, 0, APEX - .1), UP), SLATE * .8, 8, w=.05); shade_of(b, R, [oct_(10.4, EAVES_ + .8), oct_(.3, APEX - .5)])          # smaller than the roof, so that the windows below it stay as pale as people know them
-    if b.winter: cap(b, holes)
+    if b.winter:
+        cap(b, holes)
+        if b.held: T = np.eye(4) if not hurt else put((.95, 0, 49.9), turned(('y', 8.65))) @ put((0, 0, -50.)); b.on('body'); coils(b, [(9.7, .35, 48.7, 'y', T), (-10.35, -.55, 48.7, 'y', T), (-.55, 10.2, 48.7, 'x', T), (.65, -10.5, 48.7, 'x', T)]); coils(b, [(10.75, .2, 3.6, 'y', np.eye(4)), (-10.9, .2, 3.6, 'y', np.eye(4)), (-.5, -11.05, 3.6, 'x', np.eye(4)), (-.5, 10.35, 3.6, 'x', np.eye(4))])
     else: b.rods([(low[i] * .985 + (0, 0, .15), high[i] + (0, 0, .1)) for i in range(N)], .3, SLATE * 1.12, 5, fine=.5)
     b.on('body', lean=held)
 
-def cap(b, holes):
-    """In winter a thick white cap lies on the roof and hangs a little over its edge: the first thing that one sees of it. Where a shell has gone through it is open"""
-    rows = [oct_(13.3, EAVES_ - .5), oct_(13.75, EAVES_ - .1), oct_(13.7, EAVES_ + .5), oct_(12.9, EAVES_ + 1.25), oct_(6.6, EAVES_ + 4.9), oct_(2.4, APEX + .25), oct_(.8, APEX + .75)]
-    def soft_(sh, n): out = sh.at[:, :2] / np.maximum(np.linalg.norm(sh.at[:, :2], axis=1, keepdims=True), 1e-6); sh.normal = np.c_[out * math.hypot(n[0], n[1]), np.full(len(out), n[2])]; return sh          # round for the light, though it has eight sides
-    for i in range(N):
-        for lo, hi in zip(rows, rows[1:]):
-            if i in holes and lo[0, 2] > EAVES_ + 1 and hi[0, 2] < APEX:
-                M, q = side_frame(lo, hi, i); b.add([soft_(panel(M, q, [ragged(x, y - 1.2, V(*np.broadcast_to(r, 2)) * 1.25, 3 + i + k, 10) for k, (x, y, r) in enumerate(holes[i])]), M[:3, 2])], white(b))
-            else: M, q = side_frame(lo, hi, i); b.add([soft_(panel(M, q), M[:3, 2])], white(b))
-    b.add([panel(put((0, 0, APEX + .75)), flatly(oct_(.8)))], white(b), fine=.5)
+def cap(b, holes, n=40):
+    """In winter a thick cushion of snow lies on the roof, round above, with a soft ragged rim at its edge: the first thing that one sees of it. Where a shell has gone through it is open"""
+    a = np.arange(n + 1) * 2 * np.pi / n; turn = (a - math.radians(TURN)) % (2 * math.pi / N) - math.pi / N; side = math.cos(math.pi / N) / np.cos(turn); wild = 2 * cloud(np.c_[np.cos(a) * 3, np.sin(a) * 3, a * 0], 1.5, 5, 3) - 1; soft = 2 * cloud(np.c_[np.cos(a) * 1.5, np.sin(a) * 1.5, a * 0 + 7], .9, 9, 2) - 1
+    # radius, height, how much of the roof's eight corners it still has, and of its raggedness, and how far up it looks
+    rows = [(12.9, EAVES_ - .55, .85, 1.5, -.5), (13.4, EAVES_ + .1, .8, 1.4, .15), (13.05, EAVES_ + 1.05, .7, .9, 1.), (11.5, EAVES_ + 2.1, .5, .4, 1.7), (8.7, EAVES_ + 4.2, .35, .3, 1.9), (5.5, EAVES_ + 6.5, .2, .2, 2.5), (2.6, EAVES_ + 7.8, 0, .15, 5.), (.02, EAVES_ + 8.1, 0, 0, 30.)]; P, U = [], []
+    for r, z, corners, rough, up in rows: q = r * (1 + corners * (side - 1)) + rough * (.75 * wild + .2 * soft); P.append(np.c_[np.cos(a) * q, np.sin(a) * q, z + rough * (.5 * soft - (.55 * wild if z < EAVES_ + 1 else 0))]); U.append(unit(np.c_[np.cos(a), np.sin(a), 0 * a + up]))
+    P, U = np.array(P), np.array(U); P[:, -1] = P[:, 0]; gone = [((side_frame(oct_(13.2, EAVES_), oct_(.05, APEX), i)[0] @ (x, y, 0, 1))[:2], float(np.mean(r)) * 1.12) for i, all_ in holes.items() for x, y, r in all_]; k = n // N * 2
+    for i in range(0, n, k):
+        sh = grid(P[:, i:i + k + 1], U[:, i:i + k + 1]); t = sh.at[sh.tri]; out = (np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]) * sh.normal[sh.tri].mean(1)).sum(1) < 0; sh.tri = np.where(out[:, None], sh.tri[:, ::-1], sh.tri); mid = t.mean(1)[:, :2]; sh.tri = sh.tri[[all(np.linalg.norm(m - p) > r for p, r in gone) for m in mid]]; b.add([sh], white(b), fine=.8)
 
 def fallen(b):
     """The shaft stands open and torn, its roof lies beside it broken, boards of the rail all round"""
@@ -88,6 +95,7 @@ def fallen(b):
     for M in (put((19.5, -4, .5), turned(('x', -82), ('z', 70))), put((-17.5, 3, .5), turned(('x', -98), ('z', 20))), put((3, -18.5, .7), turned(('x', -76), ('z', -12))), put((-3, 16.5, .5), turned(('x', -84), ('z', 170)))): panel_(b, M)
     searchlight(b, put((16.5, 15, 1.2), turned(('y', 20), ('z', 60))), False)
 
+WIRE = [f'{n}{i}' for n in ('BARBWIRESM_B', 'BWRSM_DK') for i in ('', '01', '02', '03')]
 KEEP = [f'HOUSECOLOR{i}' for i in ('01', '02', '03', '04')] + ['POLE'] + ['SNDBG', 'SNDBG01', 'SNDBG02', 'SNDBG03', 'SNDBG_D', 'SNDBG_D02', 'SNDBG_D03', 'SNDBG_D04']
 HIDDEN = {'whole': ['RAIL', 'PMTOWER2'], 'damaged': ['RAIL', 'PMTOWER2', 'DAMAGE BITS03', 'DAMAGE BITS04'], 'ruin': ['FENCE', 'TRANSPARENT FEN', 'PMTOWER2', 'DAMAGE BITS03', 'DAMAGE BITS04'], 'rubble': ['FENCE', 'PMTOWER2', 'DAMAGE BITS03']}
 KINDS = {'cbtower2': make}

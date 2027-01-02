@@ -11,15 +11,18 @@ BURNS = {'whole': [], 'damaged': [(7, 2.7, 10.8, 4.4), (15.5, 5, 5, 3.4), (12, -
 SPREADS = {'damaged': [(0, 4.6, 3.4, 5.4), (5, 7.4, 4, 5.6), (2, 4, 4.4, 6.4)], 'ruin': [(0, 4.6, 5, 6.4), (0, 15, 4, 6), (5, 7.4, 4.6, 6.4), (2, 4, 5, 6.6), (1, 3, 5, 6.4), (3, 4.6, 4, 6)], 'rubble': []}          # out of the slit: which side of the brow, where along it, how wide, how high
 
 def make(state):
-    b = Post(None, state, BURNS, HIDDEN, tuple(KEEP) if 'ruin' in state else KEEP, film=(0, .08, .26, .10)); state, hurt, ruin, down = b.state, b.hurt, b.ruin, b.down; pocks = {'whole': 0., 'damaged': .26, 'ruin': .40, 'rubble': .46}[state]; grey = GREY if not b.winter else mix(GREY, rgb(226, 232, 238), .42)
+    b = Post(None, state, BURNS, HIDDEN, tuple(KEEP) if 'ruin' in state else KEEP, film=(0, .08, .26, .10), wire=('BWRSM_DK', 'BWRSM_DK01')); state, hurt, ruin, down = b.state, b.hurt, b.ruin, b.down; pocks = {'whole': 0., 'damaged': .26, 'ruin': .40, 'rubble': .46}[state]; grey = GREY if not b.winter else mix(GREY, rgb(226, 232, 238), .42)
     for side, at_, wide, up in SPREADS.get(state, []): b.tongue(BROW, side, at_, 5.4, wide, up)
     b.coat = wall = boarded_concrete(grey, top=SILL + .2, pocks=pocks, stain=.5); roof, inner = poured(PALE, pocks=pocks * .8, sandy=.25), boarded_concrete(grey * .96, top=7.9, seed=6, pocks=pocks, stain=.5)
     # The block: what is under the ground as coarse as nobody sees it, above it the slope up to the slit
     b.add(solid([[(x, y, -1.6 if x < 0 else -31.) for x, y in FOOT], at(FOOT, -1.)], .05), wall, fine=.34)
     *sides, sill = solid([at(FOOT, -1.4), at(FOOT, .9), at(BROW, SILL)]); b.add(sides, wall, fine=1.15); way(b, state, inner); shaft(b, state, inner)
     if down: fallen(b, roof, wall); return b
-    b.add([sill], lambda c: (wall(c), c.lay(.8 * step(.4, 1.5, c.edge) * (c.x > 2), rgb(24, 23, 22))), fine=.45)          # of its top one sees but an edge below the slit
-    def dark(c): front = (c.x > 2.2) | (c.N[:, 2] > .5); boarded_concrete(grey * .9, seed=8)(c); c.lay(front, rgb(24, 23, 22)); c.lies -= front
+    # The slit: black in front all round, its floor too, and neither dust nor snow lies there: by this line one sees that men shoot out of it
+    def black(c, on): c.lay(on, rgb(9, 8, 8)); c.lies -= 4. * on; c.bare = np.maximum(c.bare, 1. * on); c.edge = np.where(on > .5, 9., c.edge); c.no_snow = True; c.has_burnt = True
+    def floor_(c): wall(c); far = np.abs(c.edge); b.winter and snowed(c); black(c, step(.1, .25, far) * (c.x > 1.5))
+    def dark(c): boarded_concrete(grey * .9, seed=8)(c); black(c, 1. * (c.x > 2.2))
+    b.add([sill], floor_, fine=.45)
     b.add(solid([at(CORE, SILL - .2), at(CORE, LINTEL + .2)], .1), dark, fine=.6)
     slab = [at([(x * .985, y * .98) for x, y in BROW], LINTEL), at(BROW, LINTEL + .35), at(BROW, EAVES), at(FIELD, TOP)]; skin = skinned(roof, pocks, grey)
     if not ruin:
@@ -28,7 +31,7 @@ def make(state):
     else:                                                                # the roof has broken across, and its front has sunk onto the slope; but its outline is there as it was, and it is pale between the holes: so one still knows it
         broken(b, slab, [(2.6, 0, 8)], [ragged(-3.5, 4, (2.3, 2), 5, 11)], skin, seed=5, rough=.8); M = put((3.2, 0, 8.8), turned(('x', 3.5), ('y', 6.5))) @ put((-3.2, 0, -8.8)); broken(b, slab, [(3.3, 0, 184), (11.6, -5.2, -48)], [ragged(7.6, 2.4, (3.1, 2.5), 6, 11)], skin, (M,), seed=6, rough=.8); b.rods([((4, y, 9.2), (11, y, 8.6)) for y in (1.2, 3.4)], .17, BAR, 3); b.floor(ring(8, 4.6, 0) + (6, 2), LINTEL + .5, rgb(22, 20, 19), fine=.3)
         b.casts([(-11.2, -9.5), (2, -9.5), (2, 9.5), (-11.2, 9.5)], (LINTEL - .5, TOP - .3)); b.casts([(2, -8.9), (9, -8.9), (14.6, -4.3), (14.6, 4.3), (9, 8.9), (2, 8.9)], (4, 8.4)); ruins(b, (15.5, -9.5, .2), (4.4, 3.6), 2.2, 8, grey, 4); ruins(b, (-13, 10, 0), (3.4, 3), 2.2, 6, grey, 8); b.litter((0, 0, .1), (23, 19), 26, (.8, 2.2), (grey * .8, SOOT * 1.6, grey * .5), 5, free=lambda x, y: -11 < x < 18 and abs(y) < 12)
-    if b.winter: drift(b, FOOT, -.3, 1.1, .9)
+    if b.winter: drift(b, FOOT, -.3, 1.1, .9); b.held and coils(b, [(1.45, 6.5, 10.9, 'x', np.eye(4)), (1.7, -6.5, 10.9, 'x', np.eye(4))])
     b.casts([(-11.3, -12.1), (11.7, -12.1), (18.3, -5.9), (18.3, 5.9), (11.7, 12.1), (-11.3, 12.1)], (-1, 1.)); b.casts([(-11.2, -9.3), (4, -9.3), (4, 9.3), (-11.2, 9.3)], (0, LINTEL)); return b
 
 def skinned(roof, pocks, grey=GREY):

@@ -9,7 +9,9 @@
 #   slopes      a roof of flat faces between two outlines, with holes in which one sees its rafters
 #   merlons, frame_of, shutter, pane_window   what stands on and in the walls of towers
 # Paint: boarded_concrete (walls: the boards it was poured between), poured (what one sees from above), stones (walls of dressed or of rough stone), slated (roofs), beaten (flat roofs of earth)
+import json, struct
 from buildings import kit as toolbox
+from houses import town
 from buildings.kit import *
 from vehicles.kit import face, solid, inset, lathe
 
@@ -30,11 +32,11 @@ def rect(x0, x1, y0, y1): return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 def rect_(x0, x1, y0, y1, z): return [(x, y, z) for x, y in rect(x0, x1, y0, y1)]
 
 class Post(Building):
-    """burns: (x, y, z, radius) by state, where it has burnt: small, for what lies level. Soot on walls: `b.tongue`. film: how much darker all of it is, by state; marks: how many shells have left their pale spot on it. charred: of what has fallen so much is black: it has no openings left out of which soot could come"""
-    def __init__(b, coat, state, burns, hidden, keep=(), points=512, film=(0, .22, .34, .42), marks=(0, .22, .30, .2), charred=0.):
-        """keep: what of the game's stays, a list: while soldiers hold it, a tuple: always"""
+    """burns: (x, y, z, radius) by state, where it has burnt: small, for what lies level. Soot on walls: `b.tongue`. film: how much darker all of it is, by state; marks: how many shells have left their pale spot on it. charred: of what has fallen so much is black: it has no openings left out of which soot could come. b.battered: (how black its stones are in spots, on how many a shot has left its ring)"""
+    def __init__(b, coat, state, burns, hidden, keep=(), points=512, film=(0, .22, .34, .42), marks=(0, .22, .30, .2), charred=0., wire=()):
+        """keep: what of the game's stays, a list: while soldiers hold it, a tuple: always. wire: the names of the game's wire, which in winter goes for ours (`coils`)"""
         state, b.held, b.winter = plain(state); keep = keep if b.held or not isinstance(keep, list) else []; i = list(LETTER).index(state)
-        super().__init__(coat, state, hidden[state], 1, keep); b.ruin, b.down, b.points, b.soot, b.film, b.marks, b.charred, b.tongues = state == 'ruin', state == 'rubble', points, list(burns[state]), film[i], marks[i], charred * (state == 'rubble'), []
+        super().__init__(coat, state, [*hidden[state], *(wire if b.held and b.winter else ())], 1, keep); b.ruin, b.down, b.points, b.soot, b.film, b.marks, b.charred, b.tongues = state == 'ruin', state == 'rubble', points, list(burns[state]), film[i], marks[i], charred * (state == 'rubble'), []; b.battered = None
     def walls(b, *a, **k): _torn[0] = True; super().walls(*a, **k); _torn[0] = False
     def casts(b, plan, z): super().casts(plan, z); b.cast[-1] = [Sheet(v_lean(b.lean, sh.at), sh.normal @ b.lean[:3, :3].T, sh.flat, sh.tri) for sh in b.cast[-1]]
     def tongue(b, plan, side, at, z, wide, up, much=1.):
@@ -57,6 +59,7 @@ class Post(Building):
             for i, (*p, r) in enumerate(soot): k = np.maximum(k, step(1.15, .45, np.linalg.norm(c.P - V(*p), axis=1) / r + .9 * (cloud(c.P, .3, 31 + i, 3) - .5)))
             if b.winter: snowed(c, k)
             if b.hurt: smoked(c, v_lean(back, c.P), tongues, b.film, b.marks); c.lies -= .9 * k
+            if b.battered and np.ptp(c.L, axis=0).max() > 2.5: grained(c, b.battered[0]); struck(c, b.battered[1])
             if b.charred: n = step(.50, .62, .6 * cloud(c.P * V(1, 1, .7), .15, 21, 3) + .4 * cloud(c.P, .55, 23, 2) + .35 * (b.charred - .5)); c.lay(.92 * n, SOOT * (.7 + .5 * cloud(c.P, .8, 11, 2))[:, None]); c.lies -= .8 * n
         return skin
 def snowed(c, burnt=0., much=1., seed=9):
@@ -67,7 +70,7 @@ def white(b):
     """Thick snow on a roof, blown into soft runs down from its top; once it is hit, black with soot between them: one sees from every side that it is"""
     dirty = .0 if not b.hurt else .62 if not b.ruin else .9
     def paint(c):
-        turn, r = np.arctan2(c.b, c.a), np.hypot(c.a, c.b); run = lambda k, seed: cloud(np.c_[np.cos(turn) * k, np.sin(turn) * k, r * .05], .9, seed, 3); c.lay(c.all, SNOW * V(.84, .86, .93)); c.lay(.4 * step(.48, .68, run(4.5, 4)), rgb(182, 192, 214)); k = dirty * step(.47, .62, run(2.6, 14) + .12 * step(8, 1, r)); c.lay(k, SOOT * 1.5); c.lies -= .6 + .6 * k; c.no_snow = True; c.edge = c.edge * 0 + 9          # no light along its edges, or it is an umbrella with ribs
+        turn, r = np.arctan2(c.b, c.a), np.hypot(c.a, c.b); run = lambda k, seed: cloud(np.c_[np.cos(turn) * k, np.sin(turn) * k, r * .05], .9, seed, 3); c.lay(c.all, SNOW * V(.84, .86, .93)); c.lay(.4 * step(.48, .68, run(4.5, 4)), rgb(182, 192, 214)); c.lay(.34 * step(.50, .62, cloud(np.c_[np.cos(turn) * 16, np.sin(turn) * 16, r * .5], .9, 21, 2)), rgb(150, 160, 190)); c.lay(.5 * step(.52, .40, cloud(np.c_[np.cos(turn) * 13, np.sin(turn) * 13, r * .45], .9, 27, 2)) * (1 - dirty), rgb(236, 240, 248)); k = dirty * step(.47, .62, run(2.6, 14) + .12 * step(8, 1, r)); c.lay(k, SOOT * 1.5); c.lies -= .6 + .6 * k; c.no_snow = True; c.edge = c.edge * 0 + 9          # no light along its edges, or it is an umbrella with ribs
     return paint
 def smoked(c, P, tongues, film=.22, marks=0., seed=5):
     """Fire came out of openings and hits: from each of `tongues` (x, y, height, half its width, how high, how much) soot goes up, black at its root, torn into threads, a grey veil where it ends. Between them the wall is only dusty: one still sees of what it is. P: the places as they were before it leant"""
@@ -81,6 +84,36 @@ SNOW = rgb(224, 230, 242)
 def drift(b, plan, z, high=.7, out=.35, fine=.6, turn=None):
     """A bank of snow along an outline, or a cushion on a sill: rounded above"""
     p = np.array([(*q, 0.) for q in flatly(plan)]); rows = [np.c_[inset(p, V(0, 0, 1), d, False)[:, :2], np.full(len(p), h)] for d, h in ((-out, z), (-out * .9, z + high * .45), (high * .35, z + high * .9), (high * 1.1, z + high))]; b.add(solid(rows, 0), lambda c: (c.lay(c.all, SNOW), c.__setattr__('lies', c.lies - .6)), turn, fine=fine)
+
+
+# ---------------------------------------------------------------- barbed wire for winter
+def barbed(wide=512, high=128, long=15., tall=3.55, seed=8, k=4):
+    """The picture of a roll of barbed wire from its side: black loops that run into each other, a quarter of a unit thick, and a veil beside them that is itself a hole keeps them as thick from afar, where points of the picture are laid together"""
+    from PIL import Image, ImageDraw
+    g = np.random.default_rng(seed); n = 6; t = np.linspace(-.5, n + .5, 2400); w = t * 2 * np.pi; at = [np.interp(t, np.arange(-1, n + 2), g.uniform(lo, hi, n + 3)) for lo, hi in ((1.3, 1.7), (1.25, 1.5), (-.3, .3))]; u, v = (t / n) * (long - 1.6) + .8 - at[0] * np.sin(w), tall / 2 + at[1] * np.cos(w) + at[2] * np.sin(w); X, Y = wide * k / long, high * k / tall; im = Image.new('L', (wide * k, high * k)); d = ImageDraw.Draw(im)
+    def dots(u, v, r, full): [d.ellipse([(x - r) * X, (tall - y - r) * Y, (x + r) * X, (tall - y + r) * Y], fill=full) for x, y in zip(u, np.clip(v, .2, tall - .2))]
+    dots(u, v, .24, 50); dots(u, v, .135, 255)
+    for i in range(20, len(u), 110): s_ = g.uniform(0, np.pi); q = np.linspace(-.5, .5, 9); dots(u[i] + q * math.cos(s_), v[i] + q * math.sin(s_), .08, 255)
+    a = np.asarray(im.resize((wide, high), Image.BOX)) / 255.; return np.dstack([np.broadcast_to(rgb(25, 23, 23), (high, wide, 3)), a])
+_wire = toolbox.wire
+toolbox.wire = lambda loops=False, **k: barbed() if loops else _wire(**k)
+def coils(b, places):
+    """Rolls of wire as long and wide as those that soldiers bring, where theirs are: (x, y, z of the middle of its foot, along which axis, a matrix in which it leans). The game's own gets white under the snow that the drawing lays on all that looks up, and black wire on a white roof is how one sees from afar that a post is held. So in winter ours lies there, and it looks to the side"""
+    b.wiring = dict(loops=True); nets = []
+    for x, y, z, way, M in places:
+        d, s = (V(7.5, 0, 0), V(0, 1.77, 0)) if way == 'x' else (V(0, 7.5, 0), V(1.77, 0, 0))
+        for k in (1, -1): p = V(x, y, z); nets.append(v_lean(M, np.array([[p - d - s * k, p + d - s * k], [p - d + s * k + V(0, 0, 3.55), p + d + s * k + V(0, 0, 3.55)]]).reshape(-1, 3)).reshape(2, 2, 3))
+    at = np.array(nets); b.wires.append((b.part, at, unit(V(.64, -.64, .1)), np.broadcast_to(np.array([[(0, 0), (1, 0)], [(0, 1), (1, 1)]], float), (*at.shape[:3], 2)).copy()))
+def small(path, sheet=None, of=town.small):
+    """As the town's, which takes the last material for that of the shared picture: here the wire's comes before it"""
+    f = open(path, 'rb').read(); n = struct.unpack('<I', f[12:16])[0]; top = json.loads(f[20:20 + n]); m = top['materials']
+    if sheet and m[-1]['name'] == 'wire':
+        m[-2:] = m[:-3:-1]; i = len(m) - 1
+        for q in top['meshes']:
+            for p in q['primitives']: p['material'] = {i: i - 1, i - 1: i}.get(p['material'], p['material'])
+        text = json.dumps(top, separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4); open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(text) + len(f) - 20 - n) + struct.pack('<I4s', len(text), b'JSON') + text + f[20 + n:])
+    of(path, sheet)
+town.small = small
 
 
 # ---------------------------------------------------------------- faces with several holes (by the maker of the works, industry_parts.py)
@@ -232,7 +265,7 @@ def merlons(b, r, z, high, n, paint, wide=.55, thick=.8, free=lambda x, y: False
     step_ = 2 * r / n; w, t = step_ * wide / 2, thick / 2; body, places = block((-w, w), (-t, t), (0, high)), []
     for i in range(4):
         for k in range(n): p = (about('z', 90 * i) @ V(-r + step_ * (k + .5), -r + t, 0)); free(*p[:2]) or places.append(put((p[0], p[1], z), about('z', 90 * i)))
-    b.share(body, paint, places)
+    places and b.share(body, paint, places)
 EVENING = rgb(248, 220, 92)
 def shutter(wide, high, colour=rgb(104, 66, 48), seed=2, lit=0.):
     """Two wings of wood in a frame. lit: how much light there is behind them at night, 0 to 1"""
@@ -280,6 +313,11 @@ def cut(ring, p, n, way, jag):
             out.append(q[i] + (q[j] - q[i]) * far[i] / (far[i] - far[j]))
             if far[i] <= 0: at = len(out)
     a, e = out[at - 1], out[at % len(out)]; t = (np.arange(len(jag)) + 1) / (len(jag) + 1); return np.array(out[:at] + [a + (e - a) * s + V(*(n * k), 0) for s, k in zip(t, jag)] + out[at:])
+def chipped(r, corners, rough, seed=1, gap=2.6):
+    """A square with its corners knocked off, `corners` units along each side, and small pieces gone from its edges: one outline, for all heights of a ledge"""
+    g = np.random.default_rng(seed); q, out = np.array(square(r)), []
+    for i in range(4): a, e = q[i], q[(i + 1) % 4]; d = unit(e - a); inn = V(-d[1], d[0]); t = np.linspace(corners[i], 2 * r - corners[(i + 1) % 4], max(3, int(2 * r / gap))); out += [a + d * x + inn * (rough * g.uniform(0, 1) ** 2 * 1.8 if 0 < k < len(t) - 1 else 0) for k, x in enumerate(t)]
+    return np.array(out)
 def broken(b, rings, cuts=(), holes=(), paint=None, at=(), w=.3, rough=1.3, seed=1, steel=1.6, inside=None, fine=1., bars=True):
     """A body out of level outlines (`solid`), with pieces broken off along lines (x, y, its direction outwards in degrees), steel looking out of the break; holes: outlines (x, y) in its top, `inside` is the paint of their sides."""
     g = np.random.default_rng(seed); rings = [np.asarray(r, float) for r in rings]; long = []; M = functools.reduce(lambda a, e: a @ e, at, np.eye(4))
@@ -303,6 +341,30 @@ def broken(b, rings, cuts=(), holes=(), paint=None, at=(), w=.3, rough=1.3, seed
 def cut_in(ring, p):
     """Is the place inside the outline?"""
     q = np.asarray(ring)[:, :2]; r = np.roll(q, -1, 0); on = (q[:, 1] > p[1]) != (r[:, 1] > p[1]); x = q[:, 0] + (p[1] - q[:, 1]) / np.where(on, r[:, 1] - q[:, 1], 1) * (r[:, 0] - q[:, 0]); return bool((on & (p[0] < x)).sum() % 2)
+def flakes(b, at, r, n, size, tones, seed=1, free=None, thick=.35):
+    """What has flown about, as it lies round a house that is hit: flat pieces of plaster, slate and sheet, grey and with corners, some of them tilted. They throw no shadow of their own. free: where none may lie"""
+    g = np.random.default_rng(seed); by = {}
+    for i in range(n):
+        while True:
+            a, k = g.uniform(0, 2 * np.pi), g.uniform(.25, 1) ** .6; x, y = at[0] + np.cos(a) * k * np.broadcast_to(r, 2)[0], at[1] + np.sin(a) * k * np.broadcast_to(r, 2)[1]
+            if free is None or free(x, y): break
+        by.setdefault(i % len(tones), []).append((x, y, g.uniform(*size), g.uniform(0, 360), g.uniform(-9, 9), g.uniform(-9, 9), g.uniform(.5, .85)))
+    for t, rows in by.items():
+        def paint(c, t=t): c.lay(c.all, tones[t], .95); blotch(c, 1.18, .72, .5, seed + t); c.lay(.4 * step(.55, .7, cloud(c.P, .5, seed, 2)), SOOT); c.lies -= 1.2
+        for x, y, l, turn, p, q, k in rows: a = np.sort(g.uniform(0, 2 * np.pi, 5) * .35 + np.arange(5) * 2 * np.pi / 5 * .65 + .4 * np.arange(5)) % (2 * np.pi); a = np.sort(a); plan = np.c_[np.cos(a) * l / 2, np.sin(a) * l / 2 * k]; M = put((x, y, .22 + l * .035), turned(('x', p), ('y', q), ('z', turn))); b.add([panel(M, plan), rim(M, plan, thick)], paint, fine=.6)
+def broken_spire(b, low, high, left, paint, seed=1, inside=rgb(18, 16, 15), jag=.16):
+    """A pointed roof that has been shot off: from each corner of its foot a shard stands up, as much of its edge as `left` says for it, and between them it is torn down; one sees into it"""
+    low, high, g = np.asarray(low, float), np.asarray(high, float), np.random.default_rng(seed); n = len(low)
+    for i in range(n):
+        M, q = side_frame(low, high, i); a, e, f, d = q[0], q[1], q[2], q[3]; u = np.linspace(0, 1, 6)[1:-1]; top = lambda t: a + (e - a) * t; up = lambda t: d + (f - d) * t; t0, t1 = left[(i + 1) % n], left[i]; way = [top(1 - t) + (up(1 - t) - top(1 - t)) * np.clip(min(t0, t1) * .62 * (1 - .35 * np.sin(t * np.pi)) + g.uniform(-jag, jag) * .7, .04, 1) for t in u]
+        plan = np.array([a, e, e + (f - e) * t0, *way, a + (d - a) * t1]); b.add([panel(M, plan)], paint, fine=1.); b.add([panel(M @ put((0, 0, -.22)), plan, (), True)], lambda c: (c.lay(c.all, inside * 1.6), c.__setattr__('lies', c.lies - 1)), fine=.4)
+    b.add([panel(put((0, 0, low[0, 2] + .15)), low[:, :2] * .97)], lambda c: (c.lay(c.all, inside), c.__setattr__('lies', c.lies - 3), c.__setattr__('bare', c.all)), fine=.4)
+def grained(c, much=.62, seed=5, keep=rgb(150, 130, 92)):
+    """Stone that has been under fire: coarse black spots all over it, as large as a stone, between them it is pale"""
+    n, m = .55 * cloud(c.P, .42, seed, 3) + .45 * cloud(c.P, 1.25, seed + 1, 2), cloud(c.P * V(1, 1, .5), .13, seed + 3, 2); k = much * step(.43, .63, n + .55 * (m - .5)); c.lay(k, SOOT * 1.1); c.lay(.25 * step(.46, .36, n) * (1 - k), keep * 1.25); c.lies -= .5 * k
+def struck(c, much, seed=5, cell=3.7, tone=rgb(178, 168, 150)):
+    """Round each place that a shot has hit a pale ring with a dark middle, larger than `shot`'s and laid over the soot, so that it is seen from afar"""
+    i, j = np.floor(c.t / cell), np.floor(c.s / cell); r = .42 + .42 * chance(i, j, seed=seed + 12); u, v = ((q / cell - k - .5 - .4 * (chance(i, j, seed=seed + w) - .5)) * cell for q, k, w in ((c.t, i, 13), (c.s, j, 14))); q = np.hypot(u, v * .85) / r; on = (chance(i, j, seed=seed + 11) < much) * (np.abs(c.LN[:, 2]) < .6); c.lay(on * .78 * step(2.1, 1.25, q + .5 * (cloud(c.P, .9, seed, 2) - .5)), tone); c.lay(on * .9 * step(.95, .6, q), rgb(30, 26, 23))
 LYING = np.array([(0, 0, 1.), (0, 1, 0), (-1, 0, 0)])                        # what stood up lies along X
 def lump(b, rings, paint, M, seed=1, w=.2, ends=(True, True), fine=1., jag=1.5, hollow=.55):
     """A piece of a tower that has fallen: level outlines (`prism`), torn at its ends, so that one sees that it is hollow"""

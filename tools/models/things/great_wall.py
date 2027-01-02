@@ -2,13 +2,21 @@
 from things.walls import *
 
 DECK, LOW_TOP = 32.9, 37.2                                               # on what soldiers walk, and the top of the low wall between the teeth
+def planked(c, burnt=0.):
+    """The platform at a corner: boards that lie across the way, warm brown, one much darker or lighter than the next, each run down by rain along its grain"""
+    row = np.floor(c.x / 2.5); n = np.floor(c.y / 15. + chance(row, 0 * row, 4)); d = np.minimum(c.x / 2.5 - row, 1 - c.x / 2.5 + row) * 2.5; who = chance(n, row, 3); grain = cloud(np.c_[c.x * 1.5, c.y * .10, 0 * c.x], 1., 6, 3); c.lay(c.all, mix(rgb(50, 40, 24), rgb(126, 100, 58), np.clip(1.7 * (.45 * who + .8 * (grain - .12)) - .33, 0, 1))); c.lay(.8 * step(.24, .08, d), rgb(36, 28, 18)); c.lay(.2 * step(.58, .7, cloud(c.P, .06, 9, 3)), IVY[0]); c.rough[:] = .92
+    if burnt: c.lay(burnt * step(.44, .62, cloud(c.P, .05, 8, 3)), rgb(40, 34, 28))
+def ashlar(c, burnt=0.):
+    """Its battlements: squared blocks in level courses, grey and ochre, with pale mortar between them: by that one knows the Great Wall"""
+    u, w = face_of(c); row = np.floor(w / 2.15); q = u / 4.3 + .5 * (row % 2) + .22 * chance(row, 0 * row, 5); k = np.floor(q); who, hue = chance(k, row, 7), chance(k, row, 12); e = np.minimum(np.minimum(q - k, 1 - q + k) * 4.3, np.minimum(w / 2.15 - row, 1 - w / 2.15 + row) * 2.15); c.lay(c.all, mix(rgb(122, 113, 86), rgb(190, 174, 132), who)); c.col = c.col * (1 + (hue - .5)[:, None] * V(.10, 0, -.16)) * (.84 + .32 * cloud(c.P, .7, 3, 3))[:, None]; c.lay(.5 * (hue > .93), rgb(52, 48, 38)); c.lay(.9 * step(.40, .20, e), rgb(208, 198, 166)); c.col = c.col * (1 - .22 * np.exp(-((e - .52) / .14) ** 2))[:, None]; c.rough[:] = .9
+    c.lay(burnt * step(.4, .6, cloud(c.P, .08, 8, 3)), rgb(56, 50, 44))
 def crossing(sides, poles, ends, mid=(0., 0.), state='whole'):
     """A block as high as the wall. sides: (0 for x or 1 for y, 1 or -1) where it has battlements; on the other sides the wall goes on. poles: where flags of the game's hang. ends: half its length and width, mid: its middle"""
     def make():
         v = Thing(size=1024, side=.74, deep=.38, rim=.08, dusty=.05, snow=.35); v.on('body'); v.without, v.keep = ['solid'], [f'HOUSECOLOR{n}' for n in range(183, 198)]; (a, b), (mx, my), burnt, g = ends, mid, .5 * (state == 'damaged'), np.random.default_rng(6)
         def body(c):
-            old_wall(c, 5, burnt * .7); kept = c.col, c.rough; flat = c.N[:, 2] > .7; walk(c, 60., burnt); c.lay(.5 * (chance(np.floor(c.y / 2.3), 0 * c.y, 9) > .35), rgb(96, 72, 46)); edge = np.min([9. + 0 * c.x] + [(a if k == 0 else b) - 2.3 - ((c.x - mx) if k == 0 else (c.y - my)) * s for k, s in sides], 0); c.col = c.col * (1 - .35 * step(3.4, .6, edge))[:, None]; c.col = np.where(flat[:, None], c.col, kept[0]); c.rough = np.where(flat, c.rough, kept[1])
-        def pale(c): masonry(c, *face_of(c), 3.3, [k * 1.20 for k in OLD_STONE], OLD_JOINT, 7, .6, .1); c.lay(burnt * step(.4, .6, cloud(c.P, .08, 8, 3)), rgb(56, 50, 44))
+            old_wall(c, 5, burnt * .7); kept = c.col, c.rough; flat = c.N[:, 2] > .7; planked(c, burnt); edge = np.min([9. + 0 * c.x] + [(a if k == 0 else b) - 2.3 - ((c.x - mx) if k == 0 else (c.y - my)) * s for k, s in sides], 0); c.col = c.col * (1 - .35 * step(3.4, .6, edge))[:, None]; c.col = np.where(flat[:, None], c.col, kept[0]); c.rough = np.where(flat, c.rough, kept[1])
+        def pale(c): ashlar(c, burnt)
         v.add(block(2 * a, 2 * b, DECK, .5), body, put((mx, my, 0))); piers = [(x, y) for x in (1, -1) for y in (1, -1) if (0, x) in sides or (1, y) in sides]; v.add(solid([[(x * r, y * r, z) for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1))] for z, r in ((0, 3.7), (DECK - 4, 3.), (LOW_TOP + .6, 3.))], .35), pale, [put((mx + x * (a - 1.6), my + y * (b - 1.6), 0)) for x, y in piers], fine=.8)
         for m, (k, s) in enumerate(sides):
             half, off = (b, a) if k == 0 else (a, b); M = put((mx, my, 0), about('z', {(0, 1): 0, (1, 1): 90, (0, -1): 180, (1, -1): 270}[k, s])) @ put((off - 1.1, 0, 0)); v.add(block(2.3, 2 * half - 5, LOW_TOP - DECK + .3, .2), pale, M @ put((0, 0, DECK - .3)), fine=.7)
