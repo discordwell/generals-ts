@@ -25,7 +25,7 @@ BURNT = {'damaged': [(-8, -30, 14, 22), (14, -29, 15, 15), (35, -11, 14, 20), (8
 def make(state='whole'):
     b, up = house('cbnbank', state, BLOCKS, WOUNDS, (HALL, None), BURNT.get(state, ()), grime=2.3 if state == 'ruin' else 1.2, panes=1.8 if state == 'ruin' else 1., colour=STONE * .9)
     if state == 'rubble':                                                # the tower lies within its hall, a black hill higher than what is left of the walls
-        mound(b, [(-32, -37), (32, -37), (47, -22), (47, 37), (-47, 37), (-47, -22)], 24, (METAL * .9, TEAL * 1.3, STONE * .8, rgb(92, 84, 76)), 4, posts=7, tall=(14, 24), peak=(-2, 2), steep=.5)
+        mound(b, [(-32, -37), (32, -37), (47, -22), (47, 37), (-47, 37), (-47, -22)], 24, (rgb(214, 211, 204), rgb(176, 172, 164), TEAL * 1.3, rgb(206, 198, 184), rgb(112, 102, 92)), 4, posts=8, rust=rgb(78, 46, 36), tall=(20, 31), peak=(-2, 2), steep=.5, grain=1.45, ash=.5, full=.95)          # pale broken concrete on black ash, as people know it from above
         for x, y, z, l, t, p in ((-20, -10, 20, 26, 30, 30), (18, 14, 19, 24, 200, 36), (14, -20, 15, 20, 110, 24)): b.add([panel(np.eye(4), oblong(-l / 2, l / 2, -8, 8)), panel(put((0, 0, -.6)), oblong(-l / 2, l / 2, -8, 8), (), True)], lambda c: storey(0., 3)(c, c.a % 7.4, (c.b + 8) % 8, 7.4, 8), put((x, y, z), turned(('x', p), ('z', t))), fine=.8)
         plant(b, (8, 2, 24), (11, 15, 6), 30, rgb(150, 146, 128)); strew(b, HALL, 50, 4, (1.3, 3.8), (METAL * .8, STONE * .6, SOOT * 1.3)); return b
     ruin = state == 'ruin'; z = 97.5; pale = plaster(rgb(184, 178, 156), 5); parapet_casts(b, ROUND, z, 2.6, 1.1, [(q[0], q[1], q[2]) for q in WOUNDS.get(state, {}).get('tower', ())])
