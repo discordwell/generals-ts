@@ -356,7 +356,8 @@ const asking = (): OwnPack | null => (pack instanceof OwnPack && pack.isAsking ?
 /** From the click to the stage, with all that a game needs. False when something is missing. */
 async function enter(isGenerals: boolean): Promise<boolean> {
   say('')
-  if (asking()) return asking()!.choose()
+  const sent = asking()
+  if (sent) return sent.choose(), false
   if (!(await finder.isReady(isGenerals ? 'generals' : 'zeroHour'))) return false // Before the full screen, which the browser leaves for its question.
   toStage(true, isGenerals)
   // A browser that wants another click for it gets the first one in the game.
