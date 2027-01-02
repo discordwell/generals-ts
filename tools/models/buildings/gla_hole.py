@@ -11,7 +11,7 @@ TILT = put(MID, turned(('y', 5)))                                         # it l
 FLOOR = 1.3                                                                 # how high the black lies in which one looks where the shaft is open: below the ground the map's sand or snow would show
 DUG = rgb(148, 109, 76)                                                     # earth out of the deep, darker than what lies on top
 PAINTED, MARK, BRICKS = rgb(128, 56, 40), rgb(246, 226, 176), rgb(206, 170, 122)
-rim_of = lambda way: 25.4 + 3.4 * (cloud(np.c_[np.cos(np.ravel(way)) * 2, np.sin(np.ravel(way)) * 2, 0 * np.ravel(way)], .9, 5, 3) - .5) * 2 + 1.6 * (men.noise(np.c_[np.cos(np.ravel(way)) * 9, np.sin(np.ravel(way)) * 9, 0 * np.ravel(way)], 1., 8) - .5) * 2
+rim_of = lambda way: 23.4 + 3.1 * (cloud(np.c_[np.cos(np.ravel(way)) * 2, np.sin(np.ravel(way)) * 2, 0 * np.ravel(way)], .9, 5, 3) - .5) * 2 + 1.6 * (men.noise(np.c_[np.cos(np.ravel(way)) * 9, np.sin(np.ravel(way)) * 9, 0 * np.ravel(way)], 1., 8) - .5) * 2
 
 
 def diggers(u, v):
@@ -63,7 +63,7 @@ def shaft(b, top=None, low=-3., inside=True, hurt=False):
 
 def fresh(c, much, far):
     """Earth that came up an hour ago: only here and there sand or snow lies on it, so it is a dark field on both. far: how far each point is from its middle, 1 at its rim, where the map begins to cover it"""
-    c.lies -= much * (1 - 1.2 * step(.74, 1., far + .5 * (cloud(c.P, .3, 23, 2) - .5))) * (.45 + .75 * step(.36, .56, cloud(c.P, .16, 21, 3)))
+    c.lies -= much * (1 - .78 * step(.80, 1.04, far + .5 * (cloud(c.P, .3, 23, 2) - .5))) * (.80 + .40 * step(.36, .56, cloud(c.P, .16, 21, 3)))
 def heap(b, spots=(), top=8.3, seed=4):
     """The earth that came out of it: steep at the shaft, then flat, and lost in clods at its rim"""
     rings, n = (10.3, 11.4, 12.9, 15.2, 18.2, 21.4, 24.4, 27.5), 36; w = np.linspace(0, 2 * np.pi, n + 1); rows = []
@@ -71,11 +71,14 @@ def heap(b, spots=(), top=8.3, seed=4):
         t = (r - rings[0]) / (rings[-1] - rings[0]); x, y = MID[0] * (1 - t) + np.cos(w) * r * np.interp(t, (0, .4, 1), (1, 1, 0) ) + np.cos(w) * rim_of(w) * r / rings[-1] * np.interp(t, (0, .4, 1), (0, 0, 1)), np.sin(w) * r * np.interp(t, (0, .4, 1), (1, 1, 0)) + np.sin(w) * rim_of(w) * r / rings[-1] * np.interp(t, (0, .4, 1), (0, 0, 1)); P = np.c_[x, y, 0 * x]
         z = np.interp(r, (10, 11.4, 13.2, 17, 21.5, 25, 27.5), (top, top - 1.1, top - 3.6, 2.7, 1.1, .5, -1.)) + (k not in (0, 7)) * ((cloud(P, .16, seed, 2) - .5) * 5.4 + (cloud(P, .6, seed + 1, 2) - .5) * 3.) * np.interp(r, (10, 14, 20, 27), (.35, 1, 1, .2)); z[-1] = z[0]; rows.append(np.c_[x, y, np.maximum(z, .25) if k < 7 else z])
     net = np.array(rows); no = men.normals(net[:, :-1], True); no = np.concatenate([no, no[:, :1]], 1); no = no * np.sign(no[..., 2:]); paint = soil(DUG, seed, .30, .8, more=lambda c: (fading(c, rim_of), fresh(c, .9, np.hypot(c.x, c.y) / rim_of(np.arctan2(c.y, c.x))), ashes(c, spots, 7, .5) if spots else None)); b.add([grid(net, no)], paint, fine=.8)
-    b.mound = net; lumps(b, rim_of, 46, seed=seed)
+    crumbs(b, paint); b.mound = net; lumps(b, rim_of, 46, seed=seed); lumps(b, rim_of, 20, (.5, 1.5), (.94, 1.16), seed + 9)
+def crumbs(b, paint, half=31.):
+    """What the heap loses at its edge: it comes apart into clods, crumbs and grains, fewer and fewer, until the map is free. Without it the heap ends in a cut line, like a mat"""
+    apron(b, paint, half, lambda a: rim_of(a) * 1.11, 17.9, (1.25, .95), 14, 224, 6)
 def lumps(b, rim, n=46, size=(.9, 2.4), within=(.56, 1.04), seed=2, base=DUG * 1.06, mid=(0, 0)):
     """What has rolled off a heap and lies round its foot: round clods, the larger ones nearer to it. rim: f(angle) -> radius; within: from where to where, in parts of it"""
     g = np.random.default_rng(seed); places = [[], [], []]
-    for i in range(n): a, t = g.uniform(0, 2 * np.pi), g.uniform() ** 1.2; r = (within[0] + (within[1] - within[0]) * t) * float(np.ravel(rim(a))[0]); x, y = mid[0] + r * math.cos(a), mid[1] + r * math.sin(a); s = (size[1] - (size[1] - size[0]) * t) * g.uniform(.6, 1.1); M = put((x, y, height(b, x, y) + .05 * s), turned(('x', g.uniform(-16, 16)), ('y', g.uniform(-16, 16)), ('z', g.uniform(0, 360)))); M[:3, :3] *= s * V(1, g.uniform(.65, 1), g.uniform(.7, 1.15)); places[i % 3].append(M)
+    for i in range(n): a, t = g.uniform(0, 2 * np.pi), g.uniform() ** 1.2; r = (within[0] + (within[1] - within[0]) * t) * float(np.ravel(rim(a))[0]); x, y = mid[0] + r * math.cos(a), mid[1] + r * math.sin(a); s = (size[1] - (size[1] - size[0]) * t) * g.uniform(.6, 1.1); M = put((x, y, max(height(b, x, y), .3) + .05 * s), turned(('x', g.uniform(-16, 16)), ('y', g.uniform(-16, 16)), ('z', g.uniform(0, 360)))); M[:3, :3] *= s * V(1, g.uniform(.65, 1), g.uniform(.7, 1.15)); places[i % 3].append(M)
     for i, q in enumerate(places):
         g = np.random.default_rng(seed + i); a = np.arange(6) * np.pi / 3 + g.uniform(-.2, .2, 6); circle = lambda r, z: np.c_[np.cos(a) * r, np.sin(a) * r, np.full(6, z)] * g.uniform(.8, 1.1, 6)[:, None]; net = np.array([circle(.52, -.3), circle(.46, .16), np.tile((.04, .02, .40), (6, 1))]); b.add(soft(net, True), lambda c, i=i: (c.lay(c.all, base * (.78, .9, 1.04)[i], .95), np.multiply(c.col, (1 + .5 * (cloud(c.L, 3.1, seed + i, 3) - .5) + .12 * step(.1, .35, c.c))[:, None], out=c.col)), q, fine=1.5)
 def height(b, x, y): P = b.mound.reshape(-1, 3); d = np.hypot(P[:, 0] - x, P[:, 1] - y); k = np.argsort(d)[:3]; q = 1 / (d[k] + .05); return float((P[k, 2] * q).sum() / q.sum())
@@ -95,7 +98,7 @@ def piece(b, at, turn, tilt, which):
 def splinter(b, x, y, turn): lies(b, x, y, 6.5, 1.5, turn, 7, lambda c: (c.lay(c.all, PAINTED, .85), np.multiply(c.col, (.6 + .8 * cloud(np.c_[c.a * .3, c.b * 2, c.c], 1., 5, 2))[:, None], out=c.col), c.lay(step(.52, .6, cloud(c.L, .5, 5, 2)) * (np.abs(c.b) < .5), MARK * .9)), .25)
 
 def make(state='whole'):
-    b = Building(soil(), state, hidden=GONE); tank.SIZE = 768; lighter_pictures(84); b.hurt = state not in ('whole', 'lid'); b.look |= dict(dusty=.12, deep=.42, bright=1.)
+    b = Building(soil(), state, hidden=GONE); tank.SIZE = 768; lighter_pictures(74); b.hurt = state not in ('whole', 'lid'); b.look |= dict(dusty=.12, deep=.42, bright=1.)
     if state.startswith('lid'): leaves(b, TILT, (-1,) if b.hurt else (1, -1), lift=-.12, both=True, parts={1: 'HOUSECOLOR01', -1: 'HOUSECOLOR02'}); tank.SIZE = 512; b.on('body'); return b
     if state == 'whole':
         heap(b); shaft(b, inside=False); ring(b, TILT); leaves(b, TILT); b.add([panel(TILT @ put((0, 0, -.5)), leaf(1, gap=-.3))], lambda c: (c.lay(c.all, DARK * .3), np.subtract(c.lies, 3, out=c.lies), np.add(c.glow, LIGHT_ * .5, out=c.glow)), fine=.5); around(b)

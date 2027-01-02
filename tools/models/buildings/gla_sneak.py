@@ -15,7 +15,13 @@ RISE = {'DIRT': ((0, 0, -8.3), 0), 'BOX25': ((-7.4, 0, -26.2), 0), 'FRAME': ((-7
 
 
 def edge_of(way, seed=5): q = np.c_[np.cos(np.ravel(way)), np.sin(np.ravel(way)), 0 * np.ravel(way)]; return 40. + 2.6 * (cloud(q * 2, .9, seed, 3) - .5) * 2 + 1.5 * (men.noise(q * 11, 1., 8) - .5) * 2
-def crater(x, y): return np.hypot((x + 3) / 20.5, (y - 5) / 20)          # what is left when it has fallen: how far from the middle of the pit, 1 on its rim
+PIT = (-2.5, 5.)                                                            # the middle of what has fallen in
+def crater(x, y):
+    """The ruin: how far from the middle of the pit, 1 where the earth outside meets the map; its rings are torn, so each place is a little nearer or farther"""
+    x, y = np.ravel(x).astype(float), np.ravel(y).astype(float); u, v = x - PIT[0], y - PIT[1]; way = np.arctan2(v, u); q = np.c_[np.cos(way), np.sin(way), 0 * way]; return np.hypot(u, v) / edge_of(way) + .055 * (cloud(q * 2.6, 1., 31, 3) - .5) * 2 + .05 * (cloud(np.c_[x, y, 0 * x], .14, 33, 3) - .5)
+def streaks_(c, out, long, seed=5, much=.9):
+    """Soot that a blast has thrown out of the mouth: thin tongues that run away from its middle, each of another length, and die away. out: how far each point is from the mouth, in units; long: how far the longest goes"""
+    way = np.arctan2(c.y - PIT[1], c.x - PIT[0]); q = np.c_[np.cos(way), np.sin(way), 0 * way]; reach = long * (.38 + 1.1 * step(.36, .68, cloud(q * 3.1, 1., seed, 2))); thin = cloud(np.c_[q[:, :2] * 9., out * .05], 1., seed + 3, 3); grain = cloud(c.P, .9, seed + 7, 2); k = step(1., .15, out / reach + .7 * (thin - .5) + .35 * (grain - .5)) * step(.22, .46, thin + .6 * step(.5, .1, out / reach)); c.lay(much * k, ASH * (.5 + .7 * grain)[:, None]); c.lies -= .9 * k
 def ground(state):
     """f(x, y) -> how high the earth lies"""
     top = dict(whole=17.4, damaged=15.6, ruin=7.)[state]
@@ -23,8 +29,10 @@ def ground(state):
         x, y = np.asarray(x, float), np.asarray(y, float); P = np.c_[np.ravel(x), np.ravel(y), 0 * np.ravel(x)]; X, Y = P[:, 0], P[:, 1]; n, m = cloud(P, .12, 3, 3) - .5, cloud(P, .36, 6, 3) - .5
         cx, cy = np.clip(X, BACK[0], FRONT[0]), np.clip(Y, Y0, Y1); sill = np.interp(cx, (BACK[0], FRONT[0]), (top, 1.6)); off = np.hypot(X - cx, Y - cy) + 2.6 * n * step(2, 6, np.hypot(X - cx, Y - cy)); heap_ = sill * np.interp(off, (0, 2, 6, 11, 16, 20), (.92, .86, .52, .20, .05, 0)) - 8 * step(15, 20, off)
         r, way = np.hypot(X + 2, Y - 5), np.arctan2(Y - 5, X + 2); out = edge_of(way); k = r / out; wave = np.interp(k + .05 * n, (.50, .62, .72, .80, .90, .97, 1.04, 1.2), (.9, .9, 4.2, 4.4, 1.7, .5, -1.1, -6)); low = step(-22, -8, np.abs(Y - MIDDLE) - 40 * step(15, 21, X)); wave = np.where(X > 15, wave * (.12 + .88 * step(14, 18.5, np.abs(Y - MIDDLE))), wave)          # before the sill it has been trodden flat
-        if state == 'ruin': pit = crater(X, Y) + .5 * n; heap_ = np.where(pit < 1.9, np.interp(pit, (.66, .80, 1., 1.3, 1.9), (-1.5, 4.2, 7.2, 5.2, 2.2)), -8.)
-        return np.reshape(np.maximum(heap_, wave * (1 if state != 'ruin' else step(.9, 1.3, pit))) + (3.2 * n + 2.2 * m) * step(1.06, .9, k) * np.interp(off, (0, 3), (.3, 1)) * np.where((X > 16) & (np.abs(Y - MIDDLE) < 16), .2, 1) * (1 if state != 'ruin' else step(.8, 1.1, pit)), np.shape(x))
+        if state == 'ruin':          # it has fallen in: a torn rim far out, lower towards whoever plays, so that one looks over it, and inside of it the ground goes down in two steps to the black
+            k = crater(X, Y); rim_ = 5.5 + 2.8 * (cloud(np.c_[np.cos(way) * 2.2, np.sin(way) * 2.2, 0 * way], 1., 41, 3) - .5) * 2 - 2.6 * step(.62, .74, cloud(np.c_[np.cos(way) * 4, np.sin(way) * 4, 0 * way], 1., 44, 2)); rim_ *= .79 - .23 * np.cos(way + np.pi / 4); low_ = np.interp(k, (.29, .35, .38, .46, .50, .59, .65, .78), (-1.6, .4, 1.9, 2.3, 3.5, 3.9, 5.0, 6.0)); z = np.where(k < .78, low_ * (1 + (rim_ / 6. - 1) * step(.5, .78, k)), np.interp(k, (.78, .82, .88, .94, .99, 1.05, 1.2), (1, .98, .56, .24, .06, -.18, -1.)) * rim_)
+            return np.reshape(z + (1.9 * n + 1.9 * m) * step(1.04, .9, k) * step(.34, .42, k), np.shape(x))
+        return np.reshape(np.maximum(heap_, wave) + (3.2 * n + 2.2 * m) * step(1.06, .9, k) * np.interp(off, (0, 3), (.3, 1)) * np.where((X > 16) & (np.abs(Y - MIDDLE) < 16), .2, 1), np.shape(x))
     return high
 def steel(tone=STEEL, rust=.5, hurt=0., pitch=3.2):
     """Plates with rivets along their edges, rust out of the joints"""
@@ -114,18 +122,20 @@ def broken_frame(b, burn):
     b.cast.append(solid([move(M, np.array([(x, y_, z) for y_, z in ((-15, -.2), (15, -.2), (15, 7.2), (-15, 7.2))])) for x in (-.3, .2)], 0))
 def make(state='whole'):
     kind = 'whole' if state == 'start' else state; b = Building(soil(), state, hidden=GONE); tank.SIZE = 1024; lighter_pictures(76); b.hurt = kind != 'whole'; b.look |= dict(dusty=.12, deep=.40, bright=1.); on = (lambda part: b.on(part)) if state == 'start' else (lambda part: b.on('body')); high = ground(kind); burn = dict(whole=0., damaged=.8, ruin=.95)[kind]
-    spots = dict(whole=[], damaged=[(-16, 14, 13), (20, -14, 12), (6, 30, 11), (30, 8, 9)], ruin=[(26, -14, 15), (26, 24, 12), (-27, 12, 14), (-6, -24, 12)])[kind]; far = lambda c: np.hypot(c.x + 2, c.y - 5) / edge_of(np.arctan2(c.y - 5, c.x + 2))
+    far = lambda c: np.hypot(c.x + 2, c.y - 5) / edge_of(np.arctan2(c.y - 5, c.x + 2))
     def more(c):
-        k = far(c); pit = crater(c.x, c.y) + .3 * (cloud(np.c_[c.x, c.y, 0 * c.x], .12, 3, 3) - .5) if kind == 'ruin' else 9. + 0 * c.x; flat = step(1.2, 1.5, pit)
-        c.col = c.col * (1 - .30 * step(.60, .50, k) * step(3, 1, c.z) * flat - .30 * step(.86, 1.02, k) + .40 * band(.66, .86, k, .05) * step(2.2, 4.6, c.z) - .34 * band(.44, .66, k, .05) * step(3.4, 1.4, c.z) * flat - .22 * step(.9, .6, c.N[:, 2]))[:, None]; fresh(c, .9, k); spots and ashes(c, spots, 7, .15)
-        deep = step(1.06, .72, pit + .25 * (cloud(c.P, .4, 13, 2) - .5)); c.col = c.col * (1 - deep)[:, None]; c.lies -= 2 * step(1.1, .95, pit)
+        k = far(c)
+        if kind == 'ruin':          # lighter on the rim, darker from step to step, black in the middle
+            q = crater(c.x, c.y); c.col = .90 * c.col * (1 - .34 * step(.86, .98, q) + .52 * band(.72, .84, q, .05) - .14 * step(.72, .66, q) - .20 * step(.52, .44, q) - .34 * (band(.46, .50, q, .02) + band(.59, .65, q, .02)) * step(.8, .95, 1 - .2 * c.N[:, 2]) - .22 * step(.9, .6, c.N[:, 2]))[:, None]; fresh(c, .9, k); streaks_(c, np.maximum(q - .36, 0) * 40, 30., much=.8); deep = step(.43, .35, q + .05 * (cloud(c.P, .4, 13, 2) - .5)); c.col = c.col * (1 - deep)[:, None]; c.lies -= 2 * step(.48, .42, q); c.bare = np.maximum(c.bare, .5 * step(.9, .7, q)); return
+        c.col = c.col * (1 - .30 * step(.60, .50, k) * step(3, 1, c.z) - .30 * step(.86, 1.02, k) + .40 * band(.66, .86, k, .05) * step(2.2, 4.6, c.z) - .34 * band(.44, .66, k, .05) * step(3.4, 1.4, c.z) - .22 * step(.9, .6, c.N[:, 2]))[:, None]; fresh(c, .9, k)
+        if kind == 'damaged': streaks_(c, np.hypot(np.maximum(np.maximum(BACK[0] - c.x, c.x - FRONT[0]), 0), np.maximum(np.maximum(Y0 - c.y, c.y - Y1), 0)), 22., 9, .9)
     earth_ = soil(EARTH_, 4, .34, .9, more=more); inner = (-33., 21., -26., 37.); window_ = (BACK[0] - .6, FRONT[0] + .4, Y0 + .6, Y1 - .6)
-    on('DIRT'); earth(b, high, (-46, 42), (-38, 47), 3., (-30, 18, -23, 34), earth_, -1., fine=.55); b.mound = np.array([(x, y, float(high(x, y))) for x in np.arange(-46, 43, 2.) for y in np.arange(-38, 48, 2.)]); lumps(b, edge_of, 60, (.9, 3.), (.55, 1.03) if kind != 'ruin' else (.72, 1.03), 4, EARTH_ * 1.05, (-2, 5)); slabs(b, high, ((212, 4), (118, 3), (292, 3)))
-    on('BOX25'); earth(b, lambda x, y: high(x, y) - .35 * (np.maximum(np.maximum(-30 - x, x - 18), np.maximum(-23 - y, y - 34)) > 0), inner[:2], inner[2:], 2.7, window_ if kind != 'ruin' else None, earth_, -9., fine=.7)
+    on('DIRT'); earth(b, high, (-46, 42), (-38, 47), 3. if kind != 'ruin' else 2.6, (-30, 18, -23, 34) if kind != 'ruin' else None, earth_, -1., fine=.55 if kind != 'ruin' else .66); b.mound = np.array([(x, y, float(high(x, y))) for x in np.arange(-46, 43, 2.) for y in np.arange(-38, 48, 2.)]); lumps(b, edge_of, 60, (.9, 3.), (.55, 1.03) if kind != 'ruin' else (.72, 1.03), 4, EARTH_ * 1.05, (-2, 5)); slabs(b, high, ((212, 4), (118, 3), (292, 3)))
+    if kind != 'ruin': on('BOX25'); earth(b, lambda x, y: high(x, y) - .35 * (np.maximum(np.maximum(-30 - x, x - 18), np.maximum(-23 - y, y - 34)) > 0), inner[:2], inner[2:], 2.7, window_, earth_, -9., fine=.7)
     if kind != 'ruin':
         on('FRAME'); hole_(b, burn, 1. if kind == 'whole' else .7); frame(b, burn, 0. if kind == 'whole' else 2.2); on('BOX01'); M = put((-8., MIDDLE, 17.2), turned(('y', -38))) if kind == 'whole' else put((-7.4, MIDDLE, 15.9), turned(('y', -30), ('x', 9), ('z', 5))); board(b, M, burn, upto=None if kind == 'whole' else 7.)
         on('LID 02'); lid(b, put((17.4, MIDDLE, .9), turned(('y', -1))), burn, upto=None if kind == 'whole' else 9.); casts_frame(b, *((16.4, 0) if kind == 'whole' else (14., .6)), M)
-    else: b.floor([(-3 + 18.6 * math.cos(t), 5 + 18.2 * math.sin(t)) for t in np.linspace(0, 2 * np.pi, 17)[:-1]], 1.3, lambda c: (c.lay(c.all, rgb(7, 6, 5)), np.subtract(c.lies, 3, out=c.lies), setattr(c, 'bare', c.all)), fine=.2); broken_frame(b, burn); rubble(b, (-16, -2, 2.2), (6, 5), 2.4, 10, 3, EARTH_ * .55, (1.6, 3.6), .9)
+    else: b.floor([(PIT[0] + 17.5 * math.cos(t), PIT[1] + 17.5 * math.sin(t)) for t in np.linspace(0, 2 * np.pi, 17)[:-1]], 1.3, lambda c: (c.lay(c.all, rgb(7, 6, 5)), np.subtract(c.lies, 3, out=c.lies), setattr(c, 'bare', c.all)), fine=.2); broken_frame(b, burn); rubble(b, (-16, -2, 2.2), (6, 5), 2.4, 10, 3, EARTH_ * .55, (1.6, 3.6), .9)
     b.on('body'); b.rise_ways, b.turned = (RISE, ('LID 02', 'BOX01')) if state == 'start' else ({}, ())
     if state == 'start': b.cast = []                                      # what moves throws its own shadow
     else: b.casts([(x, y) for x, y in ((-24, -6), (-17, -14), (14, -14), (14, 25), (-17, 25), (-24, 17))], (-1, 5) if kind != 'ruin' else (-1, .6))
