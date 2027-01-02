@@ -154,7 +154,7 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
     if (points > room.points) throw new Error('the pictures of all models together are too large')
     room.points -= points
     if (carries !== '' && movements === null) throw new Error('this page has no movements for him')
-    models.set(file, { address: URL.createObjectURL(new Blob([bytes])), men: carries === '' ? null : new URL(movements!.split(' ')[0]!, import.meta.url).href, treads, isAlways: true, traits: lines })
+    models.set(file, { address: URL.createObjectURL(new Blob([bytes])), men: carries === '' ? null : movements!.split(' ').map(address => new URL(address, import.meta.url).href).join(' '), treads, isAlways: true, traits: lines })
     try {
       withTable(traits, lines)
     } catch (error) {
