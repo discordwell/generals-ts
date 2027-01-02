@@ -312,7 +312,7 @@ OWN_HEAD
 void main() {
   int corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID];
   float side = float(corner & 1), end = float(corner >> 1);
-  gl_Position = seen(mix(from, to, end) + mix(fromHalf, toHalf, end) * (2. * side - 1.));
+  vec3 place = mix(from, to, end) + mix(fromHalf, toHalf, end) * (2. * side - 1.);
   at = vec2(side, HEAT ? end : mix(along.x, along.y, end));
   colour = mix(first, last, end);
   which = vec4(float(look & 65535u), float((look >> 16) & 15u), float((look >> 20) & 15u), float((look >> 24) & 1u));
@@ -320,6 +320,11 @@ void main() {
   float doubled = exp2(float((look >> 26) & 7u));
   points = 256. / (((look >> 29) & 1u) != 0u ? vec2(1., doubled) : vec2(doubled, 1.));
   depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * length(fromHalf), .5, 8. + (LONG ? .25 : 0.) * length(fromHalf));
+#ifdef GLOWS
+  // Dust lies on the ground with its middle. It stands before that by most of the way on which it gets softer: so there is as much of it as with the hard edge of the original, and one sees from afar that somebody comes.
+  if (which.w > 0. && !TEST) place += normalize(eye.xyz - place) * .8 * depth * (1. - smoothstep(20., 40., length(fromHalf)));
+#endif
+  gl_Position = seen(place);
 OWN_LINES
 }
 ";
