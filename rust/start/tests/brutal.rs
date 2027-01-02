@@ -530,3 +530,102 @@ fn brutal_has_somebody_beside_each_well_when_its_soldiers_learn_to_take_it() {
     let whose = w.now(brutal, |w| wells.map(|well| Object::getControllingPlayer(w, well)));
     assert_eq!(whose, [Some(brutal); 2], "it takes them twenty seconds")
 }
+
+
+/// A house for two, out of which one shoots
+const POST: &str = "
+Object Post
+  KindOf = STRUCTURE IMMOBILE SELECTABLE FS_BASE_DEFENSE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 15
+  GeometryHeight = 20
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+  Behavior = GarrisonContain ModuleTag_02
+    ContainMax = 2
+    AllowInsideKindOf = INFANTRY
+    EnterSound = NoSound
+    ImmuneToClearBuildingAttacks = Yes
+  End
+End
+";
+/// The first one that had less than five inside got every man. With room for two it never has five: all others stood empty for as long as one played.
+#[test]
+fn brutal_fills_every_house_out_of_which_one_shoots() {
+    let man = ROCKETMAN.replace("AttackRange = 90", "AttackRange = 150").replace("  BuildCost = 300", "  TransportSlotCount = 1\n  BuildCost = 300");
+    let (mut w, all) = beginWith(&format!("{man}{POST}"), "CB,-1,-1,0,-1:CE,-1,-1,1,-1:X:X:X:X:X:X", 30);
+    let brutal = all[0];
+    seconds(&mut w, 1);
+    let posts = w.now(brutal, |w| {
+        let home = Player::objects(w, brutal).next().map(|it| *w[it].getPosition()).expect("its house");
+        let team = w[brutal].m_defaultTeam;
+        let mut put = |name: &[u8], x: f32, y: f32| {
+            let kind = w.rules::<Rules>().TheThingFactory.iter().find(|(_, it)| *it.m_nameString == *name).map(|it| it.0).expect("a kind");
+            let it = TheThingFactory_newObject(w, kind, team);
+            setPosition(&mut w.be(it), &Coord3D { x: home.x + x, y: home.y + y, ..home });
+            it
+        };
+        // Where its soldiers wait
+        let posts = [-160.0, -110.0, -60.0].map(|x| put(b"Post", x, -100.0));
+        (0..8).for_each(|i| {
+            put(b"Rocketman", -170.0 + 20.0 * i as f32, -140.0);
+        });
+        posts
+    });
+    seconds(&mut w, 40);
+    let inside = w.now(brutal, |w| posts.map(|it| w[it].m_contain.map_or(0, |contain| ContainModuleInterface::getContainCount(w, contain))));
+    assert_eq!(inside, [2; 3])
+}
+
+/// Two powers that the rules let anybody learn. Only the second one stands in the menu of its general, and a third thing there is of little use.
+const MENU: &str = "
+Science Sides
+  SciencePurchasePointCost = 0
+End
+Science OfAnother
+  PrerequisiteSciences = None
+  SciencePurchasePointCost = 1
+End
+Science OfIts
+  PrerequisiteSciences = None
+  SciencePurchasePointCost = 1
+End
+SpecialPower BombOfAnother
+  Enum = SPECIAL_DAISY_CUTTER
+  RequiredScience = OfAnother
+End
+SpecialPower BombOfIts
+  Enum = SPECIAL_CARPET_BOMB
+  RequiredScience = OfIts
+End
+CommandButton LearnIts
+  Command = PURCHASE_SCIENCE
+  Science = OfIts
+End
+CommandSet Learns
+  1 = LearnIts
+End
+PlayerTemplate FactionRed
+  Side = Red
+  PlayableSide = Yes
+  StartingBuilding = House
+  StartingUnit0 = Dozer
+  PurchaseScienceCommandSetRank1 = Learns
+End
+";
+/// It learned whatever the rules let it learn, the dearest first: three of its eight points went to powers that only another general has.
+#[test]
+fn brutal_learns_what_stands_in_the_menu_of_its_general() {
+    let (mut w, all) = beginWith(MENU, "CB,-1,-1,0,-1:CE,-1,-1,1,-1:X:X:X:X:X:X", 30);
+    let brutal = all[0];
+    w[brutal].m_sciencePurchasePoints = 1;
+    seconds(&mut w, 3);
+    let has = |name: &[u8]| {
+        let rules = w.rules::<Rules>();
+        let key = rules.TheNameKeyGenerator.findKey(name).expect("its name");
+        rules.TheScienceStore.iter().filter(|(_, info)| text::NameKeyType::from(info.m_science.0) == key).any(|(_, info)| w[brutal].hasScience(info.m_science))
+    };
+    assert_eq!((has(b"OfIts"), has(b"OfAnother")), (true, false))
+}

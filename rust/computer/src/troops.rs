@@ -177,9 +177,12 @@ impl AISkirmishPlayer {
         let isOne = |it: &Obj| {
             Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BASE_DEFENSE)
                 && !hasStatus(w, *it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
-                && w[*it]
-                    .m_contain
-                    .is_some_and(|contain| ContainModuleInterface::isGarrisonable(w, contain) && ContainModuleInterface::getContainCount(w, contain) < 5)
+                && w[*it].m_contain.is_some_and(|contain| {
+                    // One that is full holds up nobody: the next house gets him.
+                    let room = ContainModuleInterface::getContainMax(w, contain);
+                    ContainModuleInterface::isGarrisonable(w, contain)
+                        && (ContainModuleInterface::getContainCount(w, contain) as i32) < if room > 0 && room < 5 { room } else { 5 }
+                })
         };
         let Some(bunker) = Player::objects(w, player).find(isOne) else { return };
         let at = *w[bunker].getPosition();

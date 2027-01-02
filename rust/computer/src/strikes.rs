@@ -65,6 +65,8 @@ fn useOf(kind: T, radius: Real) -> Option<Use> {
     })
 }
 
+/// For a science that brings no power at all, but another soldier or better ones
+const OF_LITTLE_USE: i32 = 20;
 /// What a general learns first, when he may choose: what brings money with each enemy that falls, then what strikes, then what helps his own
 fn worthLearning(kind: T) -> i32 {
     match kind {
@@ -94,7 +96,7 @@ impl AISkirmishPlayer {
         }
         let all = &rules(w).TheScienceStore;
         let worth = |science: ScienceType| {
-            let (mut at, mut best) = (Some(science), 20);
+            let (mut at, mut best) = (Some(science), OF_LITTLE_USE);
             // Down the chain of what has to be learned before: the power stands at its first link.
             for _ in 0..4 {
                 let Some(it) = at else { break };
@@ -108,7 +110,15 @@ impl AISkirmishPlayer {
             }
             best
         };
-        let sciences = all.iter().map(|(_, info)| info.m_science).filter(|science| Player::isCapableOfPurchasingScience(w, player, *science));
+        // What stands in the menu of this general. The rules let him learn what only another one can use, too.
+        let own = &rules(w).ThePlayerTemplateStore[w[player].m_playerTemplate];
+        let menus = [&own.m_purchaseScienceCommandSetRank1, &own.m_purchaseScienceCommandSetRank3, &own.m_purchaseScienceCommandSetRank8];
+        let buttons = menus.into_iter().flat_map(|menu| commandsOf(w, menu)).filter(|button| button.is_some());
+        let sciences = buttons.flat_map(|button| rules(w).commandButton(button).m_science.iter().copied());
+        // A point that could only buy something of little use waits for a higher rank. At the fifth there is nothing more to wait for.
+        let waits = w[player].m_rankLevel < 5;
+        let isOne = |science: &ScienceType| Player::isCapableOfPurchasingScience(w, player, *science) && !(waits && worth(*science) <= OF_LITTLE_USE);
+        let sciences = sciences.filter(isOne);
         let best = sciences
             .map(|science| (worth(science), science))
             .fold(None::<(i32, ScienceType)>, |best, it| if best.is_none_or(|best| it.0 > best.0) { Some(it) } else { best });
