@@ -113,6 +113,8 @@ interface Target {
   isLost?: boolean
   done(name: WebGLTexture): void
   isGone(): boolean
+  /** So many of the largest levels of the game's own are left out when it is drawn, where the player wants less of its pictures: SetLOD. */
+  less?(): number
 }
 /** A picture of the crate's, with three layers if it takes the colour of a player. */
 interface Skin { sums: [number, number][]; own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; isAsked: boolean; /** When it is seen the first time */ ask(): void }
@@ -205,7 +207,7 @@ export class Larger {
     if (this.step < (!isBar && (isScreen || source.pieces) ? 2 : 1)) return texture.name!
     if (source.larger) return source.larger
     if (!source.wanted && !this.isFull && texture.width >= LEAST && texture.height >= LEAST) {
-      const target: Target = { size: null, layers: 1, isFlat: true, filters: [], name: null, missing: 1, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
+      const target: Target = { size: null, layers: 1, isFlat: true, filters: [], name: null, missing: 1, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source, less: () => texture.lod }
       if (source.pieces) source.wanted = this.askPieces(source.pieces, texture, target)
       // Windows were drawn for a screen 600 points high.
       else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen ? this.isFine || isBar ? 4 : 2 : this.scaleFor(texture.width, texture.height), isBar ? Kind.BAR : isScreen ? Kind.WINDOW : Kind.THING)
@@ -496,7 +498,11 @@ export class Larger {
     gl.bindSampler(0, null)
     gl.bindTexture(target.isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY, wanted.from)
     gl.uniform4i(gl.getUniformLocation(used, 'place'), wanted.x, wanted.y, wanted.layer, wanted.level)
+    // A card counts levels from the first that is not left out. With one too many it reads past the end of most of them, and that is black.
+    const less = target.less?.() ?? 0
+    if (less > 0) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (less > 0) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, less)
     const buffer = gl.createBuffer()
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
     gl.bufferData(gl.PIXEL_PACK_BUFFER, 4 * width * height, gl.STREAM_READ)
