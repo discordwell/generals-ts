@@ -113,7 +113,7 @@ One pair of machines plays one match at a time. A relay that has a large evening
 | more than half at once | that is the line of the machine and not one of them: the clock stands still, for as long as for one |
 | has lost | hears what his army has done, and watches from then on, as late as the others who watch |
 
-At the beginning the clock waits for all, two minutes at most, and everybody hears for whom: "Waiting for Fred and 3 more." When more than half are gone at once everybody who is left hears that too.
+At the beginning the clock waits for all, two minutes at most, and everybody hears for whom: "Waiting for Fred and 3 more." As long as it does the loading screen stays for those who have the map already, as in every room (`take` in `src/guest/line.ts`). When more than half are gone at once everybody who is left hears that too.
 
 Up to eight players have a pause when all who are there ask for it. With more the host has one alone: for three minutes at most, twice in a match, and all hear whose it is.
 

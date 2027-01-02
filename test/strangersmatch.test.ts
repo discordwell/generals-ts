@@ -127,6 +127,19 @@ test('when the machine has died in a pause, or the match has gone back out of on
   assert.deepEqual(line.events().map(({ kind }) => kind), ['held', 'goes on'])
 })
 
+// On 1 January 2027 three of 32 players looked at the first frame of a match for 3.3 seconds, and then at the second for as long: they had loaded sooner than others, for whom the machine still waited.
+test('whoever has loaded sooner than others keeps the loading screen until the clock of the match goes', () => {
+  const { hosted, say } = page(), letters = Object.defineProperty(new Letters(0, { across: 400, cells: 100 }, hosted), 'isReady', { value: true }), line = new GuestLine(0, hosted, letters, () => -1, new Map())
+  const waits = (why: 'loading' | 'nobody', first: number): void => {
+    say({ news: { first, list: [toBytes(newsBlock, { kind: 'waits', why, name: 'Fred', more: 3, seconds: 100 })] } })
+    line.step(first + 2)
+  }
+  waits('loading', 0)
+  assert.equal(line.take(1), null)
+  waits('nobody', 1)
+  assert.deepEqual(line.take(1), [])
+})
+
 test('news from far ahead are not kept', () => {
   const { hosted, say } = page(), list = Array.from({ length: 64 }, () => new Uint8Array(1000))
   for (let n = 1; n < 1000; n++) say({ news: { first: 64 * n, list } })

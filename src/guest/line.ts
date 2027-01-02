@@ -101,7 +101,8 @@ export class GuestLine implements Line {
   }
 
   take(_frame: number): readonly FrameEntry[] | null {
-    if (!this.letters.isReady) return null
+    // As long as the clock waits at the beginning the loading screen stays, as in every room: else whoever has loaded sooner looks at a game that stands still.
+    if (!this.letters.isReady || this.letters.ran === 0 && this.stands?.why === 'loading') return null
     const { heard } = this.hosted, back = this.given.filter(({ block }) => block < heard)
     if (back.length > 0) this.given = this.given.filter(({ block }) => block >= heard)
     return back.map(({ bytes }) => ({ slot: this.slot, bytes }))
