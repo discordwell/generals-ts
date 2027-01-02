@@ -86,7 +86,7 @@ try {
   const two = machineAt(2, ['stand']), ticket = (): Uint8Array => randomBytes(16), [own, others] = [ticket(), ticket()]
   await until('the second machine', 180, () => two.machines.areThere)
   const start = performance.now()
-  two.machines.begin({ name: DAY, number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 120, seats: [{ ticket: own, slot: 0, name: 'Fred' }, { ticket: others, slot: 1, name: 'Ann' }], host: own, map: new Uint8Array(0) }, { isBeside: false, isMany: true, isLent: true }, { bytes: saved.bytes, absent: [1] })
+  two.machines.begin({ name: DAY, number: 1, settings: '', steps: 60, wait: { each: 20, inAll: 1800, then: 'computer' }, strength: 1, watchDelay: 0, gathering: 120, seats: [{ ticket: own, slot: 0, name: 'Fred', away: 0 }, { ticket: others, slot: 1, name: 'Ann', away: 0 }], host: own, map: new Uint8Array(0) }, { isBeside: false, isMany: true, isLent: true }, { bytes: saved.bytes, absent: [1] })
   guests(2, [`ticket 0 ${Buffer.from(own).toString('hex')}`], 120)
   await until('the second day', 300, () => (two.machines.stateOf(DAY)?.seconds ?? 0) >= saved.seconds && two.running.said().includes('the match begins with'))
   const began = performance.now() - start, after = await until('its armies', 20, () => two.machines.armiesOf(DAY).length > 0 && two.machines.armiesOf(DAY)), at = two.machines.stateOf(DAY)!.seconds

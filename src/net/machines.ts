@@ -4,7 +4,7 @@
 
 import { blob, exactly, flag, list, message, record, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 import { type Deal, dealt, numberIn as number } from './dealt.ts'
-import { type Army, army, MOST, type Room, type Seat, SLOTS } from './protocol.ts'
+import { type Army, army, MOST, type Room, type Seat, SLOTS, waiting } from './protocol.ts'
 import { COMPUTERS, ending, recording } from './record.ts'
 import { LARGEST_PIECE, names } from './streaming.ts'
 
@@ -13,7 +13,8 @@ export const WATCHES = 255
 
 /** With a balance set, which stands in them as a whole: MOST.list of src/engine/changes.ts */
 export const MOST_SETTINGS = 0x50000
-const seat = record({ ticket: exactly(16), slot: upTo(255), name: text(60) })
+/** `away`: so many seconds he has been gone already, in a match that goes over to a machine while it runs. */
+const seat = record({ ticket: exactly(16), slot: upTo(255), name: text(60), away: uint })
 export type Ticketed = ValueOf<typeof seat>
 /** rust/host/src/setup.rs has the same. */
 export const setup = record({
@@ -22,8 +23,8 @@ export const setup = record({
   /** The matches of a room are counted from 1. */
   number: uint,
   settings: text(MOST_SETTINGS), steps: uint,
-  /** Seconds that somebody may be gone until a computer plays for him, and its strength, 0 to 2 */
-  patience: uint, strength: uint,
+  /** How long somebody may be gone, and what becomes of his army then, as the host has said it. `strength`: of the computer that plays for him, 0 to 2 */
+  wait: waiting, strength: uint,
   /** Seconds that those who only watch are behind the match, and that it waits at its beginning for those who are not there yet */
   watchDelay: uint, gathering: uint,
   seats: list(seat, SLOTS + 200),

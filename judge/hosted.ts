@@ -113,7 +113,7 @@ const isCut = values.cut !== '0', isAway = values.away !== '0', isLong = values.
 let [first, second] = [new Machine('a', port), new Machine('b', port + 1)]
 const between = isCut ? [new Between(port + BETWEEN, port), new Between(port + 1 + BETWEEN, port + 1)] : []
 const before = loadavg()[0]!
-first.start(['play', `map=${values.map}`, `people=${values.people}`, `computers=${values.computers}`, `level=${values.level}`, `watchers=${values.watchers}`, `late=${values.late}`, ...values.led ? ['led=yes'] : [], ...isAway ? ['patience=10'] : []], isLong ? null : second)
+first.start(['play', `map=${values.map}`, `people=${values.people}`, `computers=${values.computers}`, `level=${values.level}`, `watchers=${values.watchers}`, `late=${values.late}`, ...values.led ? ['led=yes'] : [], ...isAway ? ['wait=10/1800/computer'] : []], isLong ? null : second)
 await first.has('ticket', 120)
 if (!isLong) second.start(['stand', ...values.led ? ['led=yes'] : [], `slow=${values.slow}`], first)
 const seconds = isLong ? Number(values.minutes) * 60 + 20 : kills * (25 + Number(values.cut)) + 40 + (isSlow ? SLOW : 0) + (values.both ? (UNTIL_BOTH + LONGEST_ALONE) / 1000 : 0)

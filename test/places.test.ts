@@ -8,7 +8,7 @@ import { PlayingMachines } from '../tools/relay/machines.ts'
 import type { WebSocketLine } from '../tools/relay/websocket.ts'
 
 const secrets = ['a', 'b', 'c'].map(letter => letter.repeat(64)), sums = secrets.map(secret => `call:${createHash('sha256').update(secret).digest('hex')}`)
-const match = (name: string): Match => ({ name, number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) })
+const match = (name: string): Match => ({ name, number: 1, settings: '', steps: 60, wait: { each: 20, inAll: 1800, then: 'computer' }, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) })
 
 const begin = (relay: PlayingMachines, name: string, isMany = false): boolean => relay.begin(match(name), { isBeside: false, isMany, isLent: true })
 

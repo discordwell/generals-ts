@@ -71,6 +71,12 @@ impl Follower {
                 self.advance(&orders)
             }
             Entry::Ran(step) => self.runTo(step),
+            Entry::Stands { step, stands } => {
+                if step >= self.step {
+                    self.runTo(step);
+                    self.stand(stands)
+                }
+            }
             Entry::Fell { step, slot } => {
                 self.fell.entry(slot).or_insert(step);
             }

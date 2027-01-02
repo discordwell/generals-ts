@@ -39,6 +39,10 @@ export class GuestLine implements Line {
   onPlayers: (players: readonly HostedPlayer[]) => void = () => {}
   /** Why the clock of the match stands, for whom and how many more, and until when at most: 0 when nobody knows. */
   stands: { why: 'pause' | Exclude<Extract<News, { kind: 'waits' }>['why'], 'nobody'>; name: string; more: number; until: number } | null = null
+  /** For whom it stands still, since when and until when at most, and how many of so many others want to go on without him */
+  away: readonly { slot: number; isHere: boolean; since: number; until: number; votes: number }[] = []
+  others = 0
+  private readonly voted = new Set<number>()
   /** Somebody is here, gone or out, or a computer plays for him, and it was otherwise before. */
   onSeat: (slot: number, is: SeatNow, was: SeatNow) => void = () => {}
 
@@ -72,6 +76,13 @@ export class GuestLine implements Line {
       case 'waits':
         this.stands = news.why === 'nobody' ? null : { why: news.why, name: news.name, more: news.more, until: news.seconds > 0 ? now + 1000 * news.seconds : 0 }
         break
+      case 'away': {
+        const before = new Map(this.away.map(({ slot, since }) => [slot, since]))
+        this.away = news.all.map(({ slot, isHere, seconds, votes }) => ({ slot, isHere, since: before.get(slot) ?? now, until: now + 1000 * seconds, votes }))
+        this.others = news.others
+        for (const slot of this.voted) if (!this.away.some(other => other.slot === slot)) this.voted.delete(slot)
+        break
+      }
       case 'name':
         this.names.set(news.slot, news.name)
         this.onName(news.slot, news.name)
@@ -94,6 +105,7 @@ export class GuestLine implements Line {
         // Whether the clock stands comes behind it once more. Another machine that goes on with the match knows of no pause, and what has gone back has none.
         if (this.stands?.why === 'pause') this.told.push({ kind: 'goes on' })
         this.stands = null
+        this.away = []
         this.letters.player = readerOf(news)
         this.onPlayers(news.players)
         break
@@ -135,6 +147,13 @@ export class GuestLine implements Line {
   ran(): void {}
   loaded(): void {}
   chat(text: string, to: readonly number[] | null): void { this.hosted.say({ kind: 'chat', isForAllies: to !== null && to.length > 0 && to.length < this.names.size, text }) }
+  /** The match shall go on without him, for whom it stands still. */
+  goOnWithout(slot: number): void {
+    this.voted.add(slot)
+    this.hosted.say({ kind: 'without', slot })
+  }
+  hasVoted(slot: number): boolean { return this.voted.has(slot) }
+  get isOut(): boolean { return this.seats.get(this.slot) === 'out' }
   askPause(is: boolean): void { this.hosted.say({ kind: 'pause', is }) }
   leave(): void {
     this.hosted.say({ kind: 'leave' })

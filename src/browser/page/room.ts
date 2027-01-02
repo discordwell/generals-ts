@@ -265,8 +265,11 @@ const spanOf = (seconds: number): string => (seconds < 60 || seconds % 60 ? `${s
 
 type Option = [text: string, value: string]
 
+/** Where one machine plays for more than eight nobody waits, and the same times run meanwhile (docs/hosted.md). */
+const WAITS = ['How long everybody waits for a player who is gone', 'How long a player who is gone has to come back'] as const
+
 /** The usual and the three values, for all to see. The host can change them. */
-function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElement; show(wait: Waiting, players: number, isHost: boolean): void } {
+function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElement; show(wait: Waiting, players: number, isHost: boolean, isHosted: boolean): void } {
   const element = document.createElement('div')
   element.append('Waiting')
   const choice = (title: string, ...options: Option[]): HTMLSelectElement => {
@@ -277,11 +280,13 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
     return select
   }
   const spans = (...seconds: number[]): Option[] => seconds.map(count => [spanOf(count), String(count)])
-  const sets = choice('How long everybody waits for a player who is gone', ['Usual', 'usual'], ['Own', 'own'])
-  const each = choice('At most so long each time', ...spans(2, 5, 10, 30, 60, 120, 300))
+  const sets = choice(WAITS[0], ['Usual', 'usual'], ['Own', 'own'])
+  const each = choice('At most so long each time', ...spans(2, 5, 10, 20, 30, 60, 120, 300))
   const inAll = choice('At most so long for one player in the whole match', ...spans(30, 60, 180, 300, 600, 1800))
   const then = choice('What becomes of his army then', ...THEN.map((name): Option => [THEN_WORDS[name], name]))
   sets.lastElementChild!.toggleAttribute('hidden', true)
+  const goesOn = Object.assign(document.createElement('small'), { textContent: 'The match goes on meanwhile.' })
+  element.append(goesOn)
   let usual = usualWaiting(0)
   const show = (wait: Waiting): void => {
     sets.value = isSameWaiting(wait, usual) ? 'usual' : 'own'
@@ -298,8 +303,10 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
   for (const select of [each, inAll, then]) select.addEventListener('change', () => choose({ each: Number(each.value), inAll: Number(inAll.value), then: THEN[then.selectedIndex]! }))
   return {
     element,
-    show(wait, players, isHost) {
-      usual = usualWaiting(players)
+    show(wait, players, isHost, isHosted) {
+      usual = usualWaiting(players, isHosted)
+      goesOn.hidden = !isHosted || players <= USUAL_SLOTS
+      sets.title = sets.ariaLabel = WAITS[goesOn.hidden ? 0 : 1]
       show(wait)
       for (const select of [sets, each, inAll, then]) select.disabled = !isHost
     },
@@ -584,7 +591,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
     cup.disabled = !now.isHost || !rules.canChange
-    say('waiting', now.isCrew ? '' : cup.checked ? 'Tournament' : now.wait === null || isSameWaiting(now.wait, usualWaiting(now.players)) ? '' : `Wait ${spanOf(now.wait.each)}, then ${THEN_WORDS[now.wait.then]}`)
+    say('waiting', now.isCrew ? '' : cup.checked ? 'Tournament' : now.wait === null || isSameWaiting(now.wait, usualWaiting(now.players, now.isHosted === true)) ? '' : `Wait ${spanOf(now.wait.each)}, then ${THEN_WORDS[now.wait.then]}`)
     say('watching', cup.checked || now.wait === null || now.watch === 0 ? '' : `Watching ${watch.selectedOptions[0]!.text}`)
   }
   rules.onChange = showTournament
@@ -636,7 +643,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     shield.disabled = !now.isHost
     box.checked = now.isListed === true
     box.disabled = !now.isHost
-    if (now.wait) wait.show(now.wait, now.players, now.isHost)
+    if (now.wait) wait.show(now.wait, now.players, now.isHost, now.isHosted === true)
     watch.value = String(now.watch ?? OFF)
     showTournament()
     watch.disabled = !now.isHost

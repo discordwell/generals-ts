@@ -11,12 +11,55 @@ pub const MOST_TEXT: u32 = 0x50000;
 /// So large may a map of the host's own be, packed: MOST.file of src/net/protocol.ts
 pub const MOST_MAP: u32 = 8 << 20;
 
+/// Whose the army is of somebody whose time is up: THEN in src/net/protocol.ts
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(u8)]
+pub enum Then {
+    /// A computer plays for him until he is back.
+    #[default]
+    Computer,
+    /// He has lost,
+    Lost,
+    /// and his allies have what he had.
+    Allies,
+    /// It stands still until he is back.
+    Stands,
+}
+impl Then {
+    /// He does not get it back.
+    pub fn isFinal(self) -> bool {
+        matches!(self, Then::Lost | Then::Allies)
+    }
+}
+/// What the host has set: seconds that somebody may be gone each time and in the whole match, and what comes then
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Waiting {
+    pub each: u32,
+    pub inAll: u32,
+    pub then: Then,
+}
+impl Waiting {
+    pub fn write(&self, to: &mut Writer) {
+        let Waiting { each, inAll, then } = self;
+        to.uint(*each);
+        to.uint(*inAll);
+        to.byte(*then as u8)
+    }
+    pub fn read(from: &mut &[u8]) -> Read<Waiting> {
+        let (each, inAll) = (upTo(from, 86400)?, upTo(from, 86400)?);
+        let then = [Then::Computer, Then::Lost, Then::Allies, Then::Stands].get(usize::from(byte(from)?)).copied().ok_or(Malformed)?;
+        Ok(Waiting { each, inAll, then })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Seat {
     pub ticket: Ticket,
     /// The slot in the settings, from 0 on, or WATCHER
     pub slot: u8,
     pub name: String,
+    /// So many seconds he has been gone already: in a match that has gone over to this machine while it ran.
+    pub away: u32,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Setup {
@@ -26,8 +69,9 @@ pub struct Setup {
     pub number: u32,
     pub settings: String,
     pub steps: u32,
-    /// Seconds that somebody may be gone until a computer plays for him, and its strength, 0 to 2
-    pub patience: u32,
+    /// How long somebody may be gone, and what becomes of his army then
+    pub wait: Waiting,
+    /// Of the computer that plays for him: 0 to 2
     pub strength: u32,
     /// Seconds that those who only watch are behind the match
     pub watchDelay: u32,
@@ -43,20 +87,23 @@ impl Seat {
     pub fn write(&self, to: &mut Writer) {
         to.put(&self.ticket);
         to.uint(u32::from(self.slot));
-        to.text(&self.name)
+        to.text(&self.name);
+        to.uint(self.away)
     }
     pub fn read(from: &mut &[u8]) -> Read<Seat> {
-        let seat = Seat { ticket: exactly(from)?, slot: upTo(from, 255)? as u8, name: text(from, 60)? };
+        let seat = Seat { ticket: exactly(from)?, slot: upTo(from, 255)? as u8, name: text(from, 60)?, away: upTo(from, 86400)? };
         if seat.slot < 64 || seat.slot == WATCHER { Ok(seat) } else { Err(Malformed) }
     }
 }
 impl Setup {
     pub fn write(&self, to: &mut Writer) {
-        let Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats, host, map } = self;
+        let Setup { name, number, settings, steps, wait, strength, watchDelay, gathering, seats, host, map } = self;
         to.text(name);
         to.uint(*number);
         to.text(settings);
-        [steps, patience, strength, watchDelay, gathering].into_iter().for_each(|it| to.uint(*it));
+        to.uint(*steps);
+        wait.write(to);
+        [strength, watchDelay, gathering].into_iter().for_each(|it| to.uint(*it));
         to.uint(seats.len() as u32);
         seats.iter().for_each(|seat| seat.write(to));
         to.put(host);
@@ -65,11 +112,11 @@ impl Setup {
     pub fn read(from: &mut &[u8]) -> Read<Setup> {
         let (name, number, settings) = (text(from, 40)?, uint(from)?, text(from, MOST_TEXT)?);
         let steps = uint(from).and_then(|steps| if steps == 30 || steps == 60 { Ok(steps) } else { Err(Malformed) })?;
-        let (patience, strength, watchDelay, gathering) = (upTo(from, 86400)?, upTo(from, 2)?, upTo(from, 3600)?, upTo(from, 86400)?);
+        let (wait, strength, watchDelay, gathering) = (Waiting::read(from)?, upTo(from, 2)?, upTo(from, 3600)?, upTo(from, 86400)?);
         let count = upTo(from, MOST_SEATS)?;
         let seats = (0..count).map(|_| Seat::read(from)).collect::<Read<_>>()?;
         let (host, map) = (exactly(from)?, blob(from, MOST_MAP)?.to_vec());
-        Ok(Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats, host, map })
+        Ok(Setup { name, number, settings, steps, wait, strength, watchDelay, gathering, seats, host, map })
     }
     pub fn find(&self, ticket: &Ticket) -> Option<usize> {
         self.seats.iter().position(|it| it.ticket == *ticket && it.ticket != NOBODY)
@@ -129,7 +176,7 @@ mod tests {
 
     #[test]
     fn whoever_is_sent_away_has_no_ticket_and_another_one_who_watches_gets_his_place() {
-        let seat = |slot, ticket| Seat { ticket: [ticket; 16], slot, name: String::new() };
+        let seat = |slot, ticket| Seat { ticket: [ticket; 16], slot, name: String::new(), away: 0 };
         let mut setup = Setup { seats: vec![seat(0, 1), seat(1, 2)], ..Default::default() };
         assert_eq!([setup.sit(seat(WATCHER, 3)), setup.sit(seat(WATCHER, 3)), setup.sit(seat(WATCHER, 0))], [Some(2), None, None]);
         assert_eq!([setup.unseat(&[3; 16]), setup.unseat(&[3; 16]), setup.unseat(&[2; 16]), setup.unseat(&NOBODY)], [Some(2), None, Some(1), None]);
@@ -151,19 +198,19 @@ mod tests {
     }
     #[test]
     fn whoever_has_another_ticket_keeps_his_place_and_is_the_host_if_he_was() {
-        let seat = |slot, ticket| Seat { ticket: [ticket; 16], slot, name: String::new() };
+        let seat = |slot, ticket| Seat { ticket: [ticket; 16], slot, name: String::new(), away: 0 };
         let mut setup = Setup { seats: vec![seat(0, 1), seat(1, 2)], host: [2; 16], ..Default::default() };
         assert_eq!([setup.again(&[2; 16], [7; 16]), setup.again(&[2; 16], [7; 16]), setup.again(&NOBODY, [8; 16])], [Some(1), None, None]);
         assert_eq!((setup.find(&[7; 16]), setup.find(&[2; 16]), setup.host), (Some(1), None, [7; 16]))
     }
     #[test]
     fn it_comes_back_and_its_seed_is_told_to_nobody() {
-        let seat = |slot| Seat { ticket: [slot; 16], slot, name: format!("P{slot}") };
+        let seat = |slot| Seat { ticket: [slot; 16], slot, name: format!("P{slot}"), away: 7 };
         let setup = Setup {
             number: 3,
             settings: "US=1;M=07maps/x;SD=12345;S=H:C:;".into(),
             steps: 60,
-            patience: 20,
+            wait: Waiting { each: 20, inAll: 300, then: Then::Allies },
             seats: vec![seat(0), seat(WATCHER)],
             map: vec![9; 300],
             ..Default::default()

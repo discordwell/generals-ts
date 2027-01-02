@@ -29,7 +29,7 @@ impl Table {
         let options = Options { proxies: Vec::new(), most: LARGEST_UP, guests: GUESTS, ours: &[SPARE, STEER], ofLeader: SPARE };
         let net = Net::listen("127.0.0.1:0", options).expect("a port is free");
         net.leads(true);
-        let seats: Vec<Seat> = (0..3).map(|slot| Seat { ticket: ticket(slot), slot, name: String::new() }).collect();
+        let seats: Vec<Seat> = (0..3).map(|slot| Seat { ticket: ticket(slot), slot, name: String::new(), away: 0 }).collect();
         Table { net, ours: Ours::new(KEY), people: People::new(&seats, 40_000.0), said: Vec::new(), wishes: Vec::new() }
     }
     pub fn address(&self) -> String {
@@ -224,7 +224,7 @@ fn whoever_is_sent_away_is_out_at_once_and_his_ticket_is_good_for_nothing() {
     assert!(closed(&mut none).is_some());
     assert_eq!(table.said, ["1 comes", "1: hello", "0 comes"]);
     // Another machine that begins with what stands there now keeps him out too.
-    assert!(People::new(&[Seat { ticket: NOBODY, slot: 1, name: String::new() }], 0.0).all[0].hasLeft)
+    assert!(People::new(&[Seat { ticket: NOBODY, slot: 1, name: String::new(), away: 0 }], 0.0).all[0].hasLeft)
 }
 
 #[test]
@@ -277,7 +277,7 @@ fn on_the_second_machine_nothing_counts_twice_and_nothing_is_lost() {
     let mut first = Table::new();
     let _page = first.page('a', 2, 5, (0, vec![chat("one"), chat("two")]));
     let person = &first.people.all[2];
-    let stand = Stand { who: 2, life: person.life.expect("he was here"), heard: person.heard, is: Is::Here };
+    let stand = Stand { who: 2, life: person.life.expect("he was here"), heard: person.heard, is: Is::Here, away: 0 };
     let mut second = Table::new();
     (second.people.all[2].life, second.people.all[2].heard) = (Some(stand.life), stand.heard);
     // His page has not heard of the second one either, and has said one more since.

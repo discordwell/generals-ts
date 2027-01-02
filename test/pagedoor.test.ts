@@ -74,7 +74,7 @@ test('the room knows who would play its match and who would stand by, and both s
 })
 
 test('no ticket reaches the page that plays, and with what it has instead nobody gets in', () => {
-  const { pages, match } = room({ hasTicket: isOneOf([ticket(1), ticket(2), ticket(3)]) }), host = new FakePage(pages, 1), setup = { ...setupOf('room-1'), host: ticket(1), seats: [1, 2].map(number => ({ ticket: ticket(number), slot: number, name: `P${number}` })) }, of = 'room-1'
+  const { pages, match } = room({ hasTicket: isOneOf([ticket(1), ticket(2), ticket(3)]) }), host = new FakePage(pages, 1), setup = { ...setupOf('room-1'), host: ticket(1), seats: [1, 2].map(number => ({ ticket: ticket(number), slot: number, name: `P${number}`, away: 0 })) }, of = 'room-1'
   const all: ToMachine[] = [
     { kind: 'begin', setup, absent: [] }, { kind: 'seat', match: of, ticket: ticket(3), name: 'Zoë' }, { kind: 'host', match: of, ticket: ticket(2) }, { kind: 'name', match: of, ticket: ticket(2), name: 'Fred' }, { kind: 'sit', match: of, ticket: ticket(3), name: 'Zoë', slot: 4 },
     { kind: 'again', match: of, was: ticket(2), ticket: ticket(3) }, { kind: 'unseat', match: of, ticket: ticket(1) }, { kind: 'leads', setup },

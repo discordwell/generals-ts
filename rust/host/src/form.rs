@@ -44,10 +44,19 @@ pub struct View {
 }
 #[derive(Debug, PartialEq, Clone)]
 pub enum UpBlock {
-    Order { series: u32, letter: u32, bytes: Vec<u8> },
-    Chat { isForAllies: bool, text: String },
+    Order {
+        series: u32,
+        letter: u32,
+        bytes: Vec<u8>,
+    },
+    Chat {
+        isForAllies: bool,
+        text: String,
+    },
     Pause(bool),
     Leave,
+    /// The others shall go on without whoever sits in this slot, though he still has time.
+    Without(u8),
 }
 #[derive(Debug, PartialEq, Clone, Default)]
 pub struct Up {
@@ -142,6 +151,7 @@ impl UpBlock {
             1 => Ok(UpBlock::Chat { isForAllies: flag(from)?, text: text(from, CHAT)? }),
             2 => Ok(UpBlock::Pause(flag(from)?)),
             3 => Ok(UpBlock::Leave),
+            4 => Ok(UpBlock::Without(upTo(from, 255)? as u8)),
             _ => Err(Malformed),
         }
     }
@@ -163,6 +173,10 @@ impl UpBlock {
                 to.flag(*is)
             }
             UpBlock::Leave => to.byte(3),
+            UpBlock::Without(slot) => {
+                to.byte(4);
+                to.uint(u32::from(*slot))
+            }
         }
     }
 }
@@ -265,6 +279,10 @@ pub enum Is {
     Gone,
     Computer,
     Out,
+    /// He is gone, and his army stands still until he is back.
+    Stands,
+    /// He was gone for too long, and his allies have what he had.
+    Allies,
 }
 #[derive(Debug, Clone, Default)]
 pub struct Player {
@@ -331,6 +349,21 @@ pub enum News<'a> {
     },
     /// For whoever is out: what his own army has done
     Score(&'a Score),
+    /// For whom the clock stands still now, and how many others there are who can say that they want to go on. Nobody: it goes again.
+    Away {
+        all: &'a [Away],
+        others: u32,
+    },
+}
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Away {
+    pub slot: u8,
+    /// His page is here, and has not come as far as the others yet.
+    pub isHere: bool,
+    /// that he still has
+    pub seconds: u32,
+    /// So many want to go on without him.
+    pub votes: u32,
 }
 /// For whom the clock waits: at the beginning for `name` and `more` others, for so many seconds at most
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -411,6 +444,17 @@ impl News<'_> {
                 to.byte(7);
                 score.write(to)
             }
+            News::Away { all, others } => {
+                to.byte(8);
+                to.uint(all.len() as u32);
+                for Away { slot, isHere, seconds, votes } in *all {
+                    to.uint(u32::from(*slot));
+                    to.flag(*isHere);
+                    to.uint(*seconds);
+                    to.uint(*votes)
+                }
+                to.uint(*others)
+            }
             News::Over { seconds, scores } => {
                 to.byte(4);
                 to.uint(*seconds);
@@ -446,6 +490,7 @@ mod tests {
             UpBlock::Chat { isForAllies: true, text: "grüße".into() },
             UpBlock::Pause(true),
             UpBlock::Leave,
+            UpBlock::Without(3),
         ];
         assert_eq!(second.blocks, Some((9, blocks)));
         assert_eq!(second.write(), line(1))
@@ -476,7 +521,10 @@ mod tests {
         assert_eq!(News::Name { slot: 3, name: "Player 4" }.write(), line(10));
         assert_eq!(News::Score(&Score { slot: 1, hasWon: false, numbers: [1, 2, 3, 4, 5, 6, 70000, 900] }).write(), line(11));
         assert_eq!(Down { anew: true, ..Default::default() }.write(), line(12));
-        assert!(Down::read(&line(12)).expect("a good packet").anew)
+        assert!(Down::read(&line(12)).expect("a good packet").anew);
+        let all = [Away { slot: 3, isHere: true, seconds: 28, votes: 1 }, Away { slot: 63, isHere: false, seconds: 300, votes: 0 }];
+        assert_eq!(News::Away { all: &all, others: 5 }.write(), line(13));
+        [Is::Stands, Is::Allies].into_iter().enumerate().for_each(|(i, is)| assert_eq!(News::Seat { slot: 3, is }.write(), line(14 + i)))
     }
     #[test]
     fn nothing_that_is_spoilt_is_taken() {

@@ -108,7 +108,7 @@ export const LANRoomFile = {
     get(list: string): Promise<boolean>
   },
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
-  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; ended(): void; late(): number; leave(): void; isUnderWay: boolean; begins(): void }) => void) | null,
+  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; ended(): void; late(): number; then(slot: number): string; hasAlly(slot: number): boolean; leave(): void; isUnderWay: boolean; begins(): void }) => void) | null,
   /** Gets a battle that the host has saved, and how many seconds of it have been played. */
   onBattle: null as ((bytes: Uint8Array, seconds: number) => void) | null,
   /** It is not played after all. */
@@ -527,9 +527,13 @@ export class LANRoom {
   /** How long the others still wait, and what happens then. */
   private timeOf(slot: number): string {
     const seconds = Math.max(0, Math.ceil(this.m_left[slot]! / 1000))
-    const { then } = this.m_lobby.setup!.wait
     if (this.isCrew()) return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}, then the others lead on`
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}, ${THEN_SAYS[then === 'allies' && !hasLivingAlly(slot) ? 'lost' : then](this.m_room!.seats[slot]!.name)}`
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}, ${this.thenOf(slot)}`
+  }
+  /** What becomes of his army when he does not come back in time: as the host of the room has said it, and he has to have an ally who can get it. */
+  private thenOf(slot: number): string {
+    const { then } = this.m_room!.wait
+    return THEN_SAYS[then === 'allies' && !hasLivingAlly(slot) ? 'lost' : then](this.m_room!.seats[slot]!.name)
   }
 
   /** Those who play shall know it. */
@@ -1427,7 +1431,7 @@ export class LANRoom {
     this.fillGame(room)
     this.writePreferences()
     LANRoomFile.showMatch?.(played, {
-      game: this.m_currentGame, leave: () => this.m_lobby.leave(), isUnderWay, begins: detach, lost: is => void (this.m_isMatchLost = is), ended: () => void (this.m_isMatchClosed = true), late: () => this.m_room?.watch ?? 0,
+      game: this.m_currentGame, leave: () => this.m_lobby.leave(), isUnderWay, begins: detach, lost: is => void (this.m_isMatchLost = is), ended: () => void (this.m_isMatchClosed = true), late: () => this.m_room?.watch ?? 0, then: slot => this.thenOf(slot), hasAlly: hasLivingAlly,
       // What is said there does not come over the relay, which leaves out elsewhere whom this player does not hear.
       hear: event => event.kind === 'chat' && !this.hears(event.slot) ? undefined : this.OnEvent(event),
     })

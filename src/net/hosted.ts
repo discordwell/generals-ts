@@ -32,8 +32,10 @@ export const upBlock = message({
   /** To all, or to his side. */
   chat: { isForAllies: flag, text: text(MOST.chat) },
   pause: { is: flag },
-  /** He goes for good: a computer plays for him, and nobody waits. */
+  /** He goes for good: nobody waits, and his army goes the way that the room has said. */
   leave: {},
+  /** The others shall go on without whoever sits there, for whom the clock stands still, before his time is up: src/net/game.ts has the same rule. */
+  without: { slot: upTo(255) },
 })
 /** From a page to the host. */
 export const upHosted = parts({
@@ -54,7 +56,8 @@ export const upHosted = parts({
   ping: word,
 })
 
-export const IS = ['here', 'gone', 'computer', 'out'] as const
+/** 'stands': he is gone, and his army stands still until he is back. 'allies': he was gone for too long, and they have what he had. */
+export const IS = ['here', 'gone', 'computer', 'out', 'stands', 'allies'] as const
 const player = record({
   slot: upTo(255),
   /** His number in the engine: what rows call an owner. */
@@ -97,6 +100,11 @@ export const newsBlock = message({
   name: { slot: upTo(255), name: text(MOST.name) },
   /** To whoever is out: what his own army has done. */
   score: { score },
+  /**
+   * For whom the clock stands still now, with the seconds that he still has, and how many of the `others` want to go on without him. `isHere`: his page is there, and has not come as far as the match yet. An empty list: it goes again. Said again
+   * when it has changed. Only where no more than eight play.
+   */
+  away: { all: list(record({ slot: upTo(255), isHere: flag, seconds: uint, votes: uint }), MOST.players), others: uint },
 })
 export type News = ValueOf<typeof newsBlock>
 

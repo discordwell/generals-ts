@@ -131,7 +131,7 @@ async function judge(): Promise<void> {
   const room = new Map([['map', `maps\\${values.map}\\${values.map}.map`], ['cash', '10000'], ['rules', '1']])
   const beganAt = now()
   match.say(toBytes(toMachine, { kind: 'begin', absent: [], setup: {
-    name: NAME, number: 1, settings: settingsOf({ seats, values: room }, 77), steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 60, host: tickets[0]!, map: new Uint8Array(0), seats: tickets.map((ticket, slot) => ({ ticket, slot, name: `N${slot}` })),
+    name: NAME, number: 1, settings: settingsOf({ seats, values: room }, 77), steps: 60, wait: { each: 20, inAll: 1800, then: 'computer' }, strength: 1, watchDelay: 0, gathering: 60, host: tickets[0]!, map: new Uint8Array(0), seats: tickets.map((ticket, slot) => ({ ticket, slot, name: `N${slot}`, away: 0 })),
   } }))
   const place = join(root, 'build/pagehost')
   mkdirSync(place, { recursive: true })

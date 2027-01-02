@@ -86,7 +86,7 @@ test('the lines of guests are led on to the machine that plays, and to the other
   const machines = new PlayingMachines(`ws://127.0.0.1:${portA}+ws://127.0.0.1:${portB}`, KEY), rooms = new Rooms({ hasList: false }), relay = createServer()
   rooms.letPlay(machines)
   rooms.take(relay)
-  const port = await listen(relay), match: Match = { name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }
+  const port = await listen(relay), match: Match = { name: 'abcd-1', number: 1, settings: '', steps: 60, wait: { each: 20, inAll: 1800, then: 'computer' }, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }
   const line = hostedLine([`ws://127.0.0.1:${port}/play/abcd-1`], new Uint8Array(16))
   const clock = setInterval(() => line.step(performance.now()), 20), news = setInterval(() => [a, b].forEach(it => it.say()), 300)
   try {
@@ -127,7 +127,7 @@ test('when the machine that plays is gone without a word its guests knock at the
   try {
     await until(() => machines.areThere, 'no machine is there')
     await sleep(200)
-    machines.begin({ name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }, ROOM)
+    machines.begin({ name: 'abcd-1', number: 1, settings: '', steps: 60, wait: { each: 20, inAll: 1800, then: 'computer' }, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }, ROOM)
     await until(() => line.letters().length > 0, 'no letter')
     await until(() => a.sockets.size > 3, 'one of his three lines is missing')
     // Its lines stay open, as when its network is gone, and nothing comes over them.
@@ -186,7 +186,7 @@ test('a machine that nobody can call calls the relay: with its secret, for every
   writeFileSync(join(folder, 'secret'), secret)
   writeFileSync(join(folder, 'other'), 'y'.repeat(64))
   const call = (own: string): ChildProcess => spawn(process.execPath, [fileURLToPath(new URL('../tools/machine/calls.mjs', import.meta.url)), String(portA), join(folder, own), join(folder, 'key'), address], { stdio: 'inherit' })
-  const match: Match = { name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }
+  const match: Match = { name: 'abcd-1', number: 1, settings: '', steps: 60, wait: { each: 20, inAll: 1800, then: 'computer' }, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }
   const line = hostedLine([`ws://127.0.0.1:${port}/play/abcd-1`], new Uint8Array(16))
   const clock = setInterval(() => line.step(performance.now()), 20), news = setInterval(() => a.say(), 300), callers = [call('other')]
   try {

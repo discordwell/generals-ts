@@ -19,7 +19,7 @@ test('a page and the host write the same bytes', () => {
     ['up', toBytes(upHosted, { hello: { protocol: HOSTED, ticket, life: 0x89abcdef, series: 2, news: 300 }, ping: 5 })],
     ['up', toBytes(upHosted, {
       letters: { series: 1, newest: 70000, before, held: 12 }, news: 4, view: { x: 2000, y: 3, across: 400, up: 300 }, again: 1,
-      blocks: { first: 9, list: [{ kind: 'order', series: 1, letter: 69999, bytes: text('abc') }, { kind: 'chat', isForAllies: true, text: 'grüße' }, { kind: 'pause', is: true }, { kind: 'leave' }] },
+      blocks: { first: 9, list: [{ kind: 'order', series: 1, letter: 69999, bytes: text('abc') }, { kind: 'chat', isForAllies: true, text: 'grüße' }, { kind: 'pause', is: true }, { kind: 'leave' }, { kind: 'without', slot: 3 }] },
     })],
     ['setup', toBytes(newsBlock, { kind: 'setup', match: 2, me: 1, steps: 60, letters: 30, settings: 'US=1;S=X:;', players: [player], across: 4000, wide: 100, high: 90 })],
     ['seat', toBytes(newsBlock, { kind: 'seat', slot: 3, is: 'computer' })],
@@ -32,6 +32,9 @@ test('a page and the host write the same bytes', () => {
     ['name', toBytes(newsBlock, { kind: 'name', slot: 3, name: 'Player 4' })],
     ['score', toBytes(newsBlock, { kind: 'score', score: { slot: 1, hasWon: false, ...numbers } })],
     ['down', toBytes(downHosted, { anew: true })],
+    ['away', toBytes(newsBlock, { kind: 'away', all: [{ slot: 3, isHere: true, seconds: 28, votes: 1 }, { slot: 63, isHere: false, seconds: 300, votes: 0 }], others: 5 })],
+    ['seat', toBytes(newsBlock, { kind: 'seat', slot: 3, is: 'stands' })],
+    ['seat', toBytes(newsBlock, { kind: 'seat', slot: 3, is: 'allies' })],
   ] as const
   assert.equal(lines.map(([kind, bytes]) => `${kind} ${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/forms.txt', import.meta.url), 'utf8'))
 })

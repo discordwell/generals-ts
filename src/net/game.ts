@@ -5,7 +5,7 @@ import { type FrameChange, type FrameEntry, isOfPlayer } from './line.ts'
 import { usual } from './handover.ts'
 import { type Member, Toll } from './member.ts'
 import { anew, isAnew, Pack } from './pack.ts'
-import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, SLOTS, slotsIn, STATES, type Waiting, USUAL_SLOTS } from './protocol.ts'
+import { FRAMES_PER_SECOND, type Held, isFinal, MOST, NEAR, type Room, room, SLOTS, slotsIn, STATES, type Waiting, USUAL_SLOTS } from './protocol.ts'
 import type { Referee } from './referee.ts'
 import { beginning, EACH, Memory, Saves } from './saves.ts'
 import type { Shelf } from './shelf.ts'
@@ -464,7 +464,7 @@ export class Game {
   }
   /** Whoever has lost when his time is up. The others can go on sooner, but they cannot make him lose. */
   private get isFinal(): boolean {
-    return this.wait.then === 'lost' || this.wait.then === 'allies'
+    return isFinal(this.wait)
   }
   private keepsUp({ seat, connection, ran }: Member): boolean {
     return connection !== null && seat.loaded === 100 && this.closed - ran <= NEAR

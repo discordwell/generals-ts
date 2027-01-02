@@ -14,7 +14,7 @@ import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import type { Referees } from './referee.ts'
 import { type Free, isOwnMap, type Machines, type Match, type Purpose, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
-import { ANTI_MAPHACK, ARMIES, type Army, CREW, LATECOMERS, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, isStopped, letsLatecomersPlay, LISTED, type Main, MOST, PASS, OTHER_GAME, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, STOPS, stopsWith, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
+import { ANTI_MAPHACK, ARMIES, type Army, CREW, LATECOMERS, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isFinal, isSameWaiting, isStopped, letsLatecomersPlay, LISTED, type Main, MOST, PASS, OTHER_GAME, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, STOPS, stopsWith, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
 import { ALL, COULD_RUN, GOES_OVER, NOBODY, RUNS, SERVER, STANDS_BY, THINKERS, wantsOne } from './runs.ts'
 import { Results } from './results.ts'
 import { beginning, Memory, Saves } from './saves.ts'
@@ -677,7 +677,7 @@ export class RelayRoom {
     const { played, game, counts } = this
     // Who leads an army with others takes nobody's place.
     if (this.values.get(CREW)) return game?.letsPlay && this.values.get(LATECOMERS) !== '0' ? this.slots.filter(({ kind }) => kind === 'open').slice(0, ARMIES).map(({ place }) => ({ slot: place, side: 0, units: 1, buildings: 1 })) : []
-    if (!letsLatecomersPlay(this.values, this.slots.length) || this.mainCode !== '' || !(played || game?.letsPlay)) return []
+    if (!letsLatecomersPlay(this.values, this.slots.length) || this.mainCode !== '' || !(played ? !this.wait || !isFinal(this.wait) : game?.letsPlay)) return []
     const all = played ? this.machines?.armiesOf(played.name) ?? [] : counts.game === game!.number ? counts.armies : []
     const free = all.filter(({ slot, units, buildings }) => this.slots[slot]?.kind === 'computer' && units + buildings > 0).sort((a, b) => b.units + b.buildings - a.units - a.buildings || a.slot - b.slot)
     // Three times the same would be no choice.
@@ -1686,23 +1686,24 @@ export class RelayRoom {
     return { key: toHex(stream.key), match: this.played?.name ?? null, late: Math.max(stream.late, watch ?? BLIND, isPlaying ? BLIND : 0) }
   }
   private textOfSet(): string { return (this.files.get(this.nameOfSet())?.pieces ?? []).map(piece => new TextDecoder().decode(piece)).join('') }
-  private matchOf(name: string, number: number, settings: string, members: readonly Member[], tickets: ReadonlyMap<string, Uint8Array>, map: File | null): Match {
+  private matchOf(name: string, number: number, settings: string, members: readonly Member[], tickets: ReadonlyMap<string, Uint8Array>, map: File | null, waited: ReadonlyMap<string, number> = new Map()): Match {
     return {
-      name, number, settings, steps: this.values.get('rules') === '1' ? 60 : 30, seats: members.map(({ token, seat }): Ticketed => ({ ticket: tickets.get(token)!, slot: seat.place < SLOTS ? seat.place : WATCHES_MATCH, name: seat.name })),
-      // Nobody waits here. So long somebody is gone until a computer plays for him, if the host has not said how long.
-      patience: this.wait?.each ?? (members.filter(({ seat }) => seat.place < SLOTS).length < 32 ? 30 : 20), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, host: tickets.get(this.hostsToken) ?? new Uint8Array(16), map: joined(map?.pieces ?? []),
+      name, number, settings, steps: this.values.get('rules') === '1' ? 60 : 30,
+      // `waited`: so many seconds of his time are used up already, by his token.
+      seats: members.map(({ token, seat }): Ticketed => ({ ticket: tickets.get(token)!, slot: seat.place < SLOTS ? seat.place : WATCHES_MATCH, name: seat.name, away: Math.floor(waited.get(token) ?? 0) })),
+      wait: this.wait ?? usualWaiting(members.filter(({ seat }) => seat.place < SLOTS).length, true), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, host: tickets.get(this.hostsToken) ?? new Uint8Array(16), map: joined(map?.pieces ?? []),
     }
   }
   /**
    * The match that each page works out shall be played by one machine from now on, since somebody is out of step again and again or too slow. It is played along first, and all go on as before until it leads. False: there is none for it, or this
-   * match is not one for it. Where whoever is gone loses his army is a rule that no machine has.
+   * match is not one for it.
    */
   goOver(): boolean {
     const { game, machines, values, wentOverAt, purpose } = this
     if (this.over || wentOverAt !== null) return true
     if (!this.oneRuns || !machines || this.played || game?.phase !== 'playing' || !game.hasStates || values.get('rules') !== '1' || values.get(OTHER_GAME) || values.get('mapOf') === 'pack') return false
     if (this.nameOfMap() !== '' && !this.map) return false
-    const free = game.whenGone === 'lost' || game.whenGone === 'allies' || this.next < this.triesAgainAt ? null : this.free
+    const free = this.next < this.triesAgainAt ? null : this.free
     // Anybody can bring it about, by saying twice that his game is another one, and one computer decides from then on. Among friends that may be a player's. In a room that strangers find in the list it is a server's or nobody's.
     if (free === null || (values.get(LISTED) && this.runnerOn(free) !== SERVER)) return false
     this.overOn = free
@@ -1736,7 +1737,7 @@ export class RelayRoom {
     if (now - this.ticketed.heardAt < GOES_OVER.opens && machines!.comeTo(name) < members.filter(({ connection }) => connection).length) return
     const { tickets } = this.ticketed
     for (const { token } of members) if (!tickets.has(token)) tickets.set(token, this.random(16))
-    const match = this.matchOf(name, this.games, this.settingsNow, members, tickets, this.map)
+    const match = this.matchOf(name, this.games, this.settingsNow, members, tickets, this.map, new Map(members.map(({ token, waited }) => [token, waited.inAll / 1000])))
     game!.finish(now)
     over!.finish()
     machines!.leads(match)
@@ -1868,7 +1869,7 @@ export class RelayRoom {
   private view(me: number): Room {
     const watchers = this.members.map(({ seat }) => seat).filter(({ place }) => place >= SLOTS)
     const { code, host, phase, seed, watch, isLocked, back, changes, values, game } = this
-    const wait = this.wait ?? usualWaiting(this.slots.filter(({ kind }) => kind === 'player').length)
+    const wait = this.wait ?? usualWaiting(this.slots.filter(({ kind }) => kind === 'player').length, this.values.get(ANTI_MAPHACK) === '1')
     return { code, me, host, phase, game: this.played ? this.games : game?.number ?? 0, seed: this.played ? 0 : seed, battle: this.battle && { seconds: this.battle.seconds, people: this.battle.people }, held: game?.held ?? null, slow: game?.slow ?? [], wait, watch, isLocked, beside: this.besideNow, main: this.mainNow, back, changes, values, seats: [...this.slots, ...watchers] }
   }
   private askFor(name: string): void {

@@ -494,13 +494,14 @@ mod tests {
     }
     #[test]
     fn the_relay_and_this_program_mean_the_same() {
-        let seat = |slot: u8, name: &str| Seat { ticket: std::array::from_fn(|i| (i as u8).wrapping_add(slot)), slot, name: name.into() };
+        let seat =
+            |slot: u8, name: &str| Seat { ticket: std::array::from_fn(|i| (i as u8).wrapping_add(slot)), slot, name: name.into(), away: u32::from(slot) / 5 };
         let setup = Setup {
             name: "abc-2".into(),
             number: 2,
             settings: "US=1;S=HP1:;".into(),
             steps: 60,
-            patience: 20,
+            wait: crate::setup::Waiting { each: 20, inAll: 300, then: crate::setup::Then::Lost },
             strength: 1,
             watchDelay: 180,
             gathering: 120,

@@ -20,6 +20,8 @@ pub struct Stand {
     pub life: u32,
     pub heard: u32,
     pub is: Is,
+    /// So many seconds of the time are used up that he may be gone in the whole match.
+    pub away: u32,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Entry {
@@ -32,6 +34,11 @@ pub enum Entry {
     },
     /// So many steps have run.
     Ran(u32),
+    /// The clock stands still before this step, and meanwhile something has changed of these.
+    Stands {
+        step: u32,
+        stands: Vec<Stand>,
+    },
     /// The sum of the state before this step
     Sum {
         step: u32,
@@ -86,7 +93,12 @@ impl Entry {
     /// The step before which it is, for those that have one
     pub fn step(&self) -> Option<u32> {
         match self {
-            Entry::Step { step, .. } | Entry::Ran(step) | Entry::Sum { step, .. } | Entry::State { step, .. } | Entry::Rate { step, .. } => Some(*step),
+            Entry::Step { step, .. }
+            | Entry::Ran(step)
+            | Entry::Stands { step, .. }
+            | Entry::Sum { step, .. }
+            | Entry::State { step, .. }
+            | Entry::Rate { step, .. } => Some(*step),
             Entry::Begin(_)
             | Entry::End
             | Entry::Seat(_)
@@ -112,16 +124,17 @@ fn rate(from: &mut &[u8]) -> Read<u32> {
 }
 fn stands(from: &mut &[u8]) -> Read<Vec<Stand>> {
     let count = upTo(from, 1000)?;
-    let is = |from: &mut &[u8]| [Is::Here, Is::Gone, Is::Computer, Is::Out].get(usize::from(byte(from)?)).copied().ok_or(Malformed);
-    (0..count).map(|_| Ok(Stand { who: upTo(from, 0xffff)? as u16, life: word(from)?, heard: uint(from)?, is: is(from)? })).collect()
+    let is = |from: &mut &[u8]| [Is::Here, Is::Gone, Is::Computer, Is::Out, Is::Stands, Is::Allies].get(usize::from(byte(from)?)).copied().ok_or(Malformed);
+    (0..count).map(|_| Ok(Stand { who: upTo(from, 0xffff)? as u16, life: word(from)?, heard: uint(from)?, is: is(from)?, away: uint(from)? })).collect()
 }
 fn writeStands(stands: &[Stand], to: &mut Writer) {
     to.uint(stands.len() as u32);
-    for Stand { who, life, heard, is } in stands {
+    for Stand { who, life, heard, is, away } in stands {
         to.uint(u32::from(*who));
         to.word(*life);
         to.uint(*heard);
-        to.byte(*is as u8)
+        to.byte(*is as u8);
+        to.uint(*away)
     }
 }
 impl Entry {
@@ -206,6 +219,11 @@ impl Entry {
                 to.uint(*step);
                 to.byte(*slot)
             }
+            Entry::Stands { step, stands } => {
+                to.byte(16);
+                to.uint(*step);
+                writeStands(stands, to)
+            }
         }
         std::mem::take(&mut to.0)
     }
@@ -235,6 +253,7 @@ impl Entry {
             12 => Entry::Again { was: exactly(from)?, ticket: exactly(from)? },
             13 => Entry::Rate { step: uint(from)?, rate: rate(from)? },
             14 => Entry::Fell { step: uint(from)?, slot: byte(from)? },
+            16 => Entry::Stands { step: uint(from)?, stands: stands(from)? },
             15 => Entry::Reading(Reading { step: uint(from)?, isWhole: flag(from)?, bytes: std::mem::take(from).into() }),
             _ => return Err(Malformed),
         };
@@ -468,7 +487,7 @@ mod tests {
     use super::*;
 
     fn entries() -> Vec<Entry> {
-        let stands = vec![Stand { who: 3, life: 77, heard: 5, is: Is::Computer }];
+        let stands = vec![Stand { who: 3, life: 77, heard: 5, is: Is::Computer, away: 41 }];
         let orders = vec![Message { kind: enums::GameMessage_Type(1068), player: 4, arguments: vec![Argument([1, 2, 3, 4]), Argument([5, 0, 0, 0])] }];
         vec![
             Entry::Step { step: 7, stands, orders },
@@ -476,6 +495,7 @@ mod tests {
             Entry::Again { was: [8; 16], ticket: [7; 16] },
             Entry::Fell { step: 80, slot: 63 },
             Entry::Ran(90),
+            Entry::Stands { step: 90, stands: vec![Stand { who: 3, life: 77, heard: 5, is: Is::Stands, away: 42 }] },
             Entry::Sum { step: 100, sum: 1 << 60 },
         ]
     }
@@ -503,9 +523,9 @@ mod tests {
         std::fs::write(folder.join("state-60"), b"nonsense").expect("there is room");
         let (mut log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
         let state = log.lastState(u32::MAX);
-        assert_eq!(found, all[..6]);
+        assert_eq!(found, all[..all.len() - 1]);
         assert!(matches!(state, Some(Entry::State { step: 50, .. })));
-        log.add(&entries()[5].write()).expect("there is room");
+        log.add(&all[all.len() - 1].write()).expect("there is room");
         let (mut log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
         let state = log.lastState(49);
         assert_eq!(found, all);
@@ -516,7 +536,7 @@ mod tests {
     }
     #[test]
     fn a_match_for_another_day_has_everything_but_the_tickets() {
-        let seat = |ticket, slot| Seat { ticket: [ticket; 16], slot, name: format!("P{slot}") };
+        let seat = |ticket, slot| Seat { ticket: [ticket; 16], slot, name: format!("P{slot}"), away: 0 };
         let setup =
             Setup { name: "room-3".into(), steps: 60, settings: "S=H:H:;".into(), seats: vec![seat(4, 2), seat(5, 0)], host: [4; 16], ..Default::default() };
         let saved = forAnotherDay(&setup, 7200, 30, vec![1, 2, 3]);
@@ -531,7 +551,7 @@ mod tests {
     #[test]
     fn a_match_that_went_back_is_read_as_it_went_on_and_stays_without_names_when_it_is_over() {
         let folder = std::env::temp_dir().join(format!("host-back-{}", std::process::id()));
-        let seat = Seat { ticket: [7; 16], slot: 2, name: "Zoë".into() };
+        let seat = Seat { ticket: [7; 16], slot: 2, name: "Zoë".into(), away: 0 };
         let setup = Setup { name: "room-1".into(), steps: 60, settings: "S=H:;".into(), seats: vec![seat.clone()], host: [7; 16], ..Default::default() };
         let order = |step| Entry::Step { step, stands: Vec::new(), orders: Vec::new() };
         let mut log = Log::begin(&folder, &setup).expect("there is room");
@@ -567,7 +587,10 @@ mod tests {
         let (log, found) = Log::again(kept).expect("it can be read").expect("it is whole");
         let state = log.lastState(u32::MAX);
         let Some(Entry::Begin(setup)) = found.first() else { panic!("without a beginning") };
-        assert_eq!((&setup.name[..], setup.host, &setup.seats[..]), ("past", [0; 16], &[Seat { ticket: [0; 16], slot: 2, name: "Player 3".into() }][..]));
+        assert_eq!(
+            (&setup.name[..], setup.host, &setup.seats[..]),
+            ("past", [0; 16], &[Seat { ticket: [0; 16], slot: 2, name: "Player 3".into(), away: 0 }][..])
+        );
         assert!(found.len() == 5 && state.is_none());
         std::fs::remove_dir_all(super::past(&folder)).expect("it is ours")
     }

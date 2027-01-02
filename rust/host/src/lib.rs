@@ -40,6 +40,7 @@ mod faults;
 mod flow;
 mod form;
 mod game;
+mod gone;
 mod hand;
 mod hours;
 mod ill;
@@ -167,7 +168,7 @@ fn made(words: &Words) -> Result<Setup, String> {
     };
     let slots: String = (0..count.max(8)).map(slot).collect();
     let (map, seed, cash) = (words.text("map").unwrap_or("Meridian"), words.number("seed", u32::from_le_bytes(chance()) >> 1)?, words.number("cash", 10000)?);
-    let seat = |slot: u8, name: String| Seat { ticket: chance(), slot, name };
+    let seat = |slot: u8, name: String| Seat { ticket: chance(), slot, name, away: 0 };
     let seats: Vec<Seat> = (0..people as u8)
         .map(|slot| seat(slot, format!("Player {}", slot + 1)))
         .chain((0..watchers).map(|i| seat(WATCHER, format!("Watcher {}", i + 1))))
@@ -182,7 +183,7 @@ fn made(words: &Words) -> Result<Setup, String> {
             words.text("pro").unwrap_or("")
         ),
         steps: words.number("steps", if isOriginal { 30 } else { 60 })?,
-        patience: words.number("patience", if count >= 32 { 20 } else { 30 })?,
+        wait: waiting(words, if count >= 32 { 20 } else { 30 })?,
         strength: 1,
         watchDelay: words.number("late", 0)?,
         gathering: words.number("gathering", 120)?,
@@ -190,6 +191,22 @@ fn made(words: &Words) -> Result<Setup, String> {
         seats,
         map: words.text("own").map(std::fs::read).transpose().map_err(|error| error.to_string())?.unwrap_or_default(),
     })
+}
+/// `wait=10/60/lost`, as the host of a room sets it: src/net/protocol.ts
+fn waiting(words: &Words, usual: u32) -> Result<setup::Waiting, String> {
+    use setup::{Then, Waiting};
+    let Some(text) = words.text("wait") else { return Ok(Waiting { each: usual, inAll: 1800, then: Then::Computer }) };
+    let wrong = || format!("{text}: SECONDS/IN ALL/computer, lost, allies or stands");
+    let parts: Vec<&str> = text.split('/').collect();
+    let [each, inAll, then] = parts[..] else { return Err(wrong()) };
+    let then = match then {
+        "computer" => Then::Computer,
+        "lost" => Then::Lost,
+        "allies" => Then::Allies,
+        "stands" => Then::Stands,
+        _ => return Err(wrong()),
+    };
+    Ok(Waiting { each: each.parse().map_err(|_| wrong())?, inAll: inAll.parse().map_err(|_| wrong())?, then })
 }
 #[cfg(target_family = "wasm")]
 fn listen(_: &Words) -> Result<net::Net, String> {
@@ -249,7 +266,7 @@ fn again(words: &Words) -> Result<(), String> {
     // Nobody knows the tickets of those who have played it.
     setup.seats.iter_mut().for_each(|it| it.ticket = chance());
     let players = setup.seats.len();
-    setup.seats.extend((1..=words.number("watchers", 1)?).map(|i| Seat { ticket: chance(), slot: WATCHER, name: format!("Watcher {i}") }));
+    setup.seats.extend((1..=words.number("watchers", 1)?).map(|i| Seat { ticket: chance(), slot: WATCHER, name: format!("Watcher {i}"), away: 0 }));
     (setup.watchDelay, setup.gathering) = (0, 0);
     let (files, threads) = (game::files(words.text("maps").map(Path::new)), Arc::new(Threads::from_environment()));
     let mut game = game::Game::begin(&files, &setup, threads)?;

@@ -114,16 +114,23 @@ With the engine in TypeScript the usual way takes some 65 ms ([multiplayer.md](m
 - **Letters are written beside the match** (`letters.rs`), on threads of their own, out of what was read of the engine at one moment. The clock waits only while that is read, which all threads do together. When they take longer than until the next ones are due, those go later.
 - **Each letter has the time of the match** at which it was due, so the page can show an even time however uneven the line is.
 
-## Nobody waits for anybody
+## Who is slow, and who is gone
 
 | Who | What happens |
 |---|---|
 | is slow | gets less: smaller letters, fewer of them |
-| is gone | the clock goes on. After the time that the room says (20 seconds from 32 on, else 30) a computer plays for him |
-| is here and sees nothing: his page is being loaded, or stands still | gets no letters until something comes from him, and then all anew. After the same time a computer plays for him |
+| is gone | has the time that the host of the room has set, each time and in the whole match. Then his army is led by a computer, or stands still, until he is back, or he has lost, or his allies have what he had: [the same rules](multiplayer.md) as where each page works the match out |
+| is here and sees nothing: his page is being loaded, or stands still | gets no letters until something comes from him, and then all anew. He counts as gone |
 | is back, or has loaded his page again | is told everything that he may know anew, and has his army back with the first letter that he confirms |
-| more than half at once | that is the line of the machine and not one of them: the clock stands still, for as long as for one |
+| more than half of more than eight at once | that is the line of the machine and not one of them: the clock stands still, and for a minute it costs nobody any of his time |
+| goes by himself, or is sent away | does not come back: what the host has set comes at once |
 | has lost | hears what his army has done, and watches from then on, as late as the others who watch |
+
+**Two to eight wait for whoever is gone,** as in every other room: the clock stands still, all see for whom and how long yet, and more than half of the others can go on sooner. **Above eight nobody waits for anybody:** among 64 somebody is gone nearly always, and the clock would stand for 63. The same times run while the match goes on, and the menu
+says so. If the host has set nothing that is 30 seconds (20 from 32 players on), half an hour in the whole match, and a computer.
+
+`rust/host/src/gone.rs` has the rules, and `gone.txt` beside it cases that the relay's own (`src/net/game.ts`) are held to as well. How much of his time somebody has used up is written down with the match each second, so another machine that goes on with it knows it, and after such a change everybody has a minute to come back, which costs him nothing.
+`node judge/gone.ts FOLDER` plays all four ends by both times with three guests, two of sixteen who are gone at once, and a machine that dies meanwhile.
 
 At the beginning the clock waits for all, two minutes at most, and everybody hears for whom: "Waiting for Fred and 3 more." As long as it does the loading screen stays for those who have the map already, as in every room (`take` in `src/guest/line.ts`). When more than half are gone at once everybody who is left hears that too.
 

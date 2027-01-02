@@ -55,8 +55,8 @@ const tickets = Array.from({ length: PLAYERS + 1 }, () => new Uint8Array(randomB
 const seats = Array.from({ length: PLAYERS }, (_, slot) => ({ place: slot, kind: 'player', name: '', values: new Map() })) as unknown as Parameters<typeof settingsOf>[0]['seats']
 const values = new Map([['map', 'maps\\meridian\\meridian.map'], ['cash', '10000'], ['rules', '1']])
 const begun = machines.begin({
-  name: NAME, number: 1, settings: settingsOf({ seats, values }, 77), steps: 60, patience: 20, strength: 1, watchDelay: LATE, gathering: 60, host: tickets[0]!, map: new Uint8Array(0),
-  seats: tickets.map((ticket, i) => ({ ticket, slot: slotOf(i), name: `N${i}` })),
+  name: NAME, number: 1, settings: settingsOf({ seats, values }, 77), steps: 60, wait: { each: 20, inAll: 1800, then: 'computer' }, strength: 1, watchDelay: LATE, gathering: 60, host: tickets[0]!, map: new Uint8Array(0),
+  seats: tickets.map((ticket, i) => ({ ticket, slot: slotOf(i), name: `N${i}`, away: 0 })),
 }, { isBeside: false, isMany: true, isLent: true })
 has(begun, 'a machine begins')
 writeFileSync(file, tickets.map((ticket, i) => `ticket ${slotOf(i)} ${Buffer.from(ticket).toString('hex')}\n`).join(''))

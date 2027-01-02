@@ -93,12 +93,17 @@ export interface Waiting {
   then: (typeof THEN)[number]
 }
 export const TOURNAMENT: Waiting = { each: 60, inAll: 300, then: 'lost' }
-/** What holds when the host has not said anything else. The more there are who wait for one, and of whom one may be gone, the shorter it is: docs/multiplayer.md has the measurements. */
-export const usualWaiting = (players: number): Waiting => ({ ...(players < 5 ? { each: 30, inAll: 180 } : { each: 2, inAll: 30 }), then: 'computer' })
+/**
+ * What holds when the host has not said anything else. The more there are who wait for one, and of whom one may be gone, the shorter it is: docs/multiplayer.md has the measurements. `isHosted`: one machine plays the match for all. Where that are
+ * more than eight nobody waits, and it is only how long somebody has to come back (docs/hosted.md).
+ */
+export const usualWaiting = (players: number, isHosted = false): Waiting => ({ ...(isHosted && players > USUAL_SLOTS ? { each: players < 32 ? 30 : 20, inAll: 1800 } : players < 5 ? { each: 30, inAll: 180 } : { each: 2, inAll: 30 }), then: 'computer' })
 /** How a player reads them. */
 export const THEN_WORDS: Readonly<Record<Waiting['then'], string>> = { computer: 'Computer', lost: 'Defeat', allies: 'Allies', stands: 'Stand still' }
 /** The same as a sentence that somebody can read who sees it for the first time: behind the time that is left. */
 export const THEN_SAYS: Readonly<Record<Waiting['then'], (name: string) => string>> = { computer: () => 'then a computer plays', lost: name => `then ${name} has lost`, allies: () => 'then the allies get the army', stands: () => 'then the army stands still' }
+/** He has lost when his time is up, and does not come back. */
+export const isFinal = ({ then }: Waiting): boolean => then === 'lost' || then === 'allies'
 export const isSameWaiting = (a: Waiting, b: Waiting): boolean => a.each === b.each && a.inAll === b.inAll && a.then === b.then
 
 export interface Seat {
@@ -211,7 +216,7 @@ const seat: Field<Seat> = record({ ...who, ...state })
 /** What a seat is, and how it is, which changes more often. */
 export const seatWho = record(who)
 export const seatState = record({ place, ...state })
-const waiting: Field<Waiting> = record({ each: seconds, inAll: seconds, then: oneOf(...THEN) })
+export const waiting: Field<Waiting> = record({ each: seconds, inAll: seconds, then: oneOf(...THEN) })
 const orNull = <T>(of: Field<T>): Field<T | null> => ({
   write(to, value) {
     flag.write(to, value !== null)

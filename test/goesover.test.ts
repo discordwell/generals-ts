@@ -7,7 +7,7 @@ import { mixed, numberIn, wordOf } from '../judge/lines.ts'
 import { toHex } from '../src/net/bytes.ts'
 import { CHANGES, type FrameEntry } from '../src/net/line.ts'
 import type { Machines, Match } from '../src/net/machines.ts'
-import { GAME } from '../src/net/protocol.ts'
+import { GAME, TOURNAMENT, type Waiting } from '../src/net/protocol.ts'
 import { runnerOf } from '../src/net/runs.ts'
 
 class Machine implements Machines {
@@ -90,8 +90,8 @@ class Machine implements Machines {
   save(): void {}
 }
 
-function evening(people: number, { oneRuns = true, size = 1 << 16, watch = null, values = {}, file }: { oneRuns?: boolean; size?: number; watch?: number | null; values?: Record<string, string>; file?: Uint8Array } = {}): { company: Company; machine: Machine; part(who: number): void; runs(): string | undefined } {
-  const company = new Company(people, { size, ...(watch !== null && { watch }) }), [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
+function evening(people: number, { oneRuns = true, size = 1 << 16, watch = null, wait, values = {}, file }: { oneRuns?: boolean; size?: number; watch?: number | null; wait?: Waiting; values?: Record<string, string>; file?: Uint8Array } = {}): { company: Company; machine: Machine; part(who: number): void; runs(): string | undefined } {
+  const company = new Company(people, { size, ...(watch !== null && { watch }), ...(wait && { wait }) }), [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
   const machine = new Machine(() => room!['game']!.saves.states.at(-1)!.frame)
   Object.assign(room!, { machines: machine, oneRuns })
   for (const [name, value] of Object.entries({ rules: '1', ...values })) company.tell({ kind: 'set', place: GAME, name, value })
@@ -132,6 +132,20 @@ test('who is out of step once heals, and the second time the match goes over to 
   machine.isOver = true
   company.wait(2)
   assert.deepEqual([company.room.phase, runs(), company.room.values.get('antimaphack')], ['room', undefined, undefined])
+})
+
+test('where whoever is gone for too long loses, the match goes over too, and how much of his time somebody has used up goes with it', () => {
+  const { company, machine, part } = evening(3, { wait: TOURNAMENT })
+  company.wait(20)
+  company.kill(2)
+  company.wait(20)
+  company.reload(2)
+  company.wait(50)
+  part(1)
+  part(1)
+  for (let tries = 0; machine.led.length === 0 && tries < 200; ++tries) company.wait(0.1)
+  const { match } = machine.led[0]!
+  assert.deepEqual([match.wait, match.seats.map(({ away }) => away > 10), match.seats[0]!.away], [TOURNAMENT, [false, false, true], 0])
 })
 
 test('whoever plays on and says no sum counts as out of step, and the second time the match goes over', () => {

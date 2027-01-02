@@ -16,6 +16,7 @@ wait for the slowest. Here a relay stands in the middle.
 - How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: from five players on 2 seconds and half a minute. Then the clock goes on, and when he has been gone for five or six seconds a computer leads his army until he is back: nobody stands still for another's trouble.
   The clock goes on 0.3 seconds sooner than the room says, since it takes that long until everybody sees it.
   Two to four players wait 30 seconds and 3 minutes, since between few people that is fairer than a computer. In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Nobody's time runs while no other player is there.
+- Where one machine plays the match for all ([hosted.md](hosted.md#who-is-slow-and-who-is-gone)) the same rules hold, and `rust/host/src/gone.txt` has cases for both. With more than eight the clock goes on there meanwhile.
 - When his time is up the clock goes on without him, but that alone does not take his army away. Whoever is only behind keeps it, and gives his orders a little late, until he is 15 seconds behind; mostly he has caught up before. And whoever has lost it to a computer but then stays less than five seconds behind for ten seconds has it back: he plays as well as his machine can. Not where he would lose: there only keeping up helps him. Whoever is gone has it for five seconds more at most. After a start
   of the relay's program all were gone at once, so everybody has a minute to come back, which costs him nothing.
 - At the start all machines have much to do at once. Nobody who is here loses his army or the game before he has played its first ten seconds himself, or is a minute behind, and then not before he was once with the others, or is half a minute behind.
@@ -104,7 +105,9 @@ What heals once may not heal for ever: a computer whose memory turns bits does i
 
 On the computer of a player it goes on only with somebody who was not out of step himself. Where two differ and nobody can know who is right that is the host. What somebody says who only watches moves nothing.
 
-It stays as it was by the rules Original, where somebody who is gone loses (Tournament), with a mod or a map of a pack, where a page among those who play has not the engine in Rust, and where no machine is free. After the match the room is one like any other, and each page works the next one out.
+How much of his time somebody has used up by being gone goes with it, and the machine has the same rules for it (`rust/host/src/gone.rs`).
+
+It stays as it was by the rules Original, with a mod or a map of a pack, where a page among those who play has not the engine in Rust, and where no machine is free. After the match the room is one like any other, and each page works the next one out.
 
 A map of the host's own goes to the relay as soon as it is chosen, so that the machine can have it.
 

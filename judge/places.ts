@@ -86,8 +86,8 @@ for (let i = 0; machines.places.free < all; ++i) {
 
 const levels = values.level.split(''), slots = (many: number): string => `${Array.from({ length: many }, (_, i) => `C${levels[i % levels.length]},-1,-1,-1,-1:`).join('')}${'X:'.repeat(Math.max(0, 8 - many))}`
 function begin(name: string, computers: number, guests: number): void {
-  const seats = Array.from({ length: guests }, (_, i) => ({ ticket: randomBytes(16), slot: 255, name: `Watcher ${i + 1}` }))
-  const match: Match = { name, number: 1, settings: `US=1;SR=0;SC=10000;O=N;M=07maps/${values.map};MC=0;MS=0;SD=${randomBytes(4).readUInt32LE() >>> 1};C=100;S=${slots(computers)}R1:;`, steps: 60, patience: 30, strength: 1, watchDelay: 0, gathering: 120, seats, host: seats[0]!.ticket, map: new Uint8Array(0) }
+  const seats = Array.from({ length: guests }, (_, i) => ({ ticket: randomBytes(16), slot: 255, name: `Watcher ${i + 1}`, away: 0 }))
+  const match: Match = { name, number: 1, settings: `US=1;SR=0;SC=10000;O=N;M=07maps/${values.map};MC=0;MS=0;SD=${randomBytes(4).readUInt32LE() >>> 1};C=100;S=${slots(computers)}R1:;`, steps: 60, wait: { each: 30, inAll: 1800, then: 'computer' }, strength: 1, watchDelay: 0, gathering: 120, seats, host: seats[0]!.ticket, map: new Uint8Array(0) }
   if (!machines.begin(match, { isBeside: false, isMany: computers > 8, isLent: true })) throw new Error(`no place for ${name}`)
   const tickets = join(place, `${name}.tickets`)
   writeFileSync(tickets, seats.map(({ ticket, slot }) => `ticket ${slot} ${ticket.toString('hex')}\n`).join(''))

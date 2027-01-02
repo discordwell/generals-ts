@@ -2,7 +2,8 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, GameMessage_Type, LANGameInfo, NAMEKEY, type Object as Thing, Outfit, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, goOnOverLine, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
+  AudioEventRTS, Coord3D, G, type GameInfo, type Gone, GameMessage_Type, LANGameInfo, NAMEKEY, type Object as Thing, Outfit, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, goOnOverLine, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS,
+  timeOfFrame,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -27,6 +28,8 @@ const LOOKS = 100, ACROSS = 0.95, UP = 0.92
 const SIDE = 9
 /** Places in NOTE.WHO: behind the second word, for whoever watches, what somebody has */
 const ALIVE = 0, STANDS = 2
+/** As in every room: a line about who is gone for a moment would only come and go. Milliseconds */
+const PATIENCE = 1500
 
 /** So many milliseconds of its rounds a page may have no part in its match before it says so, and so much counts of a round at most: in a longer one it was busy itself. */
 const OUT = 5000, ROUND = 200
@@ -42,6 +45,10 @@ export interface RoomOfMatch {
   ended(): void
   /** So many seconds later than it happens whoever watches sees it, and whoever has lost. */
   late(): number
+  /** What becomes of the army in this slot when its player does not come back in time, as in every room */
+  then(slot: number): string
+  /** Whether somebody is there who gets what he had */
+  hasAlly(slot: number): boolean
   /** This player has gone out of the match. */
   leave(): void
   /** This page has worked the match out itself until now. */
@@ -335,6 +342,15 @@ export class GuestMatch {
     if (why === 'loading') return ['Waiting for ', name, `${more > 0 ? ` and ${more} more` : ''}.${time}`]
     return [name === '' ? 'Paused' : 'Paused by ', name, `.${time}`]
   }
+  /** For whom the match stands still, as in every room, and a button to go on without him. Where more than eight play it never does. */
+  gone(now: number): readonly Gone[] {
+    const { line } = this
+    if (!line) return []
+    return line.away.filter(({ slot, since, until }) => slot !== line.slot && now - since > PATIENCE && until - now > PATIENCE).map(({ slot, isHere, until, votes }) => {
+      const left = Math.ceil((until - now) / 1000), time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+      return { slot, name: this.nameOf(slot), why: isHere ? 'behind' : 'gone', time: this.room ? `${time}, ${this.room.then(slot)}` : time, votes, of: line.others, canVote: line.slot !== WATCHER && !line.isOut && !line.hasVoted(slot) }
+    })
+  }
   /** Somebody is called otherwise from now on: in the score, in the list beside a match of many, and wherever he is named. */
   private rename(slot: number, name: string, game: GameInfo): void {
     const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))
@@ -359,10 +375,12 @@ export class GuestMatch {
     }
     if (this.letters!.ran === 0) return // All still come.
     if (is === 'computer') this.say(isMine ? WITHOUT.computer : OF_OTHERS.computer(name))
-    else if (is === 'here' && isMine && was === 'computer') this.say(WITHOUT.back)
+    else if (is === 'stands') this.say(isMine ? WITHOUT.stands : OF_OTHERS.stands(name))
+    else if (is === 'here' && isMine && (was === 'computer' || was === 'stands')) this.say(WITHOUT.back)
     else if (isMine) return // That his line is gone he reads as in every room.
     else if (is === 'here' && was !== 'out') this.say(OF_OTHERS.back(name))
-    else if (is === 'gone') this.say(`${name} has lost the connection.`)
+    else if (is === 'gone' && !this.line!.away.some(other => other.slot === slot)) this.say(`${name} has lost the connection.`) // Where all wait for him the page says it.
+    else if (is === 'allies' && this.room?.hasAlly(slot)) this.say(OF_OTHERS.allies(name)) // That somebody has lost the game itself says.
   }
   private nameOf(slot: number): string { return this.players.find(player => player.slot === slot)?.name ?? '' }
   private say(text: string): void { G.TheInGameUI!.message('%s', text) }
