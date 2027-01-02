@@ -588,8 +588,9 @@ pub fn changeWaterHeightOverTime(w: &mut Now, water: usize, finalHeight: Real, t
 /// TerrainLogic::deleteBridge: the bridge at this place, its object and the way over it
 pub fn deleteBridge(w: &mut Now, pos: &Coord3D) {
     let Some((layer, id)) = w.the::<TerrainLogic>().findBridgeAt(pos).map(|it| (it.m_layer, it.bridgeObjectID)) else { return };
-    w.the_mut::<TerrainLogic>().m_bridges.retain(|it| it.bridgeObjectID != id);
+    // The path finder still has to find it: it closes the cells where the bridge was.
     Pathfinder_changeBridgeState(w, layer, false);
+    w.the_mut::<TerrainLogic>().m_bridges.retain(|it| it.bridgeObjectID != id);
     if let Some(it) = w.findObjectByID(id) {
         TheGameLogic_destroyObject(w, it)
     }

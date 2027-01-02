@@ -9,7 +9,7 @@ use enums::*;
 use ground::{TerrainLogic, WorldHeightMap};
 use math::basetype::{Coord3D, ICoord2D};
 use object::*;
-use paths::{CELL_OBSTACLE, Pathfinder};
+use paths::{CELL_CLEAR, CELL_OBSTACLE, Pathfinder};
 use small::{BridgeBehavior, BridgeTowerBehavior};
 use std::sync::Arc;
 use threads::Threads;
@@ -239,6 +239,23 @@ fn it_breaks() {
         (0..1200).for_each(|_| logic::update(&mut f.w));
         assert!(f.w.find::<Object>(f.w.number(stands)).is_none_or(|it| f.w[it].isEffectivelyDead()), "{order:?}: whoever stood there lives");
         assert!(f.w[comes].getPosition().x < 460.0, "{order:?}: over a broken bridge to {:?}", f.w[comes].getPosition())
+    }
+}
+
+/// What a wave carries away is no bridge any more, and its way is closed also for who is already on it.
+#[test]
+fn a_bridge_that_is_gone_is_closed() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let layer = f.w.the::<TerrainLogic>().m_bridges[0].m_layer;
+        let isOpen = |f: &Field| {
+            let pf = f.w.the::<Pathfinder>();
+            pf.getCellAt(layer, &at(500.0, 500.0)).map(|cell| pf.m_cells.getType(cell)) == Some(CELL_CLEAR)
+        };
+        assert!(isOpen(&f));
+        f.w.now_nobody(|w| ground::deleteBridge(w, &at(500.0, 500.0)));
+        assert!(f.w.the::<TerrainLogic>().m_bridges.is_empty());
+        assert!(!isOpen(&f), "{order:?}: one goes on over the gorge as if the bridge stood")
     }
 }
 
