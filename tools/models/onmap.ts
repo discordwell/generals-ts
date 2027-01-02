@@ -1,4 +1,4 @@
-// How much of our own models a player fetches for what stands on a map from the start, in all its states: whole, damaged and in ruins. What the armies bring is not in it.
+// How much of our own models a player fetches for what stands on a map from the start, in all its states: whole, damaged and in ruins, by the map's own weather and hour. What the armies bring is not in it.
 //
 //   node tools/models/onmap.ts GAME [NAME]   the heaviest ten maps of GAME, which holds both games, or those with NAME in their names with each file. The maps of this repository are among them
 
@@ -15,11 +15,11 @@ import { besideOf, readStore, type Stored } from './list.ts'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 
-/** All models that things of this kind may show */
-function modelsOf(thing: string): Set<string> {
+/** All models that things of this kind may show by this weather and at this hour: no script of the game changes either, and a page reads no others (src/engine/readahead.ts). */
+function modelsOf(thing: string, isNight: boolean, isSnowy: boolean): Set<string> {
   const modules = Engine.G.TheThingFactory!.findTemplate(thing, false)?.getDrawModuleInfo()
-  return new Set(Array.from({ length: modules?.getCount() ?? 0 }, (_, i) => modules!.getNthData(i) as Partial<Engine.W3DModelDrawModuleData> | null)
-    .flatMap(data => [...(data?.m_conditionStates ?? []), ...(data?.m_transitionMap?.values() ?? [])]).map(({ m_modelName }) => m_modelName.toLowerCase()).filter(name => name !== ''))
+  return new Set(Array.from({ length: modules?.getCount() ?? 0 }, (_, i) => modules!.getNthData(i)!.getAsW3DModelDrawModuleData())
+    .flatMap(data => data?.getStatesForTimeAndWeather(isNight, isSnowy) ?? []).map(({ m_modelName }) => m_modelName.toLowerCase()).filter(name => name !== ''))
 }
 /** Those that lie in models/ itself, as the store would name them */
 const lyingHere = (): Stored[] => readdirSync(join(root, 'models')).filter(name => name.endsWith('.glb')).map(name => {
@@ -34,10 +34,12 @@ export function weigh(game: string, store: readonly Stored[] = readStore()): Hea
   const standing = new Map<string, Stored>(), models = new Map<string, Set<string>>()
   for (const one of [...store, ...lyingHere()]) for (const model of one.replaces ?? []) standing.set(model, one)
   return [...mapsIn(game), ...mapsIn(join(root, 'maps'))].map(([map, file]) => {
-    const files = new Set<Stored>()
-    for (const thing of new Set(readMap(file).things.map(({ name }) => name))) {
-      let own = models.get(thing)
-      if (!own) models.set(thing, (own = modelsOf(thing)))
+    const files = new Set<Stored>(), { things, world, lights } = readMap(file)
+    const isNight = lights.hour === Engine.TimeOfDay.TIME_OF_DAY_NIGHT, isSnowy = world.some(({ name, value }) => name === 'weather' && value === Engine.Weather.WEATHER_SNOWY)
+    for (const thing of new Set(things.map(({ name }) => name))) {
+      const then = `${thing} ${isNight} ${isSnowy}`
+      let own = models.get(then)
+      if (!own) models.set(then, (own = modelsOf(thing, isNight, isSnowy)))
       for (const model of own) {
         const one = standing.get(model)
         if (one) for (const file of [one, ...(one.sum ? one.pictures ?? [] : []).map(picture => besideOf(store, one.name, picture))]) files.add(file)
