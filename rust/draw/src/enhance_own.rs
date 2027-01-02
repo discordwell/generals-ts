@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::enhance_curves::{Span, on_bone, turned_back};
 use crate::enhance_drive::{LEFT, Sides, sides};
-use crate::enhance_fewer::{Fewer, Surface, fewer};
+use crate::enhance_fewer::{Fewer, Surface, Turned, fewer};
 use crate::enhance_men::{Hung, Man, Men};
 use crate::enhance_shapes::{LEVELS, OFF};
 use crate::enhance_windows::{Face, Wall, walls};
@@ -121,6 +121,12 @@ impl<'a> Words<'a> {
     }
 }
 
+/// The levels behind the first one, and the corners that they have beside those of the file
+struct Simpler {
+    levels: Vec<Fewer>,
+    turned: Vec<Turned>,
+}
+
 impl Words<'_> {
     /// The longest side of the box around a part, at rest
     fn size_of(&self, part: u32) -> f32 {
@@ -153,7 +159,7 @@ impl Words<'_> {
         faces
     }
     /// Fewer and fewer faces, without the first level, which has all
-    fn fewer(&self) -> Vec<Fewer> {
+    fn fewer(&self) -> Simpler {
         let (seen, _) = self.split();
         let goals = SHARES.map(|share| seen.len() / 3 / share);
         let apart = |a: u32, b: u32| {
@@ -162,11 +168,15 @@ impl Words<'_> {
             let both: u32 = (0..4).map(|k| (self.weights[a][k] as u32).min(hold(b, self.bones[a][k]))).sum();
             1.0 - both as f32 / 255.0
         };
-        fewer(&Surface { places: self.places, apart: &apart }, seen, &goals[1..])
+        let (levels, turned) = fewer(&Surface { places: self.places, normals: self.normals, apart: &apart }, seen, &goals[1..]);
+        Simpler { levels, turned }
     }
     /// The same out of `less`. None if it is not there or not of this file.
-    fn known(&self) -> Option<Vec<Fewer>> {
-        let (count, mut rest) = (self.places.len() as u32, self.less);
+    fn known(&self) -> Option<Simpler> {
+        let (&count, rest) = self.less.split_first()?;
+        let (turned, mut rest) = rows::<Turned>(rest, count as usize)?;
+        let own = self.places.len() as u32;
+        let count = own + count;
         let levels = (1..FEWER).map(|_| {
             let (&[error, triangles], next) = rest.split_first_chunk()?;
             let (from, next) = next.split_at_checked((triangles as usize).checked_mul(4)?)?;
@@ -175,12 +185,14 @@ impl Words<'_> {
             let fits = triangles.iter().all(|&(number, t)| (number as usize) < self.corners.len() / 3 && t.iter().all(|&corner| corner < count));
             fits.then_some(Fewer { triangles, error: f32::from_bits(error) })
         });
-        levels.collect()
+        let levels = levels.collect::<Option<_>>()?;
+        turned.iter().all(|turned| turned.corner.max(turned.normal_of) < own).then(|| Simpler { levels, turned: turned.to_vec() })
     }
     /// The walls that these triangles throw: each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there.
-    fn shade(&self, triangles: &[(u32, [u32; 3])], corners: &[Corner]) -> Vec<shadow::Edge> {
+    fn shade(&self, triangles: &[(u32, [u32; 3])], turned: &[Turned], corners: &[Corner]) -> Vec<shadow::Edge> {
         let mut stiff: BTreeMap<(u32, u16), Vec<u32>> = BTreeMap::new();
         for (_, t) in triangles {
+            let t = t.map(|corner| (corner as usize).checked_sub(self.places.len()).map_or(corner, |at| turned[at].corner));
             let of = |corner: u32| (self.parts[corner as usize], corners[corner as usize].vertex.bone);
             if t.iter().all(|&corner| self.weights[corner as usize][0] == 255 && of(corner) == of(t[0])) {
                 stiff.entry(of(t[0])).or_default().extend(t);
@@ -198,8 +210,10 @@ impl Words<'_> {
 
 /// What takes longest of all that a new model needs, its simpler forms, for whoever works it out beside the one who draws (rust/drawpage/src/larger.rs): words that come behind those of the model.
 pub fn less_of(words: &[u32]) -> Option<Vec<u32>> {
-    let mut all = Vec::new();
-    for Fewer { triangles, error } in Words::read(words)?.fewer() {
+    let Simpler { levels, turned } = Words::read(words)?.fewer();
+    let mut all = vec![turned.len() as u32];
+    all.extend(crate::format::words(&turned));
+    for Fewer { triangles, error } in levels {
         all.extend([error.to_bits(), triangles.len() as u32]);
         all.extend(triangles.iter().flat_map(|&(number, [a, b, c])| [number, a, b, c]));
     }
@@ -335,7 +349,7 @@ struct Own {
 pub struct Ours {
     known: BTreeMap<usize, Own>,
     /// What `fewer` has made of a file, by `sum_of` its corners. It takes longest, and one file stands for several models: the game's with and without somebody who holds its bones, or a man with a flag.
-    fewer: BTreeMap<u64, Vec<Fewer>>,
+    fewer: BTreeMap<u64, Simpler>,
     /// By `sum_of` their corners
     laid: BTreeMap<u64, Laid>,
     bending: Heap<Corner>,
@@ -405,12 +419,18 @@ impl Ours {
         let side_of = |v: usize| own.sides[v];
         let sides = sides(own.places, own.normals, own.coordinates, own.corners, side_of);
         let along = |v: usize| sides.filter(|_| side_of(v) >= LEFT).map_or(0.0, |sides| sides.along[(side_of(v) - LEFT).min(1) as usize]);
-        let mut corners = Vec::with_capacity(own.places.len());
-        for v in 0..own.places.len() {
+        let simpler = self
+            .fewer
+            .entry(sum_of(&[crate::format::words(own.places), crate::format::words(own.normals), own.corners]))
+            .or_insert_with(|| own.known().unwrap_or_else(|| own.fewer()));
+        let mut corners = Vec::with_capacity(own.places.len() + simpler.turned.len());
+        for (v, normal_of) in
+            (0..own.places.len()).map(|v| (v, v)).chain(simpler.turned.iter().map(|turned| (turned.corner as usize, turned.normal_of as usize)))
+        {
             let [one, others @ ..] = std::array::from_fn::<_, 4, _>(|k| {
                 let (bone, weight) = (own.bones[v][k], own.weights[v][k]);
                 let pose = rest.get(bone as usize).filter(|_| weight > 0 || k == 0)?;
-                let normal = turned_back(pose, own.normals[v]);
+                let normal = turned_back(pose, own.normals[normal_of]);
                 Some((on_bone(pose, own.places[v]), normal, seen[bone as usize], weight))
             });
             let (place, normal, bone, _) = one.filter(|one| one.2 != NO_BONE)?;
@@ -446,14 +466,14 @@ impl Ours {
         // Fewer and fewer faces, by the materials
         let (seen, shadow) = own.split();
         let [all, body] = [seen, shadow].map(|corners| Fewer { triangles: (0..).zip(corners.as_chunks().0.iter().copied()).collect(), error: 0.0 });
-        let less = self.fewer.entry(sum_of(&[crate::format::words(own.places), own.corners])).or_insert_with(|| own.known().unwrap_or_else(|| own.fewer()));
-        let levels: Vec<&Fewer> = std::iter::once(&all).chain(&*less).collect();
+        let levels: Vec<&Fewer> = std::iter::once(&all).chain(&simpler.levels).collect();
         // The last level that the shadow was made of, and its walls
         let lean = levels.iter().position(|level| level.triangles.len() <= SHADES).unwrap_or(FEWER - 1);
         let mut shaded: Option<(usize, Vec<shadow::Span>)> = None;
         let counts: Vec<u32> = own.materials.iter().map(|material| material.count).collect();
         let sizes: Vec<(u32, f32)> = own.traits.parts.iter().map(|part| (part.number, own.size_of(part.number))).collect();
-        let is_speck = |corner: u32, error: f32| sizes.iter().any(|&(number, size)| number == own.parts[corner as usize] && size < SPECK * error);
+        let is_speck =
+            |corner: u32, error: f32| sizes.iter().any(|&(number, size)| number == corners[corner as usize].vertex.mesh as u32 && size < SPECK * error);
         let small: Vec<u32> = sizes.iter().flat_map(|&(number, size)| [number, size.to_bits()]).collect();
         let sum = sum_of(&[crate::format::words(&corners), own.corners, &counts, &small]);
         let bends = corners.iter().any(|corner| corner.holds != [0; 3]);
@@ -492,7 +512,8 @@ impl Ours {
                 || {
                     let mut spans: Vec<shadow::Span> = Vec::new();
                     let ours = (model.walls.1 > 0).then(|| {
-                        *made.laid.walls[of].get_or_insert_with(|| geometry.walls.add(own.shade(&levels.get(of).unwrap_or(&&body).triangles, &corners)))
+                        *made.laid.walls[of]
+                            .get_or_insert_with(|| geometry.walls.add(own.shade(&levels.get(of).unwrap_or(&&body).triangles, &simpler.turned, &corners)))
                     });
                     for next in model.casts.iter().filter(|cast| !is_gone((cast.bone >> 16) as u8)).map(|cast| cast.walls).chain(ours).filter(|span| span.1 > 0)
                     {
@@ -726,9 +747,9 @@ mod tests {
         // Its simpler forms come behind it, and those of another file are none.
         let less = less_of(&good).unwrap();
         let with = |less: &[u32]| [good.as_slice(), less].concat();
-        assert_eq!(Words::read(&with(&less)).unwrap().known().unwrap().len(), FEWER - 1);
+        assert_eq!(Words::read(&with(&less)).unwrap().known().unwrap().levels.len(), FEWER - 1);
         assert!(Words::read(&good).unwrap().known().is_none() && Words::read(&with(&less[..less.len() - 1])).unwrap().known().is_none());
-        assert!(Words::read(&with(&[0, 1, 0, 0, 1, 3, 0, 0, 0, 0])).unwrap().known().is_none());
+        assert!(Words::read(&with(&[0, 0, 1, 0, 0, 1, 3, 0, 0, 0, 0])).unwrap().known().is_none());
         assert!(Words::read(&made(3, 1)).is_none() && Words::read(&made(2, 2)).is_none());
         assert!(Words::read(&[u32::MAX; 40]).is_none());
     }

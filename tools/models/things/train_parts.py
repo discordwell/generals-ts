@@ -16,7 +16,7 @@ class Train(Thing):
     def __init__(v, coat, strip=64, hides=HIDDEN, quality=86, **look):
         super().__init__(coat, size=1024, **dict(dict(side=.9, snow=.3), **look)); kit.STRIP = strip; v.rims, v.quality, v.shade = [], quality, []; v.without += list(hides)
 
-    # Its edges are sharp (w=0): both faces have corners of their own in the same place, and the paint has the light on the edge. Of an edge that is cut off the drawing folds up the cut when the car is small on the screen (enhance_fewer.rs), and a whole wall is then lit as its underside is: a bright patch with a hard edge.
+    # Its edges are sharp (w=0): both faces have corners of their own in the same place, and the paint has the light on the edge. Of an edge that is cut off the drawing folds up the cut when the car is small on the screen (enhance_fewer.rs). When these were made a whole wall was then lit as its underside is, a bright patch with a hard edge; now it keeps its light.
     def box(v, *a, w=0, **k): super().box(*a, w=w, **k)
     def hull(v, outline, wide, paint=None, w=0, **k): super().hull(outline, wide, paint, w, **k)
     def stack(v, plan, levels, paint=None, w=0, **k): super().stack(plan, levels, paint, w, **k)

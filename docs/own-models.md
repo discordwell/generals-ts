@@ -39,7 +39,7 @@ Our files lie in the folder `models/`, one `.glb` for each, and the houses of th
 - **What a vehicle presses into the ground** says `tread` in the extras, beside `replaces`: `{ "width": 3.2, "apart": 12.6, "link": 1.5, "pattern": "pads" }`. Width of a tread or tyre, how far the middles of both sides are apart (0 for a bike) and the
   length of a link are units of the game; the pattern is `bars`, `pads`, `chevrons` or `tyre`. `treads` is a list of such, for a half-track, with `axles` where each axle of tyres stands, ahead of the middle: what goes last over the ground lies on top. Without it the game's model is measured ([better-graphics.md](better-graphics.md)).
 - **No two quite alike:** a letter and a number before the name of a mesh say who of its kind has it, [below](#no-two-quite-alike).
-- **Faces:** up to 6,000 triangles for a soldier, 10,000 for a vehicle, 20,000 for a building. What is far away gets fewer by a program when the model is loaded. Few seams and few hard edges help it.
+- **Faces:** up to 6,000 triangles for a soldier, 10,000 for a vehicle, 20,000 for a building. What is far away gets fewer by a program when the model is loaded. Few seams and few hard edges help it. `node tools/models/facing.ts NAME` says how many faces each form has, and how much of it is lit otherwise than the full one.
 - **Size:** no larger than the game's in any direction, and the same outline from where one plays, since players tell units and judge distances by it.
 - **No movements, no pattern, no picture of the game's in it.**
 
@@ -207,7 +207,8 @@ has none, so there the pictures wait until it runs once more outside.
   not have or that lies elsewhere there, or has more than 30,000 triangles, the game's own model is shown.
 - Its pictures go to the card as they are, and when a worker beside has packed them (`Larger.pack`) the packed ones take their place: a quarter of the room, 1 MB and a third for 1,024 by 1,024 points. Wider ones stay as they are.
 - In the crate (`rust/draw/src/enhance_own.rs`) ours are further levels of the same model, as the rounder shapes are: a unit gets ours when step 1 of the shapes is on, with as few faces as do for its size in the picture. `enhance_fewer.rs` takes edges
-  away when the file comes, in a worker beside, those first that are flattest, and keeps seams, borders and joints. What of the game's model stays, its flash for example, is drawn as before.
+  away when the file comes, in a worker beside, those first that are flattest, and keeps seams, borders and joints. A face that would have the light of another
+  one then, as a wall that of the roof when the bevel between them is gone, keeps the normal that it has in the file: that is one more corner, and no more faces. What of the game's model stays, its flash for example, is drawn as before.
 - A corner lies four times in the buffer, as each of its bones has it. So the shader needs nothing but the bones as they are now.
 - **Our men** (`enhance_men.rs`): a movement is worked out when somebody makes it for the first time, all bones 30 times a second, and stays on the card. For each frame of the logic a man has twelve numbers there: his movement, the one before it, where he
   is in both and how far he has passed over. The vertex shader mixes them. So the processor does not touch a bone, however many men there are.

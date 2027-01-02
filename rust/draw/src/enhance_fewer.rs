@@ -1,11 +1,16 @@
 //! The same surface with fewer and fewer faces, for what is far away (Garland and Heckbert, 1997, with the rules of their followers for seams). Edges are folded up into one of their ends, those first that lie flattest, so each corner
-//! that is left is one of the old ones, and all levels share their corners.
+//! that is left is one of the old ones, and all levels share their corners. Where such a one would bring a face the light of another, as a wall that of the roof when the bevel between them is gone, the face keeps the normal that it had.
 
+use std::collections::BTreeMap;
+
+use crate::format::Plain;
 use crate::pose::{Vector, cross, dot};
 use crate::shadow::same_places;
 
 /// What a fold may turn a face by: a third of a right angle is the cosine of 60 degrees.
 const TURNS: f32 = 0.5;
+/// So much farther than in the file, in radians, the light of a corner may look away from its face: some 30 degrees. With less a ball gets edges.
+const ASIDE: f32 = 0.5;
 /// Of those that could be folded up in a round, the cheapest of so many
 const AT_ONCE: usize = 3;
 
@@ -69,6 +74,7 @@ fn name_in(renamed: &[[u32; 2]], corner: u32) -> Option<u32> {
 pub struct Surface<'a> {
     /// Corners with the same place belong together, whatever else differs in them.
     pub places: &'a [Vector],
+    pub normals: &'a [Vector],
     /// How differently two corners go with their bones, from 0 to 1: an elbow is not flat, though it is at rest.
     pub apart: &'a dyn Fn(u32, u32) -> f32,
 }
@@ -79,9 +85,45 @@ pub struct Fewer {
     pub error: f32,
 }
 
+/// A corner behind those of the surface: it lies where this one does and has all that it has, but the normal is that of the other.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Turned {
+    pub corner: u32,
+    pub normal_of: u32,
+}
+impl Plain for Turned {}
+
+/// Gives a face whose corners now have the light of another one corners of its own, if the normals that it had in the file fit it better. What is aside there already its maker wants so.
+fn turned(surface: &Surface, corners: &[u32], levels: &mut [Fewer]) -> Vec<Turned> {
+    let Surface { places, normals, .. } = *surface;
+    let aside = |t: [u32; 3], corner: u32| {
+        let [a, b, c] = t.map(|corner| places[corner as usize]);
+        let (face, normal) = (cross(minus(b, a), minus(c, a)), normals[corner as usize]);
+        (dot(face, normal) / (length(face) * length(normal)).max(f32::MIN_POSITIVE)).clamp(-1.0, 1.0).acos()
+    };
+    let mut all = Vec::new();
+    // Neighbours on the same wall share theirs.
+    let mut known = BTreeMap::new();
+    for (number, t) in levels.iter_mut().flat_map(|level| &mut level.triangles) {
+        let (now, before) = (*t, corners.as_chunks().0[*number as usize]);
+        let most = ASIDE + before.map(|corner| aside(before, corner)).into_iter().fold(0.0, |most, k| if k > most { k } else { most });
+        for (corner, own) in t.iter_mut().zip(before) {
+            let off = aside(now, *corner);
+            if off > most && aside(now, own) < off {
+                *corner = *known.entry((*corner, normals[own as usize].map(|k| (k * 64.0) as i8))).or_insert_with(|| {
+                    all.push(Turned { corner: *corner, normal_of: own });
+                    (places.len() + all.len() - 1) as u32
+                });
+            }
+        }
+    }
+    all
+}
+
 /// One after the other with at most so many triangles, or as few as it goes without tearing anything.
-pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> Vec<Fewer> {
-    let Surface { places, apart } = *surface;
+pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> (Vec<Fewer>, Vec<Turned>) {
+    let Surface { places, apart, .. } = *surface;
     let point_of = same_places(places);
     let points = point_of.iter().max().map_or(0, |&most| most as usize + 1);
     let mut place_of = vec![[0.0; 3]; points];
@@ -214,7 +256,8 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> Vec<Fewer> 
         }
         done.push(Fewer { triangles: triangles.clone(), error });
     }
-    done
+    let turned = turned(surface, corners, &mut done);
+    (done, turned)
 }
 
 /// Which corner takes the place of which when the edge goes up into `to`. None if it would tear a seam, turn a face over or leave two faces lying on each other.
@@ -303,7 +346,10 @@ mod tests {
     #[test]
     fn a_ball_stays_one_and_whole() {
         let (places, corners) = ball(24);
-        let levels = fewer(&Surface { places: &places, apart: &|_, _| 0.0 }, &corners, &[700, 250, 80]);
+        let (levels, turned) = fewer(&Surface { places: &places, normals: &places, apart: &|_, _| 0.0 }, &corners, &[700, 250, 80]);
+        // A normal of a ball is the place where it stands.
+        assert!(turned.iter().all(|turned| dot(places[turned.corner as usize], places[turned.normal_of as usize]) > 0.8), "its light has edges");
+        let place_of = |corner: u32| turned.get((corner as usize).wrapping_sub(places.len())).map_or(corner, |turned| turned.corner) as usize;
         let point_of = same_places(&places);
         for (level, most) in levels.iter().zip([700, 250, 80]) {
             assert!(level.triangles.len() <= most, "{} of {most}", level.triangles.len());
@@ -311,7 +357,7 @@ mod tests {
             let mut edges: BTreeMap<(u32, u32), i32> = BTreeMap::new();
             for (_, t) in &level.triangles {
                 for k in 0..3 {
-                    let (a, b) = (point_of[t[k] as usize], point_of[t[(k + 1) % 3] as usize]);
+                    let (a, b) = (point_of[place_of(t[k])], point_of[place_of(t[(k + 1) % 3])]);
                     *edges.entry((a.min(b), a.max(b))).or_default() += if a < b { 1 } else { -1 };
                 }
             }
@@ -321,13 +367,37 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_keeps_its_light_without_its_bevels() {
+        // A beam with four walls and a narrow bevel at each edge. Both rims of a bevel have the normals of the walls beside it.
+        let (across, normals): (Vec<[f32; 2]>, Vec<Vector>) = [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0_f32]]
+            .into_iter()
+            .flat_map(|[y, z]| [-0.95, 0.95].map(|aside| ([y - aside * z, z + aside * y], [0.0, y, z])))
+            .unzip();
+        let places: Vec<Vector> = [0.0, 9.0].into_iter().flat_map(|x| across.iter().map(move |&[y, z]| [x, y, z])).collect();
+        let normals = [normals.clone(), normals].concat();
+        let corners: Vec<u32> = (0..8).flat_map(|k| [k, (k + 1) % 8, k + 8, k + 8, (k + 1) % 8, (k + 1) % 8 + 8]).collect();
+        let (levels, turned) = fewer(&Surface { places: &places, normals: &normals, apart: &|_, _| 0.0 }, &corners, &[8]);
+        assert_eq!(levels[0].triangles.len(), 8);
+        for (_, t) in &levels[0].triangles {
+            let lies =
+                |corner: u32| corner.checked_sub(16).map_or([corner; 2], |at| [turned[at as usize].corner, turned[at as usize].normal_of]).map(|k| k as usize);
+            let [a, b, c] = t.map(|corner| places[lies(corner)[0]]);
+            let face = cross(minus(b, a), minus(c, a));
+            for corner in t {
+                assert!(dot(face, normals[lies(*corner)[1]]) > 0.9 * length(face), "{t:?} has the light of another wall");
+            }
+        }
+    }
+
+    #[test]
     fn what_hangs_on_two_bones_keeps_its_joint() {
         // A flat strip of three squares: the first one and the last one hang on a bone each.
         let places: Vec<Vector> = (0..4).flat_map(|x| [[x as f32, 0.0, 0.0], [x as f32, 1.0, 0.0]]).collect();
         let corners: Vec<u32> = (0..3).flat_map(|x| [2 * x, 2 * x + 2, 2 * x + 3, 2 * x, 2 * x + 3, 2 * x + 1]).collect();
         let bend = |a: u32, b: u32| if (a / 2 < 2) == (b / 2 < 2) { 0.0 } else { 1.0 };
-        let stiff = &fewer(&Surface { places: &places, apart: &|_, _| 0.0 }, &corners, &[2])[0];
-        let bent = &fewer(&Surface { places: &places, apart: &bend }, &corners, &[2])[0];
+        let normals = vec![[0.0, 0.0, 1.0]; places.len()];
+        let stiff = &fewer(&Surface { places: &places, normals: &normals, apart: &|_, _| 0.0 }, &corners, &[2]).0[0];
+        let bent = &fewer(&Surface { places: &places, normals: &normals, apart: &bend }, &corners, &[2]).0[0];
         assert!(stiff.triangles.len() == 2 && stiff.error < 1e-3, "{}", stiff.error);
         assert!(bent.triangles.len() > 2 || bent.error > 0.3, "{} {}", bent.triangles.len(), bent.error);
     }
