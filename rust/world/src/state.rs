@@ -24,7 +24,9 @@ impl State for Updates {
             list.take(from)?
         }
         self.of.take(from)?;
-        self.wake.take(from)
+        self.wake.take(from)?;
+        self.anyMayDoze();
+        Ok(())
     }
     fn retime(&mut self, _: Unit, to: Retime) {
         self.of.retime(Unit::At, to);

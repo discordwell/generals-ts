@@ -238,6 +238,42 @@ fn who_sits_and_earns_sleeps_and_nobody_can_tell() {
     }
 }
 
+/// Somebody goes on from the state of another, as whoever loads his page again or comes late does. Who dozes there wakes here too, whether there was nobody in his place until then or somebody who was awake.
+#[test]
+fn who_takes_a_state_wakes_whoever_dozes_in_it() {
+    for (steps, threads) in [(30, 1), (60, 3)] {
+        for before in [0, 12] {
+            let make = |count: i32| {
+                let mut f = field((FAST, steps, threads), GAME);
+                let all: Vec<Obj> = (0..count).map(|i| f.put(b"Hacker", 1, 100.0 + 30.0 * i as Real, 500.0)).collect();
+                (f, all)
+            };
+            let ((mut there, all), (mut here, _), mut state) = (make(12), make(before), Vec::new());
+            hack(&mut there, &all);
+            (0..4 * steps).for_each(|_| logic::update(&mut there.w));
+            there.w.put_state(&mut state);
+            here.w.take_state(&mut &state[..]).unwrap();
+            for step in 0..8 * steps {
+                for f in [&mut there, &mut here] {
+                    if step % 31 == 9 {
+                        let (it, until) = (all[step as usize % 12], f.w.frame + 20);
+                        f.w.now(it, |w| Object_setDisabledUntil(w, it, DisabledType::DISABLED_PARALYZED, until))
+                    }
+                    if step % 47 == 20 {
+                        let it = [all[step as usize % 12]];
+                        f.w.now_nobody(|w| AIGroup_groupIdle(w, &it, PLAYER))
+                    }
+                    if step % 60 == 59 {
+                        hack(f, &all)
+                    }
+                    logic::update(&mut f.w)
+                }
+                assert_eq!(there.w.sums(), here.w.sums(), "{steps} steps a second, {before} before, step {step}")
+            }
+        }
+    }
+}
+
 /// Who unpacks and has to let somebody pass does not go on unpacking on his way: what he had left is left when he sits again. Who dozes knew only when he would be done.
 #[test]
 fn who_makes_room_while_he_unpacks_is_done_as_much_later() {

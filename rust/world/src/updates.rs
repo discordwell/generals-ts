@@ -285,6 +285,10 @@ impl Updates {
             self.light.resize_with(places, AtomicBool::default)
         }
     }
+    /// The state of another has come, and who dozes in it stands in the rows. So whoever is written to next is looked at.
+    pub fn anyMayDoze(&mut self) {
+        self.light = self.wake[0].iter().map(|_| AtomicBool::new(true)).collect()
+    }
 }
 
 /// Of GameLogic::registerObject
