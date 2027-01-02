@@ -187,16 +187,31 @@ export function unitsInSight(Engine: EngineType): number[] {
   return counts.filter((_, index) => G.ThePlayerList!.getNthPlayer(index)!.isPlayableSide())
 }
 
-/** The camera to where the most trees stand near each other, from its usual height or from as high as it goes. How many there are within 300 steps */
+/** The camera to where the most trees are in the picture, from its usual height or from as high as it goes. How many there are */
 export function lookAtWood(Engine: EngineType, isHigh: boolean): number {
-  const { Coord3D, G } = Engine, view = G.TheTacticalView!, { m_trees, m_numTrees } = G.TheTerrainRenderObject!.m_treeBuffer!, REACH = 300
-  const cells = new Map<string, number>(), trees = m_trees.slice(0, m_numTrees).filter(({ treeType }) => treeType >= 0).map(({ location }) => location)
-  const cellOf = ({ X, Y }: { X: number; Y: number }): string => `${Math.floor(X / REACH)} ${Math.floor(Y / REACH)}`
-  for (const place of trees) cells.set(cellOf(place), (cells.get(cellOf(place)) ?? 0) + 1)
-  const [thickest] = [...cells].sort(([, a], [, b]) => b - a)[0] ?? [''], here = trees.filter(place => cellOf(place) === thickest)
-  if (here.length === 0) return 0
-  const [x, y] = (['X', 'Y'] as const).map(axis => Math.fround(here.reduce((sum, place) => sum + place[axis], 0) / here.length)) as [number, number]
-  view.lookAt(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
-  view.setZoom(isHigh ? 100 : 1)
-  return trees.filter(({ X, Y }) => Math.hypot(X - x, Y - y) < REACH).length
+  const { Coord3D, G, ICoord2D } = Engine, view = G.TheTacticalView!, { m_trees, m_numTrees } = G.TheTerrainRenderObject!.m_treeBuffer!, CELL = 100
+  const places = m_trees.slice(0, m_numTrees).filter(({ treeType }) => treeType >= 0).map(({ location: { X, Y, Z } }) => new Coord3D(X, Y, Z)), cells = new Map<string, number>()
+  if (places.length === 0) return 0
+  const look = (x: number, y: number): void => {
+    view.lookAt(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
+    view.setZoom(isHigh ? 100 : 1)
+  }
+  const at = new ICoord2D(), seen = (): number => places.filter(place => view.worldToScreen(place, at) && at.x > 0 && at.y > 0 && at.x < view.getWidth() && at.y < view.getHeight()).length
+  // How many stand around each cell, as far as a picture reaches, and then which of the best ones shows the most
+  const around = (x: number, y: number): number => {
+    let sum = 0
+    for (let j = y - 3; j <= y + 3; j++) for (let i = x - 3; i <= x + 3; i++) sum += cells.get(`${i} ${j}`) ?? 0
+    return sum
+  }
+  for (const { x, y } of places) {
+    const cell = `${Math.floor(x / CELL)} ${Math.floor(y / CELL)}`
+    cells.set(cell, (cells.get(cell) ?? 0) + 1)
+  }
+  const best = [...cells.keys()].map(key => key.split(' ').map(Number) as [number, number]).map(([x, y]) => ({ x: (x + 0.5) * CELL, y: (y + 0.5) * CELL, count: around(x, y) })).sort((a, b) => b.count - a.count).slice(0, 40)
+  const counted = best.map(({ x, y }) => {
+    look(x, y)
+    return { x, y, count: seen() }
+  }).sort((a, b) => b.count - a.count)[0]!
+  look(counted.x, counted.y)
+  return counted.count
 }
