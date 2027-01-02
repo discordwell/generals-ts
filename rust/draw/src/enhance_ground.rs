@@ -60,6 +60,12 @@ const KEPT: [f32; 3] = [1.0, 1.0, 0.35];
 const WIND: [f32; 3] = [0.0, 1.0, 1.8];
 pub const MOODS: usize = LIVELY.len() + 2;
 
+/// The mean of these colours, each with how much of it there is. None where there is nothing.
+fn middle(colours: impl Iterator<Item = ([f32; 3], f32)>) -> Option<[f32; 3]> {
+    let (sum, all) = colours.fold(([0.0; 3], 0.0), |(sum, all), (colour, much)| (std::array::from_fn(|k| sum[k] + much * colour[k]), all + much));
+    (all > 0.0).then(|| sum.map(|k| k / all))
+}
+
 /// For the shader: as they are, each of `LIVELY`, and then that of `KEPT` and `WIND`, and whether it is night. `asked` is `Enhance::lively`, 0 for the usual one.
 pub fn lively(asked: u32, is_night: bool) -> [[f32; 4]; MOODS] {
     let way = if asked == 0 { USUAL } else { asked as usize } - 1;
@@ -414,10 +420,11 @@ impl Own {
         self.layer(Kind::Snow).filter(|_| self.wanted() & 1 << Kind::Snow as u32 != 0)
     }
 
-    /// The colour of all snow of this map: one white, whatever lies in it.
+    /// The colour of all snow of this map: one white, whatever lies in it. By night it is that of most of it, for then it is no brighter than in the original.
     fn white(&self) -> [f32; 3] {
-        let all: Vec<[f32; 3]> = self.classes.iter().filter(|class| class.kind() == Some(Kind::Snow)).map(|class| class.middle).collect();
-        if all.is_empty() { [0.91; 3] } else { std::array::from_fn(|k| all.iter().map(|colour| colour[k]).sum::<f32>() / all.len() as f32) }
+        let snow = self.classes.iter().zip(1..).filter(|(class, _)| class.kind() == Some(Kind::Snow));
+        let much = |number: usize| if self.is_night { self.cells.get(number).map_or(0.0, |&cells| cells as f32) } else { 1.0 };
+        middle(snow.map(|(class, number)| (class.middle, much(number)))).unwrap_or([0.91; 3])
     }
 
     /// The kinds have come onto the card. `layers` says for each which one of them it is, or -1.
@@ -443,7 +450,7 @@ impl Own {
         let cells = |number: usize| self.cells.get(number).map_or(0.0, |&cells| cells as f32);
         // On a map with few meadows what lies beside them is none of theirs.
         let green = (6.0 * meadows.clone().map(|(_, number)| cells(number)).sum::<f32>() / self.cells.iter().sum::<usize>().max(1) as f32).min(1.0);
-        let meadow = enhance_grass::middle(meadows.map(|(class, number)| (class.middle, cells(number)))).filter(|_| self.is_night);
+        let meadow = middle(meadows.map(|(class, number)| (class.middle, cells(number)))).filter(|_| self.is_night);
         let rows: Vec<[f32; 4]> = self
             .classes
             .iter()

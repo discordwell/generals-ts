@@ -12,12 +12,6 @@ pub fn on_card() -> u32 {
     gl::fields(POINTS, &turf(POINTS))
 }
 
-/// The colour of all meadows of a map, each with how much of it there is. None where there are none.
-pub fn middle(meadows: impl Iterator<Item = ([f32; 3], f32)>) -> Option<[f32; 3]> {
-    let (sum, all) = meadows.fold(([0.0; 3], 0.0), |(sum, all), (colour, much)| (std::array::from_fn(|k| sum[k] + much * colour[k]), all + much));
-    (all > 0.0).then(|| sum.map(|k| k / all))
-}
-
 /// By night the eye tells no green from another, and under a blue moon each kind of meadow would be a patch of its own, teal or violet, with an edge. So they keep little of what is between them. A bright one gets darker by it and no dark one brighter, for units are found on dark ground.
 pub fn by_night(colour: [f32; 3], middle: [f32; 3]) -> [f32; 3] {
     let bright = |[r, g, b]: [f32; 3]| 0.3 * r + 0.59 * g + 0.11 * b;

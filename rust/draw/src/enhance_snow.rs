@@ -559,7 +559,12 @@ Soil snowOn(Soil theirs, vec3 around, Soil snow) {
   vec3 c = theirs.colour;
   // Seen through half closed eyes too: single white points are no snow, and single dark ones in it lie under it.
   float fine = min(c.r, min(c.g, c.b)), wide = min(around.r, min(around.g, around.b));
-  float white = smoothstep(.42, .8, mix(fine, wide, .45) + .5 * max(snow.height - 1., 0.));
+  float much = mix(fine, wide, .45) + .5 * max(snow.height - 1., 0.), white = smoothstep(.42, .8, much);
+  if (NIGHTLY) {
+    // By night snow is as bright as his, and where that is grey, earth lies close below and comes through: in one even blue it was a painted floor.
+    white = smoothstep(.5, .92, much);
+    snow.colour *= clamp(dot(mix(c, around, .6), vec3(.3, .59, .11)) / max(dot(snow.colour, vec3(.3, .59, .11)), .01), .6, 1.);
+  }
   return Soil(mix(c, snow.colour, white), mix(.6 * theirs.lean, snow.lean, white), mix(.3, snow.height, white), white);
 }
 
@@ -589,8 +594,8 @@ vec3 snowLit(vec3 c, vec3 lean) {
 #ifndef FINE
   c *= winter[2].rgb;
 #else
-  // The light of a night is blue enough, and half as much more of it is still seen as snow and no longer as loud as paint. Dark tanks need the other half: on snow as grey as the original's they are found less quickly.
-  c *= NIGHTLY ? sqrt(lightOf(up)) * vec3(1., .985, .96) : lightOf(up);
+  // The light of a night is blue enough: with more of it snow is a floor painted blue.
+  c *= NIGHTLY ? vec3(1., .97, .96) : lightOf(up);
   vec3 sight = normalize(winter[1].xyz - world), hue = suns[2].rgb;
   c += max(1. - c, 0.) * hue * pow(max(dot(n, normalize(sight + sun.xyz)), 0.), 40.) * (.05 + .22 * packed);
   c = mix(c, winter[2].w * clearSnow(), VEIL * veilAt(0.)); // Powder that the wind carries
