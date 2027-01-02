@@ -294,7 +294,7 @@ export class RelayRoom {
   private readonly isStanding: boolean
   private readonly renew: RoomOptions['renew']
   /** What of it is there: so much of the game's stream, and the room as it was at this time. Null: nothing. */
-  private kept: { name: string; game: number; size: number; changes: number; room: Uint8Array; at: number } | null = null
+  private kept: { name: string; game: number; size: number; changes: number; room: Uint8Array; at: number; isRoom: boolean } | null = null
   /** When it is tried again. */
   private keepsAt: number = -Infinity
 
@@ -340,7 +340,7 @@ export class RelayRoom {
     own.results = Results.of(shelf, room.code, begun)
     for (const { place, token } of began) own.began.set(token, place)
     for (const { token, frame } of came) own.came.set(token, frame)
-    own.kept = { name: room.code, game: room.game, size: stream.length, changes: 0, room: new Uint8Array(0), at: now }
+    own.kept = { name: room.code, game: room.game, size: stream.length, changes: 0, room: new Uint8Array(0), at: now, isRoom: room.phase === 'room' }
     for (const { name, tickets } of played) own.played = own.ticketed = { name, tickets: new Map(tickets.map(({ token, ticket }) => [token, ticket])), heardAt: now, host: '' }
     if (stream.length === 0) {
       if (room.phase !== 'room' && !own.played) throw new Malformed('game')
@@ -1049,8 +1049,8 @@ export class RelayRoom {
         if (!letter.isFull) member.slowAt = now
         return
       case 'took':
-        if (letter.game !== member.game?.number || this.handover?.took(member, letter, now)) break
-        // It was taken back while it was on its way, and he may be at a place of the stream that nobody here knows: he says anew what he has.
+        if (letter.game !== member.game?.number || member.beside !== '' || this.handover?.took(member, letter, now)) break
+        // It was taken back while it was on its way, and he may be at a place of the stream that nobody here knows: he says anew what he has. Not who is on his way to the match beside this one: he would count as back from there.
         if (member.connection) closeWith(member.connection, 'anew')
         member.life = null // Over a bad line this word may be lost: then he hears it when he is back, and not never.
         return this.disconnect(member, now)
@@ -1943,7 +1943,7 @@ export class RelayRoom {
     const isOther = this.kept !== null && (this.kept.game !== (game?.number ?? 0) || this.kept.name !== name || this.kept.changes > Math.max(KEPT_CHANGES, length))
     const kept = isOther ? null : this.kept
     const isRoom = this.phase === 'room'
-    const isTime = !kept || (isRoom ? now - kept.at > KEEPS_ROOM : this.isChanged || (game?.held && now - kept.at > KEEPS))
+    const isTime = !kept || (isRoom ? now - kept.at > KEEPS_ROOM || !kept.isRoom : this.isChanged || (game?.held && now - kept.at > KEEPS))
     const room = isTime ? this.asKept() : null
     const bytes = room && toBytes(keptRoom, room)
     const isNew = bytes !== null && !isSame(kept?.room, bytes)
@@ -1954,7 +1954,7 @@ export class RelayRoom {
     const entry = toEntry(isNew ? room : null, game?.stream.read(kept?.size ?? 0, length) ?? new Uint8Array(0))
     if (this.kept && this.kept.name !== name) shelf.remove(this.kept.name)
     if (kept ? shelf.add(name, entry) : shelf.begin(name, entry)) {
-      this.kept = { name, game: game?.number ?? 0, size: length, changes: isNew && kept ? kept.changes + bytes.length : kept?.changes ?? 0, room: isNew ? bytes : kept!.room, at: isNew ? now : kept!.at }
+      this.kept = { name, game: game?.number ?? 0, size: length, changes: isNew && kept ? kept.changes + bytes.length : kept?.changes ?? 0, room: isNew ? bytes : kept!.room, at: isNew ? now : kept!.at, isRoom: isNew ? isRoom : kept!.isRoom }
     } else {
       this.kept = null
       this.keepsAt = now + KEEPS_AGAIN

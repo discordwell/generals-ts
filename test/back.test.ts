@@ -451,3 +451,21 @@ test('the place of somebody who was sent away is free behind a match that has go
   company.wait(2)
   assert.equal(company.robots[2]!.client.room!.me, 2)
 })
+
+// What the room keeps of itself was some seconds old then, and said that the match runs: nobody had it any more, and a new one could not begin.
+test('a match that the host has ended does not run again when the relay begins anew in the same second', () => {
+  const company = new Company(3, { size: 20_000 })
+  company.begin(20)
+  company.tell({ kind: 'leave', game: 1 }, 2)
+  company.wait(0.3)
+  company.tell({ kind: 'end', game: 1 })
+  company.wait(0.3)
+  company.service.end()
+  company.wait(1)
+  company.service.start()
+  company.wait(10)
+  assert.equal(company.room.phase, 'room')
+  company.begin(10)
+  assert.deepEqual([company.room.phase, company.room.game], ['playing', 2])
+  assert.ok(company.frames().every(ran => ran > 100) && company.isSame(), `${company.frames()}`)
+})
