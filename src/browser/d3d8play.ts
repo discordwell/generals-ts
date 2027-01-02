@@ -59,8 +59,8 @@ export interface CrateHere {
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
   /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. From then on the world is drawn into this framebuffer. */
   darken(view: Float32Array, color: number, mask: number): WebGLFramebuffer | null
-  /** What clear air leaves of the light on roads and rain of their colour, red, green and blue. Null: all of it. */
-  air(enhance: number): readonly number[] | null
+  /** What clear air leaves of the light on roads and rain of their colour, red, green and blue; or what the dark edge has of a white sign on snow. Null: all of it, and no edge. */
+  air(enhance: number, isSign: boolean): readonly number[] | null
   /** The surface of water comes next, for its depth alone. */
   beginWater(): void
   /** Water has been drawn, with its depth and with marks in the stencil buffer: it mirrors what stands around it. */
@@ -72,6 +72,8 @@ export interface CrateHere {
 const stencilMask = ref(0)
 /** So much is left of the original's mark of a blast where the ground has a hole of ours: a veil of soot, also on a road, which has none. */
 const SOOT = 0.3
+/** So far above a white sign on the ground its dark edge lies, in units of the map: from where one plays it is a line beside each of its own. */
+const ABOVE = 0.9
 
 /** What goes farther from one tape to the next was put there and did not move. */
 const LEAP = 60
@@ -705,7 +707,7 @@ export class Player {
       multiply(inverse(this.camera, this.m2), this.m, this.correction)
       multiply(inverse(this.m, this.m2), this.camera, this.backAgain)
     }
-    let isMain = false, dirtyTextures = 0, who = 0, isBeside = false, world = 0, isWorldSet = true, isMoved = false, isScreen = true
+    let isMain = false, dirtyTextures = 0, who = 0, isBeside = false, world = 0, isWorldSet = true, isMoved = false, isScreen = true, shade: number[] | null = null
     generated.fill(0)
     let view = 0, projection = 0
     const setView = (): void => {
@@ -918,9 +920,10 @@ export class Player {
           }
           break
         case OP.PAINTED: {
-          const air = w[at] !== 0 && !(isUnseen && isScreen) ? crate?.air(enhance) : null
+          const air = w[at] !== 0 && !(isUnseen && isScreen) ? crate?.air(enhance, w[at] === 3) : null
           if (w[at] === 2 && crate && !(isUnseen && isScreen)) card!.lendCard(() => crate.layOnRoads(this.worldView(phase, 0), enhance))
-          card!.air = air ? [...air, w[at] === 2 ? SOOT : 1] : null
+          shade = w[at] === 3 && air ? [...air, 1] : null
+          card!.air = air && !shade ? [...air, w[at] === 2 ? SOOT : 1] : null
           break
         }
         case OP.TRACKS:
@@ -929,7 +932,22 @@ export class Player {
         case OP.INSTEAD: areOurs = w[at]! > 0 && !(isUnseen && isScreen) && crate !== null && crate.shows(w[at]! - 1, enhance, this.strength); break
         case OP.DONE: this.close(); break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
-        case OP.DRAWINDEXED: if (!areOurs && beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break
+        case OP.DRAWINDEXED: {
+          if (areOurs || !beforeDraw()) break
+          const draw = (): void => void device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!)
+          if (shade) {
+            const now = isMoved ? this.product : f.subarray(world, world + 16)
+            this.m.set(now)
+            this.m[14]! += ABOVE
+            device.SetTransform(D3DTS_WORLD, this.m)
+            card!.air = shade
+            draw()
+            card!.air = null
+            device.SetTransform(D3DTS_WORLD, now)
+          }
+          draw()
+          break
+        }
         case OP.DRAWUP: if (isLeftOut) isLeftOut = false; else if (beforeDraw()) device.DrawPrimitiveUP(w[at]!, w[at + 1]!, pointer.set(pieces[w[at + 2]!]!, w[at + 3]!), w[at + 4]!); break
       }
     }

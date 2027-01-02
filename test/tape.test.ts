@@ -5,7 +5,7 @@ import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
 import { hearOfProgram } from '../src/browser/newprograms.ts'
 import { Stage } from '../src/engine/crate.ts'
-import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCMP_EQUAL, D3DCMP_LESSEQUAL, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
+import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCMP_EQUAL, D3DCMP_LESSEQUAL, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET, D3D_OK } from '../src/engine/d3d8.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
 test('no two commands of a tape have the same number', () => {
@@ -154,6 +154,30 @@ test('the mark of a blast lies over the sand that the wind has carried onto a ro
   player.take(recorder.take({ frame: 1, at: 1, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
   player.draw(1)
   assert.deepEqual(drawn, ['draw', 'sand', 'draw', 'draw', 'draw'])
+})
+
+test('a white ring on snow is drawn twice, first its dark edge a little above it', () => {
+  const canvas = { width: 100, height: 100, getContext: () => new IdleCard().gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  const player = new Player({ canvas, present() {}, lost() {}, desktop: { Width: 100, Height: 100 } }, () => {})
+  const recorder = new Recorder(), drawn: number[] = []
+  const tell = (code: number, ...numbers: number[]): void => recorder.w.set(numbers, recorder.op(code, 1 + numbers.length))
+  const play = (frame: number): void => {
+    player.take(recorder.take({ frame, at: 33 * frame, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
+    player.draw(1)
+  }
+  tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
+  play(1)
+  player.crate = { open: () => null, air: (_: number, isSign: boolean) => (isSign ? [0.2, 0.2, 0.3] : null) } as unknown as CrateHere
+  let high = 0
+  player.device!.SetTransform = (_, matrix) => ((high = (matrix as Float32Array)[14]!), D3D_OK)
+  player.device!.DrawIndexedPrimitive = () => (drawn.push(high), D3D_OK)
+  for (const painted of [1, 3, 0] as const) {
+    recorder.painted(painted)
+    tell(OP.DRAWINDEXED, 4, 0, 3, 0, 1)
+  }
+  play(2)
+  assert.equal(drawn.length, 4)
+  assert.ok(drawn[1]! > drawn[2]! && drawn[2] === drawn[3])
 })
 
 test('a river is seen through the clear rim of another one that lies a little higher: water writes its depth, which the mirror needs, only when all of it has its colours', () => {

@@ -89,6 +89,9 @@ pub fn clear(light: Vector) -> Vector {
     if k > 0.0 { clear.map(|colour| colour * k) } else { light }
 }
 
+/// `Scene::pale_sign`: as dark as a shadow on snow
+pub const PALE_SIGN: Vector = [0.2, 0.23, 0.33];
+
 /// Where a house stands: its middle, the way along it, half its length and width, its height
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Foot {

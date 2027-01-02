@@ -164,7 +164,7 @@ export class CratePlayer implements CrateHere {
     })
   }
   darken(view: Float32Array, color: number, mask: number): WebGLFramebuffer | null { return this.with(drawing => drawing.darkenWorld(view, color, mask)) }
-  air(enhance: number): readonly number[] | null { return picturesOf(enhance) >= 2 ? this.with(drawing => drawing.air()) : null }
+  air(enhance: number, isSign: boolean): readonly number[] | null { return picturesOf(enhance) >= 2 ? this.with(drawing => drawing.air(isSign)) : null }
   beginWater(): void { this.with(drawing => drawing.beginWater()) }
   endWater(view: Float32Array): void { this.with(drawing => drawing.endWater(view)) }
   close(picture: WebGLFramebuffer): void { this.with(drawing => drawing.closeWorld(picture)) }

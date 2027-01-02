@@ -56,8 +56,8 @@ export interface Rows {
   darken(color: number, mask: number): void
   /** What is drawn from here on, or until here, is the surface of water. */
   water(isBegin: boolean): void
-  /** What is drawn from here on lies on the ground and has the light of the map in the colours of its corners: 1 roads and bridges, 2 the marks of blasts. 0: until here. */
-  painted(what: 0 | 1 | 2): void
+  /** What is drawn from here on lies on the ground and has the light of the map in the colours of its corners: 1 roads and bridges, 2 the marks of blasts. Or it is 3, a white sign for the player. 0: until here. */
+  painted(what: 0 | 1 | 2 | 3): void
   /** These bridges of the map come now. For some there may be ones of our own, and those the crate draws here. */
   bridges(shown: readonly W3DBridge[]): void
   /** What is drawn from here on is this one, and nobody sees it where the crate has drawn ours. Null: until here. */

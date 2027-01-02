@@ -189,7 +189,7 @@ export class CrateRows implements Rows {
     DX8Wrapper.Apply_View()
     this.tape.water(isBegin ? null : WW3D.Get_Sync_Time())
   }
-  painted(what: 0 | 1 | 2): void { this.tape.painted(what) }
+  painted(what: 0 | 1 | 2 | 3): void { this.tape.painted(what) }
   bridges(shown: readonly W3DBridge[]): void { if (!isMirror() && this.laid.show(shown)) this.turn(Stage.BRIDGES) }
   instead(bridge: W3DBridge | null): void { if (!isMirror()) this.tape.instead(bridge && this.laid.lookOf(bridge)) }
   done(): void { this.tape.done() }

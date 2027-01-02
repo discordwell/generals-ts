@@ -141,6 +141,9 @@ export class W3DShadowTexture extends RefCountClass {
   setTexture(texture: TextureClass | null): void { this.m_texture = texture }
 }
 
+/** Not in the C++: a ring for the player that the rules have given a white colour or nearly so. On snow the better graphics give it a dark edge. What has been given none has those of its picture, and a fourth byte. */
+const isWhite = (color: number): boolean => color >>> 24 === 0 && Math.min(color & 255, (color >> 8) & 255, (color >> 16) & 255) > 200
+
 // of queueDecal
 const objPos = new Vector3()
 const objXform = new Matrix3D(true)
@@ -463,20 +466,24 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     // keep track of active decal texture so we can render all decals at once.
     let lastShadowDecalTexture: W3DShadowTexture | null = null
     let lastShadowType: number = ShadowType.SHADOW_NONE
+    let isLastPale = false
 
     for (let shadow = list; shadow; shadow = shadow.m_next) {
       if (!shadow.m_isEnabled || shadow.m_isInvisibleEnabled || (shadow.m_isInCrate && Crate.has(shadow.m_robj!))) continue
       const texture = shadow.m_shadowTexture[0]!
-      if (texture !== lastShadowDecalTexture || shadow.m_type !== lastShadowType) {
+      const isPale = (shadow.m_type & ShadowType.SHADOW_ALPHA_DECAL) !== 0 && isWhite(shadow.m_color)
+      if (texture !== lastShadowDecalTexture || shadow.m_type !== lastShadowType || isPale !== isLastPale) {
         this.flushDecals(lastShadowDecalTexture, lastShadowType) // switched to a new texture, need to render polys using last texture.
         lastShadowDecalTexture = texture
         lastShadowType = shadow.m_type
+        if (isPale !== isLastPale) Crate.rows?.painted((isLastPale = isPale) ? 3 : 0)
       }
       /// @todo: may need to fix this if shadows are large enough to be seen while object is not visible
       if (!shadow.m_robj || shadow.m_robj.Is_Really_Visible()) this.queueDecal(shadow) // only draw shadow if casting object is visible
     }
 
     this.flushDecals(lastShadowDecalTexture, lastShadowType) // make sure there are not any unrendered decals left over.
+    if (isLastPale) Crate.rows?.painted(0)
   }
 
   /**

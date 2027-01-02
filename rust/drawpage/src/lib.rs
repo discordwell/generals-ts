@@ -209,10 +209,10 @@ pub extern "C" fn darken_world(color: u32, mask: u32) -> u32 {
     .unwrap_or(0)
 }
 
-/// Of the light of this map clear air leaves so much: red, green or blue. 0 where there is no snow of ours
+/// `Scene::air`, then `Scene::pale_sign`: red, green or blue, or 0 where the map's own is right
 #[unsafe(no_mangle)]
 pub extern "C" fn clear_air(part: usize) -> f32 {
-    with(|scene, _| scene.air()[part.min(2)])
+    with(|scene, _| if part < 3 { scene.air()[part] } else { scene.pale_sign()[(part - 3).min(2)] })
 }
 
 /// What is drawn until `end_water` is the surface of water, and marks itself in the stencil buffer, which is empty now.

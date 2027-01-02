@@ -895,6 +895,11 @@ impl Scene {
         }
     }
 
+    /// What the dark edge of a white ring for the player has of its colour, or 0 where it needs none: white on white snow nobody sees.
+    pub fn pale_sign(&self) -> Vector {
+        if self.is_clear() { enhance_snow::PALE_SIGN } else { [0.0; 3] }
+    }
+
     /// The colour of shadows: what the map says, and bluer where snow lies
     pub fn shade(&self, shade: Vector) -> Vector {
         match &self.ground {

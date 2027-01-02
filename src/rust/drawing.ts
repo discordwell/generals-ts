@@ -313,9 +313,9 @@ export class Drawing {
   }
   /** What is drawn until `endWater` is water, writes its depth and leaves something in the stencil buffer, which is empty now. */
   beginWater(): void { this.crate.begin_water() }
-  /** `Scene::air`, or null where the map has its own light and is dry */
-  air(): readonly number[] | null {
-    const air = [0, 1, 2].map(part => this.crate.clear_air(part))
+  /** `Scene::air`, or `Scene::pale_sign`, or null where it stays as the map has it */
+  air(isSign = false): readonly number[] | null {
+    const air = [0, 1, 2].map(part => this.crate.clear_air(isSign ? part + 3 : part))
     return air[0]! > 0 ? air : null
   }
   endWater(view: Float32Array): void {
