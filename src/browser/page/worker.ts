@@ -1077,6 +1077,7 @@ link.on<{ width: number; height: number; lines: number }>('size', size => {
 })
 link.on<boolean>('hidden', isHidden => {
   putAway.hide(isHidden)
+  hosts.hide(isHidden)
   if (isHidden && engine) {
     // No tick comes while nobody sees the page. In the C++ update() runs once more before the engine waits, and so the sound falls silent.
     focus(false, true)

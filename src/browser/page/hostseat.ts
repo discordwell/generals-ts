@@ -39,6 +39,8 @@ export class HostSeat {
     const start: HostStart = { address, program: HOST.program, helper: HOST.helper, share, who: { code, token, threads: threads(), loads } }
     worker.postMessage(start satisfies ToHost)
   }
+  /** His tab is hidden, or to be seen again. */
+  hide(isHidden: boolean): void { this.worker?.postMessage((isHidden ? 'hidden' : 'seen') satisfies ToHost) }
   /** He goes, and somebody else goes on with the match. */
   end(): void {
     this.worker?.postMessage('goes' satisfies ToHost)

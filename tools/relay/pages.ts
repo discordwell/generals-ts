@@ -20,6 +20,8 @@ const BACK = 700, SILENT = 3500, LOOKS = 100
 const BACK_TO_SECOND = 100
 /** So long after one page has begun another one begins to play along. */
 const FOLLOWS = 5000
+/** The same while no state of the match is here: the first one is kept after half a minute, and until then whoever plays went with nobody beside him. So early the other page has played everything from the first step on in a moment. */
+const FOLLOWS_ALL = 15_000
 /** A page whose program has run for so long without a fault begins to count anew. */
 const STEADY = 90_000
 /** Milliseconds there and back, and kbit/s with which a page was loaded: a line beyond the one or below the other is taken only if there is no better. */
@@ -297,9 +299,9 @@ export class PageMatch implements Way {
     if (first) this.loses(first)
     if (!this.page) return this.next()
     this.page.mayBring(this.guests.count)
-    // With a state it has not to play everything from the first step on.
+    // With a state it has not to play everything from the first step on, which late in a match takes minutes.
     // The program beside the relay ends with it, and then there is nobody who could tell a second one to go on.
-    if (this.second || this.pages.isOwn(this.page.token) || now - this.beganAt < FOLLOWS || !this.states[0]) return
+    if (this.second || this.pages.isOwn(this.page.token) || now - this.beganAt < (this.states[0] ? FOLLOWS : FOLLOWS_ALL) || !this.files.has('match')) return
     const { times, at } = this.followed
     if (times > 1 && now - at < Math.min(LONGEST_REST.follows, 1000 * 2 ** (times - 2))) return
     this.second = this.best(true) ?? null

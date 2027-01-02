@@ -11,12 +11,15 @@ import type { PageMap } from './pagemaps.ts'
 /** `address`: of the relay's process that has the room, as wss://HOST/SIGN. `program` and `helper`: where the page has them. `share`: the folder of the game and that of Generals beside it. */
 export interface HostStart { address: string; program: string; helper: string; share: GameFile[][]; who: WhoPlays }
 export type FromHost = { kind: 'match'; match: string } | { kind: 'say'; what: string }
-export type ToHost = HostStart | 'goes'
+/** `hidden`, `seen`: the tab of the page */
+export type ToHost = HostStart | 'goes' | 'hidden' | 'seen'
 
 const through = async (bytes: Uint8Array, by: GenericTransformStream): Promise<Uint8Array> => new Uint8Array(await new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(by as ReadableWritablePair<Uint8Array, Uint8Array<ArrayBuffer>>)).arrayBuffer())
 const tell = (what: FromHost): void => self.postMessage(what)
 /** Milliseconds for the last word to the relay */
 const GOES = 500
+/** Safari lets a page that has been hidden for four minutes go on for two of each twenty seconds, with all of its workers (measured with Safari 27.2), and the match of all would stand still with it. So before that somebody else gets it. The other browsers leave a worker alone. */
+const HOLDS = / Version\/[\d.]+ Safari\//.test(navigator.userAgent) ? 180_000 : Infinity, ASKS = 5000
 
 /** The files of a map that comes with the page. They are asked for from inside of the program, which cannot wait for the net, so they are here before it begins. None: it is one of the game's. */
 async function filesOf(map: string): Promise<GameFile[]> {
@@ -50,8 +53,16 @@ function begin({ address, program, helper, share, who }: HostStart): void {
   machine = new HostMachine(around, who)
   machine.onMatch = match => tell({ kind: 'match', match })
 }
+let asks: ReturnType<typeof setInterval> | undefined
+function hide(isHidden: boolean): void {
+  clearInterval(asks)
+  const since = performance.now()
+  // Again and again, since nobody may be ready yet.
+  if (isHidden && HOLDS < Infinity) asks = setInterval(() => { if (performance.now() - since > HOLDS) machine?.rests() }, ASKS)
+}
 self.onmessage = ({ data }: MessageEvent<ToHost>) => {
-  if (data !== 'goes') return begin(data)
+  if (typeof data === 'object') return begin(data)
+  if (data !== 'goes') return hide(data === 'hidden')
   machine?.close()
   setTimeout(() => self.close(), GOES)
 }

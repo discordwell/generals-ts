@@ -214,6 +214,9 @@ export class HostMachine {
     for (const line of this.lanes) line?.close()
   }
 
+  /** Its browser will soon hold it back, so the relay shall give the match to somebody else, if anybody is ready. */
+  rests(): void { if (this.match && !this.follows) this.say({ kind: 'slow' }) }
+
   private open(lane: number): void {
     if (this.isClosed || this.lanes[lane] || lane >= this.needs) return
     const line = this.lanes[lane] = this.around.connect(`${this.name}${lane}`), { code, token, threads, loads } = this.who
