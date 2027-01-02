@@ -7,7 +7,9 @@ const MOST = 1 << 16
 /** Words of a stretch: its number, then `Row` of enhance_tracks.rs */
 export const WORDS = 13
 /** A stretch is told again when its end has moved so far or turned by so much, and another one begins behind so much. */
-const STEP = 4, TURN = 0.06, LONG = 24, BENT = 0.3, TURNED = 0.8
+const STEP = 4, TURN = 0.06, LONG = 24, BENT = 0.3, TURNED = 2.8
+/** What has gone straight for so long ends where a bend begins, or it would lie beside where the vehicle was. */
+const STRAIGHT = 8
 /** Milliseconds: who has stood so long throws up earth when he goes. */
 const STOOD = 700
 
@@ -34,6 +36,9 @@ export class Trail {
   heading = 0
   /** How much its treads slip sideways here, from 0 to 1 */
   slip = 0
+  /** So far it has gone of late, and so far turned. A tank turns in jerks, by six degrees in one step, and is told its direction before its place: each of them alone would be somebody who turns on the spot. */
+  way = 0
+  swing = 0
   /** Somebody sees it on the ground. */
   isThere = false
   /** It has just come there: its track begins softly. */
@@ -83,12 +88,16 @@ export class Trails {
       trail.stand(x, y, z, angle)
       trail.heading = angle
       trail.isThere = trail.isFirst = true
-      trail.slip = 0
+      trail.slip = trail.way = trail.swing = 0
       return
     }
+    const before = 0.5 * Math.max(0, 1 - far / STEP)
+    trail.way = before * trail.way + far
+    trail.swing = before * trail.swing + turn
     // The ends of its treads go sideways farther than it goes ahead.
-    const isSmear = Math.abs(turn) * tread.long > 1.5 * far, slip = Math.min(1, (Math.abs(turn) * tread.long) / Math.max(1, far) / 1.5)
-    const isLong = Math.abs(trail.turned + turn) > (isSmear ? TURNED : BENT) || (!isSmear && Math.hypot(x - numbers[1]!, y - numbers[2]!) > LONG)
+    const aside = Math.abs(trail.swing) * tread.long, isSmear = aside > 1.5 * trail.way, slip = Math.min(1, aside / Math.max(1, trail.way) / 1.5)
+    const gone = Math.hypot(trail.x - numbers[1]!, trail.y - numbers[2]!), isStraight = Math.abs(trail.turned) < TURN / 2
+    const isLong = Math.abs(trail.turned + turn) > (isSmear ? TURNED : BENT) || (!isSmear && (Math.hypot(x - numbers[1]!, y - numbers[2]!) > LONG || (gone > STRAIGHT && isStraight && Math.abs(turn) >= TURN)))
     const isStart = !isSmear && time - trail.time > STOOD
     if (!trail.hasRow || isLong || isStart || isSmear !== trail.isSmear || lies !== trail.lies) this.begin(trail, isSmear, lies, slip, isStart)
     trail.turned += turn

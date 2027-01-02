@@ -42,6 +42,8 @@ const LANES: usize = 8;
 const LINES: [f32; 2] = [2.0, 7.0];
 /// How much is left of its edges, in 8 bits, beside how much of it is there
 const EDGES: u32 = 24;
+/// Behind so many newer ones in its square a track begins to lose its edges, behind so many more it has the fewest, and that is so much: one or two are fine from near by, and twenty would be the rails of a station.
+const CROWD: [f32; 3] = [16.0, 60.0, 0.3];
 /// How far beside the place where it begins somebody's stretch may still reach
 const REACH: f32 = 45.0;
 /// Milliseconds for which a place stays as trodden as it is, and until it has recovered. That is longer than one sees each track.
@@ -213,7 +215,8 @@ impl Square {
                 _ => (FILLS, Some(SLIDES)),
             };
             let line = if is_loud { 1.0 } else { 1.0 - ((over - LINES[0]) / LINES[1]).clamp(0.0, 1.0) };
-            let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line;
+            let crowd = if is_loud { 1.0 } else { 1.0 - (1.0 - CROWD[2]) * ((rank as f32 - CROWD[0]) / CROWD[1]).clamp(0.0, 1.0) };
+            let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line * crowd;
             let left = self::left(age, lasts).min(room) * line;
             if left <= 0.0 {
                 continue;
@@ -524,7 +527,8 @@ void main() {
     float beyond = .7 * size.y / size.z;
     angle += turned * t + (2. * t - 1.) * beyond * (turned < 0. ? -1. : 1.);
     place = mix(from.xy, to.xy, t);
-    much *= smoothstep(0., .1, min(t, 1. - t)) * min(1., abs(turned) * size.z / size.y);
+    // Who has hardly turned has only gone round a corner, and his treads have swept nothing.
+    much *= smoothstep(0., .1, min(t, 1. - t)) * smoothstep(.25, .7, abs(turned));
   } else {
     vec2 begins = vec2(cos(angle), sin(angle)), ends = vec2(cos(angle + turned), sin(angle + turned));
     float s = 1. - t, back = dot(way, begins + ends) < 0. ? -far : far;
