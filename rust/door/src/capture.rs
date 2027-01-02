@@ -185,7 +185,9 @@ impl Door {
         for it in partition.rememberedBy(player) {
             let template = rules.thing(it.template);
             let (look, seemsLook) = (template.m_templateID, self.frontOf(template.m_templateID));
-            let outfit = self.outfits.outfit(it.thing);
+            // As who sees it is told, and of a wreck that is another number than its own.
+            let twin = self.places.get(it.thing.0 as u32).checked_sub(1).map(|place| &self.twins[place as usize]);
+            let outfit = twin.map_or_else(|| self.outfits.outfit(it.thing), |twin| twin.outfit);
             let high = it.place.z - ground.getGroundHeight(it.place.x, it.place.y);
             let isBuilt = it.constructionPercent == object::CONSTRUCTION_COMPLETE;
             let row = Thing {

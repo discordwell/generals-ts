@@ -285,7 +285,6 @@ export class Viewer {
       const isLost = this.lost.has(known.sentLetter)
       if (known.at < 0 && known.sent && !isLost) continue
       const has = Memory.confirmed(this.memory.versions[known.name], letter.number, isConfirmed)
-      const isKnown = has !== null && has.row !== null && has.letter >= known.since && known.since >= 0
       if (known.at < 0) {
         // Nothing new: he only has to have what he has seen.
         const row = known.sent ?? known.memory
@@ -294,6 +293,8 @@ export class Viewer {
       }
       const holder = world.holder[known.at]!
       rowOf(world, known.at, this.player, holder >= 0 ? 1 + (this.byId.get(world.id[holder]!)?.name ?? -1) : 0, this.row)
+      // What it wears is said of somebody new and with another look (`sayRow`). Else it has to be the same.
+      const was = has?.row ?? null, isKnown = was !== null && has!.letter >= known.since && known.since >= 0 && (was[F.OUTFIT] === this.row[F.OUTFIT] || was[F.LOOK] !== this.row[F.LOOK])
       // Of a lost row nobody knows whether he has it, so it is told again in any case.
       const frames = frame - known.sentFrame, isNew = known.sent === null || isLost, want = isNew ? newsOf(this.row, frames, view) : wantOf(this.row, known.sent!, frames, view)
       if (want >= 1) wanted.push({ want: isNew ? want : Math.min(SETTLES, want * NEARER[zoneOf(this.row, view)]! * waits(frames)), listed: { name: known.name, kind: isKnown ? CHANGED : NEW, row: this.row.slice() }, known })

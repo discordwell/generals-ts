@@ -153,6 +153,14 @@ Object Beacon
     End
   End
 End
+Object Wreck
+  KindOf = IMMOBILE NO_COLLIDE HULK
+  Draw = W3DModelDraw Tag_1
+    ConditionState = NONE
+      Model = Wreck
+    End
+  End
+End
 Object Trap
   KindOf = BOOBY_TRAP NO_COLLIDE MINE
 End
@@ -263,6 +271,28 @@ fn who_hides_at_once_is_told_to_no_stranger_in_the_step_of_his_birth() {
         seen.dedup();
         assert_eq!(seen, [[[true, false], [true, true]], [[true, false], [true, false]]], "{order:?}")
     }
+}
+
+/// A wreck wears what the one wore that it was, also for somebody who comes back and is told what he had seen before.
+#[test]
+fn a_wreck_in_the_fog_is_remembered_as_it_was_seen() {
+    let (mut w, all) = game(Order::Fast(1), &["Car", "Wreck"]);
+    Door::keepMemories(&mut w);
+    let (car, wreck) = (ObjectID(w.number(all[0]) as i32), all[1]);
+    w[wreck].m_producerID = car;
+    w.now_nobody(|w| PartitionManager_revealMapForPlayerPermanently(w, 2));
+    let mut door = Door::new(&mut w);
+    let mut outfits = |w: &mut World| {
+        (0..3).for_each(|_| logic::update(w));
+        door.look(w);
+        let id = w.number(wreck);
+        let of = |world: &seen::World| world.things.iter().find(|row| row.id == id).map(|row| row.seemsOutfit);
+        (of(&door.world), of(&door.memories(w, 2)), door.outfits.outfit(car))
+    };
+    let (seen, _, maker) = outfits(&mut w);
+    assert_eq!(seen, Some(maker));
+    w.now_nobody(|w| PartitionManager_undoRevealMapForPlayerPermanently(w, 2));
+    assert_eq!(outfits(&mut w).1, Some(maker));
 }
 
 /// Where somebody wants to meet his friends the others do not read, and their pages show nothing there, as in the original.

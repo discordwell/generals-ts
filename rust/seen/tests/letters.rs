@@ -209,6 +209,29 @@ fn whoever_begins_anew_is_told_the_whole_map_again() {
     assert_eq!(letter.cells.len(), 1400);
     assert!((0..1600).all(|cell| guest.cells[cell] == if cell < 500 { 1 } else { 2 * (cell < 1400) as u8 }))
 }
+/// A bomb truck may pretend to be another one of its kind: then its look is the same, and what it wears is not. The page never heard of that.
+#[test]
+fn who_looks_the_same_and_wears_something_else_is_told_once() {
+    let mut world = World { across: 1600.0, cellsWide: 40, cellsHigh: 40, clear: vec![1; 1600], explored: vec![1; 1600], ..World::default() };
+    world.allies = vec![1, 2];
+    world.add(
+        Thing { id: 7, owner: 1, seemsOwner: 1, look: 3, seemsLook: 3, outfit: 5, x: 800.0, y: 800.0, health: 1.0, built: 101, ..Thing::default() },
+        &[820],
+    );
+    let (mut viewer, mut guest) = (Viewer::new(0, Settings::new(1)), Guest::new(world.across, 1600, 0));
+    let mut told = Vec::new();
+    for step in 0..40 {
+        world.frame = step;
+        world.things[0].seemsOutfit = if step < 10 { 5 } else { 9 };
+        world.see();
+        viewer.look(&world);
+        let letter = guest.read(&viewer.letter(&world, &VIEW)).unwrap().unwrap();
+        let (newest, before) = guest.confirmation();
+        viewer.confirm(newest, before);
+        told.push((letter.listed.len(), guest.shown.iter().next().unwrap().1.row[seen::F::OUTFIT]))
+    }
+    assert!(told[5..10].iter().all(|it| *it == (0, 5)) && told[15..].iter().all(|it| *it == (0, 9)), "{told:?}")
+}
 /// Whoever sees all of a large battle hears of smoke, sounds and tints faster than letters can say it. What is old is no matter to him, and nothing may pile up: he had 150,000 of them waiting after four minutes of a war of sixty-four, which took a gigabyte in an hour.
 #[test]
 fn what_goes_on_with_the_things_of_a_large_battle_does_not_pile_up() {

@@ -106,3 +106,15 @@ test('each has the outfit that the letters say, until his twin goes', () => {
   for (let n = 0; n < 100; n++) frame()
   assert.deepEqual(ids.map(id => twins.outfitOf(id)), [undefined, undefined])
 })
+
+// Behind a line that was lost each twin goes to whoever stands nearest and looks like him. Of two men side by side each then had on the things of the other.
+test('whoever gets the twin of another one has his own outfit, and so has who pretends to be another one of his kind', () => {
+  const { world, twins, frame } = stage(1)
+  world.count = 1
+  const wears = (outfit: number): number | undefined => {
+    world.outfit[0] = outfit
+    for (let n = 0; n < 5; n++) frame()
+    return twins.outfitOf(1)
+  }
+  assert.deepEqual([wears(7), wears(250)], [7, 250])
+})

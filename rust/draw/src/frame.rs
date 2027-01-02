@@ -72,9 +72,10 @@ impl Group {
     }
 }
 
-/// What a unit has of the traits of its model (`Traits::worn`), at which rank, and whether it goes
+/// What a unit has of the traits of its model (`Traits::worn`), by which outfit and at which rank, and whether it goes
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 struct Dressed {
+    outfit: u32,
     rank: u8,
     goes: bool,
     worn: u64,
@@ -90,20 +91,20 @@ struct Dressed {
 /// What comes with a part of the game's goes with it at once, and comes when nothing of it has changed for so many frames: so nothing flickers that goes by a flash.
 const CALM: u8 = 8;
 impl Dressed {
-    /// `then`: as it was in the frame before. Its traits are drawn when it comes, and are the same ones from then on. What comes with a rank comes when it begins to do something else, or while nobody sees it, and so does not spring onto it.
+    /// `then`: as it was in the frame before. Its traits are drawn when it comes, and are the same ones as long as its outfit is. What comes with a rank comes when it begins to do something else, or while nobody sees it, and so does not spring onto it.
     fn next(unit: &Unit, then: Option<(&Unit, &Dressed)>, traits: &Traits, is_soldier: bool, now: &Now, is_seen: impl Fn(Vector) -> bool) -> Dressed {
-        let rank = unit.rank();
+        let (outfit, rank) = (unit.outfit(), unit.rank());
         let goes = then.is_some_and(|(old, _)| (0..3).any(|k| (unit.place[k] - old.place[k]).abs() > 0.01));
-        let stays = then.filter(|(old, then)| {
+        let stays = then.filter(|(_, then)| outfit == then.outfit).filter(|(old, then)| {
             // For a soldier the states of the game stand there: `Unit::did`.
             let begins = goes != then.goes || unit.animation != old.animation || is_soldier && unit.reach.to_bits() != old.reach.to_bits();
             rank == then.rank || !begins && unit.marks & STANDS == 0 && is_seen(unit.place)
         });
-        let (rank, worn) = stays.map_or_else(|| (rank, traits.worn(unit.outfit(), rank, unit.is_plain())), |(_, then)| (then.rank, then.worn));
+        let (rank, worn) = stays.map_or_else(|| (rank, traits.worn(outfit, rank, unit.is_plain())), |(_, then)| (then.rank, then.worn));
         let parts = traits.by_parts(&unit.all_hidden());
         let calm = then.map_or(CALM, |(_, then)| if parts == then.parts { CALM.min(then.calm + 1) } else { 0 });
         let shown = then.filter(|_| calm < CALM).map_or(parts, |(_, then)| parts & then.shown);
-        Dressed { rank, goes, worn, seen: traits.seen(worn, shown, now), parts, calm, shown, near: now.near }
+        Dressed { outfit, rank, goes, worn, seen: traits.seen(worn, shown, now), parts, calm, shown, near: now.near }
     }
 }
 
@@ -578,5 +579,18 @@ mod tests {
         assert_eq!([parked, ordered, parked, burns, parked].map(&mut next), [3, 0, 3, 0, 0]);
         // A part that comes and goes brings nothing until it has stayed away for a while.
         assert_eq!((1..=CALM).map(|_| next(parked)).collect::<Vec<_>>(), [vec![0; CALM as usize - 1], vec![3]].concat());
+    }
+
+    /// Behind a line that was lost a guest's twin may stand for the man beside him, and who pretends to be another one of his kind is told as such a one.
+    #[test]
+    fn who_is_another_one_from_now_on_wears_what_that_one_does() {
+        let usual = [&[b'a' as u32, 1][..], &[0; 9 + waits::WORDS]].concat();
+        let words = [&[2][..], &usual, &usual, &[40 | 255 << 8, 41 | 255 << 8 | 1 << 16]].concat();
+        let traits = Traits::read(&words).unwrap();
+        let unit = |outfit: u32| Unit { shine: [outfit, 0], ..Unit::default() };
+        let other = (1..).find(|outfit| traits.worn(*outfit, 0, false) != traits.worn(0, 0, false)).unwrap();
+        let first = Dressed::next(&unit(0), None, &traits, true, &NOW, |_| true);
+        let then = Dressed::next(&unit(other), Some((&unit(0), &first)), &traits, true, &NOW, |_| true);
+        assert_eq!([first.worn, then.worn], [0, other].map(|outfit| traits.worn(outfit, 0, false)));
     }
 }

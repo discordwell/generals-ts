@@ -355,6 +355,7 @@ export class LetterTwins {
         continue
       }
       puppet.isStale = false
+      this.outfits.set(puppet.id, shown.row[F.OUTFIT]!)
       if (this.tell(puppet, shown, now, !before, local, isNews)) count++
       if (puppet.isMoving) this.moving.add(puppet)
       else this.moving.delete(puppet)
@@ -462,7 +463,6 @@ export class LetterTwins {
     }
     this.byName.set(name, puppet)
     this.byId.set(puppet.id, puppet)
-    this.outfits.set(puppet.id, row[F.OUTFIT]!)
     if (row[F.MARKS]! & M.BUILDING && !old && !puppet.isSet && row[F.BUILT]! > 100) this.finished.push(puppet)
     return puppet
   }

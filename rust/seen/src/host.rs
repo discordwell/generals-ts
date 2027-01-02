@@ -634,7 +634,9 @@ impl Viewer {
             if want >= 1.0 {
                 let versions = self.memory.versions.get_mut(known.name as usize);
                 let has = versions.and_then(|versions| confirmed(versions, &head)).and_then(|it| it.there());
-                let isKnown = has.is_some_and(|(_, letter)| letter >= known.since && known.since >= 0);
+                // What it wears is said of somebody new and with another look (`sayRow`). Else it has to be the same.
+                let isSame = |was: &Row| was[F::OUTFIT] == row[F::OUTFIT] || was[F::LOOK] != row[F::LOOK];
+                let isKnown = has.is_some_and(|(was, letter)| letter >= known.since && known.since >= 0 && isSame(was));
                 wanted.push((goesFirst, known.name, if isKnown { Listed::Changed(row) } else { Listed::New(row) }))
             }
         }

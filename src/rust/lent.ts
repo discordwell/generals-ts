@@ -5,8 +5,8 @@
 // A twin that is lent goes on being asked: it stands where its thing stands, and its model is as far in its movement.
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, answersOf, Build_Matrix3D, Crate, type Drawable, G, IN_SIGHT, type HAnimClass, type HLodClass, KindOfType, Large, type Lender, type Locomotor, Matrix3D, type ModelConditionFlags, type ModelConditionInfo, type Object as Thing, ObjectShroudStatus, Quaternion, RenderObjClass_AnimMode,
-  type RenderObjClass, shroudStatusOf, type VeterancyLevel, W3DModelDraw, W3DProjectedShadow, W3DScienceModelDraw, W3DTankDraw, W3DTankTruckDraw, W3DTruckDraw,
+  Animatable3DObjClass_SINGLE_ANIM, answersOf, Build_Matrix3D, Crate, type Drawable, G, IN_SIGHT, type HAnimClass, type HLodClass, KindOfType, Large, type Lender, type Locomotor, looksOf, Matrix3D, type ModelConditionFlags, type ModelConditionInfo, type Object as Thing, ObjectShroudStatus, Quaternion,
+  RenderObjClass_AnimMode, type RenderObjClass, shroudStatusOf, W3DModelDraw, W3DProjectedShadow, W3DScienceModelDraw, W3DTankDraw, W3DTankTruckDraw, W3DTruckDraw,
 } from '../engine/all.ts'
 import { BARREL, DRIVE_WORDS, type DriveLooks, driveOf, isDriven, type Joint, jointsOf, leans, looksOfDrive, takeBack } from './drive.ts'
 import { isSeenBehind, roomFor } from '../browser/cratelook.ts'
@@ -81,8 +81,8 @@ interface Lease {
   tint: [number, number, number]
   opacity: number
   glow: number
-  /** Its rank, by which its look goes too */
-  level: VeterancyLevel
+  /** `looksOf` it */
+  looks: number
   /** One of our own men shows by himself what his conditions say. */
   conditions: ModelConditionFlags | null
   isShrouded: boolean
@@ -186,8 +186,9 @@ export class Lent implements Lender {
       lease.glow = draw.m_secondMaterialPassOpacity
       isOther = true
     }
-    if (thing.getVeterancyLevel() !== lease.level) {
-      lease.level = thing.getVeterancyLevel()
+    const looks = looksOf(thing)
+    if (looks !== lease.looks) {
+      lease.looks = looks
       isOther = true
     }
     if (conditions && !conditions.equals(draw.getModelConditionFlags())) {
@@ -293,7 +294,7 @@ export class Lent implements Lender {
     const color = draw.getTintColor(), chosen = draw.getSelectionColor()
     const lease: Lease = {
       id: thing.getID(), draw, thing, stands, loco, raisesDust, seen: 0, isBehind: false, parts: [], opacity: draw.getEffectiveOpacity(), glow: draw.m_secondMaterialPassOpacity, tint: [(color?.X ?? 0) + (chosen?.X ?? 0), (color?.Y ?? 0) + (chosen?.Y ?? 0), (color?.Z ?? 0) + (chosen?.Z ?? 0)],
-      conditions: isMan ? draw.getModelConditionFlags().clone() : null, isShrouded, level: thing.getVeterancyLevel(),
+      conditions: isMan ? draw.getModelConditionFlags().clone() : null, isShrouded, looks: looksOf(thing),
     }
     for (const { robj, isMan } of offers) {
       const module = modules.find(module => module.m_renderObject === robj), mode = modeOf(robj), joints = module && jointsOf(module, robj)
