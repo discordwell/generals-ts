@@ -73,12 +73,14 @@ export class FontCharsClass {
 
   private Get_Char_Data(ch: number): FontCharsClassCharDataStruct {
     if (ch < 256) return this.ASCIICharArray[ch] ??= this.Store_GDI_Char(ch)
+    const known = this.UnicodeCharArray.get(ch)
+    if (known) return known // also a strip of ours, where another font has the characters
     const { AlternateUnicodeFont } = this
     if (AlternateUnicodeFont && this !== AlternateUnicodeFont) return AlternateUnicodeFont.Get_Char_Data(ch)
 
     // If the character wasn't found, then add it to our list
-    let retval = this.UnicodeCharArray.get(ch)
-    if (!retval) this.UnicodeCharArray.set(ch, (retval = this.Store_GDI_Char(ch)))
+    const retval = this.Store_GDI_Char(ch)
+    this.UnicodeCharArray.set(ch, retval)
     return retval
   }
 
@@ -104,11 +106,12 @@ export class FontCharsClass {
     }
   }
 
-  /** Characters that stand for a text, each of them a strip of it. So the browser sets it as a whole, and letters that join, stand over each other or run to the left come out as they are written. Nothing wraps it. */
+  /**
+   * Characters that stand for a text, each of them a strip of it. So the browser sets it as a whole, and letters that join, stand over each other or run to the left come out as they are written. Nothing wraps it.
+   *
+   * In this font, and not in the one for characters from 256 on: that one may have higher lines (Arial Unicode MS, which comes with a Mac), and a g would lose its foot. The browser finds elsewhere what this one lacks.
+   */
   Store_Whole(text: string): string {
-    const { AlternateUnicodeFont } = this
-    if (AlternateUnicodeFont && this !== AlternateUnicodeFont) return AlternateUnicodeFont.Store_Whole(text)
-
     let strips = this.Wholes.get(text)
     if (strips === undefined) {
       WinGdi.gdi32!.GetTextExtentPoint32W(this.MemDC!, text, char_size)

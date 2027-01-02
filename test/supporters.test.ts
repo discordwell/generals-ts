@@ -13,18 +13,20 @@ const groups = (major: string[], others: string[]): Supporters[] => [{ title: 'M
 
 /** A column of a text in a browser that draws each of them in another grey, 9 to a letter. */
 const greyOf = (x: number, text: string): number => x >= 0 && x < 9 * text.length ? 16 * (1 + x % 15) : 0
-/** What the browser was asked to draw, piece by piece */
-const asked: string[] = []
+/** What the browser was asked to draw, piece by piece, and in which font */
+const asked: string[] = [], faces = new Set<string>()
 {
   let bits = new Uint8Array(0), wide = 0
   const wrong = (): never => { throw new Error('not asked for here') }
   WinGdi.gdi32 = {
-    CreateFont: () => ({}), CreateCompatibleDC: () => ({}), SelectObject() {}, SetBkColor() {}, SetTextColor() {}, AddFontResource: wrong, RemoveFontResource: wrong,
+    CreateFont: (...args: unknown[]) => ({ face: args.at(-1) }), CreateCompatibleDC: () => ({}), SelectObject: (context: object, chosen: object) => void Object.assign(context, chosen),
+    SetBkColor() {}, SetTextColor() {}, AddFontResource: wrong, RemoveFontResource: wrong,
     CreateDIBSection: (_: unknown, width: number, height: number, out: Ref<Uint8Array>) => (wide = width, out.value = bits = new Uint8Array(4 * width * height), {}),
     GetTextMetrics: (_: unknown, metric: TEXTMETRIC) => void Object.assign(metric, { tmHeight: 1, tmOverhang: 0 }),
     GetTextExtentPoint32W: (_: unknown, text: string, size: SIZE) => void Object.assign(size, { cx: 9 * text.length, cy: 1 }),
-    ExtTextOutW(_: unknown, x: number, _y: number, _options: number, _rect: RECT, text: string) {
+    ExtTextOutW({ face }: { face: string }, x: number, _y: number, _options: number, _rect: RECT, text: string) {
       asked.push(text)
+      faces.add(face)
       for (let column = 0; column < wide; column++) bits[4 * column] = greyOf(column - x, text)
     },
   } as unknown as typeof WinGdi.gdi32
@@ -34,6 +36,8 @@ const asked: string[] = []
 function watch(list: readonly Supporters[]): { seen: string[]; drawn: string[] } {
   const fontData = new FontCharsClass(), seen: string[] = []
   fontData.Initialize_GDI_Font('Arial', 12, false)
+  fontData.AlternateUnicodeFont = new FontCharsClass()
+  fontData.AlternateUnicodeFont.Initialize_GDI_Font('Another with higher lines', 12, false)
   const font = { fontData, height: 10 }
   Object.assign(G, {
     TheDisplay: { getWidth: () => 800, getHeight: () => 600 }, TheFontLibrary: { getFont: () => font }, TheGlobalLanguageData: { adjustFontSize: (size: number) => size, m_creditsTitleFont: {}, m_creditsNormalFont: {} },
@@ -52,6 +56,7 @@ function watch(list: readonly Supporters[]): { seen: string[]; drawn: string[] }
   credits.addSupporters(list)
   credits.init()
   asked.length = 0
+  faces.clear()
   for (let i = 0; i < 20_000 && !credits.isFinished(); i++) (credits.update(), credits.draw())
   ok(credits.isFinished())
   const drawn = [...asked], ours = list.flatMap(({ title, names }) => [title, ...names])
@@ -75,6 +80,7 @@ test('a name in any letters is seen in the credits behind the major generals, an
   const { seen, drawn } = watch(groups(['Ann'], NAMES))
   deepEqual(seen, ['The last of the game', 'Major General', 'Ann', 'Supporters', ...NAMES])
   for (const name of NAMES) ok(drawn.includes(name), name)
+  deepEqual([...faces], ['Arial'], 'in the font of the credits: in one with higher lines a g loses its foot')
 })
 
 test('the strips of a name lie side by side without a gap', () => {
@@ -94,8 +100,8 @@ test('the strips of a name lie side by side without a gap', () => {
 })
 
 test('names of persons pass, and what is none is refused', () => {
-  deepEqual(mistakes(groups(['W'.repeat(40), 'José'], ['Jose', ...NAMES])), [])
-  for (const wrong of ['', '...', 'x'.repeat(41), ' Jane', 'Jane  Doe', 'Ja\u202Ene', 'Jane\n', 'Jane 🚀', 'jane@example', 'example.com', 'EXAMPLE.ORG', 'https://x', 'me/you', 'Example GmbH', 'Example, Inc.']) {
+  deepEqual(mistakes(groups(['W'.repeat(40), 'José'], ['Jose', 'J.R.R. Sample', 'J.SAMPLE', 'Maria Sa', 'Ana Co', 'Jane Sample Jr.', ...NAMES])), [])
+  for (const wrong of ['', '...', 'x'.repeat(41), ' Jane', 'Jane  Doe', 'Ja\u202Ene', 'Jane\n', 'Jane 🚀', 'jane@example', 'example.com', 'EXAMPLE.ORG', 'https://x', 'me/you', 'Example GmbH', 'Example, Inc.', 'Example Limited', 'Example L.L.C.', 'Example AG', 'Example & Co. KG', 'X.COM', 'jane＠example', '+49 170 1234567', '🇪🇺 Jane', 'Jane ★']) {
     equal(mistakes(groups([], [wrong])).length, 1, JSON.stringify(wrong))
   }
   equal(mistakes(groups(['Jane'], ['Jane'])).length, 1)
