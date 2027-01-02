@@ -1,9 +1,11 @@
 # China's Minigunner: the Red Guard's cap and a bright tunic with dark sleeves over brown trousers, a gun of six barrels at the hip, and a belt of cartridges to it from the round drum on his back.
 from china_parts import *
+import china_finds
 from gla_rockets_parts import with_legs
 
 REPLACES, CARRIES, WITHOUT = 'nicnsci_skn', 'hip', 'bayonette'          # the game's own bayonet goes: this gun has none
-CHOICES = {'a': ('head', 'a narrow face', 'a broad face', 'an older one')}
+CHOICES = {'a': ('head', 'a broad face with heavy brows', 'a young one', 'an older one, going grey'), **china_finds.WHAT_HELMET}
+BRINGS = china_finds.brings(CARRIES, hat_=False)
 BROWN, DARK = (rgb(194, 126, 18), rgb(212, 142, 32), rgb(160, 101, 11)), (rgb(26, 30, 24), rgb(34, 38, 32), rgb(20, 24, 20))
 
 def make():
@@ -12,9 +14,8 @@ def make():
     def dark(c): keep, L['cloth'] = L['cloth'], DARK; old(c); L['cloth'] = keep
     sleeve.paint = dark; cuffs(m, DARK[1]); L['cloth'] = tunic; china.armband(m, .8, 3.45); breeches(m, BROWN); tucked(m, 7.25); china.puttees(m, rgb(222, 206, 160)); m.boots()
     strap(m, 'strap', [(2, .85, 8.84), (2, .86, 9.4), (2, .88, 10.1), (2, .90, 11.0), (1.4, .88, 11.9), (0, .86, 13), (-1.4, .84, 11.9), (-2, .80, 11.0)], .42, L['web'] * 1.1, both=True); strap(m, 'across', [(2, -.95, 10.5), (2, -.35, 10.46), (2, .35, 10.46), (2, .95, 10.5)], .30, L['web'] * .95)
-    drum(m); sewn(m, .86, .50, L['web'] * 1.15); blanket(m, (-1.55, 0, 11.68)); field_cap(m); m.ears(); minigun(m)
-    for i, k in enumerate(china.FACES): m.only = f'a:{i + 1}'; face(m, f'head{i + 1}', **k)
-    m.only = None
+    drum(m); sewn(m, .86, .50, L['web'] * 1.15); blanket(m, (-1.55, 0, 11.68)); field_cap(m); china_finds.on_his_head(m, 'cap', 'cap-peak', hat_=False); m.ears(); minigun(m)
+    china_finds.faces(m, 'minigunner')
     if swings(CARRIES): belt_that_falls(m)
     else: belt_of_rounds(m, CARRIES, ('pack', (-.55, -1.05, -1.1), (0, -1, -.4), (1, 0, 0)), ('weapon', (1.4, -.80, -.55), (-.3, -.35, -1), (1, 0, 0)))
     return m

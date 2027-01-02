@@ -139,7 +139,14 @@ Whoever looks closely finds people: one Ranger in twelve has an ace of spades ta
 
 | Who | What, and one in how many |
 |---|---|
+| Ranger | the ace of spades taped to his helmet, 12; a photograph under its band, 14; sunglasses at its back, 13; one arm bare to the shoulder and the other sleeve let down, 10; a tin mug at his belt, 12; a pitcher's old glove there, 10; a paperback in the pocket on his thigh, 11; dark goggles, 3; a soft hat in place of the helmet, 25; two odd socks at his belt to dry, 25; a small stuffed bear on his pack, 30 |
+| Missile defender | a sofa cushion on his shoulder for the tube, 10; a toothbrush under the band of his helmet, 13; he sits down on his helmet, 8; dark goggles, 2; a soft hat, 30 |
+| Pathfinder | a cloth over mouth and nose, 3; the feather of a hawk in his hood, 11; two daisies there, 13 |
+| Pilot | the steering wheel of his wreck, 4; a shark's grin on his visor, 10; a silk scarf, 12 |
+| Officer | round spectacles, 9; a rolled map under his belt, 11 |
+| Who cleans poison away | silver tape over two tears, 11; a small rubber duck on his harness, 25 |
 | Red Guard | a soft hat of his own in place of the cap, which he holds on with the left hand as he runs, 28; a helmet too large that comes down over his eyes until he pushes it up, 30; a live goose in his pack, 40; a mended elbow, 10. Else China's men are alike, and so each of these is seen |
+| Minigunner | the same helmet, 30 |
 
 ## How they move
 

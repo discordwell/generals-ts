@@ -12,6 +12,9 @@
     "missile defender": "nithnt_skn",
     "pathfinder": "aipfdr_skn",
     "pilot": "airplt_skn",
+    "officer": "aiofcr_skn",
+    "biohazard": "aitech_skn", // who cleans poison away
+    "secret service": "aissrv_skn",
     "red guard": "nicnsc_skn",
     "tank hunter": "nimsst_skn",
     "minigunner": "nicnsci_skn",
@@ -25,7 +28,7 @@
     // Whole and damaged together: a vehicle has the same things when it is hit.
     "technical": "uvtechtrck, uvtechtrck_d, uvtechjeep, uvtechjeep_d, uvtechvan, uvtechvan_d",
 
-    "America's soldiers": "ranger, missile defender, pathfinder, pilot",
+    "America's soldiers": "ranger, missile defender, pathfinder, pilot, officer, biohazard, secret service",
     "China's soldiers": "red guard, tank hunter, minigunner, hacker",
     "the GLA's soldiers": "rebel, tunnel defender, stinger soldier, terrorist, worker",
   },
@@ -49,7 +52,37 @@
     "China's soldiers": { face: { mesh: "a", often: "in turns" } },
     "the GLA's soldiers": { face: { mesh: "a", often: "in turns" } },
     "toxin rebel": { mask: { mesh: "a", often: "in turns" } },
-    "ranger": { gear: { mesh: "b", often: "in turns" } },
+    "ranger": {
+      gear: { mesh: "b", often: "in turns" },
+      ace: { mesh: "c:1", often: "1 in 12", needs: "helmet" },
+      photograph: { mesh: "d:1", often: "1 in 14", needs: "helmet" },
+      shades: { mesh: "e:1", often: "1 in 13", needs: "helmet" },
+      mug: { mesh: "f:1", often: "1 in 12" },
+      glove: { mesh: "f:2", often: "1 in 10", moves: "pitch" }, // who throws like a pitcher
+      "sleeves as usual": { mesh: "g:1", often: "in turns" },
+      "uneven sleeves": { mesh: "g:2", often: "1 in 10" },
+      book: { mesh: "h:1", often: "1 in 11" },
+      helmet: { mesh: "i:1", often: "in turns" },
+      "soft hat": { mesh: "i:2", often: "1 in 25" },
+      bear: { mesh: "j:1", often: "1 in 30" },
+      goggles: { mesh: "k:1", often: "1 in 3" },
+      "night vision": { mesh: "l", often: "in turns", needs: "helmet" },
+      socks: { mesh: "m:1", often: "1 in 25" },
+    },
+    "missile defender": {
+      cushion: { mesh: "c:1", often: "1 in 10" },
+      toothbrush: { mesh: "d:1", often: "1 in 13", needs: "helmet" },
+      helmet: { mesh: "i:1", often: "in turns" },
+      "soft hat": { mesh: "i:2", often: "1 in 30" },
+      goggles: { mesh: "k:1", often: "1 in 2" },
+      "night vision": { mesh: "l", often: "in turns", needs: "helmet" },
+      "sits on his helmet": { mesh: "n:1", often: "1 in 8", needs: "helmet", moves: "seat" },
+    },
+    "pathfinder": {
+      veil: { mesh: "b:1", often: "1 in 3" },
+      feather: { mesh: "c:1", often: "1 in 11" },
+      daisies: { mesh: "d:1", often: "1 in 13" },
+    },
     // China is nearly alike, so that one laughs when one finds the exception.
     "red guard": {
       cap: { mesh: "d:1", often: "in turns" }, // all who have neither of the next two
@@ -58,7 +91,25 @@
       goose: { mesh: "g:1", often: "1 in 40", needs: "cap", moves: "goose" },
       "mended elbow": { mesh: "c:1", often: "1 in 10" },
     },
-    "pilot": { board: { mesh: "b", often: "in turns" } },
+    "minigunner": {
+      cap: { mesh: "d:1", often: "in turns" },
+      "large helmet": { mesh: "d:2", often: "1 in 30", moves: "helmet" },
+    },
+    "pilot": {
+      board: { mesh: "b", often: "in turns" },
+      shark: { mesh: "c:1", often: "1 in 10" },
+      silk: { mesh: "d:1", often: "1 in 12" },
+      wheel: { mesh: "e:1", often: "1 in 4", moves: "wheel" },
+      visor: { mesh: "v", often: "in turns" },
+    },
+    "officer": {
+      spectacles: { mesh: "c:1", often: "1 in 9" },
+      map: { mesh: "d:1", often: "1 in 11" },
+    },
+    "biohazard": {
+      tape: { mesh: "c:1", often: "1 in 11" },
+      duck: { mesh: "d:1", often: "1 in 25" },
+    },
     "rebel": { shirt: { mesh: "b", often: "in turns" } },
   },
 }
