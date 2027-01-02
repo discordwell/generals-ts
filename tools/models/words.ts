@@ -4,6 +4,7 @@ import { G, KindOfType } from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
 import type { Men } from '../../src/formats/movements.ts'
 import { BESIDE, fitOwnModel, type OwnMesh, type OwnModel, plainName, stillOn, wayOf } from '../../src/formats/ownmodel.ts'
+import { wordsOfTree } from '../../src/formats/owntree.ts'
 import { type Drawn, keyOf, OUTFIT_BITS, RANKS, wornBy } from '../../src/formats/traits.ts'
 import { sharesOf } from '../../src/formats/traitstable.ts'
 import { type GameModel, isOf, modelOf, type Uses, usesOf } from './game.ts'
@@ -25,7 +26,7 @@ function lookAtFile(bytes: Uint8Array, { bad, odd }: Words): void {
   const names = [...(json.nodes ?? []), ...(json.meshes ?? []), ...(json.materials ?? []), ...(json.images ?? [])].map(({ name = '' }) => name).filter(name => /^THEIRS /i.test(name))
   if (names.length) bad.push(`The pattern is still in the file (${[...new Set(names)].slice(0, 4).join(', ')}). It is Electronic Arts': export only your own.`)
   if (has('JOINTS_1')) odd.push('Some corners hang on more than four bones. Only four of them count: limit the weights to four.')
-  if (has('COLOR_0')) odd.push('Corners have colours. They are not shown.')
+  if (has('COLOR_0') && !json.scenes?.some(({ extras }) => (extras as { tree?: unknown } | undefined)?.tree)) odd.push('Corners have colours. They are not shown.')
   if (primitives.some(primitive => (primitive as { targets?: unknown }).targets)) odd.push('There are shape keys. They are not shown.')
   // The ends of a bridge run out on the bank. All else that stands is drawn in no order that would be right behind a pane.
   const isBridge = (json.nodes ?? []).some(({ name = '' }) => name === 'bridge_left')
@@ -47,6 +48,16 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
   const strange = body.filter(({ name }) => !/^(track_(left|right)|body|wire|shadow)$/.test(plainName(name)))
   /** Nothing of ours stands in its place. */
   const kept = (part: string): boolean => !own.without.includes(part) && !(own.without.includes('solid') && !own.keep.includes(part) && parts.some(({ name, isSolid }) => isSolid && plainName(name) === part)) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && plainName(name) === part))
+  // A tree has no bones, and another reader.
+  if (own.tree) {
+    try {
+      wordsOfTree(own, 1, [0, 0, 0])
+      good.push(`It stands as a tree in the place of ${name}.`)
+    } catch (error) {
+      bad.push(`In the place of ${name}: ${(error as Error).message}`)
+    }
+    return
+  }
   try {
     fitOwnModel(own, theirs, own.pictures.map((_, i) => i + 1), men)
     good.push(`It fits on ${name}, which ${uses.units.length} kinds of units show.`)
