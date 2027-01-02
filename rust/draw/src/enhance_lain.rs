@@ -94,7 +94,10 @@ impl Lain {
         };
         let is_begin = clock - self.begun < 4000;
         for ((unit, name), &row) in units.iter_mut().zip(names).zip(before) {
-            let here = at(unit);
+            // A house is too heavy to be shaken, and what burns beside it or within does not clear its roof: in a fight it stays as white as all around it.
+            let is_house = unit.marks & STANDS != 0;
+            let place = at(unit);
+            let here = Here { is_burnt: place.is_burnt && !is_house, ..place };
             let (is_sand, stays) = if here.snow > 0.0 { (false, here.snow) } else { (true, here.sand) };
             let slower = if is_sand { SLOWER } else { 1.0 };
             let is_same = |place: [f32; 3]| (0..3).all(|k| (place[k] - unit.place[k]).abs() < 0.1);
@@ -103,7 +106,7 @@ impl Lain {
             let stood = match (old_units.get(row as usize), self.old.get(row as usize)) {
                 _ if here.flies => -LANDED,
                 (Some(old), Some(&Stood(stood, is_guess))) => {
-                    let is_hit = unit.tint.iter().zip(old.tint).any(|(now, old)| now.abs_diff(old) > 1200);
+                    let is_hit = !is_house && unit.tint.iter().zip(old.tint).any(|(now, old)| now.abs_diff(old) > 1200);
                     if stood < 0.0 {
                         (stood + seconds).min(0.0)
                     } else if !is_same(old.place) || is_turned(old.turn) || here.is_burnt {
@@ -118,7 +121,7 @@ impl Lain {
                     Some(absent) => absent.stood.0 + clock.saturating_sub(absent.clock) as f32 * 0.001 / slower,
                     None if here.is_burnt => 0.0,
                     // A house that nobody has seen being built was there before, and so was what belongs to nobody.
-                    None if unit.marks & STANDS != 0 || (is_begin && unit.house == 0) => BEGINS + GROWS,
+                    None if is_house || (is_begin && unit.house == 0) => BEGINS + GROWS,
                     None if clock - self.begun > 90_000 => BEGINS + 0.6 * GROWS,
                     None => 0.0,
                 },
@@ -127,9 +130,9 @@ impl Lain {
             self.now.push(Stood(stood, is_guess));
             let most = match unit {
                 // Who comes driving into sight, or out of a factory, would be white for a single picture.
-                _ if unit.marks & CLEAN != 0 || (is_guess && unit.marks & STANDS == 0 && !is_begin) => 0.0,
+                _ if unit.marks & CLEAN != 0 || (is_guess && !is_house && !is_begin) => 0.0,
                 _ if unit.house == 0 && !is_sand => 1.0,
-                _ => [MOST, MOST_SAND][is_sand as usize][(unit.marks & STANDS != 0) as usize],
+                _ => [MOST, MOST_SAND][is_sand as usize][is_house as usize],
             };
             let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * most * stays;
             unit.controls = (much * WHOLE) as u32 | if is_sand { IS_SAND } else { 0 } | name.1.wrapping_mul(40503) << 16;
@@ -322,8 +325,18 @@ mod tests {
     #[test]
     fn what_has_burnt_is_bare_until_the_place_has_cooled_down() {
         let mut it = Watched::new();
-        assert!(it.after(0, 2, house(), SNOW) > 0.7);
-        assert_eq!(it.after(3, 60, house(), Here { is_burnt: true, ..SNOW }), 0.0);
-        assert!(it.after(64, 100, house(), SNOW) > 0.7);
+        assert!(it.after(0, 99, tank(), SNOW) > 0.45);
+        assert_eq!(it.after(100, 60, tank(), Here { is_burnt: true, ..SNOW }), 0.0);
+        assert!(it.after(161, 100, tank(), SNOW) > 0.45);
+    }
+
+    /// In a battle the GLA's domes were all gold and its roofs bare on white ground: one shell beside a house took the snow off all of it, for two and a half minutes.
+    #[test]
+    fn a_house_keeps_its_snow_in_a_fight() {
+        let burns = Here { is_burnt: true, ..SNOW };
+        let (mut seen, mut comes) = (Watched::new(), Watched::new());
+        assert!(seen.after(0, 2, house(), SNOW) > 0.7);
+        assert!(seen.after(3, 60, Unit { tint: [9000; 3], ..house() }, burns) > 0.7);
+        assert!(comes.after(0, 2, house(), burns) > 0.7);
     }
 }
