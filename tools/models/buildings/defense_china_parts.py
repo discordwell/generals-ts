@@ -8,11 +8,14 @@
 # old, frost, skyward        pale grey concrete with runs of rain; what creeps up it from the ground, lime on it and snow in winter; faces that look a little higher than they stand, so that this snow stays on them
 # char, scorched             burnt black in ragged patches, on paint of any kind and on parts that move; the same on all that stands near a fire
 # bag_wall                   a wall of sandbags in one piece that goes round corners: full rows that sag into each other
-# dark_inside, core, spill   what one sees where it is torn open: the dark room, the rough stone inside a wall, what has fallen out of it
+# bed, core, spill           what one sees where it is torn open: black rubble close under the roof, the rough stone inside a wall, what has fallen out of it
 # spare, tear, edge_iron     a hole that leaves the strip of colour whole; bare iron that begins in the edge of a hole
 # give_way                   `b.sink` with a quarter of the triangles: what was built comes down along given folds
 # girder, torn_plate, flap   wreckage: a beam of rolled steel, a bent sheet, skin that is folded back from a hole
 # burst                      a pipe that is torn open at its ends
+# peppered                   holes of splinters in sheet steel
+# worn_star                  China's sign as an old casting: a star on a dark disc of iron
+# rimed                      walls that hold snow as the slopes do
 from buildings.china_parts import *
 from buildings.kit import folded, parted
 import copy
@@ -153,9 +156,10 @@ def burst(b, path, r, paint, ends=(-1,), at=None, cols=10):
 def flap(b, at, out, way, long=2., wide=1.5, curl=70, lift=32, paint=None, seed=1):
     """A piece of skin that a blast has folded back from the edge of a hole: it begins at `at`, goes on towards `way` and stands up to where the skin looks, `out`."""
     z = unit(V(*out)); x = V(*way); x = unit(x - z * (x @ z)); M = put(V(*at), np.stack([x, np.cross(z, x), z], 1)) @ put(turn=about('y', -lift)) @ put((long * .42, 0, -.1)); torn_plate(b, M, long, wide, curl, paint, seed)
-def dark_inside(b, plan, levels):
-    """The dark room behind walls and roof, seen only through what is torn open, so make it before `torn`. levels: (z, how far its sides lie inwards there)."""
-    o = np.array(plan); rings = [np.c_[inset(np.c_[o, 0 * o[:, :1]], V(0, 0, 1), g, False)[:, :2], np.full(len(o), float(z))] for z, g in levels]; b.add(lining(solid(rings, .05)), gloom, fine=.4)
+def bed(b, r, height, deep, low=2.9, seed=4, sides=6, rows=9):
+    """What has come down inside: a closed body of black rubble, `deep` below the roof, whose height over a place is height(points), and with the walls of five(r) down to `low`. Closed it has to be: the game lets smoke rise from the middle of a hit building's floor, and through a hole above an open room one sees that smoke, a pale field in the outline of the hole."""
+    o = np.array(five(r)); ring = np.concatenate([o[i] + (o[(i + 1) % 5] - o[i]) * np.linspace(0, 1, sides, endpoint=False)[:, None] for i in range(5)]); ring = np.r_[ring, ring[:1]]; net = ring[None] * np.linspace(1, .04, rows)[:, None, None]; q = net.reshape(-1, 2)
+    z = height(q) - deep + 1.3 * (cloud(np.c_[q, 0 * q[:, 0]], .55, seed, 2) - .5); net = np.c_[q, np.maximum(z, low + .1)].reshape(*net.shape[:2], 3); foot = np.c_[net[0, :, :2], np.full(len(ring), float(low))]; top = net.mean((0, 1)); b.add(soft(np.concatenate([foot[None], net])), gloom, fine=.5)
 def core(b, r, levels, bites):
     """The rough stone inside a foot with five sides, where `torn` has taken its skin: from below to above (radius, up to this height). bites: (x, y, z, radius) as there."""
     for k, top, low in levels: near = [(x * k / r, y * k / r, q * .72) for x, y, z, q in bites]; b.stack(bitten(five(k), near), [(low, 0), (top, .1)], rough, w=.1)
@@ -163,3 +167,22 @@ def spill(b, bites, size=(.5, 1.6), much=1.):
     """Under each hole in a wall: pieces of it, the large ones close to the wall and lying on each other, small ones further out. No mound below them: that is a smooth cake from afar."""
     for i, (x, y, z, r) in enumerate(bites):
         k = 1 + r * .1 / math.hypot(x, y); debris(b, (x * k, y * k, .15), r * .8, int(much * (5 + 2 * r)), (size[1] * .8, size[1] * 1.5), old(PALE_STONE * .96), high=r * .45, seed=i + 3); k += .1; debris(b, (x * k, y * k, .05), r * 1.25, int(much * (8 + 3 * r)), size, old(PALE_STONE * 1.02), high=r * .2, seed=i + 13); b.litter((x * k, y * k, 0), r * 1.9, int(much * (8 + 3 * r)), (.5, 1.3), (STAIN * .9, PALE_STONE * .9, SOOT * 1.6), seed=i + 23, flat=20)
+
+# ---------------------------------------------------------------- what is worn
+def peppered(c, u, v, much=.6, pitch=.95, seed=3, size=(.13, .36)):
+    """Holes that splinters have torn into sheet steel, each black with a bare edge, no two alike; u, v: the place along the sheet."""
+    d = np.full(len(u), 9.); i0, j0 = np.floor(u / pitch), np.floor(v / pitch)
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1): a, e = i0 + i, j0 + j; r = size[0] + (size[1] - size[0]) * chance(a, e, seed=seed + 1) ** 2; x, y = (a + .15 + .7 * chance(a, e, seed=seed + 2)) * pitch, (e + .15 + .7 * chance(a, e, seed=seed + 3)) * pitch; d = np.minimum(d, np.hypot(u - x, v - y) - r + 9 * (chance(a, e, seed=seed) > much))
+    c.lay(.55 * step(.2, .1, d), SILVER * .85); c.lay(step(.05, -.04, d), DARK * .45); c.lies -= d < .1
+def worn_star(b, M, r, gap=.25, burnt=0.):
+    """The sign of China's buildings as an old casting, dull and without colour, so that it is neither a target nor the colour of an army: a pale worn star that fills a dark disc of iron, a thin rim round it."""
+    def skin(c):
+        q, flat = np.hypot(c.b, c.c), np.abs(c.LN[:, 0]) > .5; c.lay(c.all, rgb(74, 72, 64), .7); blotch(c, 1.15, .85, .5, 3); c.lay((.25 if burnt else .6) * flat * step(r * .9, r * .95, q), rgb(158, 150, 128)); s = star(c.b, c.c, r * .9); c.lay(.7 * flat * band(-.02, .16, s, .05), DARK); c.lay(flat * step(.05, -.05, s), rgb(238, 226, 194) * (.62 if burnt else 1)); c.lay(.45 * flat * step(.5, .68, cloud(c.L, 1.3, 8, 2)), rgb(128, 96, 66)); c.lies -= .8
+        if burnt: char(c, burnt, 5, .8)
+    b.round([(-gap, 0), (-gap, r), (gap, r), (gap, 0)], M, skin, 18, w=.08, fine=1.6)
+def rimed(b, first=0, up=.62):
+    """Upright walls that have been built since `first` look half way to the sky, so that the drawing lays snow on them where their paint says so (`c.lies`)."""
+    for p in b.pieces[first:]:
+        M = p.places[0][:3, :3]
+        for sh in p.sheets: n = np.asarray(sh.normal, float) @ M.T; flat = np.linalg.norm(n[:, :2], axis=1); on = (np.abs(n[:, 2]) < .3) & (flat > .5); n[on] = np.c_[n[on, :2] / flat[on, None] * math.sqrt(1 - up * up), np.full(on.sum(), up)]; sh.normal = n @ M

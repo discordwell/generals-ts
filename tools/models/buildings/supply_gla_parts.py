@@ -9,7 +9,11 @@
 #   tangle      barbed wire as it is when it has lain there for years: flat, unlike, pulled apart, with barbs (gla_parts.coils has large new rings)
 #   drifts      snow in thick drifts on what is level; without it the drawing leaves only patches there
 #   boxed       the simple body that throws a crate's shadow
-#   cistern     a round tank of sheet, rust running down it, with a lid
+#   cistern     a battered round tub of sheet, red with rust in its lower half, its top sunk in and stained; or torn open
+#   slit        a narrow hole in a wall, black by day, with no frame; `weeping` paints the dirt below it, and where it has burnt the soot above it
+#   shut        boards nailed over windows, for each its own
+#   steps_left  what is left of a parapet or a strip of colour: straight and square as ever, its ends in steps of bricks
+#   charred     paint of wood that has stood in a fire; `peeled` a strip of colour that has come off, bent and half burnt
 #   ribbed      a golden dome with six ribs, a ring in the army's colour and a spire
 from buildings.command_gla_parts import *
 
@@ -38,14 +42,20 @@ def sacks(b, standing=(), lying=(), size=4.2, colours=(JUTE, FLOUR, JUTE * .86),
 def heap_of_sacks(x, y, z, n, rows, turn=0, size=4.2):
     """Places for `sacks(lying=)`: n beside each other, each row one less, laid like bricks"""
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn)); w, h = size * .55, size * .29; return [(x - s * w * (i - (n - r - 1) / 2), y + c * w * (i - (n - r - 1) / 2), z + h * r, turn) for r in range(rows) for i in range(n - r)]
-def goods(b, M, size, colour=CRATE, mark=None, lid=True, **k):
-    """size: (long, wide, high), standing on M. mark: 0 a diamond, 1 two bars, 2 an arrow up: painted on through a stencil, never writing."""
+def charred(coat, fires, much=.92):
+    """Wood that has stood beside a fire: black on the side of it, with flecks of ash; no dust on that, or coal is brown. fires: (x, y, z, how far it reaches)"""
+    def paint(c):
+        coat(c); far = np.min([np.linalg.norm(c.P - V(*p), axis=1) / r for *p, r in fires], 0); n = cloud(c.P, .21, 51, 3); k = much * step(1.12, .62, far + 1.1 * (n - .5)); c.col = c.col * (.78, .72, .66); c.lay(.72 * step(1.9, 1., far + .7 * (n - .5)), rgb(58, 47, 38)); light_ = c.col.mean(1); c.lay(k, rgb(33, 30, 28)[None] * np.clip((light_ / max(np.median(light_), .02)) ** 1.5, .35, 2.6)[:, None]); c.lay(.28 * k * step(.62, .74, cloud(c.P, .85, 53, 2)), rgb(140, 130, 118)); c.bare = np.maximum(c.bare, k); c.lies -= k
+    return paint
+def goods(b, M, size, colour=CRATE, mark=None, lid=True, fires=(), **k):
+    """size: (long, wide, high), standing on M. mark: 0 a diamond, 1 two bars, 2 an arrow up: painted on through a stencil, never writing. fires: as of `charred`: a few of its boards are gone there"""
     x, y, h = size; M = M if np.shape(M) == (4, 4) else put(M[:3], turned(('z', M[3])))
     def skin(c):
         n = np.abs(c.LN).argmax(1); u, v = np.where(n == 0, c.b, c.a), np.where(n == 2, c.b, c.c); hu, hv = np.where(n == 0, y, x) / 2, np.where(n == 2, y, h) / 2; c.lay(c.all, colour, .9); wide = 1.25; row = np.floor((v + 9 * wide) / wide); who = chances(3, row, n * 7. + (c.LN.sum(1) > 0)); c.col = c.col * (.86 + .3 * who)[:, None]; c.col = c.col * (1 - .34 * np.exp(-((np.abs((v / wide) % 1 - .5) - .5) * wide / .13) ** 2))[:, None]
         e = np.minimum(hu - np.abs(u), hv - np.abs(v)); beam = step(1.0, .86, e); c.col = mix(c.col, np.broadcast_to(colour * 1.2, c.col.shape), .9 * beam); c.col = c.col * (1 - .42 * np.exp(-((e - 1.05) / .14) ** 2))[:, None]; blotch(c, 1.1, .86, .25, 4)
+        if fires: c.lay(.95 * (who < .34) * (1 - beam) * step(.1, .2, np.abs(u) / hu + .2 * who), rgb(20, 18, 17))
         if mark is not None: s = np.minimum(hu, hv) * .52; p, q = u / s, v / s; on = {0: step(1, .9, np.abs(p) + np.abs(q)) * step(.5, .6, np.abs(p) + np.abs(q)), 1: step(.5, .42, np.abs(np.abs(p) - .55) * 2) * step(1, .9, np.abs(q)), 2: np.maximum(step(.06, -.06, np.abs(p) - (.9 - q) * .8) * (q > .1), step(.06, -.06, np.abs(p) - .22) * (np.abs(q) < .9) * (q <= .1))}[mark]; c.lay(.72 * on * (n != 2), CREAM * .96 if colour.sum() < .9 else DARK * 1.2); c.bare = c.all * .35; c.lies -= .05; c.lies -= .2
-    b.box((-x / 2, x / 2), (-y / 2, y / 2), (0, h), skin, at=[M], w=.22, **{'fine': 1., **k})
+    b.box((-x / 2, x / 2), (-y / 2, y / 2), (0, h), charred(skin, fires) if fires else skin, at=[M], w=.22, **{'fine': 1., **k})
 def pallet(b, M, x, y):
     M = M if np.shape(M) == (4, 4) else put(M[:3], turned(('z', M[3]))); b.box((-x / 2, x / 2), (-y / 2, y / 2), (0, .7), lambda c: (planks(TIMBER * 1.25, 1.3, level=False)(c), c.lay((np.abs(c.LN[:, 2]) < .5) * (c.c < -.05) * step(.3, .45, np.abs((c.a + c.b) / 3 % 1 - .5) * 2), DARK)), at=[M], w=.08, fine=.7)
 
@@ -110,22 +120,22 @@ def daubed(c):
 
 
 # ---------------------------------------------------------------- wire
-FLAT = 26., 3.9                                                         # so many units the picture of the wire is wide, and high
-def snarl(wide=1024, high=134, colour=rgb(186, 197, 210)):
-    """The picture of old barbed wire from the side: one line that turns and turns, here close, there pulled apart to a wave, pressed flat by its own weight; a second one thinner behind it; barbs. Its white is cold, or the sun of a desert makes copper of it."""
-    from PIL import Image, ImageDraw; k = 4; im = Image.new('L', (wide * k, high * k)); d = ImageDraw.Draw(im); sx, sy = wide * k / FLAT[0], high * k / FLAT[1]; tone = np.zeros((high, wide)); g = np.random.default_rng(11)
-    for seed, turns, thick, tall in ((3, 9, .17, 1.), (8, 4, .13, .8)):
-        t = np.linspace(0, 1, 2600); wave = lambda a, n: sum(a * math.sin(1 + seed * i) * np.sin(2 * np.pi * (i * t * n + seed * .37 * i)) for i in (1, 2, 3)); turn = 2 * np.pi * (turns * t) + wave(.55, 1); rx = 1.3 + wave(.5, 2); ry = np.clip(1.3 + wave(.55, 3), .55, 1.75) * tall; x = FLAT[0] * t + wave(1., 2) + rx * np.cos(turn); y = .15 + ry + ry * np.sin(turn) + .25 * np.clip(wave(1, 2), 0, 1); P = np.c_[x, y]
-        for off in (-FLAT[0], 0, FLAT[0]):
-            d.line([((px + off) * sx, (FLAT[1] - py) * sy) for px, py in P], fill=255, width=round(thick * sx * 1.35), joint='curve')
-            for i in range(20, 2600, 74): a = g.uniform(0, np.pi) if off else (i * 1.7) % np.pi; c_, s_ = .26 * math.cos(a), .26 * math.sin(a); [d.line([((P[i, 0] + off - q * c_) * sx, (FLAT[1] - P[i, 1] - w * s_) * sy), ((P[i, 0] + off + q * c_) * sx, (FLAT[1] - P[i, 1] + w * s_) * sy)], fill=255, width=round(.11 * sx)) for q, w in ((1, 1), (1, -1))]
-    cover = np.asarray(im.resize((wide, high), Image.BOX))[::-1] / 255.; y = (np.arange(high) + .5) / high; return np.dstack([np.broadcast_to(colour, (high, wide, 3)) * (.70 + .30 * step(.1, .7, y))[:, None, None], np.clip(cover * 1.5, 0, 1)])
-def tangle(b, path, z, high=3.6, wide=2.2, closed=False):
-    """Barbed wire along a path: two pictures of it that lean against each other. z: one height, or one for each corner."""
+FLAT = 26., 5.2                                                         # so many units the picture of the wire is wide, and high
+def snarl(wide=1024, high=192, colour=rgb(216, 234, 236)):
+    """The picture of coiled barbed wire from the side: one thin line in large rings that stand apart, so that one can count them from where one plays; no two alike, here one is pressed flat, there one leans over; low links between them, a few barbs. Its white is cold, or the sun of a desert makes copper of it."""
+    from PIL import Image, ImageDraw; k = 4; im = Image.new('L', (wide * k, high * k)); d = ImageDraw.Draw(im); sx, sy = wide * k / FLAT[0], high * k / FLAT[1]
+    rings = np.array([(0., 1.50, 2.20, 10), (4.9, 1.90, 2.15, -24), (8.0, 1.10, 1.50, 28), (12.8, 1.70, 2.30, 0), (16.1, 1.20, 2.05, -28), (20.6, 1.90, 1.60, 16), (23.3, 1.00, 2.15, -10), (26., 1.50, 2.20, 10)]); n = len(rings) - 1; t = np.linspace(0, n, 2801); i = np.minimum(t.astype(int), n - 1); f = t - i          # where its middle is, half so wide, half so high, how far it leans
+    at, rx, ry, turn = (rings[i] + (rings[i + 1] - rings[i]) * (step(.72, 1, f))[:, None]).T; a = -np.pi / 2 + 2 * np.pi * f; u, v, turn = rx * np.cos(a), ry * np.sin(a), np.radians(turn); P = np.c_[at + u * np.cos(turn) - v * np.sin(turn), .35 + ry + v * np.cos(turn) + u * np.sin(turn) * .6]
+    for off in (-FLAT[0], 0, FLAT[0]):
+        d.line([((px + off) * sx, (FLAT[1] - py) * sy) for px, py in P], fill=255, width=round(.23 * sx), joint='curve')
+        for j in range(30, 2801, 97): w = (j * 1.7) % np.pi; c_, s_ = .30 * math.cos(w), .30 * math.sin(w); [d.line([((P[j, 0] + off - q * c_) * sx, (FLAT[1] - P[j, 1] - r * s_) * sy), ((P[j, 0] + off + q * c_) * sx, (FLAT[1] - P[j, 1] + r * s_) * sy)], fill=255, width=round(.12 * sx)) for q, r in ((1, 1), (1, -1))]
+    cover = np.asarray(im.resize((wide, high), Image.BOX))[::-1] / 255.; y = (np.arange(high) + .5) / high; return np.dstack([np.broadcast_to(colour, (high, wide, 3)) * (.80 + .20 * step(.1, .6, y))[:, None, None], np.clip(cover * 1.6, 0, 1)])
+def tangle(b, path, z, high=5., wide=3.2, closed=False):
+    """Barbed wire along a path: two pictures of it that cross, as high and as wide as the original's. z: one height, or one for each corner."""
     toolbox.wire = snarl; q = flatly(path); q = np.r_[q, q[:1]] if closed else q; h = np.broadcast_to(z, len(q)); run = .1; k = FLAT[1] / high
     for a, e, za, ze in zip(q, q[1:], h, h[1:]):
         d = unit(e - a); o = V(d[1], -d[0], 0); A, E, n = V(*a, za), V(*e, ze), np.linalg.norm(e - a) / FLAT[0] * k; run += .31
-        for s in (1, -1): b.wires.append((b.part, np.array([[A + o * s * wide / 2, E + o * s * wide / 2], [A - o * s * wide * .3 + up_ * high, E - o * s * wide * .3 + up_ * high]]), up_, np.array([[(run + s * .23, .01), (run + s * .23 + n, .01)], [(run + s * .23, .99), (run + s * .23 + n, .99)]])))
+        for s in (1, -1): b.wires.append((b.part, np.array([[A + o * s * wide / 2, E + o * s * wide / 2], [A - o * s * wide * .42 + up_ * high, E - o * s * wide * .42 + up_ * high]]), up_, np.array([[(run + s * .04, .01), (run + s * .04 + n, .01)], [(run + s * .04, .99), (run + s * .04 + n, .99)]])))
 
 
 # ---------------------------------------------------------------- winter
@@ -148,22 +158,84 @@ def boxed(b, M, size, less=.25):
 
 
 def cistern(b, at, r, high, lean=None, open_=False):
-    """A tank of pale sheet, two hoops round it, rust from the rim down; a lid with a hatch, or its top torn open."""
+    """A battered tub of sheet: pale above, red-brown with rust in its lower half, which has eaten its way up; its top has sunk in a little, dark water has stood on it, a red hatch beside the middle. open_: torn open, its rim in tongues of unlike height."""
+    M = put(at, UP) if lean is None else lean @ put(at, UP); turns = lambda P: np.arctan2(P[:, 2], P[:, 1])
     def skin(c):
-        q = np.hypot(c.b, c.c); t = np.arctan2(c.c, c.b) * r; c.lay(c.all, rgb(224, 232, 238), .6); blotch(c, 1.06, .88, .2, 4); side = np.abs(c.LN[:, 0]) < .5; c.col = c.col * (1 + .3 * side)[:, None]; c.bare = c.all * .5; n = cloud(np.c_[t * .9, c.a * .07, t * 0], 1., 6, 2); c.lay(.85 * side * step(.52, .70, n + .16 * step(high * .4, high, c.a)) * (.35 + .65 * step(0, high, c.a)), rgb(156, 104, 76)); c.lay(.8 * side * step(1.6, .2, c.a + 1.2 * n), RUSTY * .8); c.col = c.col * (1 - .25 * side * np.exp(-((t / (r * np.pi / 4)) % 1 - .5) ** 2 / .0016))[:, None]
-        c.lay(.6 * ~side * step(.56, .72, cloud(c.P, .35, 9, 3) + .2 * step(r * .5, r, q)), RUSTY * .95); c.lies -= .1
-    hoops = [(h, h + .5) for h in (high * .34, high * .68)]; p = [(-.4, r), (high, r), (high + .15, r - .12)] + ([(high + .5, r * .55), (high + .62, 0)] if not open_ else [(high - .2, r - .4), (1., r - .5), (1., 0)]); M = put(at, UP) if lean is None else lean @ put(at, UP); b.round(p, M, skin, 20, w=.15, fine=1.1)
-    for lo, hi in hoops + [(high - .55, high + .05)]: b.round([(lo, r - .05), (lo + .05, r + .22), (hi - .05, r + .22), (hi, r - .05)], M, lambda c: (c.lay(c.all, rgb(196, 196, 190), .6), blotch(c, 1.1, .8, .3, 2)), 20, w=.06, fine=.8)
-    if not open_: b.round([(high + .3, 1.5), (high + 1.1, 1.5), (high + 1.3, 1.2), (high + 1.3, 0)], M @ put((0, r * .30, -r * .2)), lambda c: (c.lay(c.all, RUSTY * .9, .6), blotch(c, 1.2, .8, .4, 2)), 9, w=.1, fine=.9)
+        q, a = np.hypot(c.b, c.c), turns(c.L); t = a * r; side = np.abs(c.LN[:, 0]) < .6; way = np.c_[np.cos(a) * r, np.sin(a) * r, c.a * .35]; n, fine_ = cloud(way, .20, 6, 3), cloud(way * (1, 1, 3), .7, 9, 2); run = cloud(np.c_[t * .9, c.a * .07, t * 0], 1., 16, 2); c.bare = c.all * .8; c.lies -= .25 * side
+        c.lay(c.all, rgb(244, 242, 236), .75); c.col = c.col * (1.12 - (.12 if open_ else .34) * step(.45, .66, run) + .2 * (fine_ - .5))[:, None]; c.lay((.2 if open_ else .5) * side * step(.55, .68, run + .1 * step(high * .5, high, c.a)), rgb(122, 92, 78)); joints(c, (r * np.pi / 3.5, t, 1.), dark=.34, wide=.24)
+        up = c.a - high * (.47 + (.18 if open_ else .62) * (run - .5)) - (5. if open_ else 2.6) * (n - .5); c.lay(.55 * side * step(1.5, .1, up), rgb(178, 112, 82)); rust = side * step(.28, -.22, up); c.lay(.96 * rust, rgb(152, 64, 42) * (.72 + .62 * fine_)[:, None]); c.lay(.6 * rust * step(high * .24, 0, c.a + 1.4 * (n - .5)), rgb(74, 38, 32)); c.lay(.8 * side * step(.69, .73, fine_ + .25 * (n - .5)), rgb(96, 46, 34))
+        flat = c.LN[:, 0] > .6; c.lay(.95 * flat * (q < r * .93), rgb(178, 158, 158) * (.72 + .5 * n)[:, None]); pond = np.hypot(c.b + 1.1, c.c - .7) / r + .9 * (n - .5); c.lay(.9 * flat * (q < r * .93) * step(.72, .46, pond), rgb(66, 50, 48)); c.lay(.8 * flat * (q < r * .93) * step(.06, .02, np.abs(pond - .76)), rgb(140, 74, 54)); c.lies -= .5 * flat * step(.8, .5, pond)
+        if open_: inner = side & ((c.LN[:, 1] * c.b + c.LN[:, 2] * c.c) < 0); c.lay(.9 * (inner | flat), rgb(46, 36, 32) * (.7 + .7 * n)[:, None]); c.lies -= 1. * (inner | flat); c.lay(.8 * side * ~inner * step(.56, .68, n + .2 * (fine_ - .5)), rgb(62, 52, 47))
+    p = [(-.4, r * .97), (high * .3, r * .985), (high * .62, r), (high, r * 1.01)] + ([(high + .1, r * .95), (high - .5, r * .92), (high - .75, 0)] if not open_ else [(high + .05, r * .96), (high * .6, r * .95), (1.4, r * .93), (1.2, 0)]); b.round(p, M, skin, 20, w=.14, fine=1.2)
+    for sh in b.pieces[-1].sheets:          # dents, and the torn rim
+        P = sh.at; a = turns(P); ring = np.c_[np.cos(a) * 2.2, np.sin(a) * 2.2, P[:, 0] * .22]; k = 1 + .10 * (men.noise(ring, 1.3, 4) - .5); sh.at = P * np.stack([k * 0 + 1, k, k], 1)
+        if open_: out = np.outer(P[:, 1], M[:2, 1]) + np.outer(P[:, 2], M[:2, 2]); col = np.round((np.degrees(np.arctan2(out[:, 1], out[:, 0])) + 45) % 360 / 18).astype(int) % 20; left = high * np.array([.84, .92, .88, 1., .96, .74, .80, .55, .38, .33, .47, .41, .62, .70, .97, 1., .90, .94, .78, .88])[col]; sh.at[:, 0] = np.where(np.hypot(P[:, 1], P[:, 2]) > r * .5, np.minimum(sh.at[:, 0], left), sh.at[:, 0])          # its cleft away from whoever plays
+    if not open_: b.box((high - .8, high - .35), (.6, 2.3), (-2.5, -.9), lambda c: (c.lay(c.all, rgb(168, 44, 34), .8), blotch(c, 1.15, .75, .7, 3)), at=[M @ put((0, 0, 0), about('x', 20))], w=.08, fine=.9)
 SIX = np.radians(60 * np.arange(6))
-def ribbed(b, at, r, torn_=(), tip=None):
-    """`at`: the middle of its foot, where its walls end. torn_: (x, y, z, radius) where it is broken open. tip: how its spire leans, a matrix, or 'gone'."""
+def ribbed(b, at, r, torn_=(), tip=None, sooty=()):
+    """`at`: the middle of its foot, where its walls end. torn_: (x, y, z, radius) where it is broken open; sooty: the same, where it is black. All of it before it leans. Soot of the building (b.soot) leaves it alone: it is what one finds the house by. tip: how its spire leans, a matrix, or 'gone'."""
     x, y, z = at; prof = [(r, z), (r * .985, z + .8), (r * .935, z + 1.75), (r * .85, z + 2.7), (r * .73, z + 3.6), (r * .58, z + 4.35), (r * .41, z + 4.95), (r * .24, z + 5.35), (.9, z + 5.6)]
     def skin(c):
-        a = np.arctan2(c.P[:, 1] - y, c.P[:, 0] - x); f = (a / (np.pi / 3)) % 1; seam = np.minimum(f, 1 - f); c.lay(c.all, GOLDEN, .42); c.col = mix(c.col, rgb(196, 134, 50), .5 * step(.5, .72, cloud(c.P, .22, 8, 3))); c.col = mix(c.col, rgb(255, 228, 140), .6 * step(.52, .75, cloud(c.P, .16, 15, 2))); c.col = c.col * (1 - .24 * np.exp(-(seam / .07) ** 2))[:, None]; joints(c, (1.9, c.P[:, 2] * 1.15, .2), dark=.14, wide=.14); streaks(c, z + 5.4, .3, rgb(120, 76, 34), 7, 4); c.col = c.col * (.90 + .30 * np.exp(-((c.P[:, 2] - z - 3.9) / 1.3) ** 2) - .12 * step(2, 0, c.P[:, 2] - z))[:, None]; c.lies += .1 + .55 * step(.34, .58, c.N[:, 2]) * step(.95, .75, c.N[:, 2])
-    n_ = len(b.pieces); shell(b, at, prof, skin, lambda c: (c.lay(c.all, rgb(54, 40, 30)), blotch(c, 1.2, .7, .3)), torn_, .45, 30, 9, rough=.35); [setattr(sh, 'normal', np.where((sh.normal[:, 2:] > .1), unit(sh.normal + up_ * .26), sh.normal)) for p in b.pieces[n_:] for sh in p.sheets]          # a little more of the sky than it has, or snow would lie on its very top only
+        a = np.arctan2(c.L[:, 1] - y, c.L[:, 0] - x); f = (a / (np.pi / 3)) % 1; seam = np.minimum(f, 1 - f); c.lay(c.all, GOLDEN, .42); c.col = mix(c.col, rgb(196, 134, 50), .5 * step(.5, .72, cloud(c.L, .22, 8, 3))); c.col = mix(c.col, rgb(255, 228, 140), .6 * step(.52, .75, cloud(c.L, .16, 15, 2))); c.col = c.col * (1 - .24 * np.exp(-(seam / .07) ** 2))[:, None]; joints(c, (1.9, c.L[:, 2] * 1.15, .2), dark=.14, wide=.14); streaks(c, z + 5.4, .3, rgb(120, 76, 34), 7, 4); c.col = c.col * (.90 + .30 * np.exp(-((c.L[:, 2] - z - 3.9) / 1.3) ** 2) - .12 * step(2, 0, c.L[:, 2] - z))[:, None]; c.lies += .1 + .55 * step(.34, .58, c.N[:, 2]) * step(.95, .75, c.N[:, 2])
+        if sooty: far = np.min([np.linalg.norm(c.L - V(*p), axis=1) / q for *p, q in sooty], 0); n = cloud(c.L * (1, 1, .55), .34, 27, 3); k = step(1.12, .58, far + 1.3 * (n - .5)); c.lay(.5 * step(1.5, .9, far + .9 * (n - .5)), rgb(120, 78, 40)); c.lay(.92 * k, SOOT * 1.1); c.lies -= .5 * k; c.bare = c.all * .8
+    n_ = len(b.pieces); shell(b, at, prof, skin, lambda c: (c.lay(c.all, rgb(40, 30, 24)), blotch(c, 1.2, .7, .3)), torn_, .45, 30, 9, rough=.35); [setattr(sh, 'normal', np.where((sh.normal[:, 2:] > .1), unit(sh.normal + up_ * .26), sh.normal)) for p in b.pieces[n_:] for sh in p.sheets]          # a little more of the sky than it has, or snow would lie on its very top only
     for a in SIX:
         p = np.array([(x + q * 1.012 * math.cos(a), y + q * 1.012 * math.sin(a), h) for q, h in prof]); on = torn(p, torn_, 3, .35) > .2 if torn_ else np.ones(len(p), bool)
         for i, j in np.nonzero(np.diff(np.r_[0, on, 0]))[0].reshape(-1, 2):
             if j - i > 1: b.tube(p[i:j], .3, GOLDEN * 1.1, 5, fine=.6)
     if not isinstance(tip, str): b.round([(-.4, 1.35), (.2, 1.4), (.7, .7), (1.4, 1.0), (2., .45), (2.5, .5), (6.9, .1), (6.9, 0)], (np.eye(4) if tip is None else tip) @ put((x, y, z + 5.5), UP), metal(rgb(74, 66, 58)), 9, w=.06, fine=.9)
+
+
+# ---------------------------------------------------------------- holes in walls, boards, what breaks
+def slit(side, at, wide, low, high, lit=False):
+    """A narrow hole in a wall of clay, without a frame: black by day, an upright bar in it; lit: an oil lamp behind it by night"""
+    def fill(c, u, v): h = high - low; c.lay(c.all, rgb(34, 27, 22) * (.7 + .9 * step(h * .4, 0, v))[:, None], .9); bar = step(.19, .13, np.abs(u - wide * .55)) * (wide > 1.3); c.lay(.8 * bar, TIMBER * .62); c.lies -= 1; c.bare = c.all; c.glow = c.glow + rgb(255, 224, 130) * (lit * (.98 - .34 * v / h) * (1 - .6 * bar))[:, None]
+    return opening(side, at, wide, low, high, fill=fill, deep=.25)
+def weeping(b, coat, path, openings, closed=True, seed=1):
+    """Paint of walls round their holes: crumbled edges and the dirt that the rain has drawn down from them; in a house that burns, soot that has come out above them"""
+    P = flatly(path); d = unit(np.roll(P, -1, 0) - P); spots = [(P[q.side] + d[q.side] * q.at, d[q.side], q.wide / 2, q.low, q.high) for q in openings if q.wide < 3.5]
+    def paint(c):
+        coat(c); upright = np.abs(c.N[:, 2]) < .6; n = cloud(c.P, .55, seed + 60, 2) - .5; xy = c.P[:, :2]
+        for p, way, half, low, high in spots:
+            u = (xy - p) @ way; on = np.nonzero(upright & (np.abs(u) < half + 6) & (np.abs((xy - p) @ V(-way[1], way[0])) < 1.5) & (c.z > low - 8) & (c.z < high + 10))[0]
+            sill = ~upright & (np.abs(u) < half + .3) & (np.abs((xy - p) @ V(-way[1], way[0])) < 1.5) & (np.abs(c.z - low) < .3); c.lay(.9 * sill, SOOT * 1.1 if b.hurt else EARTH * .6); c.lies -= sill
+            if not len(on): continue
+            u, z, m = np.abs(u[on]), c.z[on], n[on]; k = np.zeros(len(c.x)); far = np.hypot(np.maximum(u - half, 0), np.maximum(np.maximum(low - z, z - high), 0)); k[on] = .42 * step(.75, .15, far + 1.1 * m); c.lay(k, EARTH * .72); k[on] = .34 * (z < low) * step(half * 1.15, half * .5, u + .8 * m) * np.exp(-np.maximum(low - z, 0) / 2.6); c.lay(k, rgb(96, 70, 44))
+            if b.hurt: wide = half * 1.15 + .9 + .20 * np.clip(z - high, 0, 9); k[on] = .95 * (z > low - .5) * step(1.15, .55, u / wide + 1.7 * m) * step(9.5, 3., z - high + 5 * m); c.lay(k, SOOT * 1.1); c.lies -= .5 * k
+    return paint
+def shut(b, path, z, openings, boards, lean=0., bites=(), closed=True, colour=rgb(214, 178, 122)):
+    """Boards nailed over windows that are made with the same words. boards: for each window its own: (along the wall from its middle, up from it, degrees, long, wide), the later ones over the earlier ones; none for a window that stays open. No two alike, all longer than the window: the same three over each are letters from afar."""
+    o = toolbox.Outline(path, z, closed, lean, bites, 1)
+    for i, (q, some) in enumerate(zip(openings, boards)):
+        if not (o.top(q.side, np.array([q.at])) > q.high + .5).all(): continue
+        M = o.frame(q.side) @ put((q.at, ((q.low + q.high) / 2 - z[0]) * o.slope, .14))
+        for k, (x, y, turn, long, wide) in enumerate(some): board_(b, long, wide, [M @ put((x, y, .34 * k), about('z', turn))], colour * (1 - .13 * ((i + k) % 3)), 3 + i + 5 * k)
+def steps_left(b, plan, z, thick, bites, paint, seed=5, rows=3, tilts={}, sky=0., cast=False, fine=1.):
+    """What is left of a parapet, or of a strip of colour (rows=1), where pieces are broken out of it: each side stands as straight, as square and as high as ever and ends in steps of bricks; nothing bends. plan: its outer line, against the clock. bites: (x, y, radius, ..). tilts: {side: degrees}, a side that leans outwards as a whole. sky: as of `worn`."""
+    q = flatly(plan); z0, z1 = z; g = np.random.default_rng(seed)
+    for i in range(len(q)):
+        a, e = q[i], q[(i + 1) % len(q)]; long = np.linalg.norm(e - a); d = (e - a) / long; t = np.linspace(0, long, int(long * 4)); on = ~np.any([np.linalg.norm(a + d * t[:, None] - b_[:2], axis=1) < b_[2] for b_ in bites], 0)
+        for i0, i1 in np.nonzero(np.diff(np.r_[0, on, 0]))[0].reshape(-1, 2):
+            first, last = i0 > 0, i1 < len(t); t0, t1 = t[i0] if first else thick, t[i1 - 1]
+            if t1 - t0 < 2.5: continue
+            def stairs(at, way, broken):          # from the foot up
+                if not broken: return [(at, z0), (at, z1)]
+                if rows == 1: return [(at, z0), (at + way * .6, z1)]
+                h = z0 + (z1 - z0) * np.arange(1, rows + 1) / rows + np.r_[g.uniform(-.3, .3, rows - 1), 0]; w = g.uniform(1.1, 3.1, rows - 1); x = at + way * np.r_[0, np.cumsum(w * min(1, .4 * (t1 - t0) / w.sum()))]; return [(at, z0)] + [p for k in range(rows) for p in ((x[k], h[k]), *([(x[k + 1], h[k])] if k < rows - 1 else []))]
+            left, right = stairs(t0, 1, first), stairs(t1, -1, last); M = put((*a, z0), turned(('x', tilts.get(i, 0)), ('z', math.degrees(math.atan2(d[1], d[0]))))) @ put((0, 0, -z0))
+            def skin(c, left=left, right=right, first=first, last=last):
+                (b.painter(paint))(c)
+                if rows == 1: return
+                n = cloud(c.L, .5, seed + 9, 2); m = np.zeros(len(c.a))
+                for way, edge, on in ((1, left, first), (-1, right, last)):
+                    if on: begin = np.array([x for x, _ in edge])[np.searchsorted(np.array([h for _, h in edge]) + 1e-6 * np.arange(len(edge)), np.clip(c.c - .12, z0, z1 - .01), 'right').clip(1, len(edge) - 1)]; m = np.maximum(m, step(1.5, .9, (c.a - begin) * way + 2.2 * (n - .5)))
+                c.col = mix(c.col, brickwork(c, c.a, c.c) * (1 + .3 * step(.8, .4, np.abs(c.N[:, 2])))[:, None], m)
+            b.hull(left[:1] + right[:1] + right[1:] + left[:0:-1], (0, thick), skin, at=[M], w=.16, fine=fine)
+            if sky:
+                for sh in b.pieces[-1].sheets: sh.normal = np.where(sh.normal[:, 1:2] < -.5, unit(sh.normal + up_ * sky), sh.normal)
+            if cast: o = V(-d[1], d[0]); p, r = a + d * (t0 + 1.2 * first), a + d * (t1 - 1.2 * last); b.casts([p + o * .2, r + o * .2, r + o * (thick - .2), p + o * (thick - .2)], (z0 - 1.4, z1 - .3))
+def peeled(b, M, long, bend, burnt=.5, wide=1.25, seed=1):
+    """A piece of the strip of colour that has come off: bent once, black from one end on, half of it (burnt) and ragged"""
+    coat = colour_of(b); u = np.linspace(0, 1, 4); up = bend * np.array([.0, .05, .45, 1.]) + .04; line = np.c_[u * long - long / 2, up]; o = np.r_[line, (line + (0, .26))[::-1]]
+    def paint(c): coat(c); n = cloud(c.L, .9, seed + 70, 3); k = step(burnt - .12, burnt + .06, (c.a / long + .5) + .7 * (n - .5)); c.lay(.96 * k, rgb(30, 27, 25)); c.team = c.team * (1 - k); c.lay(.45 * (1 - k) * step(.5, .66, n), SOOT * 1.6); c.bare = c.all
+    b.hull(o, (-wide / 2, wide / 2), paint, at=[M], w=.05, fine=1.)
