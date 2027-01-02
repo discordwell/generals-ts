@@ -3,7 +3,7 @@
 //
 //   node tools/firstminute.ts FOLDER [options]        Linux. FOLDER as for tools/play.ts
 //
-//   --map NAME          for a skirmish of two. More with a comma between: one after the other on the same page
+//   --map NAME          for a skirmish of two. More with a comma between: one after the other on the same page, and between two he is in the menu
 //   --mission 'CAMPAIGN MISSION'    by the names in Campaign.ini, in lower case, in place of it. Its film is ended at once
 //   --slots LIST, --size 1440x900, --settings original, --rust 4    as for tools/play.ts
 //   --folder            the page reads the files of a folder that the player has chosen. Without it it gets them from the server of the tools, as with the download
@@ -137,7 +137,13 @@ try {
   await sleep(1000 * Number(values.menu))
   say('in the menu', menu)
   const games = [...(values.map ?? (values.mission ? '' : 'Tournament Desert')).split(',').filter(map => map !== '').map(map => ({ name: map, skirmish: { map, seed: 1, slots: values.slots, cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES } })), ...(values.mission ? [{ name: values.mission, mission: values.mission }] : [])]
-  for (const { name, ...what } of games) {
+  for (const [number, { name, ...what }] of games.entries()) {
+    if (number > 0) {
+      const back = Date.now()
+      await game.ask(() => void Engine.G.TheGameLogic!.clearGameData(false))
+      await sleep(1000 * Number(values.menu))
+      say('in the menu again', back)
+    }
     const clicked = await game.ask(begin, what)
     while (!(await game.evaluate<boolean>(`marks.some(([what]) => what === 'the first picture')`))) await sleep(100)
     const steps = await game.evaluate<typeof marks>('marks'), first = steps.find(([what]) => what === 'the first picture')![1]

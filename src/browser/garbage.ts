@@ -32,10 +32,14 @@ export const collectNow = (): void => {
 export class Garbage {
   private isDue = false
   private since = 0
+  private wasMenu = true
   /** Much was made, and will not be needed any more. */
   made(): void { this.isDue = true }
   /** Between two rounds of the engine. `isReading`: it reads ahead, and there is more to come. */
   look(isReading: boolean, isMenu: boolean, now = performance.now()): void {
+    // Who comes back from a game has all of it behind him, also in a room, where no battle stands behind the menu.
+    if (isMenu && !this.wasMenu) [this.isDue, this.since] = [true, now]
+    this.wasMenu = isMenu
     if (isReading || this.since === 0) this.since = now
     if (!this.isDue || now - this.since < QUIET) return
     this.isDue = false
