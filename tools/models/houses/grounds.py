@@ -13,7 +13,10 @@ def thin(c, much, seed=8):
     """Snow on a garden that is swept and trodden: the game has none of it on these grounds, and one sees the green, the bricks and the flowers from above. much: of the little that lies there, in soft patches, more towards hedges and walls."""
     c.lies -= step(.55, .92, c.N[:, 2]); c.lies += much * step(.46, .72, cloud(c.P, .13, seed, 3)) * step(.3, .6, c.N[:, 2])
 def lawn(c):
-    c.lay(c.all, LAWN, .95); n = cloud(c.P, .16, 3, 2); c.col = mix(mix(c.col, LAWN * V(1.24, 1.16, 1.1), .8 * step(.5, .72, n)), LAWN * .78, .8 * step(.5, .3, n)); c.col = c.col * (.86 + .28 * cloud(c.P, 1.3, 5, 2))[:, None]; thin(c, .30)
+    """Grass and not green paint: tufts that stand close, dark between them, single dry and light blades, worn places where the soil comes through. The grain is as coarse as that of the ground beside it."""
+    c.lay(c.all, LAWN, .95); n = cloud(c.P, .16, 3, 2); c.col = mix(mix(c.col, LAWN * V(1.24, 1.16, 1.1), .8 * step(.5, .72, n)), LAWN * .78, .8 * step(.5, .3, n))
+    tuft, blade, dry = cloud(c.P, .9, 5, 2), cloud(c.P * V(1, .6, 1), 2.6, 11, 2), cloud(c.P * V(.55, 1, 1), 2.3, 23, 2)
+    c.col = c.col * (.50 + .44 * step(.25, .75, tuft) + .62 * step(.28, .74, blade))[:, None]; c.col = mix(c.col, rgb(118, 122, 58), .55 * step(.64, .80, dry)); c.col = mix(c.col, rgb(70, 62, 40), .5 * step(.62, .78, cloud(c.P, .3, 31, 3)) * step(.4, .6, blade)); thin(c, .30)
 def paving(c):
     """Bricks laid in a cross pattern, each a little other, a pale kerb along the edge"""
     s = 1.7; i, j = np.floor(c.a / s), np.floor(c.b / s); lying_ = (i - j) % 4 < 2; u, v = np.where(lying_, np.floor((c.a / s + (j % 4)) / 2), i), np.where(lying_, j, np.floor((c.b / s - (i % 4)) / 2 + 7)); tone = dice(u, v, 3 + lying_ * 5); c.lay(c.all, PAVING, .9); c.col = c.col * (.80 + .36 * tone)[:, None]; c.lay(.5 * (tone > .9), rgb(160, 146, 126)); e = np.minimum(np.abs((c.a / s + .5) % 1 - .5) * (np.where(lying_, 9., 1)), np.abs((c.b / s + .5) % 1 - .5) * np.where(lying_, 1, 9.)) * s; c.col = c.col * (1 - .32 * np.exp(-(e / .16) ** 2))[:, None]; c.lay(step(.7, .5, c.edge) * (np.abs(c.LN[:, 2]) > .5), KERB); c.lay((np.abs(c.LN[:, 2]) < .5) * 1., KERB * .9); thin(c, .16, 12)
@@ -24,7 +27,7 @@ def leaves(flowers=None, seed=3):
     return paint
 
 def make(house, state='whole'):
-    g = GROUNDS[house]; b = House(house, 'whole', lawn, weather=('',), dusty=0., deep=.5); b.keep = []; b.replaces = [house]; b.lift = 0; top = g.get('flat', .9); rect = lambda q: box(*q); stone_ = fieldstone(ROCK, 1.9, 3); rock = lambda c, u, v: (stone_(c, u, v), thin(c, .2, 15))
+    g = GROUNDS[house]; b = House(house, 'whole', lawn, weather=('',), dusty=0., deep=.5); b.keep = []; b.points = 1024; b.replaces = [house]; b.lift = 0; top = g.get('flat', .9); rect = lambda q: box(*q); stone_ = fieldstone(ROCK, 1.9, 3); rock = lambda c, u, v: (stone_(c, u, v), thin(c, .2, 15))
     if 'way' in g:
         (x0, x1, y0, y1), (i0, i1, j0, j1) = g['way']
         b.add([panel(put((0, 0, top)), rect(g['way'][0]), [rect(g['way'][1])] if x0 != i0 else []), rim(put((0, 0, top)), rect(g['way'][0]), 3.)], paving, fine=1.)
