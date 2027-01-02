@@ -10,6 +10,13 @@
 #   carved, lattice   what closes an opening: a double door of dark wood with brass on it, a window behind a lattice of wood
 #   planked, across   boards over windows and doors, one or two to each and no two windows alike
 #   bronze      paint of an old dome of metal: clouds of gold and dark, black where it meets its ring
+#   thorn       the one slim black thorn on a great dome, which widens in a single sweep to a small bright foot; whole, or with its point bent over
+#   rosettes    paint of a drum: a dark frieze with a row of pale roses, which here and there have come off
+#   battered    a `hoop` that is a hundred years old: no edge quite round, dents, dirt in its joints and below it
+#   sunned      paint over a wall of clay: patches that the sun has bleached beside ochre ones, and rust-brown runs from the edge of its roof
+#   slipped     single sandbags that lie across a wall of them or have slid off it
+#   thin        a body for the shadow of what is thin: a mast, a plate, a flag
+#   smaller_pictures   for a file that is too heavy
 #   jar      a water jar
 from buildings.gla_parts import *
 
@@ -66,11 +73,11 @@ def tiled(base=TILED, pitch=2., seed=3):
     """Old roof tiles laid across a wall, seen from above: brown, each a little other"""
     def paint(c): who = np.floor(c.a / pitch); c.lay(c.all, base, .9); c.col = c.col * ((.86 + .26 * men.noise(np.c_[who, who * 0, who * 0] * 1., 1.37, seed)) * (.80 + .3 * ridges(c.a, pitch)))[:, None]; blotch(c, 1.12, .88, .12, seed)
     return paint
-def coping(b, path, z, wide=2.8, high=.9, bites=(), paint=None):
+def coping(b, path, z, wide=2.8, high=.9, bites=(), paint=None, w=.15):
     for a, e in zip(path, path[1:]):
         a, e = V(*a), V(*e); long = np.linalg.norm(e - a); t = np.linspace(0, long, int(long / .5) + 1); p = a + (e - a) * (t / long)[:, None]; on = ~np.any([np.linalg.norm(p - g[:2], axis=1) < g[2] * 1.08 for g in bites], 0) if bites else np.ones(len(t), bool)
         for i, j in np.nonzero(np.diff(np.r_[0, on, 0]))[0].reshape(-1, 2):
-            if j - i > 3: b.bar((*p[i], z), (*p[j - 1], z), [(-wide / 2, 0), (wide / 2, 0), (wide / 2, .25), (.3, high), (-.3, high), (-wide / 2, .25)], paint if paint is not None else tiled(), w=.15)
+            if j - i > 3: b.bar((*p[i], z), (*p[j - 1], z), [(-wide / 2, 0), (wide / 2, 0), (wide / 2, .25), (.3, high), (-.3, high), (-wide / 2, .25)], paint if paint is not None else tiled(), w=w)
 def dyed(colour=SPICE, seed=4, snow=1.05):
     """Orange cloth, paler where the sun has had it, sewn out of four pieces, with one patch"""
     def paint(c): c.lay(c.all, colour, .95); blotch(c, 1.16, .84, .13, seed); joints(c, (5.9, c.x, seed), dark=.16, wide=.22); c.col = c.col * (.93 + .14 * cloud(c.P * V(.25, 1, 1), .6, seed + 2, 2))[:, None]; drift(c, snow, seed, .11)
@@ -194,3 +201,63 @@ def bricks_of(b, at, r, n, size=(1.3, 3.), paint=None, high=0., seed=2):
 def ruins(b, at, r, high, n=14, seed=1, colour=WALL * .8, size=(1.3, 3.2)):
     """As `rubble`, of fewer triangles"""
     b.heap(at, r, high, lambda c: (c.lay(c.all, colour * .88, .95), blotch(c, 1.12, .82, .3, seed)), seed, 12); bricks_of(b, at, r, n, size, mud(colour * 1.12, bare=0, seed=seed), high, seed + 3)
+
+
+# ---------------------------------------------------------------- what stands out against the sky, and what runs round a dome
+def thorn(b, M, high=16.5, r=1.35, foot=2.6, paint=None, bent=(), cols=8):
+    """M: where the dome ends, X up. foot: how wide its bright foot is; r: how wide the thorn is above its sweep. bent: (way out of its line, up) from where it is bent on: places of its point"""
+    def dark(c): metal(rgb(33, 33, 38), rust=.06)(c); c.lies -= 1; c.bare = c.all * .5
+    def skin(c): dark(c); c.lay(band(.12, .72, c.a, .07), rgb(222, 192, 164), .45)
+    sweep = [(-.8, foot * 1.05), (.1, foot), (.75, foot * .86), (.95, foot * .74), (1.7, r * 1.46), (2.8, r * 1.14), (4., r)]
+    if not bent: return b.round(sweep + [(high * .55, r * .56), (high, .06), (high, 0)], M, skin, cols, w=0, fine=1.1)
+    b.round(sweep + [(4.1, 0)], M, skin, cols, w=0, fine=1.1); at = [M[:3, 3] + M[:3, 0] * z + M[:3, 1] * u for u, z in ((0, 3.9), *bent)]; b.tube(at, [r, *np.linspace(r * .94, .08, len(bent))], dark, cols, fine=1.)
+def rosettes(coat, at, r, low, n=64, high=2.8, pale=rgb(236, 220, 184), dark=rgb(46, 34, 28), seed=4):
+    """Round a drum of the radius r about at (x, y), from the height `low` on, `high` wide: n roses"""
+    def paint(c):
+        coat(c); a = np.arctan2(c.P[:, 1] - at[1], c.P[:, 0] - at[0]) / (2 * np.pi) * n; s = 2 * np.pi * r / n; u, v = (a % 1 - .5) * s, c.z - low - high / 2; q, t = np.hypot(u, v), np.arctan2(v, u); on = band(low, low + high, c.z, .07); left = 1 - .85 * step(.60, .68, cloud(c.P, .22, seed, 3)); big = s * .46
+        c.lay(on * .96, dark); c.lay(on * left * step(.09, -.09, q - big * (.80 + .20 * np.cos(8 * t))), pale * (.84 + .3 * cloud(c.P, .8, seed + 2, 2))[:, None]); c.lay(on * left * band(big * .30, big * .52, q, .06), dark); c.lay(.8 * left * (band(low, low + .24, c.z, .05) + band(low + high - .24, low + high, c.z, .05)), INLAY * .8)
+        c.col = c.col * (1 - .38 * step(low + high + 1.6, low + high - .2, c.z) * (c.z > low + high) - .20 * np.exp(-np.maximum(low - c.z, 0) / .8) * (c.z < low))[:, None]; c.lay(.5 * step(.52, .66, cloud(np.c_[a * .9, c.z * .16, a * 0], 1., seed + 5, 3)) * (c.z < low), TILED * .62)          # dirt under it, which the rain has drawn down
+    return paint
+def battered(b, at, profile, paint, gaps=(), cols=40, seed=5, much=.2, sections=7, **k):
+    """As `hoop`. sections: of so many pieces it was put together"""
+    first = len(b.pieces); wide = max(r for _, r in profile)
+    cuts = np.cumsum(np.random.default_rng(seed).uniform(.35, 1.65, sections)); cuts = cuts / cuts[-1] * 2 * np.pi; weak = np.random.default_rng(seed + 1).uniform(.15, .8, sections)
+    def skin(c):
+        paint(c); a = np.arctan2(c.P[:, 1] - at[1], c.P[:, 0] - at[0]) % (2 * np.pi); gap = np.abs((a[:, None] - cuts + np.pi) % (2 * np.pi) - np.pi) * wide; who = gap.argmin(1); d = gap[np.arange(len(a)), who] + .35 * (cloud(c.P, .9, seed + 8, 2) - .5); n, fine_ = cloud(c.P, .42, seed, 3), cloud(c.P, 1.1, seed + 3, 2); grime = np.clip(weak[who] * np.exp(-(d / .7) ** 2) + 1.3 * (n - .55), 0, .5); c.col = c.col * (1 - grime * .5)[:, None] * (.95 + .14 * fine_)[:, None]
+        c.lay(.8 * weak[who] * np.exp(-(d / .12) ** 2), rgb(60, 44, 28)); c.lay(.85 * step(.16, .04, c.edge + 1.25 * np.maximum(n - .36, 0) + .3 * (fine_ - .4)), rgb(120, 86, 52)); c.lay(.8 * step(.72, .75, n + .12 * (fine_ - .5)), rgb(138, 98, 58))          # joints at unlike places, edges that are worn through, a few spots where the paint has come off
+    hoop(b, at, profile, skin, gaps, cols, **k)
+    for p in b.pieces[first:]:
+        M = p.places[0]; turn = np.linalg.inv(M)
+        for sh in p.sheets:
+            P = sh.at @ M[:3, :3].T + M[:3, 3]; d = (P - V(*at)) * (1, 1, 0); a = np.arctan2(d[:, 1], d[:, 0]); ring = np.c_[np.cos(a) * 3.1, np.sin(a) * 3.1, a * 0]; out, up = men.noise(ring, 1.7, seed) - .5, men.noise(ring, 1.3, seed + 4) - .5; edge = step(wide * .90, wide * .97, np.linalg.norm(d, axis=1)); P = P + unit(d + 1e-9) * (2 * much * out * edge)[:, None] + up_ * (1.5 * much * up * edge)[:, None]; sh.at = (P - M[:3, 3]) @ turn[:3, :3].T
+
+
+# ---------------------------------------------------------------- walls in the sun, bags that have slid, shadows
+def sunned(coat, top=None, much=1., seed=41):
+    """top: where the edge of the roof is, from which rust-brown runs come down"""
+    def paint(c):
+        coat(c); upright = step(.7, .4, np.abs(c.N[:, 2])); big, mid, pebble = cloud(c.P, .16, seed, 3), cloud(c.P, .5, seed + 3, 3), cloud(c.P, 1.25, seed + 6, 2); c.lay(.40 * much * upright * step(.50, .68, .5 * big + .5 * mid), rgb(222, 166, 74)); c.lay(.45 * much * upright * step(.50, .36, .55 * big + .45 * mid), rgb(255, 246, 196)); c.lay(.42 * much * step(.53, .64, pebble + .3 * (mid - .5)), rgb(206, 146, 66)); c.lay(.5 * much * step(.46, .36, pebble), rgb(255, 248, 206)); c.col = c.col * (1 + much * (.40 * (mid - .5) + .2 * (pebble - .5)))[:, None]          # coarse plaster, each grain of it cream or ochre
+        if top is not None: run = cloud(np.c_[c.t * .8, c.s * .05, c.t * 0], .8, seed + 9, 3); deep = top - c.z; c.lay(.42 * upright * (deep > 0) * step(.0, .22, run - .38 - .05 * deep + .22 * (mid - .5)), rgb(184, 112, 52)); c.lay(.45 * upright * step(.9, .2, deep) * (deep > 0), rgb(120, 66, 34))
+    return paint
+def slipped(b, places, colour, long=2.3, wide=1.5, high=.85):
+    """places: (x, y, z, degrees to the left, leaning forward, leaning to its side)"""
+    o = np.array([(-.5, -.28), (-.36, -.5), (.36, -.5), (.5, -.28), (.5, .28), (.36, .5), (-.36, .5), (-.5, .28)]) * (long, wide); rings = [np.c_[o * k, np.full(8, z * high)] for z, k in ((-.5, .74), (-.05, 1.), (.5, .70))]
+    def paint(c): c.lay(c.all, colour, .95); c.col = c.col * (.80 + .36 * cloud(c.L, .9, 5, 2) - .34 * step(.40, .5, np.abs(c.a) / long) - .22 * step(.1, -.35, c.c / high))[:, None]; c.bare = c.all * .8; c.lies -= .2
+    b.add(soft(np.array(rings), True) + [face(rings[2], up_)], paint, [put((x, y, z), turned(('y', pitch), ('x', roll), ('z', turn))) for x, y, z, turn, pitch, roll in places], fine=1.2)
+def thin(b, corners, thick=.16):
+    """corners: a flat outline in space, three or more; it gets a little thickness and goes into the shadow"""
+    q = np.array(corners, float); n = unit(area(q)) * thick / 2; b.cast.append(solid([q - n, q + n], 0))
+def thin_rod(b, a, e, r0, r1):
+    """A rod of three sides for the shadow, r0 thick at a and r1 at e"""
+    M = along(a, e); long = np.linalg.norm(V(*e) - V(*a)); ring = lambda x, r: [tuple(v_lean(M, V(x, r * math.cos(t), r * math.sin(t))[None])[0]) for t in (.5, 2.6, 4.7)]; b.cast.append(solid([ring(0, r0), ring(long, r1)], 0))
+
+
+# ---------------------------------------------------------------- the file
+def smaller_pictures(size=896):
+    """Together with `lighter_pictures`: pictures of 1,024 points are written with so many, a quarter less to load at 896. For what is broken and fortified at once"""
+    write = toolbox.men.webp
+    def webp(a, q=90):
+        if len(a) != 1024: return write(a, q)
+        from PIL import Image
+        return write(np.dstack([np.asarray(Image.fromarray(np.asarray(a[..., i], np.float32)).resize((size, size), Image.LANCZOS)) for i in range(a.shape[2])]).clip(0, 1), q)
+    toolbox.men.webp = webp
