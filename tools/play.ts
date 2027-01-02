@@ -476,6 +476,16 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     else await page.evaluate(more => (window as unknown as { play(more: object): void }).play(JSON.parse(more) as object), JSON.stringify(start))
   }
   const worker = await begun
+  // `engine-built` keeps only the newest builds: with an older commit the page has none, and a tool that wants to hold both engines against each other would see the one in TypeScript twice.
+  if (isRust && !new URL(worker.url()).searchParams.has('rust')) {
+    const why = 'This page has no engine in Rust, or the browser cannot take it: the one in TypeScript would play. FAST=1 rust/x wasm web builds it.'
+    if (rust) {
+      await launched.close()
+      server?.close()
+      throw new Error(why)
+    }
+    onMessage(why)
+  }
 
   /** The page takes the worker away when the engine has stopped, and says why. */
   const check = async (): Promise<void> => {
