@@ -415,9 +415,12 @@ try {
         for (const it of all) for (const line of (await it.ask(() => ((self as { said?: string[] }).said ?? []).splice(0))).slice(-6)) say(`  ${it.name}: ${line}`)
         for (const it of all) await it.shot(`m${mission}-${i}`)
         if (mission === 1 && i === Number(values.after) && (values.lose || values.late)) {
-          if (values.lose) await isGone(Number(values.lose))
-          if (values.late) await comesLate()
-          await leads(all.at(-1)!, all.length - 1)
+          // Each of them has a new page, so each needs the robot again: without it his seat says nothing more.
+          for (const event of [values.lose && ((): Promise<void> => isGone(Number(values.lose))), values.late && comesLate]) {
+            if (!event) continue
+            await event()
+            await leads(all.at(-1)!, all.length - 1)
+          }
           await sleep(4000)
           await areTogether('all again')
         }
