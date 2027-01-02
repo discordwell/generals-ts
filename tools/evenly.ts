@@ -110,17 +110,17 @@ for (const name of values.only.split(',')) {
     await others
     const first = seen[0]!.at, { text, turn, right } = howEvenly(seen, Number(values.screen), scene.hasCamera === true)
     const speed = ran / passed / 0.3, gone: string[] = []
-    for (const [i, { at, enhance, turns }] of seen.entries()) {
+    for (const [i, { at, enhance, turns, why }] of seen.entries()) {
       const was = seen[i - 1] ?? seen[0]!, when = `${a((at - first) / 1000)} s:`
-      if (turns !== was.turns) gone.push(`${when} ${Math.round(1000 / turn / was.turns)} > ${Math.round(1000 / turn / turns)} pictures`)
+      if (turns !== was.turns) gone.push(`${when} ${Math.round(1000 / turn / was.turns)} > ${Math.round(1000 / turn / turns)} pictures${turns > was.turns ? `, for ${why}` : ''}`)
       if (enhance !== was.enhance) gone.push(`${when} graphics ${was.enhance.toString(16)} > ${enhance.toString(16)}`)
     }
     spared.forEach(([at, level, steps], i) => { const was = spared[i - 1]; if (was && (was[1] !== level || was[2] !== steps)) gone.push(`${a((at - offset - first) / 1000)} s: ${was[1] !== level ? `step ${was[1]} > ${level} for the processors` : `${was[2]} > ${steps} steps of the rules`}`) })
-    const took = seen.map(({ took }) => took), card = seen.map(({ card }) => card)
+    const took = seen.map(({ took }) => took), card = seen.map(({ card }) => card), made = seen.filter(({ isMaking }) => isMaking).length / seen.length
     console.log(`${name}, a screen with ${Math.round(1000 / turn)}, ${values.threads} threads, ${width}x${height}:
   ${text}
   the game went at ${a(speed)} % with ${spared.at(-1)?.[2] ?? 30} steps a second; a picture took the worker that draws ${a(middleOf(took))} ms (95 of 100: ${a(middleOf(took, 0.95))}), the card ${a(middleOf(card))} (${a(middleOf(card, 0.95))})
-  gave way: ${gone.length === 0 ? 'nothing' : gone.slice(0, 30).join('; ')}; at the end ${Math.round(1000 / turn / seen.at(-1)!.turns)} pictures, graphics ${seen.at(-1)!.enhance.toString(16)}`)
+  gave way${made > 0 ? ` (larger pictures were being made in ${a(100 * made)} % of them)` : ''}: ${gone.length === 0 ? 'nothing' : gone.slice(0, 30).join('; ')}; at the end ${Math.round(1000 / turn / seen.at(-1)!.turns)} pictures, graphics ${seen.at(-1)!.enhance.toString(16)}`)
     const parts = [...now].map(([thread, { name, milliseconds }]) => ({ name, part: (milliseconds - (had.get(thread)?.milliseconds ?? 0)) / passed / 10 })).filter(({ part }) => part >= 2).sort((a, b) => b.part - a.part)
     if (parts.length > 0) console.log(`  of a processor: ${parts.map(({ name, part }) => `${name} ${a(part)} %`).join(', ')}`)
     if (profile) console.log(describeProfile((await profile)!, seconds - 2, 30))

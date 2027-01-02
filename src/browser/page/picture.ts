@@ -89,6 +89,8 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   let spared: Spared = LEVELS[0]!
   /** Milliseconds of this worker since the last picture, and whether there is one in this turn */
   let work = 0, isDrawn = false
+  /** A map was loaded since the last picture of a game, or there was a film. */
+  let isOther = false
   const even = new Even()
   let isSettled = true, isNew = false, taken = 0, ticks = 0, tickedAt = 0, between = 1000 / 60
   /** Tools on a machine without a graphics card draw only the pictures that somebody asks for (tools/play.ts). All else goes on as if they were drawn. */
@@ -183,7 +185,9 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     else if (++ticks % every === 0) {
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
-      graphics.draw(() => player.draw(turns.phase, sight), Math.max(every, sixty) * step, every < sixty)
+      if (!what.isAtOnce && isOther) (even.begin(), graphics.begin())
+      isOther = what.isAtOnce
+      graphics.draw(() => player.draw(turns.phase, sight), Math.max(every, sixty) * step, every < sixty, player.larger?.isMaking)
       isSettled = turns.isSettled && camera.isSettled
       const took = performance.now() - now
       nextLoading = now + took + Math.min(LOADING_SHARE * took, LONGEST_LOADING)
@@ -194,7 +198,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
       isDrawn = !player.isRehearsing && !what.isAtOnce
     }
     work += performance.now() - now
-    if (isDrawn) even.took({ worker: work, card: graphics.took, late: graphics.waited && graphics.waited / (every * step) }, step, now)
+    if (isDrawn) even.took({ worker: work, card: graphics.took, isLate: (graphics.waited ?? 0) > (every + 0.5) * step }, step, now, player.larger?.isMaking)
     if (isDrawn || !isDue) work = 0
     isDrawn = false
     link.send('ticked')

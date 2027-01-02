@@ -451,8 +451,12 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       if (hasEyes) Object.assign(self, { rust: logic })
       if (hasEyes || trial) measure(logic, 'UPDATE', times.logic)
       const isCrowded = processors < logic.threads + 4 // The rules, this worker, the one that draws, and two halves for the page and what the browser does for it
+      let ranTo = 0
       logic.onTook = (ruled, told, late) => {
         keep(times.logic, ruled + told)
+        const frame = G.TheGameLogic!.getFrame()
+        if (frame < ranTo) (sparing.begin(), tellSpared())
+        ranTo = frame
         if (sparing.saw(late, ruled + told, 1000 / engine!.getFramesPerSecondLimit(), performance.now())) tellSpared()
       }
       if (!isCrowded) sparing = new Sparing(TELLS)

@@ -14,6 +14,9 @@ export interface Seen {
   /** What was on of the better graphics, and how many turns of the screen a picture stands now */
   enhance: number
   turns: number
+  /** What was too much when pictures became fewer last, and whether larger ones were being made */
+  why: string
+  isMaking: boolean
   /** Milliseconds of the worker for it, and of the card for one of the last */
   took: number
   card: number
@@ -68,7 +71,7 @@ function watch({ FRAME }: { FRAME: number }): void {
     const view = sight ?? (to && from && to.map((k, i) => from[i]! + (k - from[i]!) * Math.min(1, phase)))
     // The place of the camera: minus what it moves, turned back
     const at = (k: number): number => view ? -(view[12]! * view[k]! + view[13]! * view[k + 1]! + view[14]! * view[k + 2]!) : 0
-    seen.push({ at: now, moment: turns.before + phase * (turns.at - turns.before), camera: [at(0), at(4), at(8)], enhance: player.enhance, turns: it.even.turns, took, card: it.times.card.at(-1) ?? 0, ways })
+    seen.push({ at: now, moment: turns.before + phase * (turns.at - turns.before), camera: [at(0), at(4), at(8)], enhance: player.enhance, turns: it.even.turns, why: it.even.why, isMaking: player.larger?.isMaking ?? false, took, card: it.times.card.at(-1) ?? 0, ways })
     shownAt = now
   }
 }

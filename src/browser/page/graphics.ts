@@ -65,6 +65,7 @@ export class Graphics {
   /** How many milliseconds the card took for one of the last pictures, and how long it was from the one before the last to that one: null when there was nothing to show between them */
   took = 0
   private isQuick = false
+  private isMaking = false
   waited: number | null = null
   /** When the last picture was drawn. 0: there was nothing to show since. */
   private drawn = 0
@@ -86,10 +87,10 @@ export class Graphics {
       hear?.(milliseconds)
       this.took = milliseconds
       if (this.held) return // That was a picture with what had been chosen before.
-      if (this.steps && !this.steps.isLeast) this.crowd.forget()
+      if (this.isMaking || (this.steps && !this.steps.isLeast)) this.crowd.forget()
       else if (!this.asked?.isFixed && this.crowd.hear(milliseconds, performance.now())) tooMany()
       // A fence does not know of what the card did while the picture was still being said. So when pictures come late and it is busy for most of the time, it is the card that is late.
-      this.steps?.took(this.gap > LATE * this.between && milliseconds > BUSY * this.between ? this.gap : milliseconds, this.came, this.between, performance.now(), this.isQuick)
+      this.steps?.took(this.gap > LATE * this.between && milliseconds > BUSY * this.between ? this.gap : milliseconds, this.came, this.between, performance.now(), this.isQuick, this.isMaking)
     })
   }
   /** Of the picture, or of the last one that there was: a card that is lost has one of none. */
@@ -113,6 +114,9 @@ export class Graphics {
     this.steps?.spare(what)
   }
   private spared: Spared['graphics'] = 'all'
+
+  /** A new game: what had to go in the last one comes back sooner. */
+  begin(): void { this.steps?.begin() }
 
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light. */
   next(chosen: Chosen, now: number): Next {
@@ -144,10 +148,11 @@ export class Graphics {
   }
   /** Nothing has changed since the last picture, so none is drawn, and the next one is not late. */
   rest(): void { this.drawn = 0 }
-  /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds that it may take to the next one before something of the graphics goes: those of some 60 a second, also when more come (`isQuick`). */
-  draw(draw: () => void, between: number, isQuick: boolean): void {
+  /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds that it may take to the next one before something of the graphics goes: those of some 60 a second, also when more come (`isQuick`). `isMaking`: larger pictures are being made beside it. */
+  draw(draw: () => void, between: number, isQuick: boolean, isMaking = false): void {
     const now = performance.now()
     this.isQuick = isQuick
+    this.isMaking = isMaking
     this.between = between
     this.waited = this.drawn > 0 ? now - this.drawn : null
     this.came = Math.min(this.waited ?? between, 100)

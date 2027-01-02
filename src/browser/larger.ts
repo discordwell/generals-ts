@@ -437,6 +437,9 @@ export class Larger {
     else this.toSend.push({ wanted, picture, parts: partsOf(picture, square), row: 0 })
   }
 
+  /** The net is at work, mostly on the card, and takes time from the pictures until all are made. */
+  get isMaking(): boolean { return this.making.size > 0 }
+
   // ---- Between two pictures
 
   /** Also with the original's graphics: what a pack brings is packed then too. */
