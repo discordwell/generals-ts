@@ -322,7 +322,7 @@ OWN_WIDE
   points = 256. / (((look >> 29) & 1u) != 0u ? vec2(1., doubled) : vec2(doubled, 1.));
   float half_ = length(fromHalf);
   // What lies flat has 0, and a sign that shines less than that.
-  depth = ((look >> 25) & 1u) != 0u ? (which.w == 0. && from.z != to.z ? -1. : 0.) : clamp(.6 * half_, .5, 8. + (LONG ? mix(.25, .1, smoothstep(30., 60., half_)) : 0.) * half_);
+  depth = ((look >> 25) & 1u) != 0u ? (which.w == 0. && (from.z != to.z || fromHalf.z != 0.) ? -1. : 0.) : clamp(.6 * half_, .5, 8. + (LONG ? mix(.25, .1, smoothstep(30., 60., half_)) : 0.) * half_);
 #ifdef GLOWS
   // Poison and what shines lie on the ground at its own height, and each wave of it would cut stripes out of them.
   if (((look >> 25) & 1u) != 0u) place += 1.5 * normalize(eye.xyz - place);
