@@ -235,7 +235,6 @@ makes all of a family, each as `FOLDER/NAME.glb` under the name of the game's mo
 - **The shadow** is thrown by closed bodies of a few faces that nobody sees (`casts`, `cast_box`, `cast_long`, `cast_side`, `cast_round`; the object `shadow` of [own-models.md](own-models.md)). They lie a tenth of a unit inside of what is seen, and no two of them share a corner in exactly the same place, or a dark pillar stands there down to the ground. Ladders, rails and racks throw none: their shadow on a wall looks like a stain or a crack.
 - **No edge is cut off** (`w=0`), and the light on it is painted. Small on the screen the drawing shows a simpler form (`enhance_fewer.rs`), for which it folds up the narrow cut, and then a corner of the wall looks where the underside or the roof does. A bright patch with a hard edge lay on the dark side of the diesel, and up to 40 of 100 of the surface had the light of another face.
 - **Small files:** `packed` writes where a corner stands in six bytes and two of padding, where it looks in three and its place in the picture in four, which is a quarter less.
-- **The pattern of `template.ts` shows other pictures on these models than the game does.** Colours are to be taken from the sheet of `check.ts`.
 
 ## What flies, hangs and waves
 

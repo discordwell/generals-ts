@@ -61,7 +61,7 @@ json.skins!.push({ joints: bones.map((_, i) => i + 1), skeleton: 1, inverseBindM
 
 // The pattern
 const materials = new Map<string, number>()
-for (const { picture } of meshes) {
+for (const { picture } of meshes.flatMap(({ skins }) => skins)) {
   if (materials.has(picture)) continue
   const kept = picture ? pictureOf(picture) : null
   if (kept) {
@@ -71,18 +71,22 @@ for (const { picture } of meshes) {
   }
   materials.set(picture, json.materials!.push({ name: `THEIRS ${picture}`, doubleSided: true, pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.8, ...(kept && { baseColorTexture: { index: json.textures!.length - 1 } }) } }) - 1)
 }
-for (const { name, bone, isSkin, places, normals, coordinates, bones: links, corners, picture } of meshes) {
+for (const { name, bone, isSkin, places, normals, bones: links, skins } of meshes) {
   const own = back(bones[bone]!)
   const attributes: Record<string, number> = {
     POSITION: glb.numbers(new Float32Array(places.flatMap(place => lay(isSkin ? place : add(own.place, rotate(own.turn, place))))), 'VEC3'),
     NORMAL: glb.numbers(new Float32Array(normals.flatMap(normal => lay(isSkin ? normal : rotate(own.turn, normal)))), 'VEC3'),
-    TEXCOORD_0: glb.numbers(new Float32Array(coordinates.flat()), 'VEC2'),
   }
   if (isSkin) {
     attributes.JOINTS_0 = glb.numbers(new Uint8Array(links.flatMap(link => [link, 0, 0, 0])), 'VEC4')
     attributes.WEIGHTS_0 = glb.numbers(new Float32Array(links.flatMap(() => [1, 0, 0, 0])), 'VEC4')
   }
-  json.meshes!.push({ name: `THEIRS ${name}`, primitives: [{ attributes, indices: glb.numbers(new Uint32Array(corners), 'SCALAR'), material: materials.get(picture)! }] })
+  json.meshes!.push({
+    name: `THEIRS ${name}`,
+    primitives: skins.map(({ picture, coordinates, corners }) => ({
+      attributes: { ...attributes, TEXCOORD_0: glb.numbers(new Float32Array(coordinates.flat()), 'VEC2') }, indices: glb.numbers(new Uint32Array(corners), 'SCALAR'), material: materials.get(picture)!,
+    })),
+  })
   nodes.push({ name: `THEIRS ${name}`, mesh: json.meshes!.length - 1, ...(isSkin && { skin: 0 }) })
   ;((isSkin ? nodes[0]! : nodes[bone + 1]!).children ??= []).push(nodes.length - 1)
 }

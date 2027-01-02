@@ -42,6 +42,13 @@ export function startGame(folder: string): void {
   G.TheGameEngine.init_int_char(7, ['generals', '-xres', '1024', '-yres', '768', '-noshellmap', '-quickstart'])
 }
 
+/** One of the pictures on a mesh, and the triangles that show it. */
+export interface Skin {
+  picture: string
+  /** Of every corner of the mesh, as this picture lies on it */
+  coordinates: [number, number][]
+  corners: number[]
+}
 /** One of the game's meshes, in the model at rest. */
 export interface Part {
   name: string
@@ -53,11 +60,10 @@ export interface Part {
   hasArmy: boolean
   places: Vector[]
   normals: Vector[]
-  coordinates: [number, number][]
   /** Of each corner */
   bones: number[]
   corners: number[]
-  picture: string
+  skins: Skin[]
 }
 export interface GameModel extends Theirs {
   name: string
@@ -78,6 +84,26 @@ const standing = (pivot: Engine.PivotClass): { place: Vector; turn: Turn; isSeen
 }
 const treeOf = (robj: Engine.RenderObjClass): Engine.HTreeClass | null => (robj as Engine.Animatable3DObjClass).Get_HTree?.() ?? null
 
+/** What is painted on a mesh. Each triangle may have a picture of its own, and on lorries, aircraft and glass the first thing that is drawn is the sky that they mirror: the paint comes over it, by other coordinates. */
+export function skinsOf(mesh: Engine.MeshMatDescClass, corners: readonly number[]): Skin[] {
+  const skins = new Map<string, Skin>()
+  for (let triangle = 0; 3 * triangle < corners.length; triangle++) {
+    const own = corners.slice(3 * triangle, 3 * triangle + 3)
+    const layers = Array.from({ length: mesh.Get_Pass_Count() }, (_, pass) => [0, 1].flatMap(stage => {
+      const picture = mesh.Peek_Texture(triangle, pass, stage)?.Get_Texture_Name()
+      return picture ? [{ picture, laid: Math.max(mesh.UVSource[pass]![stage]!, 0), isMirror: mesh.Peek_Material(own[0]!, pass)?.Peek_Mapper(stage)?.Needs_Normals() ?? false }] : []
+    })).flat()
+    const { picture, laid } = layers.find(({ isMirror }) => !isMirror) ?? layers[0] ?? { picture: '', laid: 0 }
+    const name = `${laid} ${picture}`
+    if (!skins.has(name)) {
+      const at = mesh.Get_UV_Array_By_Index(laid, false)
+      skins.set(name, { picture, coordinates: Array.from({ length: mesh.VertexCount }, (_, v) => (at ? [at[2 * v]!, at[2 * v + 1]!] : [0, 0])), corners: [] })
+    }
+    skins.get(name)!.corners.push(...own)
+  }
+  return [...skins.values()]
+}
+
 /** Null if the game has none of this name. */
 export function modelOf(name: string): GameModel | null {
   const robj = Engine.WW3DAssetManager.Get_Instance()!.Create_Render_Obj(name)
@@ -97,14 +123,14 @@ export function modelOf(name: string): GameModel | null {
     const isSolid = mesh !== null && !mesh.Is_Alpha() && !mesh.Is_Translucent() && !mesh.Is_Additive?.()
     parts.push({ name: own(part), bone, isSkin, isSeen: mesh !== null, isSolid, size: mesh?.Peek_Model().Get_Vertex_Count() ?? 0 })
     if (!mesh) continue
-    const model = mesh.Peek_Model(), count = model.Get_Vertex_Count(), from = model.Get_Vertex_Array(), up = model.Get_Vertex_Normal_Array(), at = model.Get_UV_Array_By_Index(0)
+    const model = mesh.Peek_Model(), count = model.Get_Vertex_Count(), from = model.Get_Vertex_Array(), up = model.Get_Vertex_Normal_Array()
     const three = (list: ArrayLike<number>, v: number): Vector => [list[3 * v]!, list[3 * v + 1]!, list[3 * v + 2]!]
     const links = Array.from({ length: count }, (_, v) => (isSkin ? model.VertexBoneLink![v]! : bone))
-    const texture = model.Peek_Texture(0, 0, 0)?.Get_Texture_Name() ?? ''
+    const corners = Array.from(model.Get_Polygon_Array()), skins = skinsOf(model.DefMatDesc, corners)
     meshes.push({
-      name: own(part), bone, isSkin, isSolid, hasArmy: /^zhc/i.test(texture) || /^HOUSECOLOR/i.test(own(part)),
+      name: own(part), bone, isSkin, isSolid, hasArmy: skins.some(({ picture }) => /^zhc/i.test(picture)) || /^HOUSECOLOR/i.test(own(part)),
       places: links.map((link, v) => add(bones[link]!.place, rotate(bones[link]!.turn, three(from, v)))), normals: links.map((link, v) => rotate(bones[link]!.turn, three(up, v))),
-      coordinates: links.map((_, v) => (at ? [at[2 * v]!, at[2 * v + 1]!] : [0, 0])), bones: links, corners: Array.from(model.Get_Polygon_Array()), picture: texture,
+      bones: links, corners, skins,
     })
   }
   return { name, bones, parts, meshes, scale: 1 }
