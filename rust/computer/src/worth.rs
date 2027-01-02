@@ -119,7 +119,8 @@ fn gunOf(w: &W, weapon: WeaponTemplateRef, hasBonus: bool) -> Gun {
         isByPower: false,
     }
 }
-fn speedOf(w: &W, thing: &ThingTemplate) -> Real {
+/// How far he comes in a second
+pub(crate) fn speedOf(w: &W, thing: &ThingTemplate) -> Real {
     let ai = thing.m_behaviorModuleInfo.iter().find_map(|module| rules(w).moduleDatas.find::<AIUpdateModuleData>(module.data));
     let way = ai.and_then(|ai| ai.getLocomotorSet(LocomotorSetType::LOCOMOTORSET_NORMAL)?.first().copied()).filter(|way| way.is_some());
     way.map_or(0.0, |way| rules(w).TheLocomotorStore[way].m_maxSpeed * stepsPerSecond(w) as Real)

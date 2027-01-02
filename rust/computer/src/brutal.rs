@@ -178,7 +178,13 @@ impl AISkirmishPlayer {
         let order = [K::KINDOF_FS_POWER, K::KINDOF_FS_BARRACKS, K::KINDOF_FS_SUPPLY_CENTER, K::KINDOF_FS_WARFACTORY];
         let isMissing = |kind: &K| !standing.iter().any(|it| Object::isKindOf(w, *it, *kind));
         let isTime = |kind: &K| *kind != K::KINDOF_FS_WARFACTORY || minutes > ways::FIRST_FACTORY();
-        order.into_iter().filter(isMissing).filter(isTime).find_map(|kind| Self::buildingOf(w, this, kind, standing))
+        let first = order.into_iter().filter(isMissing).filter(isTime).find_map(|kind| Self::buildingOf(w, this, kind, standing));
+        // Before one can be trained who works unseen some of these has to stand.
+        let tech = [K::KINDOF_FS_STRATEGY_CENTER, K::KINDOF_FS_TECHNOLOGY, K::KINDOF_FS_ADVANCED_TECH];
+        first.or_else(|| {
+            let isWanted = minutes > ways::UNSEEN_TECH() && tech.iter().all(isMissing) && Self::hasWorkForUnseen(w, this, standing);
+            tech.into_iter().filter(|_| isWanted).find_map(|kind| Self::buildingOf(w, this, kind, standing))
+        })
     }
     fn wantOf(w: &mut Now, this: Idx<AISkirmishPlayer>, purse: Purse, standing: &[Obj]) -> Option<Buy> {
         match purse {
@@ -257,6 +263,9 @@ impl AISkirmishPlayer {
         }
     }
     fn wantOfArmy(w: &mut Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<Buy> {
+        if let Some(buy) = Self::wantOfUnseen(w, this, standing) {
+            return Some(buy);
+        }
         let player = w[this].m_player;
         let minutes = w.getFrame() as Real / seconds(w, 60) as Real;
         let (guns, soldiers) =
@@ -274,7 +283,10 @@ impl AISkirmishPlayer {
         if let Some(name) = Self::anyUpgrade(w, this, standing, true) {
             return Some(Buy::Upgrade(name));
         }
-        Self::bestSoldier(w, this, standing).map(|(factory, thing)| Buy::Soldier(factory, thing))
+        if let Some(buy) = Self::wantOfRaiders(w, this, standing) {
+            return Some(buy);
+        }
+        Self::bestOf(w, this, standing, |_| true).map(|(factory, thing)| Buy::Soldier(factory, thing))
     }
     fn wantOfBase(w: &mut Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<Buy> {
         use KindOfType as K;
@@ -605,10 +617,11 @@ impl AISkirmishPlayer {
         let hasRides = kinds.iter().any(|kind| seatsOfKind(w, *kind) > 0) || Self::hasRides(w, this);
         scores.zip(kinds).map(|(score, kind)| score * Self::wishForCrew(w, *kind, crews, hasRides)).collect()
     }
-    /// Of all whom its factories could begin to train now the one who is worth most against those whom it knows
-    fn bestSoldier(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<(Obj, ThingTemplateRef)> {
+    /// Of all who are like this and whom its factories could begin to train now the one who is worth most against those whom it knows
+    pub(crate) fn bestOf(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj], isLike: impl Fn(ThingTemplateRef) -> bool) -> Option<(Obj, ThingTemplateRef)> {
         let player = w[this].m_player;
-        let trainers = Self::trainers(w, standing);
+        let mut trainers = Self::trainers(w, standing);
+        trainers.iter_mut().for_each(|(_, things)| things.retain(|thing| isLike(*thing)));
         let kinds = Self::kindsOf(&trainers);
         if kinds.is_empty() {
             return None;

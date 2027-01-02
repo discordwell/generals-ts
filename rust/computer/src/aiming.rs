@@ -53,6 +53,15 @@ fn lockOf(w: &W, it: Obj) -> Option<SpecialPowerTemplateRef> {
     powers.find(|power| power.is_some() && rules(w).specialPower(*power).m_type == LOCKS)
 }
 
+/// Who can lock on to a vehicle does so: he reaches farther then, and fires twice as fast.
+pub(crate) fn shootAt(w: &mut Now, shooter: Obj, whom: Obj) {
+    let lock = lockOf(w, shooter).filter(|_| ways::LOCK() > 0.0 && Object::isKindOf(w, whom, KindOfType::KINDOF_VEHICLE));
+    match lock.filter(|power| SpecialPowerModule_isReady(w, shooter, *power)) {
+        Some(power) => AIGroup_groupDoSpecialPowerAtObject(w, &[shooter], rules(w).specialPower(power).m_id, whom, 0),
+        None => AIGroup_groupAttackObject(w, &[shooter], whom, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI),
+    }
+}
+
 #[members(Aims)]
 impl AISkirmishPlayer {
     pub(crate) fn aim(w: &mut Now, this: Idx<AISkirmishPlayer>) {
@@ -86,6 +95,7 @@ impl AISkirmishPlayer {
             Self::isLed(w, this, id)
                 || brutal.m_patients.contains(&id)
                 || brutal.m_scout == id
+                || Self::isRaider(w, this, id)
                 || brutal.m_captures.iter().any(|(who, _)| *who == id)
                 || brutal.m_troops.iter().any(|troop| troop.m_isComingHome && troop.m_soldiers.contains(&id))
         };
@@ -131,13 +141,7 @@ impl AISkirmishPlayer {
             }
         }
         for (shooter, whom) in orders {
-            // Who can lock on to a vehicle does so: he reaches farther then, and fires twice as fast.
-            let lock = lockOf(w, shooter).filter(|_| ways::LOCK() > 0.0 && Object::isKindOf(w, whom, KindOfType::KINDOF_VEHICLE));
-            if let Some(power) = lock.filter(|power| SpecialPowerModule_isReady(w, shooter, *power)) {
-                AIGroup_groupDoSpecialPowerAtObject(w, &[shooter], rules(w).specialPower(power).m_id, whom, 0);
-                continue;
-            }
-            AIGroup_groupAttackObject(w, &[shooter], whom, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+            shootAt(w, shooter, whom)
         }
         w[this].m_brutal.m_aims = aims
     }

@@ -46,6 +46,17 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 
   In whole battles neither wins anything. Plain America, 60 battles each against Hard and against the one who presses, as it is and with the distance kept: 27:32 and 31:28, 32:28 and 28:31. With riding too: 10:48 and 18:42. A soldier who rides cannot lock his rockets on to anybody, and that is half of his fire and much of his reach; and in a whole battle most of the others shoot at buildings and do not come for the vehicles. It is there for whoever plays against people, who do come for them.
 
+- **One who works unseen** (`UNSEEN`, `unseen.rs`). Who hides by nature and can lay a charge beside a building in a few seconds goes alone for what an enemy lives on: round whoever finds the hidden, as far as it has seen them, from one house to the next, and off for a while when he has been found. What he needs to be trained is built from the fourth minute on, but only while three houses or more are open to him. This changes the four of America, and hardly the Demolition General (-2 ± 1). In points of 100 that America wins more with him, 96 battles of its four armies against all twelve, on the closed maps, once:
+
+  | Who waits | Who presses | Hard | Hard without gifts | Medium |
+  |---:|---:|---:|---:|---:|
+  | +9 ± 3 | +5 ± 4 | -4 ± 2 | -3 ± 2 | -2 ± 3 |
+
+  He takes four to six houses in a battle from the two who play as people do, and two from Hard, whose base is full of guns that find him, and whose armies come just when he is paid for. So it is for Brutal as soon as it can tell the one sort from the other. Who needs thirteen seconds for a building, and captures it, is seen in that time and does not come away.
+- **Raids** (`RAIDS`, `raids.rs`). A party of two or three quick ones stays at home between raids and guards it, goes for supply centers, power plants, oil and who gathers where it is the stronger one by all that has been seen, round whoever is on the way, and turns round when it finds more. It sets out twice or three times in a battle from the third minute on, and two of three times it turns round. Against the one who waits +3 ± 4, against Hard -1 ± 4; two parties +2 ± 5 and -3 ± 4. So it costs nothing and wins nothing against computers. Whether a person minds it more is not measured.
+
+  What a raid would be worth if it cost nothing: when Hard loses one thing of a kind every so often without a fight, each supply center brings Brutal some 5 points of 100, each power plant 4 with China and 2 with America, each dozer as much, and who gathers 1 or less. From the GLA nothing of this is worth anything: its houses stand up again by themselves, and it lives by its army. But to send whole attacks, a general's strikes and superweapons at just these things brought nothing either (-1 ± 3 and -2 ± 1 in 144 battles each).
+
 **What was tried and thrown away,** each in 112 whole battles against Hard, of China's four armies if nothing else is said, held against the same without it:
 
 - **Who waits at home waits nearer to where others come from:** at the edge of its base (`RALLY:1`) -2 ± 4 of 100, half as far again outside -4 ± 4.
@@ -53,6 +64,8 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 - **Guns from the second minute on,** up to six: -16 ± 4, and -11 ± 4 where they stand farther out. What they cost is missing among the first soldiers. That is so with China alone; among more than eight players early guns are what keeps Brutal alive.
 - **Guns where others have come to its houses before,** with the GLA's four armies: -3 ± 2. While a wave stands there one of its guns reaches it in 17 of 100 seconds, and with this in 14.
 - **Quick guns on wheels count three times only against men and aircraft,** not against tanks: -2 ± 3, and America against the GLA -1 ± 3, though these vehicles take .3 to .6 from tanks for 1 that they lose.
+- **One man who can capture goes for a house that nobody guards, and it is sold then:** of 145 who went two came to it, in 216 battles against three of the computers; the others fell just before it or on the way. Nor do soldiers of an army capture a house beside them sooner than the rest have broken it.
+- **Who builds and who gathers counts more when soldiers choose whom to shoot at:** -2 to -4 ± 1, 240 battles each in macro mode.
 
 **Where a battle is decided:** between minute 3 and 10. Of 1,080 battles against Hard it won 52 of 89 when at minute 10 it had .8 to 1.25 times of what Hard had, houses and all, 70 of 74 when it had more, and 65 of 675 when it had less. Nothing is missing at the end: whoever is ahead ends it. But what makes one larger at minute 10 need not win.
 

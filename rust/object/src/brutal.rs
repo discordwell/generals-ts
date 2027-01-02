@@ -61,6 +61,8 @@ pub enum Duty {
     Guard,
     /// A vehicle and those who shoot out of it
     Crew,
+    /// One who works unseen among the houses of an enemy
+    Unseen,
 }
 impl xfer::State for Duty {
     fn put(&self, to: &mut Vec<u8>) {
@@ -69,7 +71,7 @@ impl xfer::State for Duty {
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         let mut number = 0u8;
         number.take(from)?;
-        *self = [Duty::Strike, Duty::Raid, Duty::Guard, Duty::Crew].into_iter().find(|it| *it as u8 == number).unwrap_or_default();
+        *self = [Duty::Strike, Duty::Raid, Duty::Guard, Duty::Crew, Duty::Unseen].into_iter().find(|it| *it as u8 == number).unwrap_or_default();
         Ok(())
     }
 }
@@ -87,9 +89,21 @@ fields! {
         m_isGathering: bool, state;
         /// It brings more to the one that is at the front.
         m_isOnItsWay: bool, state;
+        /// Of a raid: the last ones have come up with the first. Of one who works unseen: he is at it.
+        m_hasGathered: bool, state;
+        /// By where it goes, so that it meets nobody
+        m_way: Vec<Coord3D>, state;
         /// What they are out for, and so which piece of the computer leads them
         m_duty: Duty, state;
         m_since: u32, state;
+    }
+}
+fields! {
+    /// Where a raid has been, or one who works unseen: nobody goes there again before this frame.
+    #[derive(Clone)]
+    pub struct Visited, state {
+        m_pos: Coord3D, state;
+        m_until: u32, state;
     }
 }
 fields! {
@@ -108,6 +122,9 @@ fields! {
         /// By their numbers
         m_known: Vec<Sighting>, state;
         m_troops: Vec<Troop>, state;
+        /// Who of its raids shoots at what by its word
+        m_raidAims: Vec<(ObjectID, ObjectID)>, state;
+        m_visited: Vec<Visited>, state;
         m_own: Vec<Own>, state;
         m_griefs: Vec<Grief>, state;
         m_hurts: Vec<Hurt>, state;

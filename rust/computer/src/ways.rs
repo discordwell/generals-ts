@@ -155,12 +155,14 @@ ways! {
     PATIENCE = 4.0;
     /// How much it draws one who keeps his distance to whom he wants to shoot at, for each step that he is too far away
     PULL = 1.0;
-    /// What goes out for what nobody guards, in money
-    RAID = 1500.0;
-    /// The most of such at a time
+    /// A raid is worth so much at least, in money.
+    RAID = 1200.0;
+    /// So much of quick ones stays at home between raids, and does not go out with an army.
+    RAID_KEEP = 1400.0;
+    /// The most raids at a time. In 430 battles one brought nothing and cost nothing, and two were no better.
     RAIDS = 0.0;
     /// Minutes until the first
-    RAIDS_FROM = 3.0;
+    RAIDS_FROM = 2.0;
     /// Where its soldiers wait: this share of the way to the edge of its base
     RALLY = 0.5;
     /// What a vehicle that fires fast achieves against what its numbers say
@@ -191,6 +193,14 @@ ways! {
     TOWER = 9.0;
     /// So many more gather at each supply center than with Hard.
     TRUCKS = 1.0;
+    /// So many who work unseen among an enemy's houses it has at a time.
+    UNSEEN = 0.0;
+    /// Minutes until the first
+    UNSEEN_FROM = 3.0;
+    /// It trains one only while so many houses are open to him, by all that it has seen.
+    UNSEEN_HOUSES = 3.0;
+    /// Minutes from which the house that he has to have before he can be trained comes before all shares
+    UNSEEN_TECH = 4.0;
     /// Minutes until it buys upgrades of which it cannot say what they are good for
     UPGRADES = 6.0;
     /// So many on foot wait for the next vehicle before it trains no more of them.
