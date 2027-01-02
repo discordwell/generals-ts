@@ -165,6 +165,7 @@ try {
   await page.locator('.edit .saga img').waitFor()
   await button('Add this map').click()
   await page.locator('.edit .saga li button').first().click()
+  await page.locator('.edit .saga li:first-child [aria-pressed=true]').waitFor()
   await line('Lost').locator('select').selectOption({ index: 1 })
   await page.locator('.edit .saga .check', { hasText: 'Money' }).locator('input').check()
   await shot('campaign')

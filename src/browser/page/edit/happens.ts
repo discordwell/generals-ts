@@ -7,13 +7,14 @@ import type { Blank, Folder, MapData, Point3, Script, Sentence } from '../../../
 import { missing, never } from '../../../editor/missing.ts'
 import { namesOf, pointsOfWay, rename, textOf, usesOf, wayOf } from '../../../editor/names.ts'
 import { type Ground, NEW, PATTERNS, type PatternName } from '../../../editor/patterns.ts'
-import { playerOf } from '../../../editor/people.ts'
+import { groupOf, playerOf } from '../../../editor/people.ts'
 import { find } from '../../../editor/search.ts'
 import { clock, endOf } from '../../../editor/trace.ts'
 import { type Answer, type Desk, inUse, type Panel, type PanelKind } from './desk.ts'
 import { groupCard, groupList, sideTitles, soldierOf, whoIsIn } from './groups.ts'
-import { check, choice, make, press, text, wear } from './look.ts'
+import { check, choice, make, press, said, text, wear } from './look.ts'
 import { type Option, pick } from './pick.ts'
+import { renew, soon, underHand } from './renew.ts'
 
 const STYLE = `
 .edit .happens { overflow: auto }
@@ -70,6 +71,7 @@ const withSentences = (script: Script, { part, row }: Pick<Place, 'part' | 'row'
   part === 'when' ? { ...script, when: all.length > 0 ? script.when.length > row ? script.when.map((old, n) => n === row ? all : old) : [...script.when, all] : script.when.filter((_, n) => n !== row) } : { ...script, [part]: all }
 const tableOf = (part: Part): ReadonlyMap<string, Kind> => part === 'when' ? WHEN : THEN
 const isSame = (a: Place | null, b: Place): boolean => a !== null && a.part === b.part && a.row === b.row && a.at === b.at
+const nameOfPlace = ({ part, row, at }: Place): string => `${part} ${row} ${at}`
 
 class Happens implements Panel {
   readonly left = make('div', { className: 'happens' })
@@ -86,6 +88,8 @@ class Happens implements Panel {
   private wish = ''
   /** Each question is asked once: an answer to an older one counts no more. */
   private question = 0
+  /** What has just been opened wants to be written in. */
+  private isAsking = false
 
   constructor(desk: Desk) {
     this.desk = desk
@@ -96,13 +100,14 @@ class Happens implements Panel {
   private get map(): MapData { return this.desk.doc.map }
   private textOf = (name: string): string | undefined => [...this.map.texts.values()].find(one => one.name === name)?.text
 
-  redraw(): void {
+  redraw(): void { soon(this.draw) }
+  private readonly draw = (): void => {
     if (this.script !== 0 && !this.map.scripts.has(this.script)) this.choose(0)
-    const scrolls = [this.left, this.right].map(({ scrollTop }) => scrollTop)
     this.drawLeft()
     this.drawRight()
     this.drawBelow()
-    ;[this.left, this.right].forEach((side, n) => { side.scrollTop = scrolls[n]! })
+    if (this.isAsking) this.right.querySelector<HTMLElement>('.filling input, .filling textarea')?.focus({ preventScroll: true })
+    this.isAsking = false
   }
   private choose(script: number): void {
     this.leaveBlank()
@@ -113,7 +118,6 @@ class Happens implements Panel {
   private show(script: number): void {
     this.choose(script)
     this.redraw()
-    this.right.scrollTop = 0
   }
   /** What a click on the map would have answered is no question any more. */
   private leaveBlank(): void {
@@ -130,7 +134,7 @@ class Happens implements Panel {
 
   private drawLeft(): void {
     const { map } = this, scripts = inOrder(map.scripts).sort((a, b) => a.at - b.at || a.id - b.id), sides = new Map(sideTitles(this.desk)), dead = new Set(never(map))
-    const line = (script: Script): HTMLElement => make('button', { type: 'button', className: script.isActive && !dead.has(script) ? '' : 'off', ariaPressed: String(script.id === this.script), onclick: () => this.show(script.id) }, script.name || 'without a name',
+    const line = (script: Script): HTMLElement => make('button', { type: 'button', className: script.isActive && !dead.has(script) ? '' : 'off', ariaPressed: String(script.id === this.script), data: { key: `script ${script.id}` }, onclick: () => this.show(script.id) }, script.name || 'without a name',
       make('small', { textContent: dead.has(script) ? 'never: nobody switches it on or calls it' : script.when.map(all => all.map(one => sayAll(WHEN, one, this.textOf)).join(' And ')).join(' Or ').slice(0, 110) }))
     const list = make('div', { className: 'scripts' }), draw = (): void => {
       const words = this.wish.toLowerCase().split(/\s+/).filter(word => word !== '')
@@ -142,15 +146,15 @@ class Happens implements Panel {
       const owners = [...map.sides.values()].filter(side => scripts.some(script => script.side === side.id))
       list.replaceChildren(...owners.flatMap(side => {
         const own = scripts.filter(script => script.side === side.id), folders = inOrder(map.folders).filter(folder => folder.side === side.id).sort((a, b) => a.at - b.at || a.id - b.id)
-        const inFolder = (folder: Folder): HTMLElement => make('details', { open: own.some(({ id, folder: at }) => id === this.script && at === folder.id) }, make('summary', { textContent: folder.name }, make('small', { textContent: `${own.filter(one => one.folder === folder.id).length}${folder.isActive ? '' : ', switched off'}` })), ...own.filter(one => one.folder === folder.id).map(line))
+        const inFolder = (folder: Folder): HTMLElement => make('details', { data: { of: `folder ${folder.id}` }, open: own.some(({ id, folder: at }) => id === this.script && at === folder.id) }, make('summary', { textContent: folder.name }, make('small', { textContent: `${own.filter(one => one.folder === folder.id).length}${folder.isActive ? '' : ', switched off'}` })), ...own.filter(one => one.folder === folder.id).map(line))
         return [...owners.length > 1 ? [make('h3', { textContent: `Scripts of ${sides.get(textOf(side.props.playerName)) ?? 'nobody'}` })] : [], ...own.filter(one => one.folder === 0).map(line), ...folders.map(inFolder)]
       }), ...scripts.length === 0 ? [make('p', { textContent: 'Nothing happens yet. Press one of the above.' })] : [])
     }
     draw()
-    this.left.replaceChildren(make('h3', { textContent: 'Put in' }),
+    renew(this.left, 'all', make('h3', { textContent: 'Put in' }),
       make('div', { className: 'patterns' }, ...(Object.keys(PATTERNS) as PatternName[]).map(name => press(PATTERNS[name].title, () => void this.put(name), PATTERNS[name].about)), press('Something of your own', () => this.write())),
       make('h3', { textContent: 'All that happens' }), text(this.wish, () => {}, { type: 'search', placeholder: 'Find a word in it', oninput: event => {
-        this.wish = (event.target as HTMLInputElement).value
+        this.wish = (event.currentTarget as HTMLInputElement).value
         draw()
       } }), list)
   }
@@ -180,6 +184,7 @@ class Happens implements Panel {
     this.choose(0)
     this.script = id
     this.adding = { part: 'when', row: 0, at: 0 }
+    this.isAsking = true
     doc.do('A new script', [{ in: 'scripts', was: null, is: { ...NEW, name: freeName(new Set(namesOf(this.map, 'script')), 'Something 1'), when: [], id, side: side.id, folder: 0, at } }])
   }
 
@@ -187,7 +192,7 @@ class Happens implements Panel {
 
   private drawBelow(): void {
     const { played } = this.desk, { map } = this
-    if (!played || map.scripts.size === 0) return this.below.replaceChildren()
+    if (!played || map.scripts.size === 0) return renew(this.below, 'played')
     const seen = new Set(played.scripts.map(({ id }) => id)), not = inOrder(map.scripts).filter(({ id }) => !seen.has(id)), end = endOf(map, played), line = make('div', { className: 'time' })
     /** Where the last name ends in each row, in parts of the whole: names do not lie over each other. */
     const ends = [0, 0, 0]
@@ -202,7 +207,7 @@ class Happens implements Panel {
       if (row >= 0) ends[row] = part > 0.8 ? 2 : part + wide
       line.append(point)
     }
-    this.below.replaceChildren(make('h3', { textContent: `What happened when you played it last (${clock(played.seconds)}${end ? `, ${end}` : ''})` }), line,
+    renew(this.below, 'played', make('h3', { textContent: `What happened when you played it last (${clock(played.seconds)}${end ? `, ${end}` : ''})` }), line,
       make('div', { className: 'never' }, ...not.length > 0 ? ['Never: ', ...not.slice(0, 8).map(({ id, name }) => press(name, () => this.show(id))), ...not.length > 8 ? [` and ${not.length - 8} more`] : []] : ['Everything has happened.']))
   }
 
@@ -210,15 +215,16 @@ class Happens implements Panel {
 
   private drawRight(): void {
     const script = this.map.scripts.get(this.script)
-    if (script) return this.right.replaceChildren(...this.ofScript(script), this.lacks())
-    const groups = groupList(this.desk), group = this.card.startsWith('group ') ? this.card.slice(6).split('\n')[0]! : ''
-    this.right.replaceChildren(make('h2', { textContent: 'The mission' }), make('small'), this.lacks(), whoIsIn(this.desk, this.card, this.turn), make('section', {}, make('h3', { textContent: 'Groups' }),
-      ...groups.length > 0 ? [pick(groups, group, name => this.turn(`group ${name}`))] : [make('p', { textContent: 'There is none yet. An ambush or a wave makes one, and so does "Make a group of them" for what you choose under Map.' })], ...group ? [this.group(group)] : []))
+    if (script) return renew(this.right, `script ${script.id}`, ...this.ofScript(script), this.lacks())
+    const groups = groupList(this.desk), [, id = ''] = /^group (\d+)/.exec(this.card) ?? [], group = textOf(this.map.teams.get(Number(id))?.props.teamName)
+    renew(this.right, 'mission', make('h2', { textContent: 'The mission' }), make('small'), this.lacks(), whoIsIn(this.desk, this.card, this.turn), make('section', {}, make('h3', { textContent: 'Groups' }),
+      ...groups.length > 0 ? [pick(groups, group, name => this.turn(this.cardOf(name)))] : [make('p', { textContent: 'There is none yet. An ambush or a wave makes one, and so does "Make a group of them" for what you choose under Map.' })], ...group ? [this.group(group)] : []))
   }
-  /** `card` holds the group and what is open in it. */
+  /** `card` holds the group, by its number, and what is open in it. */
+  private cardOf(group: string, open = ''): string { return `group ${groupOf(this.map, group)?.id ?? 0}\n${open}` }
   private group(name: string): HTMLElement {
-    const [, inner = ''] = this.card.split('\n')
-    return groupCard(this.desk, name, inner, open => this.turn(`group ${name}\n${open}`)) ?? make('p', { textContent: `There is no group "${name}".` })
+    const [card, inner = ''] = this.card.split('\n')
+    return groupCard(this.desk, name, inner, open => this.turn(`${card}\n${open}`)) ?? make('p', { textContent: `There is no group "${name}".` })
   }
   private lacks(): HTMLElement {
     const all = missing(this.map, usesOf(this.map)), { doc } = this.desk, shown = all.filter(({ at }) => this.script === 0 || !at || at.in === 'scripts' && at.id === this.script), list = shown.length > 0 || this.script === 0 ? shown : all
@@ -236,30 +242,34 @@ class Happens implements Panel {
     const group = this.map.teams.get(id)
     if (!group) return
     this.choose(0)
-    this.turn(`group ${textOf(group.props.teamName)}`)
+    this.turn(`group ${id}`)
   }
 
-  private set(name: string, was: Script, more: Partial<Script>, changes: readonly Change[] = []): void { this.desk.doc.do(name, [...changes, { in: 'scripts', was, is: { ...was, ...more } }]) }
+  /** All that is done says what it makes of the script as it is then, and not as it was when the button was drawn: between the two somebody may have left a field in which he wrote. */
+  private set(name: string, { id }: Script, more: (now: Script) => Partial<Script>, changes: readonly Change[] = []): void {
+    const was = this.map.scripts.get(id)
+    if (was) this.desk.doc.do(name, [...changes, { in: 'scripts', was, is: { ...was, ...more(was) } }])
+  }
   private ofScript(script: Script): Node[] {
     const { doc } = this.desk, switched = script.isSubroutine ? 'called' : script.isActive ? 'on' : 'off'
-    const level = (name: string, key: 'easy' | 'medium' | 'hard'): HTMLElement => check(name, script[key], is => this.set('For whom it happens', script, { [key]: is }))
+    const level = (name: string, key: 'easy' | 'medium' | 'hard'): HTMLElement => check(name, script[key], is => this.set('For whom it happens', script, () => ({ [key]: is })))
     const groups = [...new Set(this.sentencesOf(script).flatMap(one => one.blanks).filter(blank => kindOf(blank) === 'TEAM').map(blank => valueOf(blank) as string))].filter(name => name !== '' && !name.startsWith('<'))
     const when = script.when.flatMap((_, row) => [...row > 0 ? [make('div', { className: 'or', textContent: 'or' })] : [], ...this.part(script, 'when', row)])
     return [
       make('div', { className: 'row' }, press('All of the mission', () => this.show(0))), text(script.name, name => name.trim() !== '' && name.trim() !== script.name && doc.do('Rename', rename(this.map, 'script', script.name, freeName(new Set(namesOf(this.map, 'script')), name.trim()))), { className: 'title', ariaLabel: 'Name' }),
-      make('div', { className: 'when' }, choice([['once', 'once'], ['again', 'each time']], script.isOnce ? 'once' : 'again', to => this.set('How often', script, { isOnce: to === 'once' })),
-        choice([['on', 'from the beginning'], ['off', 'when switched on'], ['called', 'when called']], switched, to => this.set('From when', script, { isActive: to !== 'off', isSubroutine: to === 'called' })), level('easy', 'easy'), level('medium', 'medium'), level('hard', 'hard')),
+      make('div', { className: 'when' }, choice([['once', 'once'], ['again', 'each time']], script.isOnce ? 'once' : 'again', to => this.set('How often', script, () => ({ isOnce: to === 'once' }))),
+        choice([['on', 'from the beginning'], ['off', 'when switched on'], ['called', 'when called']], switched, to => this.set('From when', script, () => ({ isActive: to !== 'off', isSubroutine: to === 'called' }))), level('easy', 'easy'), level('medium', 'medium'), level('hard', 'hard')),
       make('h3', { textContent: 'When' }), ...when, ...script.when.length === 0 ? [this.more(script, { part: 'when', row: 0, at: 0 }, 'say when')] : [], ...script.when.length > 0 ? [this.more(script, { part: 'when', row: script.when.length, at: 0 }, 'or when')] : [],
       make('h3', { textContent: 'Then' }), ...this.part(script, 'then', 0),
       ...script.otherwise.length > 0 || this.adding?.part === 'otherwise' ? [make('h3', { textContent: 'And as long as it is not so' }), ...this.part(script, 'otherwise', 0)] : [make('button', { type: 'button', className: 'more', textContent: '+ what happens as long as it is not so', onclick: () => this.add({ part: 'otherwise', row: 0, at: 0 }) })],
       ...groups.map(name => groupCard(this.desk, name, this.card, this.turn) ?? make('p', { textContent: `There is no group "${name}".` })),
-      make('h3', { textContent: 'For yourself' }), text(script.comment, comment => this.set('A note', script, { comment }), { placeholder: 'A note that nobody else sees' }),
-      make('div', { className: 'row' }, press('Copy', () => this.copy(script)), press('Delete', () => doc.do(`Delete ${script.name}`, [{ in: 'scripts', was: script, is: null }]))),
+      make('h3', { textContent: 'For yourself' }), text(script.comment, comment => this.set('A note', script, () => ({ comment })), { placeholder: 'A note that nobody else sees' }),
+      make('div', { className: 'row' }, press('Copy', () => this.copy(script.id)), press('Delete', () => doc.do(`Delete ${script.name}`, [{ in: 'scripts', was: this.map.scripts.get(script.id)!, is: null }]))),
     ]
   }
   private sentencesOf = ({ when, then, otherwise }: Script): Sentence[] => [...when.flat(), ...then, ...otherwise]
-  private copy(script: Script): void {
-    const id = this.desk.doc.newId()
+  private copy(old: number): void {
+    const id = this.desk.doc.newId(), script = this.map.scripts.get(old)!
     this.choose(id)
     this.desk.doc.do(`Copy ${script.name}`, [{ in: 'scripts', was: null, is: { ...script, id, at: script.at + 0.5, name: freeName(new Set(namesOf(this.map, 'script')), script.name) } }])
   }
@@ -268,46 +278,45 @@ class Happens implements Panel {
 
   private part(script: Script, part: Part, row: number): Node[] {
     const all = sentencesAt(script, { part, row })
-    return [...all.flatMap((sentence, at) => [...at > 0 && part === 'when' ? [make('div', { className: 'or', textContent: 'and' })] : [], this.sentence(script, { part, row, at }, sentence, all)]), this.more(script, { part, row, at: all.length }, part === 'when' ? 'and when' : 'one more sentence')]
+    return [...all.flatMap((sentence, at) => [...at > 0 && part === 'when' ? [make('div', { className: 'or', textContent: 'and' })] : [], this.sentence(script, { part, row, at }, sentence, all.length)]), this.more(script, { part, row, at: all.length }, part === 'when' ? 'and when' : 'one more sentence')]
   }
   private more(script: Script, place: Place, says: string): HTMLElement {
     if (!isSame(this.adding, place)) return make('button', { type: 'button', className: 'more', textContent: `+ ${says}`, onclick: () => this.add(place) })
-    const list = make('div', { className: 'list' }), search = text('', () => {}, { type: 'search', placeholder: 'Find among all sentences' }), table = tableOf(place.part)
+    const list = make('div', { className: 'list' }), table = tableOf(place.part)
     const take = (kind: Kind): void => {
-      const all = sentencesAt(script, place), first = kind.kinds.findIndex(one => valueOf(blankOf(one)) === '')
+      const first = kind.kinds.findIndex(one => valueOf(blankOf(one)) === '')
       this.adding = null
-      this.set('One more sentence', script, withSentences(script, place, [...all.slice(0, place.at), say(table, kind.name), ...all.slice(place.at)]))
+      this.set('One more sentence', script, now => withSentences(now, place, sentencesAt(now, place).toSpliced(place.at, 0, say(table, kind.name))))
       // The first blank that is open asks at once.
       if (first >= 0) this.turnTo({ ...place, blank: first })
     }
     let found: Kind[] = []
-    const draw = (): void => {
-      found = find(table, search.value, this.desk.isGenerals)
+    const draw = (wish: string): void => {
+      found = find(table, wish, this.desk.isGenerals)
       list.replaceChildren(...found.slice(0, 120).map(kind => make('button', { type: 'button', title: kind.menu.join(' / '), onclick: () => take(kind) }, sayAll(table, say(table, kind.name)))), ...found.length === 0 ? [make('p', { textContent: 'No sentence has these words.' })] : [])
     }
-    search.oninput = draw
-    search.onkeydown = event => { if (event.key === 'Enter' && found[0]) take(found[0]) }
-    draw()
-    setTimeout(() => search.isConnected && search.focus({ preventScroll: true }))
-    return make('div', { className: 'filling pick' }, search, list, make('div', { className: 'row' }, press('Not now', () => { this.adding = null; this.redraw() })))
+    const search = text('', () => {}, { type: 'search', placeholder: 'Find among all sentences', oninput: event => draw((event.currentTarget as HTMLInputElement).value), onkeydown: event => { if (event.key === 'Enter' && found[0]) take(found[0]) } })
+    draw('')
+    return make('div', { className: 'filling pick', data: { of: nameOfPlace(place) } }, search, list, make('div', { className: 'row' }, press('Not now', () => { this.adding = null; this.redraw() })))
   }
   private add(place: Place): void {
     this.leaveBlank()
     this.adding = place
+    this.isAsking = true
     this.redraw()
   }
-  private sentence(script: Script, place: Place, sentence: Sentence, all: readonly Sentence[]): HTMLElement {
-    const about = aboutSentence(tableOf(place.part), sentence), put = (name: string, now: readonly Sentence[]): void => {
+  private sentence(script: Script, place: Place, sentence: Sentence, count: number): HTMLElement {
+    const about = aboutSentence(tableOf(place.part), sentence), put = (name: string, change: (all: readonly Sentence[]) => readonly Sentence[]): void => {
       this.leaveBlank()
-      this.set(name, script, withSentences(script, place, now))
+      this.set(name, script, now => withSentences(now, place, change(sentencesAt(now, place))))
     }
-    const swap = (by: number): void => put('Another order', all.map((one, n) => n === place.at ? all[place.at + by]! : n === place.at + by ? sentence : one))
-    const acts = make('div', { className: 'acts' }, place.at > 0 ? press('↑', () => swap(-1), 'Earlier') : null, place.at < all.length - 1 ? press('↓', () => swap(1), 'Later') : null, press('×', () => put('Take a sentence out', all.filter((_, n) => n !== place.at)), 'Take it out'))
+    const swap = (by: number): void => put('Another order', all => all.with(place.at, all[place.at + by]!).with(place.at + by, all[place.at]!))
+    const acts = make('div', { className: 'acts' }, place.at > 0 ? press('↑', () => swap(-1), 'Earlier') : null, place.at < count - 1 ? press('↓', () => swap(1), 'Later') : null, press('×', () => put('Take a sentence out', all => all.toSpliced(place.at, 1)), 'Take it out'))
     const isOpen = isSame(this.open, place), blank = isOpen ? sentence.blanks[this.open!.blank] : undefined
-    return make('div', { className: 'sentence' }, ...about ? about.pieces.map(piece => {
+    return make('div', { className: 'sentence', data: { of: nameOfPlace(place) } }, ...about ? about.pieces.map(piece => {
       if (typeof piece === 'string') return piece
       const value = sentence.blanks[piece.blank]!, isPressed = isOpen && this.open!.blank === piece.blank
-      return make('button', { type: 'button', className: valueOf(value) === '' ? 'blank open' : 'blank', ariaPressed: String(isPressed), title: BLANKS[piece.kind].title, onclick: () => isPressed ? this.close() : this.turnTo({ ...place, blank: piece.blank }) }, sayBlank(value, this.textOf))
+      return make('button', { type: 'button', className: valueOf(value) === '' ? 'blank open' : 'blank', ariaPressed: String(isPressed), title: BLANKS[piece.kind].title, data: { key: `blank ${piece.blank}` }, onclick: () => isPressed ? this.close() : this.turnTo({ ...place, blank: piece.blank }) }, sayBlank(value, this.textOf))
     }) : [`${sentence.name || sentence.number}: nobody knows this sentence`], acts, blank ? this.filling(script, { ...place, blank: this.open!.blank }, sentence, blank) : null)
   }
 
@@ -321,30 +330,29 @@ class Happens implements Panel {
     this.leaveBlank()
     this.adding = null
     this.open = open
+    this.isAsking = true
     this.redraw()
-    const field = this.right.querySelector<HTMLElement>('.filling input, .filling textarea')
-    field?.focus({ preventScroll: true })
     const kind = kindOf(sentencesAt(this.map.scripts.get(this.script)!, open)[open.at]!.blanks[open.blank]!)
     if (kind && BLANKS[kind].click) void this.fromMap(kind)
   }
-  /** Puts a value into the blank that is open, with what has to be made for it. */
+  /** Puts a value into the blank that is open, with what has to be made for it. The next one that is empty opens then, but not for who has gone elsewhere by himself. */
   private put_(value: number | string | Point3, changes: readonly Change[] = []): void {
     const script = this.map.scripts.get(this.script), { open } = this
     if (!script || !open) return
     const all = sentencesAt(script, open), sentence = all[open.at]!, kind = aboutSentence(tableOf(open.part), sentence)?.kinds[open.blank] ?? kindOf(sentence.blanks[open.blank]!)!
     const now = fill(sentence, open.blank, blankOf(kind, value)), next = now.blanks.findIndex(blank => valueOf(blank) === '' && kindOf(blank) !== 'TEXT_STRING')
     this.leaveBlank()
-    this.set(`Say ${BLANKS[kind].title}`, script, withSentences(script, open, all.map((one, n) => n === open.at ? now : one)), changes)
-    if (next >= 0) this.turnTo({ ...open, blank: next })
+    this.set(`Say ${BLANKS[kind].title}`, script, was => withSentences(was, open, all.with(open.at, now)), changes)
+    if (next >= 0 && (underHand()?.closest('.filling') ?? !underHand())) this.turnTo({ ...open, blank: next })
   }
   private filling(script: Script, place: Place & { readonly blank: number }, sentence: Sentence, blank: Blank): HTMLElement {
     const kind = kindOf(blank)
     if (!kind) return make('div', { className: 'filling' }, make('p', { textContent: 'Nobody knows what belongs here.' }))
-    const about = BLANKS[kind], now = valueOf(blank), { lists } = this.desk.names, put = (value: number | string | Point3): void => this.put_(value)
+    const about = BLANKS[kind], now = valueOf(blank), { lists } = this.desk.names, isOpen = (): boolean => isSame(this.open, place) && this.open!.blank === place.blank, put = (value: number | string | Point3): void => { if (isOpen()) this.put_(value) }
     const hint = about.click ? [make('p', { textContent: `Click on the map: ${about.click === 'place' ? 'that place is meant then' : about.click === 'area' ? 'an area, or a place where a new one shall be' : about.click === 'way point' ? 'a way point, or a place where a new one shall be' : 'that one is meant then'}.` })] : []
     const body = (): Node[] => {
-      if (kind === 'LOCALIZED_TEXT') return this.words(script, String(now))
-      if (kind === 'COLOR') return [make('input', { type: 'color', value: `#${((now as number) & 0xffffff).toString(16).padStart(6, '0')}`, onchange: event => put(Number.parseInt((event.target as HTMLInputElement).value.slice(1), 16)) })]
+      if (kind === 'LOCALIZED_TEXT') return this.words(script, String(now), isOpen)
+      if (kind === 'COLOR') return [make('input', { type: 'color', value: `#${((now as number) & 0xffffff).toString(16).padStart(6, '0')}`, onchange: event => put(Number.parseInt((event.currentTarget as HTMLInputElement).value.slice(1), 16)) })]
       if (kind === 'COORD3D') return []
       if (about.holds === 'int' && about.choices && about.choices.length < 9) return [make('div', { className: 'row' }, ...about.choices.map(({ value, says }) => Object.assign(press(says, () => put(value)), { ariaPressed: String(value === now) })))]
       if (about.holds !== 'text') return [text(String(+(Number(now) * (about.times ?? 1)).toFixed(4)), to => put(Number(to) / (about.times ?? 1)), { type: 'number', step: about.holds === 'int' ? '1' : 'any' })]
@@ -356,23 +364,27 @@ class Happens implements Panel {
       if (options.length === 0 && !about.named && !about.ofGame) return [text(String(now), put)]
       return [pick(options, String(now), put, about.named !== 'side' && about.named !== 'bridge')]
     }
-    return make('div', { className: 'filling' }, ...hint, ...body())
+    return make('div', { className: 'filling', data: { of: `blank ${place.blank}` } }, ...hint, ...body())
   }
   /** What people read. It has a name of its own in the file, and here one sees only its words. */
-  private words(script: Script, name: string): Node[] {
+  private words(script: Script, name: string, isOpen: () => boolean): Node[] {
     const old = [...this.map.texts.values()].find(one => one.name === name), { doc } = this.desk
-    const area = make('textarea', { value: old?.text ?? '', placeholder: 'What everybody reads' })
-    const keep = (): void => {
-      if (area.value === (old?.text ?? '')) return this.close()
+    const keep = said(text => {
+      if (!isOpen() || text === (old?.text ?? '')) return
       if (old) {
         this.leaveBlank()
-        return doc.do('Say something else', [{ in: 'texts', was: old, is: { ...old, text: area.value } }])
+        return doc.do('Say something else', [{ in: 'texts', was: old, is: { ...old, text } }])
       }
       const free = freeName(new Set([...this.map.texts.values()].map(one => one.name)), `${script.name}: text`)
-      this.put_(free, [{ in: 'texts', was: null, is: { id: doc.newId(), name: free, text: area.value } }])
-    }
-    area.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); keep() } }
-    return [...name !== '' && !old ? [make('p', { textContent: `Now it is the game's own text "${name}".` })] : [], area, make('div', { className: 'row' }, press('Good', keep))]
+      this.put_(free, [{ in: 'texts', was: null, is: { id: doc.newId(), name: free, text } }])
+    })
+    const area = make('textarea', { value: old?.text ?? '', placeholder: 'What everybody reads', onchange: keep, onkeydown: event => {
+      if (event.key !== 'Enter' || event.shiftKey) return
+      event.preventDefault()
+      ;(event.currentTarget as HTMLElement).blur() // So he has said it.
+      if (isOpen()) this.close()
+    } })
+    return [...name !== '' && !old ? [make('p', { textContent: `Now it is the game's own text "${name}".` })] : [], area, make('div', { className: 'row' }, press('Good', () => { if (isOpen()) this.close() }))]
   }
 
   /** A click on the map fills the blank. What he clicks on gets a name if it has none, and where nothing is a new area or way point comes. */

@@ -92,6 +92,26 @@ const withWay = (): MapDoc => {
   return new MapDoc(map)
 }
 
+test('what is made out of an older thing changes what it says, and the rest stays as it has become', () => {
+  const doc = new MapDoc(level()), thing = (more: Partial<Thing>): Thing => ({ id: 1, name: 'House', x: 5, y: 5, z: 0, angle: 0, flags: 0, props: { objectName: 'Mill', objectPowered: true }, ...more }), old = thing({})
+  doc.do('Put', [{ in: 'things', was: null, is: old }])
+  doc.do('Name', [{ in: 'things', was: old, is: thing({ props: { objectName: 'Old mill', objectPowered: true } }) }])
+  // A button of a panel that was drawn before the name was there, and a tool on the map that has the thing out of a message
+  doc.do('Power', [{ in: 'things', was: old, is: thing({ props: { objectName: 'Mill', objectPowered: false } }) }])
+  doc.do('Move', [{ in: 'things', was: structuredClone(old), is: structuredClone(thing({ x: 9 })) }], 'stage')
+  assert.deepEqual(doc.map.things.get(1), thing({ x: 9, props: { objectName: 'Old mill', objectPowered: false } }))
+  doc.undo()
+  doc.undo()
+  assert.deepEqual(doc.map.things.get(1), thing({ props: { objectName: 'Old mill', objectPowered: true } }))
+  doc.do('Nothing in its name', [{ in: 'things', was: old, is: thing({ props: { objectPowered: true } }) }])
+  assert.deepEqual(doc.map.things.get(1)!.props, { objectPowered: true })
+  // Who is gone does not come back by it.
+  doc.do('Delete', [{ in: 'things', was: old, is: null }])
+  const { at } = doc
+  doc.do('Name', [{ in: 'things', was: old, is: thing({ x: 1 }) }])
+  assert.deepEqual([doc.map.things.size, doc.at], [0, at])
+})
+
 test('a road goes with both its ends, and a way point with its ways', () => {
   const doc = withWay(), before = said(doc.map)
   doc.do('Delete', remove(doc.map, { things: [2, 3], areas: [] }))

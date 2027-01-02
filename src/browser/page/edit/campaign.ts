@@ -16,7 +16,8 @@ import { saveFile } from '../../desktop-page.ts'
 import { pictureFor } from '../brand.ts'
 import { type Desk, folderOf, type Origin, type Panel, type PanelKind } from './desk.ts'
 import { allDrafts, dropDraft, keepDraft, keepTried, type Tried } from './drafts.ts'
-import { check, choice, field, make, press, text, wear } from './look.ts'
+import { check, choice, field, make, press, said, text, wear } from './look.ts'
+import { renew, soon } from './renew.ts'
 import type { OnShelf, Shelf } from './shelf.ts'
 
 const STYLE = `
@@ -107,7 +108,7 @@ class CampaignTab implements Panel {
     desk.knowTheirs() // So that it is done when he saves.
     void this.load()
   }
-  redraw(): void { this.draw() }
+  redraw(): void { soon(this.draw) }
 
   private async load(): Promise<void> {
     const { shelf, kept } = this.desk
@@ -122,17 +123,21 @@ class CampaignTab implements Panel {
   /** What the map of the mission that is open says: its groups and counters */
   private async read(): Promise<void> {
     const mission = this.draft?.missions.find(({ key }) => key === this.key), { shelf, kept } = this.desk
+    this.redraw()
     if (mission && mission.map !== kept.id && !this.known.has(mission.map)) {
       const found = await mapOnShelf(shelf!, mission.map, this.desk.isGenerals).catch(() => null)
       if (found) this.known.set(mission.map, found.map)
+      this.redraw()
     }
-    this.draw()
   }
   private mapOf(id: string): MapData | null { return id === this.desk.kept.id ? this.desk.doc.map : this.known.get(id) ?? null }
 
-  private set(draft: Draft): void {
-    if (this.draft) this.before.push(this.draft)
-    this.keep(draft)
+  /** All that is done says what it makes of the campaign as it is then, and not as it was when the button was drawn: between the two somebody may have left a field in which he wrote. */
+  private set(change: (now: Draft) => Draft): void {
+    const { draft } = this, next = draft && change(draft)
+    if (!draft || next === draft) return
+    this.before.push(draft)
+    this.keep(next!)
   }
   private keep(draft: Draft): void {
     this.draft = { ...draft, changed: Date.now() }
@@ -142,7 +147,12 @@ class CampaignTab implements Panel {
     keepDraft(this.draft).catch(error => this.desk.say(`The campaign could not be kept: ${error}`, true))
     void this.read()
   }
-  private change(more: Partial<DraftMission>): void { this.set(withChange(this.draft!, this.key, more)) }
+  private change(key: string, more: (now: DraftMission) => Partial<DraftMission>): void {
+    this.set(draft => {
+      const mission = draft.missions.find(one => one.key === key)
+      return mission ? withChange(draft, key, more(mission)) : draft
+    })
+  }
   private attempt(act: () => void): void {
     try {
       act()
@@ -153,12 +163,14 @@ class CampaignTab implements Panel {
     void this.read()
   }
 
-  private draw(): void {
-    const scrolls = [this.left, this.right].map(({ scrollTop }) => scrollTop)
-    this.left.replaceChildren(...this.ofCampaign())
-    this.right.replaceChildren(...this.ofMission())
-    ;[this.left, this.right].forEach((side, n) => { side.scrollTop = scrolls[n]! })
+  private readonly draw = (): void => {
+    renew(this.left, this.draft?.id ?? '', ...this.ofCampaign())
+    renew(this.right, `${this.draft?.id} ${this.key}`, ...this.ofMission())
+    if (this.isNews) this.left.querySelector('.wrong')?.scrollIntoView({ block: 'nearest' })
+    this.isNews = false
   }
+  /** What is wrong has just been found. */
+  private isNews = false
 
   // ---- Left: the campaign
 
@@ -172,7 +184,7 @@ class CampaignTab implements Panel {
     if (!draft) return [make('h3', { textContent: 'Campaign' }), make('p', { textContent: 'Missions in an order, with what one reads before each. This map becomes the first one.' }), make('div', { className: 'row' }, Object.assign(press('Begin a campaign', () => this.begin()), { className: 'main' }))]
     const nameOf = (key: string): string => draft.missions.find(one => one.key === key)?.name ?? '', others = this.maps.filter(({ id }) => id !== kept.id)
     const ways = ({ won, early, lost }: DraftMission): string => [`won: ${won === '' ? 'the end' : nameOf(won)}`, ...early === '' ? [] : [`early: ${nameOf(early)}`], ...lost === '' ? [] : [`lost: ${nameOf(lost)}`]].join(', ')
-    const at = draft.missions.findIndex(({ key }) => key === this.key), move = (by: number): void => this.set(withOrder(draft, this.key, by))
+    const at = draft.missions.findIndex(({ key }) => key === this.key), move = (by: number): void => this.set(now => withOrder(now, this.key, by))
     const earlier = press('↑', () => move(-1), 'Earlier'), later = press('↓', () => move(1), 'Later')
     earlier.disabled = at <= 0
     later.disabled = at < 0 || at === draft.missions.length - 1
@@ -182,8 +194,8 @@ class CampaignTab implements Panel {
         this.draft = this.all.find(one => one.id === id)!
         this.show(this.draft.missions[0]?.key ?? '')
       }) : '',
-      field('Name', text(draft.name, name => this.set({ ...draft, name: name.trim() || 'My campaign' }))), field('By', text(draft.author, author => this.set({ ...draft, author: author.trim() }), { placeholder: 'your name' })), field('In a sentence', text(draft.says, says => this.set({ ...draft, says: says.trim() }))),
-      make('h3', { textContent: 'Missions' }), make('ol', {}, ...draft.missions.map((mission, n) => make('li', {}, make('button', { type: 'button', ariaPressed: String(mission.key === this.key), onclick: () => this.show(mission.key) }, `${n + 1}. ${mission.name}`, make('small', { textContent: ways(mission) }))))),
+      field('Name', text(draft.name, name => this.set(now => ({ ...now, name: name.trim() || 'My campaign' })))), field('By', text(draft.author, author => this.set(now => ({ ...now, author: author.trim() })), { placeholder: 'your name' })), field('In a sentence', text(draft.says, says => this.set(now => ({ ...now, says: says.trim() })))),
+      make('h3', { textContent: 'Missions' }), make('ol', {}, ...draft.missions.map((mission, n) => make('li', {}, make('button', { type: 'button', ariaPressed: String(mission.key === this.key), data: { key: mission.key }, onclick: () => this.show(mission.key) }, `${n + 1}. ${mission.name}`, make('small', { textContent: ways(mission) }))))),
       make('div', { className: 'row' }, earlier, later, press('Add this map', () => this.attempt(() => this.add(kept)))),
       others.length > 0 ? field('Add another', choice([['', 'a map of yours'], ...others.map(({ id, title }): [string, string] => [id, title])], '', id => this.attempt(() => this.add(others.find(one => one.id === id)!)))) : '',
       make('div', { className: 'row' }, Object.assign(press('Play the campaign', () => void this.play(), 'In a page beside this one'), { className: 'main' }), press('Save as a pack', () => void this.save(), 'One file, for whoever shall play it')),
@@ -192,9 +204,11 @@ class CampaignTab implements Panel {
     ]
   }
   private add(map: OnShelf): void {
-    const draft = withMission(this.draft!, map.title, map.id)
-    this.key = draft.missions.at(-1)!.key
-    this.set(draft)
+    this.set(now => {
+      const draft = withMission(now, map.title, map.id)
+      this.key = draft.missions.at(-1)!.key
+      return draft
+    })
   }
   private async drop(): Promise<void> {
     const { draft } = this
@@ -218,8 +232,8 @@ class CampaignTab implements Panel {
     const { files, mistakes } = packOfDraft(draft, maps)
     stay.push(...await this.desk.theirSounds(files))
     this.mistakes = [...isForOthers ? stay : [], ...lost, ...draft.author === '' ? [{ file: 'By', line: 1, text: 'who has made it? Write your name.' }] : [], ...mistakes.filter(({ text }) => !/says no author/.test(text) && (lost.length === 0 || !/there is no folder/.test(text)))]
-    this.draw()
-    this.left.querySelector('.wrong')?.scrollIntoView({ block: 'nearest' })
+    this.isNews = true
+    this.redraw()
     return this.mistakes.length === 0 ? { file: packFile(files), staysHere: stay.length > 0 } : null
   }
   /** The first time it takes some seconds, and whatever goes wrong is said. */
@@ -238,7 +252,7 @@ class CampaignTab implements Panel {
     const { draft } = this, pack = draft && await this.making(draft, true)
     if (!draft || !pack) return
     saveFile(`${pathName(draft.name, 'campaign')}.zip`, new Blob([pack.file], { type: 'application/zip' }))
-    this.keep({ ...draft, version: draft.version + 1 })
+    if (this.draft?.id === draft.id) this.keep({ ...this.draft, version: draft.version + 1 })
     this.desk.say('Whoever opens this file with ?pack=mine behind the address of the page can play it. docs/pack-brand.md says how it gets an address.')
   }
   private async play(): Promise<void> {
@@ -256,28 +270,26 @@ class CampaignTab implements Panel {
     if (!draft || !mission) return [make('h2', { textContent: desk.kept.title }), make('small')]
     const { briefing, carries } = mission, map = this.mapOf(mission.map), on = this.maps.find(({ id }) => id === mission.map) ?? (mission.map === desk.kept.id ? desk.kept : null), others = draft.missions.filter(({ key }) => key !== mission.key).map(({ key, name }): [string, string] => [key, name])
     const player = map && playerOf(map), groups = map && player ? groupsOf(map, player).map(({ props }) => textOf(props.teamName)).filter(name => name !== `team${textOf(player.props.playerName)}`) : [], counters = map ? [...new Set([...namesOf(map, 'counter'), ...carries.counters])] : carries.counters
-    const people = mission.people.join(' ')
+    const people = mission.people.join(' '), change = (more: (now: DraftMission) => Partial<DraftMission>): void => this.change(mission.key, more)
     return [
       make('h2', { textContent: mission.name }), make('small', { textContent: mission.map === desk.kept.id ? 'This map' : on ? `The map ${on.title}` : 'Its map is no longer in this browser.' }),
       on && on.id !== desk.kept.id ? make('div', { className: 'row' }, press('Open its map', () => void desk.openMap(on.id))) : '',
-      field('Name', text(mission.name, name => this.change({ name: name.trim() || mission.name }))),
+      field('Name', text(mission.name, name => change(now => ({ name: name.trim() || now.name })))),
       make('h3', { textContent: 'Before it one reads' }), this.briefingOf(mission), ...this.fileOf('picture', mission), ...this.fileOf('voice', mission),
-      make('h3', { textContent: 'And then' }), field('Won', choice([['', 'the end'], ...others], mission.won, won => this.change({ won }))), field('Won early', choice([['', 'as when it is won'], ...others], mission.early, early => this.change({ early }))), field('Lost', choice([['', 'try again'], ...others], mission.lost, lost => this.change({ lost }))),
+      make('h3', { textContent: 'And then' }), field('Won', choice([['', 'the end'], ...others], mission.won, won => change(() => ({ won })))), field('Won early', choice([['', 'as when it is won'], ...others], mission.early, early => change(() => ({ early })))), field('Lost', choice([['', 'try again'], ...others], mission.lost, lost => change(() => ({ lost })))),
       mission.early !== '' && map && !namesOf(map, 'flag').includes(EARLY) ? make('p', { textContent: `It is won early when a script sets the mark "${EARLY}" before it says that it is won. None does so yet: put in "Won early" at "What happens".` }) : '',
-      make('h3', { textContent: 'Who and what comes along' }), field('Units', choice([['', 'nobody'], ['*', 'all soldiers and vehicles'], ...[...new Set([...groups, carries.units])].filter(name => name !== '' && name !== '*').map((name): [string, string] => [name, name])], carries.units, units => this.change({ carries: { ...carries, units } }))),
-      check('Money', carries.money, money => this.change({ carries: { ...carries, money } })), ...counters.map(name => check(`Counter ${name}`, carries.counters.includes(name), is => this.change({ carries: { ...carries, counters: is ? [...carries.counters, name] : carries.counters.filter(one => one !== name) } }))),
-      make('h3', { textContent: 'Who plays' }), field('People', choice(PEOPLE.some(([value]) => value === people) ? PEOPLE : [[people, mission.people.join(' to ')], ...PEOPLE], people, to => this.change({ people: to.split(' ').map(Number) as unknown as [number, number] }))),
-      mission.people[1] > 1 ? field('Armies', choice([['one', 'one for all'], ['own', 'each his own']], mission.armies, armies => this.change({ armies: armies as DraftMission['armies'] }))) : '',
+      make('h3', { textContent: 'Who and what comes along' }), field('Units', choice([['', 'nobody'], ['*', 'all soldiers and vehicles'], ...[...new Set([...groups, carries.units])].filter(name => name !== '' && name !== '*').map((name): [string, string] => [name, name])], carries.units, units => change(({ carries }) => ({ carries: { ...carries, units } })))),
+      check('Money', carries.money, money => change(({ carries }) => ({ carries: { ...carries, money } }))), ...counters.map(name => check(`Counter ${name}`, carries.counters.includes(name), is => change(({ carries }) => ({ carries: { ...carries, counters: [...carries.counters.filter(one => one !== name), ...is ? [name] : []] } })))),
+      make('h3', { textContent: 'Who plays' }), field('People', choice(PEOPLE.some(([value]) => value === people) ? PEOPLE : [[people, mission.people.join(' to ')], ...PEOPLE], people, to => change(() => ({ people: to.split(' ').map(Number) as unknown as [number, number] })))),
+      mission.people[1] > 1 ? field('Armies', choice([['one', 'one for all'], ['own', 'each his own']], mission.armies, armies => change(() => ({ armies: armies as DraftMission['armies'] })))) : '',
       mission.people[1] > 1 && mission.armies === 'own' && map && !namesOf(map, 'way point').includes('Second') ? make('p', { textContent: 'Put a way point "Second" on its map: what is yours within 200 around it is the second one\'s.' }) : '',
-      make('div', { className: 'row' }, press('Take the mission out', () => this.set(withoutMission(draft, mission.key)))),
+      make('div', { className: 'row' }, press('Take the mission out', () => this.set(now => withoutMission(now, mission.key)))),
     ]
   }
-  private briefingOf({ briefing }: DraftMission): HTMLElement {
-    const area = make('textarea', { value: briefing.text, placeholder: 'What has happened, and what is to be done. An empty line makes a new paragraph.', maxLength: 4000, ariaLabel: 'Briefing' })
-    area.onchange = () => this.change({ briefing: { ...briefing, text: area.value.trim() } })
-    return area
+  private briefingOf({ key, briefing }: DraftMission): HTMLElement {
+    return make('textarea', { value: briefing.text, placeholder: 'What has happened, and what is to be done. An empty line makes a new paragraph.', maxLength: 4000, ariaLabel: 'Briefing', onchange: said(text => this.change(key, ({ briefing }) => ({ briefing: { ...briefing, text: text.trim() } }))) })
   }
-  private fileOf(what: 'picture' | 'voice', { briefing }: DraftMission): (Node | string)[] {
+  private fileOf(what: 'picture' | 'voice', { key, briefing }: DraftMission): (Node | string)[] {
     const draft = this.draft!, now = briefing[what], bytes = draft.files[now], { endings, most } = SORTS[what === 'picture' ? 'picture' : 'sound'], input = make('input', { type: 'file', accept: endings.map(ending => `.${ending}`).join(','), hidden: true })
     const take = async (): Promise<void> => {
       const [file] = input.files ?? []
@@ -285,12 +297,15 @@ class CampaignTab implements Panel {
       const ending = /\.(\w+)$/.exec(file.name)?.[1]?.toLowerCase() ?? ''
       if (!endings.includes(ending)) return this.desk.say(`A ${what} is a file that ends in ${endings.join(', ')}.`, true)
       if (file.size > most) return this.desk.say(`${file.name} has ${Math.ceil(file.size / (1 << 20))} MB, and ${most >> 20} are the most.`, true)
-      const name = freePath(Object.keys(draft.files), `${pathName(file.name.replace(/\.\w+$/, ''), what)}.${ending}`)
-      this.set(withChange({ ...draft, files: { ...draft.files, [name]: new Uint8Array(await file.arrayBuffer()) } }, this.key, { briefing: { ...briefing, [what]: name } }))
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      this.set(now => {
+        const name = freePath(Object.keys(now.files), `${pathName(file.name.replace(/\.\w+$/, ''), what)}.${ending}`), briefing = now.missions.find(one => one.key === key)?.briefing
+        return briefing ? withChange({ ...now, files: { ...now.files, [name]: bytes } }, key, { briefing: { ...briefing, [what]: name } }) : now
+      })
     }
     input.onchange = () => void take()
     const shown = !bytes ? '' : what === 'picture' ? pictureFor(bytes) ?? make('p', { textContent: 'This picture is broken or too large.' }) : make('audio', { controls: true, src: URL.createObjectURL(new Blob([bytes])) })
-    return [shown, make('div', { className: 'row' }, press(now === '' ? `Add a ${what}` : `Another ${what}`, () => input.click()), now === '' ? null : press(`No ${what}`, () => this.change({ briefing: { ...briefing, [what]: '' } })), input)]
+    return [shown, make('div', { className: 'row' }, press(now === '' ? `Add a ${what}` : `Another ${what}`, () => input.click()), now === '' ? null : press(`No ${what}`, () => this.change(key, ({ briefing }) => ({ briefing: { ...briefing, [what]: '' } }))), input)]
   }
 }
 

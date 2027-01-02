@@ -74,31 +74,35 @@ export function wear(name: string, rules: string): void {
   document.head.append(make('style', { id: `edit-look-${name}`, textContent: rules }))
 }
 
-type Child = Node | string | null
+export type Child = Node | string | null
 /** An element with its words and what lies in it */
 export function make<K extends keyof HTMLElementTagNameMap>(tag: K, words: Partial<HTMLElementTagNameMap[K]> & { data?: Record<string, string> } = {}, ...inside: Child[]): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag), { data, ...rest } = words
   Object.assign(element, rest)
   Object.assign(element.dataset, data)
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) element.defaultValue = element.value // So one sees whether somebody is writing in it.
   element.append(...inside.filter(child => child !== null))
   return element
 }
 export const press = (text: string, act: () => void, title = ''): HTMLButtonElement => make('button', { type: 'button', textContent: text, title, onclick: act })
 /** A line with its name on the left */
-export const field = (name: string, input: HTMLElement): HTMLLabelElement => make('label', { className: 'field' }, make('span', { textContent: name }), input)
-export function check(name: string, isOn: boolean, act: (is: boolean) => void): HTMLLabelElement {
-  const box = make('input', { type: 'checkbox', checked: isOn })
-  box.onchange = () => act(box.checked)
-  return make('label', { className: 'check' }, box, name)
+export function field(name: string, input: HTMLElement): HTMLLabelElement {
+  input.dataset.key ??= name
+  return make('label', { className: 'field' }, make('span', { textContent: name }), input)
 }
-export function text(value: string, act: (text: string) => void, more: Partial<HTMLInputElement> = {}): HTMLInputElement {
-  const input = make('input', { value, spellcheck: false, autocomplete: 'off', ...more })
-  input.onchange = () => act(input.value)
-  return input
+// What is done asks the event for its field and not the variable: a field in which somebody is at work outlives the drawing that made it (renew.ts).
+export const check = (name: string, isOn: boolean, act: (is: boolean) => void): HTMLLabelElement => make('label', { className: 'check' }, make('input', { type: 'checkbox', checked: isOn, data: { key: name }, onchange: event => act((event.currentTarget as HTMLInputElement).checked) }), name)
+/** Who has written something and goes elsewhere has said it. */
+export function said(act: (text: string) => void): (event: Event) => void {
+  return ({ currentTarget }) => {
+    const input = currentTarget as HTMLInputElement | HTMLTextAreaElement, { value } = input
+    input.defaultValue = value
+    act(value)
+  }
 }
+export const text = (value: string, act: (text: string) => void, more: Partial<HTMLInputElement> = {}): HTMLInputElement => make('input', { value, spellcheck: false, autocomplete: 'off', onchange: said(act), ...more })
 export function choice(all: readonly (readonly [value: string, text: string])[], value: string, act: (value: string) => void): HTMLSelectElement {
-  const select = make('select', {}, ...all.map(([value, text]) => make('option', { value, textContent: text })))
+  const select = make('select', { onchange: event => act((event.currentTarget as HTMLSelectElement).value) }, ...all.map(([value, text]) => make('option', { value, textContent: text })))
   select.value = value
-  select.onchange = () => act(select.value)
   return select
 }

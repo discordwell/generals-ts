@@ -27,7 +27,7 @@ const titleOf = (desk: Desk, kind: string): string => desk.kinds.find(({ name })
 
 const BY_THEMSELVES = [['teamOnCreateScript', 'When they come'], ['teamOnIdleScript', 'When they have nothing to do'], ['teamEnemySightedScript', 'When they see an enemy'], ['teamAllClearScript', 'When he is gone again'], ['teamOnUnitDestroyedScript', 'When one of them falls'], ['teamOnDestroyedScript', 'When all have fallen']] as const
 
-/** One group. `open` is the kind whose list is open, and `turn` opens another one. */
+/** One group. `open` is the kind whose list is open, and `turn` opens another one: both by the number of the group, since its name can change under the hand. */
 export function groupCard(desk: Desk, name: string, open: string, turn: (open: string) => void): HTMLElement | null {
   const { doc } = desk, { map } = doc, group = groupOf(map, name)
   if (!group) return null
@@ -35,20 +35,20 @@ export function groupCard(desk: Desk, name: string, open: string, turn: (open: s
   const set = (words: string, props: Props, more: readonly Change[] = []): void => doc.do(words, [{ in: 'teams', was: group, is: { ...group, props } }, ...more])
   const put = (key: string, value: Value): void => set('Change a group', { ...group.props, [key]: value })
   const line = (kind: string, count: number, change: (kind: string, count: number) => void): HTMLElement => {
-    const key = `${name} ${kind}`
-    return make('div', { className: 'who' }, text(String(count), to => change(kind, Math.min(100, Math.max(0, Math.round(Number(to)) || 0))), { type: 'number', min: '0', max: '100' }),
-      make('button', { type: 'button', className: 'blank', textContent: titleOf(desk, kind), title: kind, onclick: () => turn(open === key ? '' : key) }), open === key ? pick(fighters(desk, side), kind, to => { turn(''); change(to, count) }) : null)
+    const key = `${group.id} ${kind}`
+    return make('div', { className: 'who' }, text(String(count), to => change(kind, Math.min(100, Math.max(0, Math.round(Number(to)) || 0))), { type: 'number', min: '0', max: '100', ariaLabel: `How many: ${titleOf(desk, kind)}` }),
+      make('button', { type: 'button', className: 'blank', textContent: titleOf(desk, kind), title: kind, data: { key }, onclick: () => turn(open === key ? '' : key) }), open === key ? pick(fighters(desk, side), kind, to => { turn(''); change(to, count) }) : null)
   }
   const kinds = [...new Set(members.map(({ name }) => name))]
   const mood = members.length > 0 ? Number(members[0]!.props.objectAggressiveness ?? 0) : Number(group.props.teamAggressiveness ?? 0)
   const scripts = namesOf(map, 'script')
-  return make('section', { className: 'group' }, make('h3', { textContent: members.length > 0 ? `Group: ${members.length} there from the beginning` : later.length > 0 ? 'Group: comes later' : 'Group: nobody yet' }),
+  return make('section', { className: 'group', data: { of: String(group.id) } }, make('h3', { textContent: members.length > 0 ? `Group: ${members.length} there from the beginning` : later.length > 0 ? 'Group: comes later' : 'Group: nobody yet' }),
     field('Name', text(name, to => to.trim() !== '' && to.trim() !== name && doc.do('Rename a group', rename(map, 'group', name, freeName(new Set(namesOf(map, 'group')), to.trim()))))),
     ...kinds.map(kind => line(kind, members.filter(one => one.name === kind).length, (to, count) => doc.do('Change who is in a group',
       to === kind ? setCount(map, newId, name, kind, count) : members.filter(one => one.name === kind).map((was): Change => ({ in: 'things', was, is: { ...was, name: to } }))))),
     ...later.map(({ slot, kind, count }) => line(kind, count, (to, many) => set('Change who is in a group', withLater(group.props, slot, to, many)))),
-    make('div', { className: 'row' }, press('And others', () => turn(open === `${name} +` ? '' : `${name} +`)), members.length > 0 ? press('Show them', () => desk.choose({ things: members.map(({ id }) => id), areas: [] })) : null),
-    open === `${name} +` ? pick(fighters(desk, side), '', kind => {
+    make('div', { className: 'row' }, press('And others', () => turn(open === `${group.id} +` ? '' : `${group.id} +`)), members.length > 0 ? press('Show them', () => desk.choose({ things: members.map(({ id }) => id), areas: [] })) : null),
+    open === `${group.id} +` ? pick(fighters(desk, side), '', kind => {
       turn('')
       if (members.length > 0) doc.do('More for a group', setCount(map, newId, name, kind, members.filter(one => one.name === kind).length + 1))
       else set('More for a group', withLater(group.props, [1, 2, 3, 4, 5, 6, 7].find(slot => !later.some(one => one.slot === slot)) ?? 7, kind, 1))
@@ -90,7 +90,7 @@ export function whoIsIn(desk: Desk, open: string, turn: (open: string) => void):
   const card = (side: Side): HTMLElement => {
     const { props } = side, set = (more: Props): void => doc.do('Change a side', [{ in: 'sides', was: side, is: { ...side, props: { ...props, ...more } } }]), isPlayer = side === player
     const how = player && listed(player.props.playerEnemies).includes(nameOf(side)) ? 'enemy' : player && listed(player.props.playerAllies).includes(nameOf(side)) ? 'friend' : 'neutral'
-    return make('details', { open: open === `side ${nameOf(side)}`, ontoggle: event => { if ((event.target as HTMLDetailsElement).open && open !== `side ${nameOf(side)}`) turn(`side ${nameOf(side)}`) } }, make('summary', {}, title(side), make('small', { textContent: isPlayer ? 'you' : how })),
+    return make('details', { data: { of: nameOf(side) }, open: open === `side ${nameOf(side)}`, ontoggle: event => { if ((event.target as HTMLDetailsElement).open && open !== `side ${nameOf(side)}`) turn(`side ${nameOf(side)}`) } }, make('summary', {}, title(side), make('small', { textContent: isPlayer ? 'you' : how })),
       field('Name', text(title(side), to => set({ playerDisplayName: { text: to } }))),
       field('Army', choice(armies.some(([name]) => name === textOf(props.playerFaction)) ? armies : [[textOf(props.playerFaction), textOf(props.playerFaction) || 'none'], ...armies], textOf(props.playerFaction), to => set({ playerFaction: to }))),
       check('A person plays it', props.playerIsHuman === true, to => doc.do('Who plays', sides.filter(one => one === side || to && one.props.playerIsHuman === true).map((was): Change => ({ in: 'sides', was, is: { ...was, props: { ...was.props, playerIsHuman: was === side && to } } })))),

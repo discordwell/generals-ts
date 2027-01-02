@@ -22,6 +22,7 @@ import { newMap } from '../../../editor/newmap.ts'
 import { HAPPENS } from './happens.ts'
 import { LessonCard } from './lessoncard.ts'
 import { check, choice, dress, field, make, press, text } from './look.ts'
+import { renew, soon, watchHand } from './renew.ts'
 import { type OnShelf, Shelf } from './shelf.ts'
 import { Theirs } from './theirs.ts'
 import type { Beside, Brush, Chosen, FromStage, GameNames, Kind, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
@@ -90,6 +91,7 @@ export class Editor implements Desk {
     this.link = link
     this.canvas = canvas
     dress()
+    watchHand()
     this.root.append(make('div', { className: 'return' }, press('Back to the editor (F5)', () => this.playOrBack())))
     canvas.after(this.root)
     link.on<FromStage>('edit', words => this.hear(words))
@@ -115,7 +117,7 @@ export class Editor implements Desk {
     this.tell({ do: 'chosen', chosen })
     const thing = this.doc.map.things.get(chosen.things[0] ?? 0), corner = this.doc.map.areas.get(chosen.areas[0] ?? 0)?.points[0], at = thing ?? corner
     if (at) this.lookAt(at.x, at.y)
-    this.drawRight()
+    soon(this.draw)
   }
   say(words: string, isWrong = false): void {
     this.note.textContent = words
@@ -148,7 +150,7 @@ export class Editor implements Desk {
         return
       case 'chosen':
         this.chosen = words.chosen
-        return this.drawRight()
+        return soon(this.draw)
       case 'at':
         this.mouse = [words.x, words.y]
         if (words.height !== 0) this.place.textContent = `${Math.round(words.x)}, ${Math.round(words.y)}   height ${words.height.toFixed(1)}`
@@ -334,8 +336,7 @@ export class Editor implements Desk {
     const stops = [this.doc.hear((deed, by) => {
       this.say('') // That was about the one before.
       if (by !== 'stage') this.tell({ do: 'deed', deed })
-      this.drawTop()
-      this.drawRight()
+      soon(this.draw)
     })]
     if (this.shelf) {
       if (isNew) void this.shelf.put(Object.assign(map, { isGenerals: this.isGenerals }))
@@ -354,6 +355,11 @@ export class Editor implements Desk {
 
   // ---- The parts around the map
 
+  /** What a change can be seen in */
+  private readonly draw = (): void => {
+    this.drawTop()
+    this.drawRight()
+  }
   private arrange(): void {
     this.drawTop()
     this.below.append(this.note) // The list of maps has had it in its own head.
@@ -380,7 +386,7 @@ export class Editor implements Desk {
     const play = press('Play', () => this.playOrBack(), 'F5')
     play.className = 'main'
     const tab = (name: string, kind: PanelKind | null): HTMLButtonElement => Object.assign(press(name, () => this.turnTo(kind)), { ariaPressed: String((this.panel?.kind ?? null) === kind) })
-    this.top.replaceChildren(press('Maps', () => void this.offer()), make('b', { textContent: this.opened?.title ?? '' }), make('small', { textContent: doc.at > 0 ? `${doc.at} ${doc.at === 1 ? 'change' : 'changes'}` : '' }),
+    renew(this.top, 'top', press('Maps', () => void this.offer()), make('b', { textContent: this.opened?.title ?? '' }), make('small', { textContent: doc.at > 0 ? `${doc.at} ${doc.at === 1 ? 'change' : 'changes'}` : '' }),
       ...(PANELS.length > 0 ? [tab('Map', null), ...PANELS.map(kind => tab(kind.name, kind))] : []), undo, redo, press('Save to disk', () => this.save()), press('Play from here', () => this.playOrBack(true)), play)
   }
   private save(): void {
@@ -568,20 +574,20 @@ export class Editor implements Desk {
   private drawRight(): void {
     if (this.panel) return this.panel.now.redraw()
     const { map } = this.doc, things = this.chosen.things.flatMap(id => map.things.get(id) ?? []), areas = this.chosen.areas.flatMap(id => map.areas.get(id) ?? [])
-    if (this.right.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    const draw = (...inside: (Node | string | null)[]): void => renew(this.right, [...things, ...areas].map(({ id }) => id).join(' '), ...inside)
     const act = make('div', { className: 'row' }, press('Copy', () => this.copy(), 'Ctrl+C'), press('Delete', () => this.remove(), 'Del'))
     const [one] = things
-    if (things.length === 0 && areas.length === 0) return this.right.replaceChildren(...this.ofMap())
+    if (things.length === 0 && areas.length === 0) return draw(...this.ofMap())
     if (things.length + areas.length > 1 || !one) {
       const [area] = areas
-      if (things.length === 0 && areas.length === 1) return this.right.replaceChildren(...this.ofArea(area!), act)
+      if (things.length === 0 && areas.length === 1) return draw(...this.ofArea(area!), act)
       const placed = things.filter(thing => !isWayPoint(thing) && !isRoadEnd(thing))
-      return this.right.replaceChildren(make('h2', { textContent: `${things.length + areas.length} chosen` }), make('small'), ...(placed.length > 0 ? this.ofThings(placed) : []), act, ...(placed.length > 0 ? [make('div', { className: 'row' }, press('Make a group of them', () => this.makeGroup(placed), 'Sentences speak of groups.'))] : []))
+      return draw(make('h2', { textContent: `${things.length + areas.length} chosen` }), make('small'), ...(placed.length > 0 ? this.ofThings(placed) : []), act, ...(placed.length > 0 ? [make('div', { className: 'row' }, press('Make a group of them', () => this.makeGroup(placed), 'Sentences speak of groups.'))] : []))
     }
-    if (isWayPoint(one)) return this.right.replaceChildren(...this.ofPoint(one), act)
-    if (isRoadEnd(one)) return this.right.replaceChildren(make('h2', { textContent: one.flags & 48 ? 'Bridge' : 'Road' }), make('small', { textContent: one.name }), act)
+    if (isWayPoint(one)) return draw(...this.ofPoint(one), act)
+    if (isRoadEnd(one)) return draw(make('h2', { textContent: one.flags & 48 ? 'Bridge' : 'Road' }), make('small', { textContent: one.name }), act)
     const kind = this.kindOf.get(one.name)
-    this.right.replaceChildren(make('h2', { textContent: kind?.title || one.name }), make('small', { textContent: kind?.title ? one.name : '' }),
+    draw(make('h2', { textContent: kind?.title || one.name }), make('small', { textContent: kind?.title ? one.name : '' }),
       field('Name', text(String(one.props.objectName ?? ''), name => this.call('thing', one, String(one.props.objectName ?? ''), name.trim() === '' ? '' : freeName(thingNames(map), name.trim())))),
       field('Turned to', text(String(Math.round(one.angle * 180 / Math.PI)), degrees => this.setAll('Turn', [one], thing => ({ ...thing, angle: Number(degrees) * Math.PI / 180 || 0 })), { type: 'number' })),
       field('Above ground', text(String(one.z), z => this.setAll('Raise', [one], thing => ({ ...thing, z: Number(z) || 0 })), { type: 'number' })),
@@ -597,11 +603,10 @@ export class Editor implements Desk {
   /** The name of the map, by which its file is called too. It is no step that one takes back. */
   private rename(title: string): void {
     const { opened } = this
-    if (!opened || title === '' || title === opened.title) return this.drawRight()
+    if (!opened || title === '' || title === opened.title) return soon(this.draw)
     Object.assign(opened, { title })
     this.shelf?.put({ ...opened }).catch(error => this.say(`The name could not be kept: ${error}`, true))
-    this.drawTop()
-    this.drawRight()
+    soon(this.draw)
   }
   private ofThings(things: readonly Thing[]): Node[] {
     /** What all of them say, or null where they differ */
@@ -632,7 +637,7 @@ export class Editor implements Desk {
       const box = line.querySelector('input')!, not = things.filter(({ props }) => props[key] === true).length
       box.checked = not === 0
       box.indeterminate = not > 0 && not < things.length
-      box.onchange = () => this.setProp(things, key, !box.checked)
+      box.onchange = event => this.setProp(things, key, !(event.currentTarget as HTMLInputElement).checked)
     }
     return line
   }
@@ -670,7 +675,7 @@ export class Editor implements Desk {
     if (!isIdle) return
     this.chosen = NOBODY
     this.tell({ do: 'chosen', chosen: NOBODY })
-    this.drawRight()
+    soon(this.draw)
   }
 
   // ---- Deeds
@@ -691,7 +696,7 @@ export class Editor implements Desk {
     this.doc.do('Paste', changes)
     this.chosen = picked
     this.tell({ do: 'chosen', chosen: picked })
-    this.drawRight()
+    soon(this.draw)
   }
   /** Where it is on the map */
   private mouse: [number, number] = [0, 0]

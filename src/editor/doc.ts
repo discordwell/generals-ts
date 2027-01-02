@@ -34,6 +34,24 @@ export function change(map: MapData, all: readonly Change[]): void {
     }
   }
 }
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype
+/** What made `is` out of `was`, done to `now` */
+function onto(now: unknown, was: unknown, is: unknown): unknown {
+  if (now === was || is === was) return is === was ? now : is
+  if (!isRecord(now) || !isRecord(was) || !isRecord(is)) return is
+  const all = { ...now }
+  for (const key of new Set([...Object.keys(was), ...Object.keys(is)])) {
+    if (!(key in is)) delete all[key]
+    else if (is[key] !== was[key]) all[key] = onto(now[key], was[key], is[key])
+  }
+  return all
+}
+/** A change that was made out of something older than what stands there now. It says what shall be different, and the rest stays as it has become meanwhile: in the same moment in which somebody presses a button of a panel, the field that he leaves by it says what he wrote there. Null: what it is about is gone. */
+function upToDate(map: MapData, one: Change): Change | null {
+  if (!isOfList(one) || !one.was) return one
+  const now = (map[one.in] as ReadonlyMap<number, unknown>).get(one.was.id)
+  return now === one.was ? one : now === undefined ? null : { ...one, was: now, is: one.is && onto(now, one.was, one.is) } as Change
+}
 /** What stands in a list, in the order of the file */
 export const inOrder = <T extends { id: number }>(list: ReadonlyMap<number, T>): T[] => [...list.values()].sort((a, b) => a.id - b.id)
 
@@ -64,7 +82,8 @@ export class MapDoc {
   newId(): number { return ++this.last }
 
   /** `by` is who did it, so that he need not hear of it as news: 'stage' for the tools on the map. */
-  do(name: string, changes: readonly Change[], by = ''): void {
+  do(name: string, all: readonly Change[], by = ''): void {
+    const changes = all.flatMap(one => upToDate(this.map, one) ?? [])
     if (changes.length === 0) return
     const deed = { name, changes }
     this.learn(changes)
