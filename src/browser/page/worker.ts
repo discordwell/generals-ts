@@ -248,13 +248,13 @@ async function meetPainter(port: MessagePort): Promise<Card | null> {
 let isPainterBehind = (): boolean => false
 /** Whether the picture shows anything new, where another worker draws it. */
 let rest: Rest | null = null
-/** So many milliseconds a round waits for the next one while nothing changes, in a pause or a menu, and nobody touches anything. In a room others may say something. */
+/** So many milliseconds a round waits for the next one while nobody sees the page, and while nothing changes, in a pause or a menu, and nobody touches anything. In a room others may say something. */
 const RESTS = 100
 const mayRest = (): boolean => !(G.TheNetwork ?? G.TheLAN ?? guest ?? many) && !isUnlimited()
 const rests = (): boolean => rest?.isStill === true && mayRest()
 /** Somebody has touched mouse or keys, or the page is another one than before. He sees what comes of it in the next round, and that one comes now. */
-function touched(): void {
-  const wasCalm = rests() || rest?.isCalm === true
+function touched(wasAway = false): void {
+  const wasCalm = wasAway || rests() || rest?.isCalm === true
   rest?.touch(performance.now())
   if (wasCalm && isDivided) ownRound()
 }
@@ -1059,7 +1059,7 @@ function ownRound(): void {
     const next = isUnlimited() ? (stands ? now + STEP / 2 : 0) : pacer.isCoupled() ? due : rules?.isFree ? Math.min(turn, last + (rules.hasNews ? untilNext() : Math.max(UNSEEN, untilNext()))) : Math.min(turn, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const isResting = rests()
     if (isResting) pacer.forgive()
-    const wait = !engine || isStill ? UNSEEN / 4 : isResting ? RESTS : next - performance.now()
+    const wait = !engine || isStill || isResting ? RESTS : next - performance.now()
     // Rounds that follow each other at once let no timer in: now and then they wait for those.
     if (wait > 1 || ++atOnce % 4 === 0) nextRound = setTimeout(ownRound, Math.max(0, wait))
     else again.port2.postMessage(null)
@@ -1085,9 +1085,9 @@ function lookEach(steps: number): void {
   looking = setInterval(lookWhoSees, steps * STEP)
 }
 function lookWhoSees(): void {
-  const now = performance.now(), isSeen = (quiet += looks) * STEP < UNSEEN && !WinMainFile.IsIconic
-  lookEach(isSeen ? SELDOM : 1)
-  if (isSeen || !engine || !(G.TheNetwork ?? G.TheLAN ?? guest) || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
+  const now = performance.now(), isSeen = (quiet += looks) * STEP < UNSEEN && !WinMainFile.IsIconic, inRoom = G.TheNetwork ?? G.TheLAN ?? guest
+  lookEach(isSeen || !inRoom ? SELDOM : 1)
+  if (isSeen || !engine || !inRoom || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
   lastUnseen = now
   run(running => {
     guest?.update(now)
@@ -1168,8 +1168,10 @@ export interface Tick {
 let ahead = Infinity
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
 link.on<Tick>('tick', ({ time, step }) => {
-  if (!isDivided && isUnseen(false, quiet * STEP)) G.TheFramePacer?.forgive()
+  const wasUnseen = isUnseen(false, quiet * STEP)
+  if (!isDivided && wasUnseen) G.TheFramePacer?.forgive()
   quiet = 0
+  if (wasUnseen) touched(true)
   sparing.shown = shownOf(step, settings.pictures)
   try {
     const begun = performance.now()
@@ -1210,7 +1212,7 @@ link.on<boolean>('hidden', isHidden => {
   WinMainFile.IsIconic = isHidden
   if (!isHidden) {
     G.TheFramePacer?.forgive() // What a game alone has not played meanwhile it need not catch up.
-    touched()
+    touched(true)
   }
   focus(hasFocus)
 })

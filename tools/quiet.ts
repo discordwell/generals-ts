@@ -1,11 +1,12 @@
 // What the page takes of a machine while little happens: milliseconds of a processor in each second for each of its threads, and what the graphics card is given. docs/two-threads.md, "A quiet machine"
 //
-//   node tools/quiet.ts FOLDER [--only start,menu,lobby,rest,tanks,paused,covered,fight] [--graphics upscaled,original] [--seconds 20] [--times 1]
+//   node tools/quiet.ts FOLDER [--only start,menu,left,lobby,rest,tanks,paused,fight,covered,hidden] [--graphics upscaled,original] [--seconds 20] [--times 1]
 //
 //   start     the start page, with the folder chosen             menu     the menu with its map behind it        lobby    the settings of a skirmish, which has that map behind it too
 //   rest      a skirmish of two, whose player does nothing        tanks    the same with ten tanks that stand     paused   the same behind Escape
-//   left      the menu a minute after somebody has touched something
-//   covered   the same behind another tab: only with --window     fight    two armies of --army 60 in the middle of the map, in sight
+//   left      the menu, a minute after somebody has touched something
+//   fight     two armies of --army 60 in the middle of the map, in sight
+//   covered   the game behind another window, where the browser asks for no pictures but says nothing     hidden   in a tab that is not in front
 //
 //   --untouched 12    so many seconds nobody has touched anything before each scene
 //   --restless        each tape is drawn, as if somebody played: what the rest brings is the difference
@@ -206,7 +207,7 @@ for (let time = 0; time < Number(values.times); time++) for (const graphics of v
       await game.close()
     }
   }
-  if (wants('rest', 'tanks', 'paused', 'covered', 'fight')) {
+  if (wants('rest', 'tanks', 'paused', 'covered', 'hidden', 'fight')) {
     const game = await open(graphics, { skirmish: { map: values.map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES } })
     try {
       await game.until(150)
@@ -214,7 +215,7 @@ for (let time = 0; time < Number(values.times); time++) for (const graphics of v
       await settle(game)
       const names = namesOfThreads(game)
       if (wants('rest')) say(await measure('rest', graphics, game, names))
-      if (wants('tanks', 'paused', 'covered')) {
+      if (wants('tanks', 'paused', 'covered', 'hidden')) {
         console.log(`  ${await game.evaluate<string>(`(${placeTanks})(Engine, 10)`)}`)
         await game.until((await game.frame()) + 90)
         await settle(game)
@@ -228,20 +229,20 @@ for (let time = 0; time < Number(values.times); time++) for (const graphics of v
         await game.page.keyboard.press('Escape', { delay: 60 })
         await sleep(1500)
       }
-      if (wants('covered')) {
-        const other = await game.page.context().newPage()
-        await other.bringToFront()
-        await sleep(1500)
-        console.log(`  the page is ${await game.page.evaluate(() => document.visibilityState)}`)
-        say(await measure('covered', graphics, game, names))
-        await other.close()
-        await game.page.bringToFront()
-        await sleep(1000)
-      }
       if (wants('fight')) {
         await game.evaluate(`void ((middle => ((${placeArmies})(Engine, ${values.army}, middle), Engine.G.TheTacticalView.lookAt(middle), globalThis.rust?.again()))((${middleOfMap})(Engine)), Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex()))`)
         await sleep(5000)
         say(await measure('fight', graphics, game, names))
+      }
+      // What a browser does then: it shows the page no more, and says so or not. Nobody asks for pictures from here on.
+      for (const scene of ['covered', 'hidden'] as const) if (wants(scene)) {
+        await game.page.evaluate(isHidden => {
+          window.requestAnimationFrame = () => 0
+          if (!isHidden) return
+          Object.defineProperty(document, 'hidden', { get: () => true })
+          document.dispatchEvent(new Event('visibilitychange'))
+        }, scene === 'hidden')
+        say(await measure(scene, graphics, game, names))
       }
       await game.check()
     } finally {
