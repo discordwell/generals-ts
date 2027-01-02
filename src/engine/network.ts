@@ -48,6 +48,10 @@ export type NetLocalStatus = 'PREGAME' | 'INGAME' | 'LEFT'
 
 /** These are the affair of one machine. They stay on TheCommandList for its recording, and the logic of a game does nothing with them. */
 const STAYS_HERE = new Set<GameMessage_Type>([GameMessage_Type.MSG_LOGIC_CRC, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE])
+/** Does this command need to be transfered to the other game clients? */
+const isTransferCommand = (msg: GameMessage): boolean => msg.getType() > GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES && msg.getType() < GameMessage_Type.MSG_END_NETWORK_MESSAGES
+/** Whether no line takes it, and it is over with the next frame of this machine, as all that stands on TheCommandList. */
+export const isOwnAffair = (msg: GameMessage): boolean => !isTransferCommand(msg) || STAYS_HERE.has(msg.getType())
 /** With these a building is placed. */
 const PLACES = new Set<GameMessage_Type>([GameMessage_Type.MSG_DOZER_CONSTRUCT, GameMessage_Type.MSG_DOZER_CONSTRUCT_LINE, GameMessage_Type.MSG_DO_SPECIAL_POWER_AT_LOCATION])
 
@@ -150,11 +154,6 @@ export class Network extends SubsystemInterface {
     return this.m_nextFrame !== null
   }
 
-  /** Does this command need to be transfered to the other game clients? */
-  private isTransferCommand(msg: GameMessage): boolean {
-    return msg.getType() > GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES && msg.getType() < GameMessage_Type.MSG_END_NETWORK_MESSAGES
-  }
-
   /** Take commands from TheCommandList and give them to the line. */
   private GetCommandsFromCommandList(): void {
     let next: GameMessage | null
@@ -164,7 +163,7 @@ export class Network extends SubsystemInterface {
     }
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = next) {
       next = msg.next()
-      if (this.isTransferCommand(msg)) {
+      if (isTransferCommand(msg)) {
         if (STAYS_HERE.has(msg.getType()) || this.m_relayed.has(msg)) continue
         if (this.m_localStatus === 'INGAME' && this.getLocalPlayerID() >= 0) {
           const order = orderToBytes(msg)

@@ -41,7 +41,7 @@ beforeEach(() => {
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) recorded.push([game.m_frame, msg.getType()])
   }
   Object.assign(G, {
-    TheGameLogic: game, TheCommandList: new CommandList(), TheGameClient: quiet, TheTerrainLogic: quiet, TheVictoryConditions: quiet, TheNetwork: null, ThePlayerList: { getLocalPlayer: () => ({ getPlayerIndex: () => 2 }) }, TheWritableGlobalData: { m_headless: true },
+    TheGameLogic: game, TheCommandList: new CommandList(), TheGameClient: quiet, TheTerrainLogic: quiet, TheVictoryConditions: quiet, TheNetwork: null, ThePlayerList: { getLocalPlayer: () => ({ getPlayerIndex: () => 2, isLogicalRetaliationModeEnabled: () => false }) }, TheWritableGlobalData: { m_headless: true, m_clientRetaliationModeEnabled: false },
     TheScriptEngine: { m_closeWindowTimer: 0, m_endGameTimer: 0, m_fade: ScriptEngine_TFade.FADE_NONE }, TheRecorder: { getMode: () => 0, UPDATE: record },
   } as unknown as typeof G)
   logic = new RustLogic({ exports: desk.exports, memory: { buffer: desk.buffer }, end() {} } as unknown as ConstructorParameters<typeof RustLogic>[0], 'TEST', 1, [], () => {}, false, true)
@@ -53,7 +53,7 @@ const waiting = (): GameMessage_Type[] => {
   for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) all.push(msg.getType())
   return all
 }
-const { MSG_DO_STOP, MSG_DO_SCATTER, MSG_CLEAR_GAME_DATA } = GameMessage_Type
+const { MSG_DO_STOP, MSG_DO_SCATTER, MSG_CLEAR_GAME_DATA, MSG_SET_REPLAY_CAMERA } = GameMessage_Type
 
 test('an order stands in the frame in which it counted, however late the page hears of that', () => {
   const frames: number[] = []
@@ -124,4 +124,23 @@ test('whoever leaves a game, or loads another, hears nothing more of it', () => 
     assert.equal(logic.goes(33), false)
     assert.deepEqual([frames, desk.ran, waiting(), recorded], [0, [], [], []])
   }
+})
+
+// It was put back in each round, 30 times a second, and each round walked through all of it: after minutes the largest part of the page's time in a room, and growing.
+test('in a room what concerns this machine alone stands once in the recording and is gone, and an order that has not gone out yet stays', () => {
+  Object.assign(G, { TheNetwork: { isInGame: () => true, hasRun() {}, ahead: () => [] } })
+  logic.isFree = true
+  order(MSG_DO_STOP)
+  for (let round = 0; round < 50; round++) {
+    order(MSG_SET_REPLAY_CAMERA)
+    desk.ran = [0, 0]
+    logic.news()
+  }
+  assert.deepEqual(waiting(), [MSG_DO_STOP])
+  assert.equal(recorded.length, 50)
+  assert.ok(recorded.every(([, type]) => type === MSG_SET_REPLAY_CAMERA))
+  order(MSG_CLEAR_GAME_DATA)
+  desk.ran = [0]
+  logic.news()
+  assert.deepEqual(waiting(), [MSG_DO_STOP, MSG_CLEAR_GAME_DATA], 'the end of the game is for the rules, which stand still first')
 })
