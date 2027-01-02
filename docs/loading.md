@@ -20,8 +20,7 @@ Nothing of this can change a game: a model, a texture or a way says the same whe
 
 - **Files come together.** A browser takes as long for one small file as for a megabyte. Who knows which files come next says so to `expectFiles` (`expected.ts`), and the disk gets them with one question (`src/browser/disk.ts`): the program of the download sends many parts of a file with one answer, and of a folder that the player has chosen all parts are read as one Blob.
   Then everybody reads as ever. What a map has read beside that the page keeps in the browser, as places in the player's files and not what stands there, for the last twenty maps, and the next time it comes with the first question. When the files have changed since, it costs a little time and is not used.
-- **What is read leaves as little behind as it can.** A browser lets half a gigabyte of old buffers and more come together before it looks for them, so what is made and thrown away counts on a computer with 8 GB. In the first minute of a game for two that was 2.5 GB, most of it
-  blocks of a megabyte around small files, and is 0.6 now: what is read ahead comes thing by thing, the files of all its states with one question and then their textures (`readModels`), blocks are small once the engine is ready, and no file is copied from one buffer to the next.
+- **What is read leaves as little behind as it can,** and what is done with goes back at once: see [below](#the-highest-moment).
 - **Textures are read when they are first drawn.** The original reads them with the first model that has them.
 - **A model's other states wait.** The original works out the bones of all states of a kind of object when the first one is made, and reads all their models for that. `ModelConditionInfo.settle` does it when somebody asks for the state, with the size of that first one, so the numbers are the same.
 - **Cells of the ground are numbers.** A map of 1,800 by 1,800 cells has three million of them. An object for a cell is made when somebody asks for it. Water, cliffs, heights, zones and who sees what go over flat arrays once, where the C++ asks for each cell and each corner anew.
@@ -61,6 +60,29 @@ worker that had nothing else to do, a slower one for the third and the last two 
 | TypeScript, behind the battle of the menu | 3.1, **3.0** | 3.3, **3.1** | 1.2, **0.4** | 0.3, **0.2** |
 
 A picture in bits takes the card some tenths of a second longer than in one piece. Where Rust begins meanwhile that is won back more than twice, and with the engine in TypeScript it is about as it was. On Meridian with Rust, on a busy machine, the first picture came after 16.1 seconds before and after 8.2 to 9.4 now.
+
+## The highest moment
+
+A browser that runs out of memory ends the page, so on a machine with 8 GB the highest moment counts and not the mean. It is in the first minute: two worlds follow each other, the menu's and the map's, both engines make their tables, and a browser lets hundreds of megabytes of old buffers come together before it looks for them. So nothing lies there as a whole that can come piece by piece, and nobody waits for the browser's own search:
+
+- **What is done with goes back in the same moment** (`giveBack` in `src/engine/giveback.ts`, where the C++ has `delete[]`): files read whole, blocks around small ones, the bytes of textures that the card has, pictures that were made larger. `buffer.transfer(0)` frees memory at once, whoever still has a view of it finds it empty, and older browsers do as before. To send it to somebody who throws it away does not: in Chromium it lies there until the next search.
+- **A tape takes the large pieces of the last ones again** (`Recorder` in `d3d8record.ts`). A film has a picture of 4 MB for the card thirty times a second, and the ground behind the menu 2 MB twelve times. While a map is loaded a tape goes over with every 16 MB, and the worker that draws frees it, since the engine hears nobody then.
+- **The program of the download hands its files to a worker that reads for the engine** (`waits.ts`). What a worker asks for and waits for stays in Chromium beside the answer, outside of what its search counts: 1.15 bytes for each byte, 200 MB in the first minute. With `fetch` in another worker nothing stays. A folder that the player has chosen never had that.
+- **When a map begins to load the browser is asked to look** (`collect` in `garbage.ts`): what stood there before is gone then, and the new one does not lie beside it.
+- **The crate that draws begins a game in the memory of the last one** (`begin_anew`). A memory of WebAssembly never gets smaller, and a second one lay beside it until somebody looked.
+- **Nobody makes a picture larger while a map is loaded** (`Larger.hold`), and one worker has the net for it, not two: 130 MB of the page and as much again on the card, or 300 MB where there is no WebGPU.
+- **Pictures of our own models are unpacked for three models at a time** (`ownmodels.ts`). With a battle thirty come, each with 12 MB of points and more.
+- **Scripts have one byte for each letter.** One letter that is not among the first 256, and a browser keeps two for each, in every worker that runs the script: `oneByte` in `tools/page.ts`.
+
+Two players on Tournament Desert, 1440 by 900, Graphics Upscaled, no picture kept from an earlier visit, a card that draws nothing. The highest moment of all processes of the browser in megabytes, on January 1, 2027, before and **now** in turns on one rented machine for each line, one or two runs:
+
+| | From the start to the menu | In the menu | From the click to the first picture | The minute behind it |
+|---|---:|---:|---:|---:|
+| A machine with 8 GB, files from a chosen folder | 967 and 939, **743 and 720** | 1,236 and 1,242, **1,056 and 1,008** | 1,199 and 1,050, **1,125 and 1,158** | 1,236 and 1,181, **1,232 and 1,181** |
+| 16 GB, WebGPU, files from the program of the download | 1,400, **1,205** | 1,471, **1,074** | 1,488, **1,151** | 1,398, **1,189** |
+| 16 GB without WebGPU, files from the program | 1,782, **1,264** | 1,942, **1,073** | 2,020, **1,261** | 1,942, **1,278** |
+
+What a real graphics card holds comes on top. The first picture came after 3.3 to 6.7 seconds now and after 3.6 to 12.5 before; in a room of two after 3.8 in place of 3.5 to 4.3. With 8 GB little is won behind the click: a browser looks for garbage by how much it has given out, and where the old buffers are gone it lets its own objects come together instead, 415 MB of them for a moment where 180 are needed.
 
 ## What it costs
 
@@ -106,5 +128,8 @@ Meridian and Lantern City have a few more objects now than they had then. What a
     node tools/loading.ts FOLDER --map Meridian --large --chosen 5                            when the map has stood chosen in the menu
     node tools/loading.ts FOLDER --map Meridian --large --card --settings best --again        with this machine's graphics card, as a player has it
     node tools/loading.ts FOLDER --map Meridian --large --idle --profile                      by function
+
+    DEVICE_MEMORY=8 node tools/firstminute.ts FOLDER                                          who has the browser's memory each tenth of a second, from its start to a minute into a game
+    DEVICE_MEMORY=8 node tools/firstminute.ts FOLDER --mission 'CAMPAIGN MISSION' --folder    a mission, from a folder that the player has chosen
 
 Whoever changes something here compares the state behind it: the checksum of the logic, the cells and zones of the path finder, each tile of the ground of large battles, who sees what. On all maps of both games it was the same as before, in Zero Hour by both rules.

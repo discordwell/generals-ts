@@ -16,13 +16,13 @@ import { type Card, type PictureTime, type ToEngine, type ToPainter, WAITING } f
 import { startDesktop } from '../desktop.ts'
 import { type FilesFolder, filesFolder, type Notes, program, readBefore, readSoFar, Unreadable } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
-import { Garbage } from '../garbage.ts'
+import { collect, Garbage } from '../garbage.ts'
 import { startGDI } from '../gdi.ts'
 import { startInput } from '../input.ts'
 import { linkTo } from '../link.ts'
 import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
-import { letWait, playsNow } from '../waits.ts'
+import { letWait, letWaitForProgram, playsNow } from '../waits.ts'
 import { KeptFiles } from '../stored.ts'
 import { isUnseen, Sparing, TELLS } from '../sparing.ts'
 import { Client } from '../../net/client.ts'
@@ -265,12 +265,20 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   Clock.QueryPerformanceCounter = () => performance.now()
   Clock.now = () => (held ? new Date(1000) : new Date())
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
+  if (zeroHour.concat(generals).some(({ source }) => typeof source === 'string')) letWaitForProgram(new URL(WAITS, self.location.href))
   const folder = (game: 'zeroHour' | 'generals', files: GameFile[]): FilesFolder => {
     const own = filesFolder(files, mapsRead[game], notes => link.send('read map', { game, notes }))
-    return { ...own, end() {
-      own.end!()
-      garbage.made()
-    } }
+    return {
+      ...own,
+      begin(what) {
+        if ((game === 'generals') === isGenerals) collect()
+        own.begin!(what)
+      },
+      end() {
+        own.end!()
+        garbage.made()
+      },
+    }
   }
   if (isGenerals) {
     playGenerals()

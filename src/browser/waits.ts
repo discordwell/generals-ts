@@ -1,5 +1,8 @@
 // Whatever a worker of Firefox waits for inside of a call (FileReaderSync, a file of the storage, a request) lets Firefox clear all memory of that worker five seconds later, and the game stands meanwhile (page/neveridle.ts). So another worker does
 // it there, and the engine's waits for that one as threads do, which Firefox does not see.
+//
+// And where the files come from the program on this machine it reads them in every browser. Chromium keeps what a request has brought that a worker waited for, 1.15 bytes for each one of it, until it looks for garbage in that worker: 200 MB
+// while a game was loaded. Of what comes by and by, as `fetch` has it, nothing stays, and it comes as soon.
 
 import type { SyncHandle } from './storage.ts'
 
@@ -111,14 +114,22 @@ class Waits {
 }
 
 let waits: Waits | null = null
+export const letWait = (script: URL): void => void (waits = new Waits(script))
 /** While a game is played. Before it there is much to read, and nobody minds. */
 let isPlayed = false
-export const letWait = (script: URL): void => void (waits = new Waits(script))
 export const playsNow = (is: boolean): void => void (isPlayed = is)
+/** Files that come from the program on this machine, as soon as that worker is there. It writes none. */
+let isForProgram = false
+export function letWaitForProgram(script: URL): void {
+  if (waits || !globalThis.crossOriginIsolated) return
+  isForProgram = true
+  letWait(script)
+}
 /** Null: whoever asks has to do it himself. */
-export const waitsForReads = (): Pick<Waits, 'read' | 'get'> | null => (isPlayed && waits?.isThere ? waits : null)
+export const waitsForReads = (): Pick<Waits, 'read' | 'get'> | null => ((isPlayed || isForProgram) && waits?.isThere ? waits : null)
 /** A file of the storage for whoever writes it at once. */
 export async function openNow(handle: FileSystemFileHandle): Promise<SyncHandle> {
+  if (isForProgram) return handle.createSyncAccessHandle()
   await waits?.begun
   return waits?.isThere ? waits.open(handle) : handle.createSyncAccessHandle()
 }

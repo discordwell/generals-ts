@@ -1,5 +1,6 @@
 // What waits.ts starts: it reads and writes for the engine's worker, one thing after the other, and says in the memory that both share when it is done.
 
+import { giveBack } from '../../engine/giveback.ts'
 import type { SyncHandle } from '../storage.ts'
 import { type Asked, DONE, FAILED, type FromWaits, HEAD, ROOM, SIZE, STATE, STATUS, type ToWaits } from '../waits.ts'
 
@@ -17,6 +18,7 @@ function give(size = rest.length): void {
   const piece = rest.subarray(0, ROOM)
   room.set(piece)
   rest = rest.subarray(piece.length)
+  if (rest.length === 0) giveBack(rest.buffer)
   finish(DONE, size)
 }
 const textOf = (error: unknown): string => (error instanceof Error || error instanceof DOMException ? `${error.name}: ${error.message}` : String(error))

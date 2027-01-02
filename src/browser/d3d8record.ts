@@ -11,6 +11,7 @@ import {
   type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8, type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8,
   type POINT, type RECT,
 } from '../engine/d3d8.ts'
+import { giveBack } from '../engine/giveback.ts'
 import { type FormatInfo, formatInfo, formatPitch, formatRows } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
 import { checksum } from './checksum.ts'
@@ -21,8 +22,10 @@ import { Places } from './places.ts'
 const PIECE = 1 << 20
 /** So many tapes are on their way at once, and pieces for these stay, as many as the largest of the last ones had. A battle has 2 to 6 in each. While a map loads there are many more, which go. */
 const AWAY = 4, MOST_SPARE = 24
-/** More than this waits for no Present: a map loads. */
-const MOST = 64 << 20
+/** A larger one that comes back, such as the picture of a film or the corners of a whole ground, waits so many tapes for whoever needs as much again. */
+const WAITS = 60
+/** More than this waits for no Present: a map loads. Then the other worker takes it in while this one goes on, and it does not lie here as a whole. */
+const MOST = 16 << 20
 const NOWHERE = 1 << 30
 
 const viewsOf = (memory: ArrayBuffer): D3DPOINTER => {
@@ -48,6 +51,8 @@ export class Recorder {
   private used = PIECE
   private readonly freeWords: ArrayBuffer[] = []
   private readonly freePieces: ArrayBuffer[] = []
+  private readonly freeLarge: { memory: ArrayBuffer; since: number }[] = []
+  private tapes = 0
   /** How many pieces the largest of the last tapes had: one of a hundred tapes ago counts half. */
   private usual = 1
 
@@ -68,13 +73,17 @@ export class Recorder {
     bytes = (bytes + 3) & ~3
     this.bytes += bytes
     if (this.used + bytes > PIECE) {
-      this.pieces.push(viewsOf(bytes > PIECE ? new ArrayBuffer(bytes) : this.freePieces.pop() ?? new ArrayBuffer(PIECE)))
+      this.pieces.push(viewsOf(bytes > PIECE ? this.large(bytes) : this.freePieces.pop() ?? new ArrayBuffer(PIECE)))
       this.used = 0
     }
     this.piece = this.pieces.length - 1
     this.at = this.used
     this.used += bytes
     return this.pieces[this.piece]!
+  }
+  private large(bytes: number): ArrayBuffer {
+    const at = this.freeLarge.findIndex(({ memory: { byteLength } }) => byteLength >= bytes && byteLength <= 2 * bytes)
+    return at < 0 ? new ArrayBuffer(bytes) : this.freeLarge.splice(at, 1)[0]!.memory
   }
   take(time: PictureTime | null): Tape {
     const tape = { words: this.w.buffer as ArrayBuffer, count: this.count, pieces: this.pieces.map(({ u8 }) => u8.buffer as ArrayBuffer), bytes: this.bytes, time, sent: performance.now() }
@@ -85,6 +94,8 @@ export class Recorder {
     this.count = this.bytes = 0
     this.pieces = []
     this.used = PIECE
+    this.tapes++
+    while (this.freeLarge.length > 0 && this.freeLarge[0]!.since + WAITS < this.tapes) giveBack(this.freeLarge.shift()!.memory)
     return tape
   }
   /** What the crate gets to know: one of TELL, and what its function takes. */
@@ -145,8 +156,13 @@ export class Recorder {
   /** The other worker needs it no more. */
   back({ words, pieces }: ToEngine['returned']): void {
     if (this.freeWords.length < 4) this.freeWords.push(words)
-    for (const piece of pieces) if (piece.byteLength === PIECE) this.freePieces.push(piece)
-    this.freePieces.length = Math.min(this.freePieces.length, MOST_SPARE, Math.ceil(AWAY * this.usual))
+    else giveBack(words)
+    for (const piece of pieces) {
+      if (piece.byteLength === PIECE) this.freePieces.push(piece)
+      else if (this.freeLarge.length < AWAY) this.freeLarge.push({ memory: piece, since: this.tapes })
+      else giveBack(piece)
+    }
+    for (const most = Math.min(MOST_SPARE, Math.ceil(AWAY * this.usual)); this.freePieces.length > most;) giveBack(this.freePieces.pop())
   }
 }
 
@@ -285,7 +301,10 @@ class Surface implements IDirect3DSurface8 {
   }
   get hasBytes(): boolean { return this.memory !== null }
   bytes(): D3DPOINTER { return (this.memory ??= new D3DPOINTER().alloc(this.pitch * this.rows * this.depth)) }
-  letGo(): void { this.memory = null }
+  letGo(): void {
+    giveBack(this.memory?.u8.buffer)
+    this.memory = null
+  }
   LockRect(pLockedRect: D3DLOCKED_RECT, pRect: RECT | null, Flags: number): HRESULT {
     if (this.usage & D3DUSAGE_DEPTHSTENCIL) return D3DERR_INVALIDCALL
     if (this.isTarget) warn('what is drawn cannot be read')

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: RAMFile.h, RAMFile.cpp.
 
-import { File, File_access, File_seekMode, G, type Ref, atoi } from './all.ts'
+import { File, File_access, File_seekMode, G, type Ref, atoi, giveBack } from './all.ts'
 
 const isdigit = (c: number): boolean => c >= 48 && c <= 57
 const isspace = (c: number): boolean => c === 32 || (c >= 9 && c <= 13)
@@ -33,8 +33,14 @@ export class RAMFile extends File {
   /** size of file in memory */
   m_size = 0
 
-  override destroy(): void {
+  /** Only read() and its like look into it, and they copy. */
+  private letGo(): void {
+    giveBack(this.m_data?.buffer)
     this.m_data = null
+  }
+
+  override destroy(): void {
+    this.letGo()
     super.destroy()
   }
 
@@ -91,7 +97,7 @@ export class RAMFile extends File {
   }
 
   override close(): void {
-    this.m_data = null
+    this.letGo()
 
     super.close()
   }

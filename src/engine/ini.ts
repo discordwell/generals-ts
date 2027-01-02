@@ -37,6 +37,7 @@ import {
 import { clearDeathTypeFlag, DEATH_TYPE_FLAGS_ALL, DEATH_TYPE_FLAGS_NONE, setDeathTypeFlag } from './deathtypeflags.ts'
 import type { AudioEventRTS, DynamicAudioEventRTS } from './audioeventrts.ts'
 import { INILoadType } from './enums.ts'
+import { giveBack } from './giveback.ts'
 import { G } from './globals.ts'
 import { GameClientRandomVariable } from './randomvalue.ts'
 import { ref, type Ref } from './ref.ts'
@@ -280,6 +281,7 @@ export class INI {
   }
 
   private unPrepFile(): void {
+    giveBack(this.m_readBuffer?.buffer)
     this.m_readBuffer = null
     this.m_readBufferNext = 0
     this.m_filename = 'None'

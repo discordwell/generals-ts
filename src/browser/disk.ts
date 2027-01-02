@@ -1,6 +1,7 @@
 // The player's folders for the engine in a worker, which cannot wait: FileReaderSync reads a piece of a File at once.
 
 import type { DiskEntry, DiskFolder, DiskPiece } from '../engine/disk.ts'
+import { giveBack } from '../engine/giveback.ts'
 import type { GameFile } from './page/folders.ts'
 import { waitsForReads } from './waits.ts'
 
@@ -42,8 +43,11 @@ type Read = (offset: number, buffer: Uint8Array) => number
 function ask(path: string, source: string, parts: string): Uint8Array {
   // They do not stand in a header, since a browser may ask first whether it can send that to another port.
   const send = (): { status: number; response: Uint8Array } => {
-    const address = `${source}?${parts}`, other = waitsForReads()?.get(address)
-    if (other) return { status: other.status, response: other.bytes }
+    const address = `${source}?${parts}`
+    try {
+      const other = waitsForReads()?.get(address)
+      if (other) return { status: other.status, response: other.bytes }
+    } catch {} // That worker answers no more, and nobody asks it again.
     const request = new XMLHttpRequest()
     request.open('GET', address, false)
     request.responseType = 'arraybuffer'
@@ -64,14 +68,20 @@ function ask(path: string, source: string, parts: string): Uint8Array {
   return request.response
 }
 
+/** From an answer that nobody else has. How many bytes there were. */
+function moved(bytes: Uint8Array, buffer: Uint8Array): number {
+  const { length } = bytes
+  buffer.set(bytes)
+  giveBack(bytes.buffer)
+  return length
+}
+
 function readerOf({ path, source, size }: GameFile): Read {
   if (typeof source === 'string') {
     return (offset, buffer) => {
       const end = Math.min(offset + buffer.length, size)
       if (offset >= end) return 0
-      const bytes = ask(path, source, `${offset}-${end}`)
-      buffer.set(bytes)
-      return bytes.length
+      return moved(ask(path, source, `${offset}-${end}`), buffer)
     }
   }
   return (offset, buffer) => {
@@ -81,8 +91,7 @@ function readerOf({ path, source, size }: GameFile): Read {
     } catch (error) {
       throw new Unreadable(path, String(error))
     }
-    buffer.set(bytes)
-    return bytes.length
+    return moved(bytes, buffer)
   }
 }
 
@@ -92,7 +101,8 @@ function readerOf({ path, source, size }: GameFile): Read {
  */
 const BLOCK = { start: 1 << 20, later: 1 << 17 }
 const BLOCKS = 32
-let wide = BLOCK.start
+/** A thread of the engine in Rust reads the rules once for each game, what it needs of them with one question, and has no start. */
+let wide = BLOCK.later
 /** By the number of the file and the place in it. */
 const blocks = new Map<string, Uint8Array>()
 /** Which ones the engine has asked for, until it is ready. */
@@ -103,6 +113,7 @@ const numberOf = ({ source }: GameFile): string => (source as string).slice((sou
 
 /** `names` is what readSoFar said at the last start. Without one it is where each start begins: the tables of the archives, and the pointers. */
 export async function readBefore(files: readonly GameFile[], names: readonly string[]): Promise<void> {
+  wide = BLOCK.start
   const known = new Map(files.filter(({ source }) => typeof source === 'string').map(file => [numberOf(file), file]))
   const first = (): string[] => [...known].filter(([, { path }]) => /\.(big|ani)$/i.test(path)).map(([number]) => `${number} 0`)
   await Promise.all((names.length > 0 ? names : first()).map(async name => {
@@ -117,8 +128,10 @@ export async function readBefore(files: readonly GameFile[], names: readonly str
 export function readSoFar(): string[] {
   const names = [...asked]
   asked.clear()
-  early.clear()
-  blocks.clear()
+  for (const all of [early, blocks]) {
+    for (const { buffer } of all.values()) giveBack(buffer)
+    all.clear()
+  }
   wide = BLOCK.later
   return names
 }
@@ -131,7 +144,11 @@ function readBlocks(read: Read, file: GameFile): Read {
     const block = blocks.get(name) ?? early.get(name) ?? (offset < size ? ask(path, source as string, `${offset}-${Math.min(offset + wide, size)}`) : new Uint8Array(0))
     blocks.delete(name)
     blocks.set(name, block) // Behind all others.
-    if (blocks.size > BLOCKS) blocks.delete(blocks.keys().next().value!)
+    if (blocks.size > BLOCKS) {
+      const [oldest, { buffer }] = blocks.entries().next().value!
+      blocks.delete(oldest)
+      if (!early.has(oldest)) giveBack(buffer)
+    }
     return block
   }
   return (offset, buffer) => {
@@ -185,9 +202,13 @@ function partsOf(pieces: readonly DiskPiece[], size: number): Part[] {
 /** More parts would make an address longer than a server takes. */
 const PARTS = 300
 
+/** What was read of each file */
+type Parts = Map<string, { from: number; bytes: Uint8Array }[]>
+const letGo = (parts: Parts): void => { for (const list of parts.values()) for (const { bytes } of list) giveBack(bytes.buffer) }
+
 /** What is read next, from all files at once: the program on this machine sends many parts of a file with one answer, and a browser reads many parts of files as one Blob. */
-function readParts(wanted: readonly { file: GameFile; parts: Part[] }[]): Map<string, { from: number; bytes: Uint8Array }[]> {
-  const read = new Map(wanted.map(({ file }) => [file.path, [] as { from: number; bytes: Uint8Array }[]]))
+function readParts(wanted: readonly { file: GameFile; parts: Part[] }[]): Parts {
+  const read: Parts = new Map(wanted.map(({ file }) => [file.path, []]))
   const share = (bytes: Uint8Array, list: readonly { path: string; part: Part }[]): void => {
     let at = 0
     for (const { path, part: { from, to } } of list) read.get(path)!.push({ from, bytes: bytes.subarray(at, (at += to - from)) })
@@ -220,12 +241,12 @@ const piecesOf = (notes: Notes[string] = {}): DiskPiece[] =>
 export function filesFolder(files: readonly GameFile[], notes: Notes = {}, keep: (notes: Notes) => void = () => {}): FilesFolder {
   const lists = new Map<string, DiskEntry[]>([['', []]])
   const readers = new Map<string, Read>()
-  let expected: ReturnType<typeof readParts> = new Map()
+  let expected: Parts = new Map()
   /** What the map that is loaded now has read the last time, and what it reads beside what is expected */
-  let again: typeof expected = new Map()
+  let again: Parts = new Map()
   let now: DiskPiece[] = []
   let loaded: string | null = null
-  const readAll = (pieces: readonly DiskPiece[]): typeof expected => {
+  const readAll = (pieces: readonly DiskPiece[]): Parts => {
     const ofEach = new Map<string, DiskPiece[]>()
     for (const piece of pieces) {
       const list = ofEach.get(piece.path)
@@ -238,7 +259,7 @@ export function filesFolder(files: readonly GameFile[], notes: Notes = {}, keep:
       return new Map() // Then each is read by itself, and whoever cannot be read is named.
     }
   }
-  const take = (from: typeof expected, path: string, offset: number, buffer: Uint8Array): boolean => {
+  const take = (from: Parts, path: string, offset: number, buffer: Uint8Array): boolean => {
     const part = from.get(path)?.findLast(({ from }) => from <= offset)
     if (!part || offset + buffer.length > part.from + part.bytes.length) return false
     buffer.set(part.bytes.subarray(offset - part.from, offset - part.from + buffer.length))
@@ -261,9 +282,11 @@ export function filesFolder(files: readonly GameFile[], notes: Notes = {}, keep:
   return {
     list: path => lists.get(path) ?? [],
     expect(pieces) {
+      letGo(expected)
       expected = readAll(pieces)
     },
     begin(what) {
+      letGo(again)
       // One that nobody has loaded yet needs much of what the last one did: windows, water, smoke.
       again = readAll(piecesOf(notes[what] ?? Object.values(notes).at(-1)))
       now = []
@@ -280,6 +303,7 @@ export function filesFolder(files: readonly GameFile[], notes: Notes = {}, keep:
       notes[loaded] = pieces
       for (const what of Object.keys(notes).slice(0, -MAPS)) delete notes[what]
       keep(notes)
+      letGo(again)
       again = new Map()
       now = []
       loaded = null
@@ -303,7 +327,9 @@ export function filesFolder(files: readonly GameFile[], notes: Notes = {}, keep:
       if (typeof source !== 'string') return source.slice(offset, offset + size)
       const bytes = new Uint8Array(size)
       this.read(path, offset, bytes)
-      return new Blob([bytes])
+      const copy = new Blob([bytes])
+      giveBack(bytes.buffer)
+      return copy
     },
   }
 }
