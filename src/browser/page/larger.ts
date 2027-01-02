@@ -30,7 +30,7 @@ interface Exports {
 }
 
 /** Another number for another way to make them: what was made before then goes. */
-const WAY = 6
+const WAY = 7
 const ASTC = 0x93b0, RGBA8 = 0x8058
 /** `form` of rust/drawpage/src/larger.rs: four bytes for each point and no smaller ones */
 const RGBA = 2

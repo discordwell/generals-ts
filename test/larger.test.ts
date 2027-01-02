@@ -132,3 +132,30 @@ test('of a picture that nobody wants any more nothing stays on the card, also wh
   larger.work()
   assert.deepEqual([count('createTexture'), count('deleteTexture'), larger.waiting], [1, 1, 0])
 })
+
+test('the larger ground is shown when its last square has come, and never when one of them cannot', () => {
+  for (const [last, isShown] of [['there', true], ['failed', false]] as const) {
+    const { card, calls } = silentCard(), asked: { id: number; scale: number }[] = []
+    const larger = Larger.on(card, { send: (kind: string, order: { id: number; scale: number }) => void (kind === 'ask' && asked.push(order)), expect() {} } as unknown as LargerWorkers, () => {})!
+    const source: Source = { sum: [0, 0], colour: 0, pieces: [0, 1, 2].map(k => ({ sum: [k, 1], x: 4 + 72 * k, y: 4, size: 64 })), wanted: null, larger: null }, texture = { width: 256, height: 128, levels: 3, name: {}, source } as unknown as Texture
+    Object.assign(card.gl, { getParameter: () => 8192 })
+    larger.setStep(2)
+    const look = (): WebGLTexture => {
+      for (let i = 0; i < 20; i++) larger.work()
+      return larger.of(texture, source, false)
+    }
+    const come = ({ id, scale }: { id: number; scale: number }): void => {
+      const [width, height] = scale > 1 ? [128, 128] : id === asked.at(-1)!.id ? [64, 32] : [128, 64]
+      larger.there({ id, picture: { width, height, format: 0x8e8c, levels: [0, 1].map(level => new Uint8Array(width * height >> 2 * level)) } })
+    }
+    look()
+    assert.equal(asked.length, 5, 'three squares and two smaller levels')
+    const [late, ...others] = asked as [typeof asked[0], ...typeof asked]
+    others.forEach(come)
+    assert.equal(look(), texture.name, 'until then the game’s own stands')
+    if (last === 'there') come(late)
+    else larger.failed(late.id)
+    assert.equal(look() !== texture.name, isShown)
+    assert.equal(calls.filter(([name]) => name === 'deleteTexture').length, isShown ? 0 : 1, 'what had come of it lies nowhere')
+  }
+})

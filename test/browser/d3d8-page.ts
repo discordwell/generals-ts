@@ -6,6 +6,8 @@ import { assembleShader } from '../../src/engine/d3dxasm.ts'
 import { formatInfo } from '../../src/engine/d3dformat.ts'
 import { ref } from '../../src/engine/ref.ts'
 import { type Device, installDirect3D, type Screen } from '../../src/browser/d3d8.ts'
+import type { PlaneTexture } from '../../src/browser/d3d8resources.ts'
+import { Larger, type LargerWorkers, type ToLarger } from '../../src/browser/larger.ts'
 import { type Color, expected, type State, type Texel, times, type Vertex } from './d3d8-rules.ts'
 
 const W = 64, H = 48
@@ -911,6 +913,41 @@ export async function run(): Promise<{ name: string; failures: string[] }[]> {
     results.push({ name, failures: failures.length > 12 ? [...failures.slice(0, 12), `and ${failures.length - 12} more`] : failures })
   }
   for (const [name, test] of Object.entries(tests)) await attempt(name, test)
+
+  // Where the player has turned the game's textures down the larger ground was black in large pieces: the card counts levels from the first that SetLOD leaves in, so the copy of one was three quarters empty.
+  await attempt('the ground is read back whole for a larger one, also with textures turned down', async () => {
+    const place = (level: number, x: number, y: number): number => (0xff000000 | 40 * (level + 1) << 16 | y << 8 | x) >>> 0, read: string[] = []
+    const { card } = device, own = texture(32, 32, D.D3DFMT_A8R8G8B8, 3) as PlaneTexture, source = { sum: [0, 0] as [number, number], colour: 0, pieces: [{ sum: [1, 2] as [number, number], x: 12, y: 8, size: 16 }], wanted: null, larger: null }
+    for (let level = 0; level < 3; level++) fill(own, level, (x, y) => place(level, x, y))
+    own.SetLOD(1)
+    own.ready()
+    own.source = source
+    const send = (kind: string, letter: unknown): void => {
+      if (kind === 'ask') return queueMicrotask(() => larger?.missing((letter as ToLarger['ask']).id))
+      const { order: { scale }, width, height, points } = letter as ToLarger['make'], level = scale > 1 ? 0 : width === 16 ? 1 : 2, [left, top] = level === 0 ? [12, 8] : [0, 0], now = new Uint8Array(points)
+      read.push(`${level}: ${width} by ${height}`)
+      for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]] as const) same(`level ${level} at ${x},${y}`, [...now.subarray(4 * (y * width + x)).subarray(0, 4)].map(part => part / 255), asColor(place(level, left + x, top + y)), 0)
+    }
+    const larger = Larger.on(card, { send, expect() {}, isWeak: false } as unknown as LargerWorkers, () => {})
+    if (!larger) return // This card has no form for larger pictures.
+    larger.setStep(2)
+    larger.of(own, source, false)
+    for (const end = performance.now() + 10_000; read.length < 3 && performance.now() < end;) {
+      await new Promise(resolve => setTimeout(resolve))
+      device.lendCard(() => larger.work())
+    }
+    is('what was read', read.sort().join(', '), '0: 16 by 16, 1: 16 by 16, 2: 8 by 8')
+    plain()
+    stage(0, { [D.D3DTSS_COLOROP]: D.D3DTOP_SELECTARG1, [D.D3DTSS_ALPHAOP]: D.D3DTOP_SELECTARG1, [D.D3DTSS_MIPFILTER]: D.D3DTEXF_POINT })
+    device.SetTexture(0, own)
+    clear(0)
+    rectangle(0, 0, 32, 32, 0xffffffff)
+    same('afterwards it is drawn as before', pixels()(0, 0).slice(0, 1), asColor(place(1, 0, 0)).slice(0, 1))
+    card.live.delete(larger)
+    card.larger = null
+    own.source = null
+    own.Release()
+  })
 
   await attempt('Present, and the ramp of the screen', async () => {
     plain()
