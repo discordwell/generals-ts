@@ -34,6 +34,8 @@ const PATIENCE = 1500
 
 /** So many milliseconds of its rounds a page may have no part in its match before it says so, and so much counts of a round at most: in a longer one it was busy itself. */
 const OUT = 5000, ROUND = 200
+/** So many milliseconds somebody has to read why his base stands again. */
+const READS = 15_000
 
 /** What a room has to do with a match that it has agreed on: `showMatch` of src/engine/room.ts. */
 export interface RoomOfMatch {
@@ -116,8 +118,13 @@ export class GuestMatch {
     const hasBegun = this.begun !== -1 && !this.starts, hasLine = hasBegun && this.line !== null && G.TheNetwork?.m_line === this.line && G.TheNetwork.hasGame()
     const isIn = hasBegun && ((G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame()) || (this.isIn && hasLine)), { letters } = this
     this.lookWhetherOut(now, hasLine)
+    const { setup } = this.hosted
+    // Whoever has lost watches from then on. His base stands again there, and he has to know that this is the past.
+    if (setup && setup.match === this.begun && this.me !== setup.me) this.past = this.isLate ? { since: null } : null
+    this.me = setup?.me ?? -1
     if (letters?.backTo != null) {
-      this.say(`Back to ${timeOfFrame(letters.backTo)}`)
+      if (this.past?.since === null) this.past.since = now
+      else this.say(`Back to ${timeOfFrame(letters.backTo)}`)
       ;(G.TheVictoryConditions as VictoryConditions).goBack()
       letters.backTo = null
     }
@@ -136,12 +143,9 @@ export class GuestMatch {
       this.starts = null
       starts()
     }
-    const { setup } = this.hosted
-    // Whoever has lost watches from then on. His base stands again there, and he has to know that this is the past.
-    if (setup && setup.match === this.begun && this.me !== setup.me && this.isLate) this.say(`You have lost. You see the rest ${this.room!.late() / 60} min late.`)
-    this.me = setup?.me ?? -1
     if (!setup || setup.match === this.begun || !G.TheShell || G.TheWritableGlobalData!.m_playIntro) return
     this.begun = setup.match
+    this.past = null
     Object.assign(this.times, { told: now, loaded: 0, shown: 0 })
     this.hasCompared = false
     this.hasScore = false
@@ -332,6 +336,8 @@ export class GuestMatch {
     else if (event.kind === 'held') this.say('Paused')
     else if (event.kind === 'goes on') this.say('Resumed')
   }
+  /** He has lost and watches, later than it happens, and since when he sees that: until then his picture stands. */
+  private past: { since: number | null } | null = null
   /** He watches, and the room has said that they see the match later. */
   private get isLate(): boolean {
     const { setup } = this.hosted
@@ -339,7 +345,8 @@ export class GuestMatch {
   }
   /** For the upper edge of the page: why the clock of the match stands, as it is said before a name, the name, and what comes behind it. */
   waits(now: number): readonly [string, string, string] | null {
-    const stands = this.line?.stands
+    const stands = this.line?.stands, { past } = this
+    if (!stands && past && (past.since === null || now - past.since < READS)) return [`You have lost. You see the rest ${this.room!.late() / 60} min late.`, '', '']
     // He has the map at once, and then nothing for these minutes.
     if (!stands) return this.isLate && this.letters?.ran === 0 ? [`You see this match ${this.room!.late() / 60} min late. It has not begun for you yet.`, '', ''] : null
     const { why, name, more, until } = stands, left = Math.max(0, Math.ceil((until - now) / 1000)), time = until > 0 ? ` ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''

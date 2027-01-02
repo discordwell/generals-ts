@@ -784,8 +784,8 @@ export class LANRoom {
 
   /** Whoever sees the match some minutes late has the map at once, and then nothing for these minutes. '' when it has begun for him. */
   private beginsLate(): string {
-    const { me, watch, phase } = this.m_room!
-    const late = Math.max(me >= SLOTS ? watch ?? 0 : 0, this.getLate())
+    const { phase } = this.m_room!
+    const late = Math.max(this.getLeastLate(), this.getLate())
     if (late === 0 || phase !== 'playing' || this.isHosted() || this.m_lobby.progress.ran > 0) return ''
     const left = this.m_playsSince === 0 ? 0 : Math.ceil((this.m_playsSince - Clock.timeGetTime()) / 1000 + late)
     return `You see this match ${late / 60} min late. ${left > 0 ? `It begins in ${timeOfFrame(left * FRAMES_PER_SECOND)}.` : 'It begins soon.'}`
@@ -966,6 +966,8 @@ export class LANRoom {
   canLookOn(): boolean { return PlayedBy.engine !== '' && this.looksOn() }
   /** So many seconds later than it happens he sees it by his own wish. */
   getLate(): number { return this.m_looksOn === this.m_setup?.game ? this.m_late : 0 }
+  /** Nobody who looks on sees it sooner than this, in seconds: the host says so for those who only watch, and where a machine plays also for whoever has lost. There nobody has a wish of his own. */
+  getLeastLate(): number { return this.isHosted() || this.m_room!.me >= SLOTS ? this.m_room!.watch ?? 0 : 0 }
   /** The game goes on from an earlier moment, by the host. */
   RequestGoBack(): void {
     const { game, back } = this.m_room!

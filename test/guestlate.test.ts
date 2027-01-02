@@ -2,12 +2,13 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { G, type GameLogic, type Network } from '../src/engine/all.ts'
+import { G, type GameLogic, LANRoom, type Network } from '../src/engine/all.ts'
 import { GuestMatch } from '../src/guest/match.ts'
 
 test('whoever watches late is told why it has not begun yet, and whoever has lost that what he sees from then on is the past', () => {
   G.TheGameLogic = null
-  const said: string[] = [], setup = { match: 1, me: 2, players: [{ slot: 2, index: 5 }] }, letters = { ran: 0 }, room = { late: () => 180, lost() {} }
+  G.TheVictoryConditions = { goBack() {} } as unknown as typeof G.TheVictoryConditions
+  const said: string[] = [], setup = { match: 1, me: 2, players: [{ slot: 2, index: 5 }] }, letters = { ran: 0, backTo: null as number | null }, room = { late: () => 180, lost() {} }
   const match = Object.assign(Object.create(GuestMatch.prototype), { begun: 1, me: -1, line: null, letters, room, times: {}, hosted: { setup, isLost: false, step() {} }, look() {}, say: (word: string) => void said.push(word) }) as GuestMatch
   match.update(0)
   assert.equal(match.waits(0), null)
@@ -15,14 +16,29 @@ test('whoever watches late is told why it has not begun yet, and whoever has los
   setup.me = 255
   match.update(1)
   match.update(2)
-  assert.deepEqual(said, ['You have lost. You see the rest 3 min late.'])
-  assert.deepEqual(match.waits(3), ['You see this match 3 min late. It has not begun for you yet.', '', ''])
+  const past = ['You have lost. You see the rest 3 min late.', '', '']
+  assert.deepEqual(match.waits(90_000), past) // Nothing is old enough for him yet.
+  // That he is led back is no news for him then. When the host goes back in the match it is.
+  letters.backTo = 1
+  match.update(100_000)
+  assert.deepEqual([said, match.waits(100_001)], [[], past])
+  assert.deepEqual(match.waits(200_000), ['You see this match 3 min late. It has not begun for you yet.', '', ''])
   letters.ran = 1
-  assert.equal(match.waits(4), null)
+  assert.equal(match.waits(200_000), null)
+  letters.backTo = 900
+  match.update(200_001)
+  assert.deepEqual(said, ['Back to 0:30'])
   // Where they see it as it happens there is nothing to say.
   Object.assign(room, { late: () => 0 })
   letters.ran = 0
-  assert.equal(match.waits(5), null)
+  assert.equal(match.waits(200_002), null)
+})
+
+test('how late somebody sees a match is what the host wants: also when he has lost, where a machine plays', () => {
+  const least = (me: number, watch: number | null, isHosted: boolean): number => LANRoom.prototype.getLeastLate.call(Object.assign(Object.create(LANRoom.prototype), { m_room: { me, watch }, isHosted: () => isHosted }))
+  const PLAYER = 2, WATCHER = 64
+  assert.deepEqual([least(WATCHER, 180, false), least(WATCHER, 180, true), least(PLAYER, 180, true)], [180, 180, 180])
+  assert.deepEqual([least(PLAYER, 180, false), least(WATCHER, 0, true), least(PLAYER, null, true)], [0, 0, 0])
 })
 
 /** A match that has begun here, and what of the engine it looks at. `goes` lets so many milliseconds pass in rounds of `each`. */

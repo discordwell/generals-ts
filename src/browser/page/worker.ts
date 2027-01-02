@@ -679,7 +679,7 @@ function tellRoom(): void {
     runs: room ? runnerOf(room) : null, could: room ? couldRun(room) : null,
     isMany: G.TheLAN?.isMany() ?? false, isCrew: G.TheLAN?.isCrew() ?? false, canHaveMany: room != null && !isBeside && !G.TheLAN!.isCrew() && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
     isOut: guest?.isOut ?? false, waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && guest ? guest.gone(performance.now()) : isPlaying && room ? G.TheLAN!.getGone() : [], asking: G.TheLAN?.m_lobby.claims ?? [], battle: room?.battle ? { time: timeOfFrame(room.battle.seconds * FRAMES_PER_SECOND), missing: room.battle.people.filter(({ place }) => room.seats[place]?.kind !== 'player').map(({ name }) => name) } : null, isSlow: isPlaying && room !== null && room !== undefined && G.TheLAN!.isSlow(), without: isPlaying ? G.TheLAN!.getWithout() || (isBehind ? 'You are catching up.' : '') : '',
-    back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,
+    back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? Math.max(G.TheLAN!.getLate(), G.TheLAN!.getLeastLate()) : 0, leastLate: isPlaying ? G.TheLAN!.getLeastLate() : 0,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
   hosts.look(room && !isBeside ? room.code : '')

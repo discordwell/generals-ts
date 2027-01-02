@@ -238,6 +238,8 @@ export interface InRoom {
   /** He has lost or only watches, and can see the game so many seconds later than it happens. */
   canLookOn: boolean
   isLate: number
+  /** And not sooner than this, by the host. */
+  leastLate: number
 }
 
 /** What the rest of the page needs of it. */
@@ -585,7 +587,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, runs: null, could: null, isMany: false, isCrew: false, canHaveMany: false, isOut: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, runs: null, could: null, isMany: false, isCrew: false, canHaveMany: false, isOut: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0, leastLate: 0 }
   const showTournament = (): void => {
     wait.element.hidden ||= now.isCrew
     tournament.hidden = wait.element.hidden || rules.now === null
@@ -626,7 +628,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     streaming.show(now.isHost && !now.isBeside && now.isHosted === true, now.code, Math.max(now.watch ?? LATE, now.hasPlace ? LATE : 0))
     if (streaming.element.parentElement !== (now.isPlaying ? menu : plate)) (now.isPlaying ? menu : plate).append(streaming.element)
     lookingOn.hidden = !now.canLookOn
+    for (const option of late.options) option.hidden = option.disabled = Number(option.value) < now.leastLate
     late.value = String(now.isLate)
+    late.disabled = now.isHosted === true // One delay for all: the machine has it.
     online.hidden = copy.hidden || now.isListed === null
     hosted.hidden = copy.hidden || (now.isHosted === null && !now.runs)
     name.hidden = now.runs !== null && now.isMany
