@@ -136,6 +136,21 @@ struct Program {
 }
 const SAID: usize = 7;
 
+/// What a part of the map has of them, the newest last, and how they look: worked out when something in it changes, and now and then, since they wear off. Most of it stays as it is while the camera goes over it.
+#[derive(Default)]
+struct Square {
+    rows: VecDeque<u32>,
+    /// When it was worked out, for whom, and which track was the newest then
+    worn: Option<(f32, bool, u32)>,
+    /// As in `Tracks`, the newest first
+    seen: Vec<[u32; 2]>,
+    laid: Vec<[u32; 2]>,
+    trodden: Vec<[u32; 2]>,
+}
+/// So many milliseconds later a track looks a little older, and so many newer ones later it makes more room.
+const WEARS: f32 = 500.0;
+const ROOM: u32 = ROWS as u32 / 64;
+
 #[derive(Default)]
 pub struct Tracks {
     rows: Vec<Row>,
@@ -145,7 +160,7 @@ pub struct Tracks {
     table: Option<Table>,
     /// Rows of the table that the card has not got yet
     changed: Vec<bool>,
-    squares: BTreeMap<[i16; 2], VecDeque<u32>>,
+    squares: BTreeMap<[i16; 2], Square>,
     programs: Option<Programs>,
     sheet: Option<Sheet>,
     /// Who has started within the last second or so, for the earth that flies
@@ -170,6 +185,52 @@ enum What {
 
 fn square_of(row: &Row) -> [i16; 2] {
     [0, 1].map(|k| (row.from[k] / SQUARE).floor() as i16)
+}
+
+impl Square {
+    /// How much is left of each
+    fn wear(&mut self, rows: &[Row], numbers: &[u32], newest: u32, now: f32, is_loud: bool, loose: &impl Fn([f32; 2]) -> Loose) {
+        self.seen.clear();
+        self.laid.clear();
+        self.trodden.clear();
+        let mut newer = [0u32; LANES * LANES];
+        for (rank, &at) in self.rows.iter().rev().enumerate() {
+            let row = &rows[at as usize];
+            let age = now - row.time as f32;
+            let old = (newest - numbers[at as usize]) as f32 / ROWS as f32;
+            // The oldest make room, softly.
+            let room = ((MOST - rank) as f32 / 100.0).min((1.0 - old) * 8.0).min(1.0);
+            let trod = ((GONE - age) / (GONE - FRESH)).min(room);
+            if trod > 0.0 && row.lies() != BRIDGE {
+                self.trodden.push([at, (trod * 65535.0) as u32]);
+            }
+            let [column, line] = [0, 1].map(|k| ((0.5 * (row.from[k] + row.to[k])).rem_euclid(SQUARE) / SQUARE * LANES as f32) as usize % LANES);
+            let crossed = &mut newer[line * LANES + column];
+            let over = *crossed as f32;
+            *crossed += 1;
+            let (lasts, slides) = match loose([row.from[0], row.from[1]]) {
+                _ if is_loud => ([FRESH, (FRESH + GONE) / 2.0, GONE], None),
+                Loose::No => (LASTS, None),
+                _ => (FILLS, Some(SLIDES)),
+            };
+            let line = if is_loud { 1.0 } else { 1.0 - ((over - LINES[0]) / LINES[1]).clamp(0.0, 1.0) };
+            let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line;
+            let left = self::left(age, lasts).min(room) * line;
+            if left <= 0.0 {
+                continue;
+            }
+            let entry = [at, (left * 65535.0) as u32 | ((edges * 255.0) as u32) << EDGES];
+            // Who turns on the spot sweeps the ground with the ends of his treads, and below that their middles go on in an arc, so that what he drove before and behind it has no gap between.
+            for entry in [[at, entry[1] | ARC], entry].into_iter().skip(!row.is_smear() as usize) {
+                if row.lies() != BRIDGE {
+                    self.seen.push(entry);
+                }
+                if row.lies() != 0 {
+                    self.laid.push(entry);
+                }
+            }
+        }
+    }
 }
 
 impl Tracks {
@@ -202,16 +263,20 @@ impl Tracks {
             if self.numbers[at] != u32::MAX
                 && let Some(square) = self.squares.get_mut(&square_of(&self.rows[at]))
             {
-                square.retain(|&other| other as usize != at);
+                square.rows.retain(|&other| other as usize != at);
+                square.worn = None;
             }
             self.numbers[at] = number;
             let square = self.squares.entry(square_of(&row)).or_default();
-            square.push_back(at as u32);
-            if square.len() > MOST
-                && let Some(oldest) = square.pop_front()
+            square.rows.push_back(at as u32);
+            if square.rows.len() > MOST
+                && let Some(oldest) = square.rows.pop_front()
             {
                 self.numbers[oldest as usize] = u32::MAX;
             }
+        }
+        if let Some(square) = self.squares.get_mut(&square_of(&row)) {
+            square.worn = None;
         }
         self.rows[at] = row;
         self.changed[at / ACROSS] = true;
@@ -227,49 +292,20 @@ impl Tracks {
         self.laid.clear();
         self.trodden.clear();
         let planes = sides(camera);
-        for (square, rows) in &self.squares {
-            let low = square.map(|k| k as f32 * SQUARE - REACH);
+        let Tracks { squares, rows, numbers, newest, .. } = self;
+        for (place, square) in squares.iter_mut() {
+            let low = place.map(|k| k as f32 * SQUARE - REACH);
             let bounds = [[low[0], low[1], -50.0], [low[0] + SQUARE + 2.0 * REACH, low[1] + SQUARE + 2.0 * REACH, 260.0]];
             if !planes.iter().all(|plane| touches(plane, &bounds)) {
                 continue;
             }
-            let mut newer = [0u32; LANES * LANES];
-            for (rank, &at) in rows.iter().rev().enumerate() {
-                let row = &self.rows[at as usize];
-                let age = now - row.time as f32;
-                let old = (self.newest - self.numbers[at as usize]) as f32 / ROWS as f32;
-                // The oldest make room, softly.
-                let room = ((MOST - rank) as f32 / 100.0).min((1.0 - old) * 8.0).min(1.0);
-                let trod = ((GONE - age) / (GONE - FRESH)).min(room);
-                if trod > 0.0 && row.lies() != BRIDGE {
-                    self.trodden.push([at, (trod * 65535.0) as u32]);
-                }
-                let [column, line] = [0, 1].map(|k| ((0.5 * (row.from[k] + row.to[k])).rem_euclid(SQUARE) / SQUARE * LANES as f32) as usize % LANES);
-                let crossed = &mut newer[line * LANES + column];
-                let over = *crossed as f32;
-                *crossed += 1;
-                let (lasts, slides) = match loose([row.from[0], row.from[1]]) {
-                    _ if is_loud => ([FRESH, (FRESH + GONE) / 2.0, GONE], None),
-                    Loose::No => (LASTS, None),
-                    _ => (FILLS, Some(SLIDES)),
-                };
-                let line = if is_loud { 1.0 } else { 1.0 - ((over - LINES[0]) / LINES[1]).clamp(0.0, 1.0) };
-                let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line;
-                let left = self::left(age, lasts).min(room) * line;
-                if left <= 0.0 {
-                    continue;
-                }
-                let entry = [at, (left * 65535.0) as u32 | ((edges * 255.0) as u32) << EDGES];
-                // Who turns on the spot sweeps the ground with the ends of his treads, and below that their middles go on in an arc, so that what he drove before and behind it has no gap between.
-                for entry in [[at, entry[1] | ARC], entry].into_iter().skip(!row.is_smear() as usize) {
-                    if row.lies() != BRIDGE {
-                        self.seen.push(entry);
-                    }
-                    if row.lies() != 0 {
-                        self.laid.push(entry);
-                    }
-                }
+            if square.worn.is_none_or(|(time, was_loud, last)| (now - time).abs() > WEARS || was_loud != is_loud || *newest - last > ROOM) {
+                square.worn = Some((now, is_loud, *newest));
+                square.wear(rows, numbers, *newest, now, is_loud, &loose);
             }
+            self.seen.extend_from_slice(&square.seen);
+            self.laid.extend_from_slice(&square.laid);
+            self.trodden.extend_from_slice(&square.trodden);
         }
         // The newest lie on top. Of dust the first one counts.
         self.seen.reverse();
@@ -282,7 +318,7 @@ impl Tracks {
             return Pressed::default();
         }
         let way = flattened(view, ground);
-        if self.drawn.is_none_or(|(camera, time, was_loud)| camera != view.camera || (now - time).abs() > 500.0 || was_loud != is_loud) {
+        if self.drawn.is_none_or(|(camera, time, was_loud)| camera != view.camera || (now - time).abs() > WEARS || was_loud != is_loud) {
             self.drawn = Some((view.camera, now, is_loud));
             self.look(&view.camera, now, is_loud, |place| ground.loose(place));
             self.send();
@@ -713,6 +749,6 @@ mod tests {
         assert!(tracks.seen.iter().any(|seen| seen[0] == 2000 && seen[1] & 65535 < 1000));
         (0..20).for_each(|number| tracks.take(ROWS as u32 + 1990 + number, at(10.0, 1000)));
         tracks.look(&CAMERA, 1000.0, false, |_| Loose::No);
-        assert!(tracks.trodden.len() == MOST && tracks.squares.values().map(VecDeque::len).sum::<usize>() == MOST);
+        assert!(tracks.trodden.len() == MOST && tracks.squares.values().map(|square| square.rows.len()).sum::<usize>() == MOST);
     }
 }
