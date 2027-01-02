@@ -83,6 +83,21 @@ Object Tunnel
     TimeForFullHeal = 2000
   End
 End
+Object Palace
+  KindOf = STRUCTURE IMMOBILE SELECTABLE FS_BASE_DEFENSE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 15
+  GeometryHeight = 10
+  Body = StructureBody ModuleTag_01
+    MaxHealth = 500
+    InitialHealth = 500
+  End
+  Behavior = GarrisonContain ModuleTag_02
+    ContainMax = 5
+    AllowInsideKindOf = INFANTRY
+    AllowAlliesInside = Yes
+  End
+End
 ";
 
 fn begin(game: (world::Order, u32, usize), party: &[u8]) -> Field {
@@ -187,5 +202,40 @@ fn who_plays_no_mission_together_is_let_in_nowhere() {
         gives(&mut f, 0, &[tunnel], GameMessage_Type::MSG_EVACUATE, &[]);
         runs(&mut f, 2);
         assert_eq!(f.w.ask(|w| inside(w, tunnel)), 1, "{game:?}")
+    }
+}
+
+/// Whose a house is follows from who sits in it. That is for houses of the map: what one has built stays his, also while only the friend's people are in it.
+#[test]
+fn a_palace_stays_his_who_has_built_it_whoever_sits_in_it() {
+    for game in GAMES {
+        let mut f = begin(game, &[0, 1]);
+        let palace = f.put(b"Palace", 1, 300.0, 300.0);
+        let (man, other) = (f.put(b"Man", 0, 340.0, 300.0), f.put(b"Man", 1, 260.0, 300.0));
+        runs(&mut f, 1);
+        goesInto(&mut f, 0, man, palace);
+        f.until(10, "the friend's man is in", |w| inside(w, palace) == 1);
+        assert_eq!(f.w.ask(|w| Object::getPlayerIndex(w, palace)), Some(1), "{game:?}");
+        goesInto(&mut f, 1, other, palace);
+        f.until(10, "his own is in too", |w| inside(w, palace) == 2);
+        gives(&mut f, 1, &[palace], GameMessage_Type::MSG_EVACUATE, &[]);
+        f.until(10, "both are out", |w| inside(w, palace) == 0);
+        assert_eq!(f.w.ask(|w| [man, other, palace].map(|it| Object::getPlayerIndex(w, it))), [Some(0), Some(1), Some(1)], "{game:?}")
+    }
+}
+
+/// Whoever leaves for good leaves his palace to the friend, and when its people come out it is not his again.
+#[test]
+fn a_palace_with_people_in_it_stays_with_the_heir_when_they_come_out() {
+    for game in GAMES {
+        let mut f = begin(game, &[0, 1]);
+        let (palace, man) = (f.put(b"Palace", 1, 300.0, 300.0), f.put(b"Man", 1, 340.0, 300.0));
+        runs(&mut f, 1);
+        goesInto(&mut f, 1, man, palace);
+        f.until(10, "he is in", |w| inside(w, palace) == 1);
+        f.w.now_nobody(|w| scripts::leaveTo(w, 0, 1));
+        gives(&mut f, 0, &[palace], GameMessage_Type::MSG_EVACUATE, &[]);
+        f.until(10, "he is out", |w| inside(w, palace) == 0);
+        assert_eq!(f.w.ask(|w| [man, palace].map(|it| Object::getPlayerIndex(w, it))), [Some(0), Some(0)], "{game:?}")
     }
 }

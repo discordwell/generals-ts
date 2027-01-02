@@ -24,7 +24,7 @@ import {
   GarrisonContain_GARRISON_POINT_REALLY_DAMAGED, GarrisonContain_MAX_GARRISON_POINTS, GarrisonContain_MAX_GARRISON_POINT_CONDITIONS, GarrisonContain_SEARCH_FOR_REMOVE, INI, KindOfType,
   LOGICFRAMES_PER_SECOND, Large, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
   type Object, ObjectID, ObjectStatusTypes, OpenContain, OpenContainModuleData, PathfindLayerEnum, type Player, Relationship, Sin, StaticNameKey, TEAM_ID_INVALID, type Team, type Thing, type ThingTemplate,
-  TimeOfDay, UpdateSleepTime, Vector3, type Weapon, WeaponBonusConditionType, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, markStory, TOLD,
+  TimeOfDay, UpdateSleepTime, Vector3, type Weapon, WeaponBonusConditionType, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, markStory, TOLD, areTogether,
 } from './all.ts'
 
 const fround = Math.fround
@@ -784,8 +784,9 @@ export class GarrisonContain extends OpenContain {
       const detected = rider.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_DETECTED)
       this.m_hideGarrisonedStateFromNonallies = !detected && this.getStealthUnitsContained() === this.getContainCount()
 
-      const controller = rider.getControllingPlayer()
-      const team = controller ? controller.getDefaultTeam() : null
+      const controller = rider.getControllingPlayer(), original = this.m_originalTeam?.m_team ?? null, his = original ? original.getControllingPlayer() : null
+      // Who play a mission together sit in each other's palaces and bunkers, and what one of them has built stays his.
+      const team = his !== controller && areTogether(his, controller) ? original : controller ? controller.getDefaultTeam() : null
       if (team) this.getObject()!.setTeam(team)
     } else {
       // Nothing in object, so set team to original team.
@@ -794,6 +795,13 @@ export class GarrisonContain extends OpenContain {
     }
 
     this.showApparentControllingPlayer()
+  }
+
+  /** One of those who play a mission together leaves it to another with whoever is in it: it is his also when they have come out. */
+  override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
+    super.onCapture(oldOwner, newOwner)
+    const original = this.m_originalTeam?.m_team
+    if (oldOwner !== newOwner && original && original === oldOwner?.getDefaultTeam() && areTogether(oldOwner, newOwner)) this.m_originalTeam = newOwner!.getDefaultTeam()?.m_address ?? null
   }
 
   override showApparentControllingPlayer(): void {

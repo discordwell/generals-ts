@@ -118,6 +118,7 @@ impl GarrisonContain {
         update: Some(|w, this| Self::update(w, this.cast())),
         onBodyDamageStateChange: Some(|w, this, _, _, newState| Self::onBodyDamageStateChange(w, own(this), newState)),
         onObjectCreated: Some(|w, this| Self::onObjectCreated(w, own(this))),
+        onCapture: Some(|w, this, oldOwner, newOwner| Self::onCapture(w, own(this), oldOwner, newOwner)),
         contain: Some(&Self::CONTAIN),
         exit: Some(&Self::EXIT),
         ..ModuleClass::of::<Self>()
@@ -667,8 +668,14 @@ impl GarrisonContain {
                 // Check to see if all the contained units are stealthy.  Need to set this flag before the capture, since the Radar refresh in setTeam will want to use it to decide our color.
                 let detected = w[rider].testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED);
                 w[this].m_hideGarrisonedStateFromNonallies = !detected && w[this].m_stealthUnitsContained == w[this].getContainCount();
-                if let Some(team) = defaultTeamOf(w, rider) {
-                    Object_setTeam(w, structure, Some(team))
+                // Who play a mission together sit in each other's palaces and bunkers, and what one of them has built stays his.
+                let isFriends = |w: &W, team: Idx<Team>| {
+                    let (his, riders) = (Some(w[team].m_player), Object::getPlayerIndex(w, rider));
+                    his != riders && areTogether(w, his, riders)
+                };
+                let team = w[this].m_originalTeam.filter(|team| isFriends(w, *team)).or_else(|| defaultTeamOf(w, rider));
+                if team.is_some() {
+                    Object_setTeam(w, structure, team)
                 }
             }
             // Nothing in object, so set team to original team.
@@ -679,6 +686,13 @@ impl GarrisonContain {
             }
         }
         Self::showApparentControllingPlayer(w, this)
+    }
+    /// One of those who play a mission together leaves it to another with whoever is in it: it is his also when they have come out.
+    fn onCapture(w: &mut Now, this: Idx<GarrisonContain>, oldOwner: u8, newOwner: u8) {
+        let [old, new] = [oldOwner, newOwner].map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam);
+        if oldOwner != newOwner && w[this].m_originalTeam.is_some() && w[this].m_originalTeam == old && areTogether(w, Some(oldOwner), Some(newOwner)) {
+            w[this].m_originalTeam = new
+        }
     }
     /// Whoever does not know that somebody hides in it sees an empty house. What a player knows says getApparentControllingPlayer: here it is what all see.
     fn showApparentControllingPlayer(w: &mut Now, this: Idx<GarrisonContain>) {

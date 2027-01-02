@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { Condition_ConditionType, G, Parameter, Parameter_ParameterType, Player, ScriptAction_ScriptActionType, ScriptConditions, type TunnelTracker, areTogether, asks, goes, netsInOne, signOfMap, KindOfType, ScriptedParty, type ScriptAction } from '../src/engine/all.ts'
+import { Condition_ConditionType, G, GarrisonContain, Parameter, Parameter_ParameterType, Player, ScriptAction_ScriptActionType, ScriptConditions, type TunnelTracker, areTogether, asks, goes, netsInOne, signOfMap, KindOfType, ScriptedParty, type ScriptAction } from '../src/engine/all.ts'
 
 const rust = readFileSync(join(import.meta.dirname, '../rust/scripts/src/party.rs'), 'utf8')
 /** The names before `=> Kind::Arm` in a function of party.rs, with what stands as a condition behind them */
@@ -97,4 +97,31 @@ test('a building that a script hands over goes to whoever has a building near it
   }
   assert.deepEqual([given(200, [KINDOF_STRUCTURE]), given(700, [KINDOF_STRUCTURE]), given(700, [])], [0, 1, -1])
   Object.assign(G, { TheScriptEngine: before.scripts, TheGameLogic: before.logic })
+})
+
+test('a palace stays his who has built it while the people of a friend sit in it, and a house of the map is theirs', () => {
+  const before = G.TheScriptEngine
+  const [first, second, stranger, nobody] = [1, 2, 3, 0].map(() => {
+    const player = Object.create(Player.prototype) as Player, team: any = { getControllingPlayer: () => player }
+    team.m_address = { m_team: team }
+    player.getDefaultTeam = () => team
+    return player
+  }) as [Player, Player, Player, Player]
+  Object.assign(G, { TheScriptEngine: { m_party: { members: [first, second] } } })
+  const whose = (owner: Player, ...riders: Player[]): (Player | null)[] => {
+    let team = owner.getDefaultTeam()
+    const house = Object.create(GarrisonContain.prototype) as GarrisonContain, those = riders.map(rider => ({ getControllingPlayer: () => rider, getStatusBits: () => ({ test: () => false }) }))
+    Object.assign(house, {
+      m_originalTeam: null, getObject: () => ({ getTeam: () => team, setTeam: (to: typeof team) => void (team = to) }), getContainCount: () => those.length, getContainList: () => those, getStealthUnitsContained: () => 0, showApparentControllingPlayer() {},
+    })
+    return [...riders, null].map(() => {
+      house.recalcApparentControllingPlayer()
+      those.shift()
+      return team?.getControllingPlayer() ?? null
+    })
+  }
+  assert.deepEqual(whose(first, second, first).map(it => it === first), [true, true, true])
+  assert.deepEqual(whose(nobody, first, second).map(it => [first, second, nobody].indexOf(it!)), [0, 1, 2])
+  assert.deepEqual(whose(stranger, first).map(it => [first, stranger].indexOf(it!)), [0, 1])
+  Object.assign(G, { TheScriptEngine: before })
 })

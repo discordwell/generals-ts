@@ -33,7 +33,7 @@ the map has none near the second base our line puts one beside it, like the one 
 | | |
 |---|---|
 | Tunnels | One net for both. Whoever goes into one of them comes out of any, and there is room for as many as in two nets. Each of the two can open each tunnel: he clicks on it and sends out one or all. Everything else with it, to sell it or to give it an upgrade, is for him who owns it |
-| Transports, bunkers, palaces, and houses in which somebody sits | They take the friend's people beside one's own. Who sits in there stays his own player's, and he who owns the thing drives it and lets them out |
+| Transports, bunkers, palaces, and houses in which somebody sits | They take the friend's people beside one's own. Who sits in there stays his own player's, and he who owns the thing drives it and lets them out. What one has built stays his, also while only the friend's people sit in it; a house of the map is his whose people came in first |
 | Power | Each has his own, and whoever has too little gets what the friend has to spare. So it does not matter who of the two has captured the plants and who has the weapon that needs them |
 | What lies on the ground, money, salvage | his who drives over it |
 | Money for kills | his who has shot, if he has the science |
