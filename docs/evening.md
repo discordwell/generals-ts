@@ -50,6 +50,46 @@ M1: AMD EPYC ..., 8 at 4.3 GHz, 32 MB cache; 33 GB; Debian GNU/Linux 13 (trixie)
 - **How quick it is** it finds out with a battle of 10,000 units between 64 armies, on one thread and on all (`host curve` in rust/host). That is as much as the fullest minutes of a match of sixty-four hard computers. Where sixty steps a second are too many a match goes on as fast with thirty. It is a NO where those fill more than 90 % of the time. A processor with 4.3 GHz of which nothing is taken away comes to some 65 to 75 %. The clock alone says little: one rented machine that gave 4.2 GHz, with 3 to 8 % taken away, was not half as quick, probably since somebody else worked on the other half of each of its processors, of which nobody is told.
 - It takes a minute, or two where it is slow, in which all its processors work, so it is not for a machine on which somebody plays. It refuses one that is among the four.
 
+## What four hours do to it
+
+A match of sixty-four that nobody could win, on 2 January 2027, for 240 minutes by the clock on the wall: two rented machines with 8 processors of 4.3 GHz each that play and stand by, a relay, two real pages, and 62 people without a page who gave orders. Whoever lost everything began anew, and computers led the armies, so the war did not get smaller. The one time that we counted, at minute 137, it had 8,057 units. It was the third such match: the clock of the second one had fallen to 45 percent, and what that showed was mended first.
+
+**Everybody was there at the end, and the clock was not at full speed all the time.** The match came to minute 226. Of 234 minutes that the program wrote down the mean was 96 percent, 36 were under 90, and the worst was at 53.
+
+Each row is the quarter of an hour that ends there.
+
+| Minute | Clock, percent: mean (worst minute) | Taken away, percent: mean (most) | Steps a second | Of each second for the rules + to read the engine, ms | Longest step, ms | Processors: mean (most) | The program that plays, MB | The one that stands by, MB | Letters a second x bytes | Mbit/s out | Pages, all their processes, MB at most | On its disk, MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 30 | 101 (101) | 0.1 (0) | 30 | 314 + 48 | 52 | 1.6 (3.4) | 1388 | 1145 | 999 x 229 | 2.3 | 1494, 1585 | 151 |
+| 60 | 101 (87) | 1.4 (6) | 30 | 602 + 102 | 233 | 3.2 (4.6) | 1538 | 1166 | 951 x 428 | 3.4 | 1784, 1759 | 214 |
+| 90 | 91 (58) | 0.4 (2) | 30 | 695 + 121 | 296 | 3.5 (4.7) | 1589 | 1261 | 817 x 469 | 3.1 | 1737, 1726 | 244 |
+| 120 | 85 (53) | 2.1 (8) | 30 | 838 + 130 | 298 | 4.2 (5.0) | 1609 | 1213 | 684 x 601 | 9.7 | 1726, 1915 | 293 |
+| 150 | 96 (89) | 0.6 (2) | 30 | 854 + 125 | 203 | 4.4 (5.0) | 1509 | 1064 | 766 x 638 | 6.0 | 1788, 1676 | 290 |
+| 180 | 93 (72) | 1.1 (7) | 30 | 847 + 128 | 212 | 4.3 (5.0) | 1560 | 1198 | 744 x 704 | 7.7 | 1897, 1748 | 298 |
+| 210 | 94 (79) | 0.6 (2) | 30 | 848 + 130 | 246 | 4.3 (5.0) | 1634 | 1237 | 730 x 703 | 10.4 | 1843, 1822 | 306 |
+| 240 | 101 (94) | 0.1 (0) | 30 | 785 + 125 | 362 | 4.1 (4.8) | 1527 | 1340 | 831 x 692 | 17.3 | 1966, 1835 | 311 |
+
+- **Memory.** The program that plays had 1.3 GB after a quarter of an hour, and 1.4 to 1.7 from minute 30 on. But it was killed on purpose at minutes 120, 126 and 225, so no single one ran for longer than two hours, and this match does not show what four do to it. What the engine and the page of the host hold grew from 0.5 to 0.8 GB until minute 150 and stayed there. The relay had 0.6 GB in all its processes.
+- **What goes on growing** is the log of the match, 14 MB in the end. It goes when the match is over.
+- **Hour six has not been played.** The war of this match was played on afterwards, without people and without lines, in one program that nobody killed, from minute 252 to 301, with the letters for sixty-four written. It held 1.55 GB seven minutes after its beginning, 1.71 after twenty-one and 1.77 after forty-nine, while the state of the war stayed at 0.08. So it still grew a little, less and less, and we do not know yet what does. The rules took 21 ms a step in the first seven minutes, 21 to 29 in all of them, and 25 in the last.
+- **For such a war 8 processors of 4.3 GHz are just too few.** In the last three hours the rules and the reading of the engine took 0.8 to 1 of each second, with thirty steps. Since then an endless war stops making larger armies at 6,000 units and no longer at 8,000. With that no long match has been played yet.
+- **The clock fell most where processors were taken away:** in all 6 minutes with more than 5 percent it was under 90, in 22 of 36 with 1 to 5, and in 8 of 192 with less than 1. That does not prove which of the two is the cause, since a larger battle also asks for more processors. From minute 81 to 85 everything took about twice as long with only 1 to 2 percent taken, and we do not know why.
+- **The machine that stands by** lost 4 percent in the mean and 28 at most, fell ten seconds behind again and again, and went on from the state of the first one each time.
+
+What was done on purpose, and for how long the two pages stood or took to be back:
+
+| Minute | What | How long |
+|---|---|---|
+| 60, 123, 183, 230 | Somebody loads his page again | 10 to 14 seconds until he plays |
+| 63, 133, 235 | He comes with another browser, by his own link | 19 to 22 seconds |
+| 66, 186 | He comes with an empty browser and says his name, and the host says yes | 17 to 23 seconds |
+| 120, 126 | The machine that plays is killed | 5.2 seconds, and 0.8 |
+| 180 | The program of the relay is killed | 4.1 and 6.6 seconds |
+| 225 | Both machines are killed, and started again ten seconds later | 33 seconds |
+| 90, 213 | The host, who plays himself, saves the battle | At minute 213 he had the 12 MB after 226 seconds, 180 of which are [the rule](multiplayer.md#another-day). At minute 90 our tool gave up after two minutes and had to press again, so that says nothing |
+
+Since this match the relay keeps the lines of the guests when a machine dies ([hosted.md](hosted.md)). Tried without pages and with a small battle, a takeover takes 0.3 to 0.5 seconds with that. In a long match it has not been tried yet.
+
 ## The page beside the host
 
 One colour and one sentence.
