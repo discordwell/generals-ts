@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { line, type LineKind, type Machine, Robot, runRelay, World } from '../judge/lines.ts'
 import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
+import { BRIDGED } from '../src/net/line.ts'
 import type { Connection } from '../src/net/member.ts'
 import { Pace } from '../src/net/pace.ts'
 import { downPacket, GAME, PROTOCOL, SLOTS, TOURNAMENT, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting } from '../src/net/protocol.ts'
@@ -1190,4 +1191,18 @@ test('behind a line that is full one packet may overtake another, and that is no
   // One that comes much later than those behind it was lost.
   assert.equal(pace.heard(at + 200, at + 200, 33, 33 * PERIOD, 0, 100, 33), false)
   assert.equal(pace.heard(at + 290, at + 290, 30, 30 * PERIOD, 0, 100, 0), true)
+})
+
+test('whoever watches sees the match go evenly, also when what came first was a second late: his frames come ten at a time', () => {
+  const pace = new Pace(), PERIOD = 1000 / 30
+  let have = 0, farthest = 0
+  for (let now = 1000; now < 20_000; ++now) {
+    const closed = now === 1000 ? 30 : 10 * Math.floor(now / PERIOD / 10)
+    if (closed > have) {
+      pace.heard(now, now, closed, closed * PERIOD, 0, 100, have + 1)
+      have = closed
+    }
+    if (now > 5000) farthest = Math.max(farthest, pace.time(now) - have)
+  }
+  assert.ok(farthest < 1 + BRIDGED, `the pictures were ${farthest} frames beyond the last one that had come`)
 })

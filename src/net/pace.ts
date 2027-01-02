@@ -111,7 +111,8 @@ export class Pace {
     Object.assign(this, { closed, stamp, speed: speed / 100 })
     if (first === 0) return false
     const late = cameAt - this.comes(first)
-    this.isBroken = late > (this.isBroken ? this.cushion : LONGEST)
+    // Whoever watches gets several frames at once, and the first of them has always waited for the last one.
+    this.isBroken = late > LONGEST || (this.isBroken && cameAt - this.comes(closed) > this.cushion)
     if (!this.isBroken) this.late.add(late, now)
     return false
   }
