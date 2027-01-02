@@ -1,8 +1,12 @@
 // What tools/thousand.ts says of a match: who was out of step is told by what each machine has written down, and by nobody's own word. Invented matches, without an engine.
 
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { test } from 'node:test'
+import { constants, createDeflateRaw } from 'node:zlib'
 import { matchOf } from '../tools/thousand/mixture.ts'
+import { unpacking } from '../tools/thousand/away.ts'
 import { oneLine, type Line } from '../tools/thousand/sum.ts'
 import { type Apart, type Facts, judge } from '../tools/thousand/verdict.ts'
 
@@ -92,4 +96,14 @@ test('the line counts each bad match once, and leaves out what does not count', 
   assert.equal(oneLine([line(1), line(2, { way: 'machine' }), line(3, { faults: [none, unseen] }), line(4, { faults: [none], spoilt: 'no time' })]),
     'a: 3 matches, 2 without anything; 1 somebody out of step (1 healed, 1 of them seen by nobody). 1 of 2 good where each works it out, 1 of 1 good where one machine plays. 1 more do not count, since the worker had no time or no memory.')
   assert.match(oneLine([line(1), line(1), line(2)]), /: 3 matches \(2 different ones, the others a second time\), 3 without/)
+})
+test('what was said over a tunnel is heard to the last whole piece when it breaks off', async () => {
+  const packing = createDeflateRaw({ flush: constants.Z_SYNC_FLUSH }), pieces: Buffer[] = [], heard: string[] = []
+  packing.on('data', (piece: Buffer) => pieces.push(piece))
+  for (const line of ['one', 'two', 'three']) await new Promise<void>(done => void packing.write(`${line}\n`, () => done()))
+  const unpacked = unpacking(), whole = Buffer.concat(pieces)
+  const lines = createInterface(unpacked).on('line', line => heard.push(line)), ends = once(lines, 'close')
+  unpacked.end(whole.subarray(0, whole.length - 6))
+  await ends
+  assert.deepEqual(heard.slice(0, 2), ['one', 'two'])
 })

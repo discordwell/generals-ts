@@ -17,7 +17,7 @@ import { createInterface } from 'node:readline'
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { constants, createDeflateRaw, createInflateRaw } from 'node:zlib'
+import { constants, createDeflateRaw, createInflateRaw, type InflateRaw } from 'node:zlib'
 import type { PlayerOptions, Saying } from '../../judge/netplayer.ts'
 import { buildIn } from '../rust/node-logic.ts'
 import { haveEngine } from './engine.ts'
@@ -35,6 +35,8 @@ export const TUNNEL = 'tunnel'
 const STOOD = 2000, ASKS = 250
 /** What a player says, half a megabit a second where his page calls for each frame, goes home packed: a line upwards from a home has hardly more, and his own line is in the same tunnel. */
 const PACKED = { flush: constants.Z_SYNC_FLUSH }
+/** Gives what has come also when the line breaks off in the middle of it: whoever hears then says that it is gone, and does not end with an error of his own. */
+export const unpacking = (): InflateRaw => createInflateRaw({ ...PACKED, finishFlush: constants.Z_SYNC_FLUSH })
 const isKey = (given: unknown, key: string): boolean => typeof given === 'string' && given.length === key.length && timingSafeEqual(Buffer.from(given), Buffer.from(key))
 export function keyHere(): string {
   const { AWAY_KEY: key = '' } = process.env
@@ -154,7 +156,7 @@ export async function sitAway(port: number, seat: Seat, words: string[], lead: s
   process.on('exit', () => rmSync(place, { force: true }))
   const control = connect(port, '127.0.0.1')
   control.write(`${JSON.stringify({ key, kind: 'seat', seat, words } satisfies Hello)}\n`)
-  const said = control.pipe(createInflateRaw(PACKED))
+  const said = control.pipe(unpacking())
   createInterface(said).on('line', text => {
     const saying = JSON.parse(text) as { open?: number; of?: string; error?: string; exit?: number | null }
     if (saying.error !== undefined) console.error(saying.error)
