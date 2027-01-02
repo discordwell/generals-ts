@@ -16,16 +16,22 @@ Play free in your browser, alone or with up to 63 friends!
 <!-- 2026-12-31: exactly these words, as Electronic Arts' guidelines for mods ask for them. They stay. -->
 EA has not endorsed and does not support this product.
 
+**[generalsunlimited.com](https://generalsunlimited.com)**
+
 </div>
 
 ## Play
+
+Open [generalsunlimited.com](https://generalsunlimited.com) on a computer, press Find my game, choose the folder of your game ([where is it?](docs/playing.md#where-is-it)), and press Play Zero Hour. There is nothing to install, and your files stay with you. (The small button below it starts the first game, Generals.)
+
+Or run the same page on your own computer:
 
 1. Get [this ZIP](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) and unpack it. On Windows: right-click it, Extract All.
 2. Start it from the new folder.
    - **Windows:** double-click `host.cmd`. Windows may show it as `host`, a Windows Command Script. It warns about files from the internet: press Run, or More info and Run anyway.
    - **Mac:** open Terminal (press ⌘ and the space bar, type `Terminal`, press Return). Type `sh` and a space, drag the file `host.sh` into the window, press Return.
    - **Linux:** the same in any terminal.
-3. The first time it may ask to get Node.js, which it runs on: press Enter. Then it looks for your game and opens the page in your browser. Press Play Zero Hour. (The small button below it starts the first game, Generals.)
+3. The first time it may ask to get Node.js, which it runs on: press Enter. Then it looks for your game and opens the page in your browser. Press Play Zero Hour.
 
 ## Play against others
 

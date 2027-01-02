@@ -182,8 +182,9 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, nam
     const address = addressOf(request), isOwner = isHere(request)
     unread.said(request.socket)
     if (before.shared === '') {
-      const { headers, socket: { remoteAddress = '' } } = request
-      before.comes(household(remoteAddress), isLoopback(remoteAddress), visitor(String(headers['x-forwarded-for'] ?? '')), isFromHere(request), isProxied)
+      const { headers, socket: { remoteAddress = '' } } = request, forwarded = String(headers['x-forwarded-for'] ?? ''), named = visitor(forwarded)
+      // Whoever looks from this machine after the page by its public name has a name too, this machine's own: the proxy is not silent then.
+      before.comes(household(remoteAddress), isLoopback(remoteAddress), named, isFromHere(request) || forwarded !== '' && named === '', isProxied)
       if (before.shared !== '') tellShared(before.shared)
     }
     if (connections >= most && !isOwner || !visitors.comes(address, performance.now(), behindProxy(request) ? linesBehindProxy : undefined)) return false
