@@ -283,6 +283,7 @@ export function freeMatch(seed: number, { isOne = false, tells = false } = {}): 
     wait(5)
     const is = wrong(), game = [...service.relay!['rooms'].values()][0]?.room['game']
     if (is || game?.phase !== 'playing') return fail(is ?? 'the match is over')
+    for (const { who, client } of pages) if (client['given'].length > 0) return fail(`what ${who} has ordered does not count`)
     for (const { who, ran } of pages) if (game.closed - ran > 60) return fail(`${who} is at ${ran} and the match at ${game.closed}`)
     for (let step = game.closed - 600; step < game.closed - 60; ++step) if (new Set(pages.flatMap(({ desk }) => desk!.game.words.get(step) ?? [])).size > 1) return fail(`they are not the same at ${step}`)
     const first = pages.filter(({ took }) => took === 0), isPlain = !isHarsh && !hasFlipped

@@ -382,6 +382,7 @@ export class Client implements Line, States {
     this.coming = this.promised = null
     if (!isRight) return this.begin(game)
     if (frame > this.have + 1) this.given = [] // In frames that he never sees they may be already.
+    if (this.knowsAt !== null && frame > this.knowsAt) this.isOn = true // And the place that says so he does not see either.
     this.stream = new Inflow(at)
     this.past = new Store(undefined, at)
     this.sum = before

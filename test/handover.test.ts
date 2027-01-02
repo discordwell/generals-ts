@@ -408,6 +408,27 @@ test('whoever is out of step once more before the first time is over is told so 
   assert.ok(evening.isSame())
 })
 
+// His page waited for the place in the stream that says that the game goes on, and had leapt over it: it kept all his orders to the end of the match.
+test('whoever was still far behind when the relay began anew gives orders that count', () => {
+  const evening = new Evening(3)
+  evening.wait(130)
+  evening.reload(1)
+  const robot = evening.robots[1]!, { client } = robot, state = client.state.bind(client)
+  client.state = () => null
+  evening.wait(5)
+  evening.service.end()
+  evening.wait(1)
+  evening.service.start()
+  evening.wait(5)
+  client.state = state
+  evening.wait(20)
+  robot.give(Uint8Array.of(1, 2, 3))
+  evening.wait(30)
+  assert.ok(robot.took.length > 0)
+  assert.deepEqual([client['given'].length, client['knowsAt']], [0, null])
+  assert.ok(evening.isSame())
+})
+
 // Page and relay count how often he has begun the game anew, and what comes from a page that counts otherwise is taken for older: of a longer game he got no more frames than fit on the line at once.
 test('whoever wants to see the rest of the game while the relay is away sees all of it when that is there again', () => {
   const evening = new Evening(3), [first, , late] = evening.robots as [Robot, Robot, Robot]
