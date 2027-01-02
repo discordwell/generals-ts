@@ -20,6 +20,7 @@ def make(state='whole'):
         for a, e in zip(zs, zs[1:]):                                     # the ribs: flat ones, which look ahead nearly as one field, or their upper edges glitter from where one plays
             w = min(cut(a), cut(e)) - .3; b.box((X, X + .3), (MID - w, MID + w), (a + .1, e - .06), w=.16)
             for sh in b.pieces[-1].sheets: sh.normal = unit(.1 * np.asarray(sh.normal, float) + V(1., 0, 0))
-        if hurt and not ruin: broken(b, first, holes=[(X, -23.5, 13, 3.2)], rough=2.7)
-        if ruin: broken(b, first, holes=[(X, -23, 14, 4.6), (X, -41, 7, 2.6)], rough=2.7)
+        if hurt and not ruin: broken(b, first, holes=[(X, -23.5, 13, 3.2)], rough=None)
+        if ruin: broken(b, first, holes=[(X, -23, 14, 4.6), (X, -41, 7, 2.6)], rough=None)
+        if hurt: b.add([panel(np.array([[0, 0, 1, X - 1.], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.]]), outline)], DARK * .6, fine=.3)          # behind its holes it is dark, and not the sunny floor of the hall
     b.on('body'); return b

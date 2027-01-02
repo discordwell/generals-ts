@@ -1,22 +1,26 @@
 # What is painted on the ground of America's airfield: the plate on which aircraft roll, the place for helicopters, what has burnt on both, and where snow and sand stay. airfield_usa.py lays it, and airfield_usa_site.py does while it is built.
-from buildings.airfield_usa_parts import *
+from buildings.warfactory_parts import *
 
 LANES = (-13.1, -49)                                                      # the middle of both runways, and of both gates of the hall
 MIDDLE = -31.05                                                           # between them
-TURN = (-7.4, MIDDLE)                                                     # of the turning circle
+TURN = (-9.6, MIDDLE)                                                     # of the turning circle
 ROOMS = (-21.2, 10.1)                                                     # the middle of both shelters
 ASPHALT, PALE, YELLOW, WHITE, TYRE = rgb(97, 93, 81), rgb(150, 145, 130), rgb(192, 162, 38), rgb(206, 202, 188), rgb(44, 41, 37)
-RED, DEEP_RED, CINDER = rgb(112, 38, 33), rgb(66, 33, 28), rgb(34, 30, 27)
+RED, GREY, EARTH, CINDER = rgb(98, 14, 20), rgb(108, 106, 94), rgb(86, 76, 62), rgb(34, 30, 27)
 
 
 # ---------------------------------------------------------------- snow and sand
 def strewn(c, much):
     """Snow and sand lie as `much` says, 0 to 1, and not by the toolbox's own rule. The drawing multiplies it with soft patches of its own: .3 is a thin frost through which one sees what is below, and sand is hardly seen then"""
     c.lies += much - .75 * step(.55, .92, c.N[:, 2])
-def rime(c, crest=.66, thin=.40, seed=3):
-    """On a curved roof: an even frost that lets the sheet show through, and a soft drift along its top"""
-    n = cloud(c.P, .09, seed, 3) - .5; up = c.N[:, 2]; strewn(c, thin * step(.28, .62, up) * (1 + .9 * n) + (crest - thin) * step(.90, 1., up + .22 * n))
-
+def rime(c, much, along=1, loose=1.5, seed=3):
+    """On a roof: a soft veil of snow in icy streaks that run down its slope (along=1: along Y, 0: along X), lines and windows to be seen through it, none on what is steep. much: in the middle. Goes with evenly.py. Sand takes a third of it."""
+    a, b = (c.y, c.x) if along else (c.x, c.y); n = .6 * cloud(np.c_[a * .09 + .04 * b, b * .8, 0 * a + seed], .8, seed, 3) + .4 * cloud(np.c_[a * .1, b * .5, 0 * a + seed], .25, seed + 1, 2); strewn(c, step(.35, .75, c.N[:, 2]) * much * np.clip(1 + loose * 4.2 * (n - .5), .06, 2.))
+def leaning(b, since, tilt=.41, way=(.70, -.71)):
+    """From what looks straight up the drawing lets the wind take the snow in hard patches of one size (enhance_lain.rs, coverAt). So what is level in the pieces since b.pieces had `since` entries leans its normals a little: then what the paint says lies there, as soft as it says it. For a part that moves; evenly.py does it for a whole house, and leans them back for the light"""
+    for p in b.pieces[since:]:
+        R = p.places[0][:3, :3]
+        for sh in p.sheets: N = np.asarray(sh.normal, float) @ R.T; sh.normal = unit(N + step(.90, .975, N[:, 2])[:, None] * tilt * V(*way, 0)) @ R
 
 # ---------------------------------------------------------------- what has burnt
 def cracked(c, x, y, r, turn=0., long=1.4, seed=1):
@@ -45,7 +49,7 @@ SMEARS = {'whole': [], 'damaged': [([(-74, -47), (-52, -54), (-22, -60)], 11, .8
           'ruin': [([(-74, -46), (-50, -54), (-20, -61)], 14, .95, 1), ([(-40, -40), (-18, -56), (6, -56), (24, -38)], 11, .85, 2), ([(68, -46), (36, -40), (16, -30)], 12, .95, 3), ([(28, -37), (48, -24), (72, -6)], 9, .9, 7), ([(-4, 40), (4, 16), (14, -14)], 13, .9, 4), ([(-26, 40), (-24, 20), (-30, -4)], 10, .75, 5), ([(-72, -10), (-44, -16), (-22, -8)], 9, .8, 8), ([(104, -58), (84, -50)], 7, .6, 6)]}
 TORN = {'whole': [], 'damaged': [(36, 30.5, 7.5, 9), (41, 37, 5, 5.5), (72, 67.5, 15, 6.5), (60, 62, 7, 4.5)], 'ruin': [(36, 30.5, 9, 12), (43, 39, 6.5, 7), (72, 67.5, 19, 9), (57, 61, 9, 6.5), (98, 24, 6, 10)]}
 def hit(c, state):
-    if state != 'whole': n = cloud(c.P * V(.7, 1, 1), .028, 41, 4); c.col = c.col * (1 - (.36 if state == 'damaged' else .46) * step(.46, .68, n))[:, None]; c.lies -= .12 * step(.5, .68, n)      # a veil of soot over all of it
+    if state != 'whole': n = cloud(c.P * V(.7, 1, 1), .028, 41, 4); c.col = c.col * (1 - (.28 if state == 'damaged' else .36) * step(.46, .68, n))[:, None]; c.lies -= .12 * step(.5, .68, n)      # a veil of soot over all of it
     for path, wide, much, seed in SMEARS[state]: smeared(c, path, wide, much, seed)
     for q in CRACKS[state]: cracked(c, *q)
 
@@ -60,13 +64,13 @@ def tarmac(c, state='whole'):
     mended = (tone > .76) | (c.x < -55.3) & (np.abs(c.y - MIDDLE) > 5.9) & (np.abs(c.y - MIDDLE) < 29); c.col = c.col * (1 - .13 * mended)[:, None]; c.col = c.col * (1 - .07 * step(24, 40, c.x))[:, None]; joints(c, (13.7, c.x, -1.5), (11.7, c.y, -66), dark=.24, wide=.2)
     x, y = c.x, c.y; r, turn = np.hypot(x - TURN[0], y - TURN[1]), np.arctan2(y - TURN[1], x - TURN[0]); worn_ = worn(c); yellow, white = np.zeros((2, len(x))); lane = np.where(y > MIDDLE, y - LANES[0], y - LANES[1])
     # Tyres: along the runways, most where they touch down; out of the gates and shelters to the turning circle
-    marks = step(20, 40, x) * (.45 + .55 * band(58, 104, x, 9)) * wheels(c, lane); marks = np.maximum(marks, .55 * step(-16, -30, x) * wheels(c, lane)); marks = np.maximum(marks, .5 * step(-8, 2, y) * np.maximum(*(wheels(c, x - q) for q in ROOMS))); marks = np.maximum(marks, .5 * (r < 32) * wheels(c, r - 17))
+    marks = step(20, 40, x) * (.45 + .55 * band(58, 104, x, 9)) * wheels(c, lane); marks = np.maximum(marks, .55 * step(-16, -30, x) * wheels(c, lane)); marks = np.maximum(marks, .5 * step(-8, 2, y) * np.maximum(*(wheels(c, x - q) for q in ROOMS))); marks = np.maximum(marks, .5 * (r < 33) * wheels(c, r - 17))
     c.lay(.42 * np.clip(marks, 0, 1) * (.45 + .55 * step(.3, .62, cloud(c.P * V(.25, 1, 1), .3, 12, 2))), TYRE)
     # Yellow: the turning circle, the edges of the ways, the strip before the runways
-    for q in (32, 10.6): yellow = np.maximum(yellow, band(q - .75, q + .75, r, .12))
-    out = r > 32; yellow = np.maximum(yellow, out * np.maximum(band(-64.5, -63, y, .12), band(1.4, 2.9, y, .12))); yellow = np.maximum(yellow, out * np.maximum(band(-34, -32.6, y, .12), band(-29.5, -28.1, y, .12)) * (x < 110) * ((x < -38) | (x > 24)))
+    for q in (33.2, 10.7): yellow = np.maximum(yellow, band(q - .68, q + .68, r, .12))
+    out = r > 33.2; yellow = np.maximum(yellow, out * np.maximum(band(-64.5, -63, y, .12), band(1.4, 2.9, y, .12))); yellow = np.maximum(yellow, out * np.maximum(band(-34, -32.6, y, .12), band(-29.5, -28.1, y, .12)) * (x < 110) * ((x < -38) | (x > 23)))
     for q in (-33.2, -5.5, 23.3): yellow = np.maximum(yellow, band(q - .75, q + .75, x, .12) * (y > 1.5))
-    strip = band(27.5, 35.5, x, .12) * (y > -64) * (y < 2.4) * (np.abs(y - MIDDLE) > 1.6); yellow = np.maximum(yellow, strip * np.maximum(band(27.5, 28.9, x, .12), band(34.1, 35.5, x, .12))); yellow = np.maximum(yellow, strip * band(.0, .46, (x + y) / 5.2 % 1, .03))
+    strip = band(24.8, 34.6, x, .12) * (y > -64) * (y < 2.4) * (np.abs(y - MIDDLE) > 2.2); yellow = np.maximum(yellow, strip * np.maximum(band(24.8, 26.2, x, .12), band(33.1, 34.6, x, .12))); yellow = np.maximum(yellow, strip * band(.0, .55, (y - .76 * x + .8) / 4.2 % 1, .03))      # seven slanting bars in each field, nearly level from where one plays
     # White: where each runway's lanes are, out of the gates, the broken circle, corners before the shelters
     for q in LANES:
         for s in (1, -1): white = np.maximum(white, band(q + s * 7 - .75, q + s * 7 + .75, y, .12) * dashes(x, 45, 6, 13.7) * (x > 38) * (x < 109))
@@ -77,14 +81,14 @@ def tarmac(c, state='whole'):
     c.lay(.95 * worn_ * yellow, YELLOW); c.lay(worn_ * white, WHITE)
     # Swept where wheels roll: snow and sand lie along the low walls, in the middle of the turning circle, and as a thin frost drawn out between the traces of the wheels
     wall = np.minimum.reduce([np.where((x > -79) & ((x < -36) | (x > 25)), np.abs(y - 3.6), 99), np.where(x > 28, np.abs(y - MIDDLE) - .9, 99), np.abs(y + 65.6)]); soft_ = cloud(c.P, .11, 15, 3) - .5; drawn = lambda way: step(.40, .66, cloud(c.P * way, .22, 18, 3)); free = 1 - np.clip(1.15 * marks, 0, 1)
-    thin = .36 * step(30, 44, x) * drawn(V(.16, 1, 1)) + .34 * (r < 33) * step(.44, .7, cloud(c.P, .10, 23, 3)) + .34 * step(-34, -46, x) * drawn(V(.2, 1, 1)); ways = np.min([np.abs(x - q) for q in (-35.6, -5.5, 24.6)], 0); thin = np.maximum(thin, (y > 3) * (y < 40) * .55 * step(5.2, .6, ways + 5 * soft_) * step(40, 26, y)); thin = np.maximum(thin * free, .66 * step(11.5, 7.4, r + 7 * soft_))
+    thin = .36 * step(30, 44, x) * drawn(V(.16, 1, 1)) + .34 * (r < 34) * step(.44, .7, cloud(c.P, .10, 23, 3)) + .34 * step(-34, -46, x) * drawn(V(.2, 1, 1)); ways = np.min([np.abs(x - q) for q in (-35.6, -5.5, 24.6)], 0); thin = np.maximum(thin, (y > 3) * (y < 40) * .55 * step(5.2, .6, ways + 5 * soft_) * step(40, 26, y)); thin = np.maximum(thin * free, .62 * step(11.5, 7.4, r + 7 * soft_) * (.35 + 1.1 * step(.3, .7, cloud(c.P, .32, 27, 3))))
     strewn(c, np.maximum(thin, .9 * step(3.4, .9, wall + 3.4 * soft_))); hit(c, state)
 def helipad(c, state='whole'):
-    """A border of dark red between two white lines, a yellow circle, a pale cross whose arms point at the four lamps"""
+    """A border of slanting stripes, deep red and grey, between two pale lines, a yellow circle, a pale cross whose arms point at the four lamps"""
     c.lay(c.all, ASPHALT * .98); blotch(c, 1.07, .92, .035, 8); joints(c, (12.6, c.x, 35.6), (12.6, c.y, 17.4), dark=.24, wide=.2); worn_ = worn(c, 9); x, y = np.abs(c.x - 67), np.abs(c.y - 42.7); u, v = np.abs(c.x - 67), np.abs(c.y - 41.6); r = np.hypot(u, v); rim_ = np.maximum(x - 31.4, y - 25.3)
-    side = band(-4.9, -1.8, rim_, .12); bars = step(.2, .32, np.abs((c.x + c.y * np.where(x - 31.4 > y - 25.3, 1, -1)) / 5.2 % 1 - .5) * 2); c.lay(.95 * side, RED); c.lay(.8 * side * bars, DEEP_RED); c.lay((.5 + .5 * worn_) * (band(-6.1, -4.9, rim_, .1) + band(-1.8, -.45, rim_, .1)), WHITE)
-    c.lay(.35 * step(15, 4, r) * step(.35, .6, cloud(c.P, .12, 3, 2)), TYRE); c.lay(.95 * worn_ * np.maximum(band(15.9, 17.3, r, .12), band(-.6, .6, v, .12) * band(17, 21, u, .12)), YELLOW); c.lay((.25 + .75 * worn_) * step(.1, -.1, np.minimum(np.maximum(u - 13.4, v - 2.9), np.maximum(u - 2.9, v - 13.4))), WHITE)
-    soft_ = cloud(c.P, .085, 15, 3) - .5; strewn(c, .26 + .46 * step(-12, -3, rim_ + 22 * soft_)); TORN[state] and torn_up(c, TORN[state])
-def bank(c):
-    """The earth against the foot of a plate; sand or snow lie thick on it"""
-    concrete(rgb(122, 113, 99), None, seed=5)(c); blotch(c, 1.1, .8, .3, 4); strewn(c, .92)
+    side = band(-5.7, -2.5, rim_, .1); bars = band(.0, .5, (c.x - c.y) / 4.5 % 1, .03); edge = np.maximum(band(-5.7, -5.1, rim_, .1), band(-3.1, -2.5, rim_, .1)); flaked = .78 + .22 * step(.64, .5, cloud(c.P, .5, 31, 3)); c.lay(side, GREY); c.lay(.96 * side * flaked * np.maximum(bars, edge), RED); c.lay((.5 + .5 * worn_) * (band(-7.0, -5.7, rim_, .1) + band(-2.5, -1.2, rim_, .1)), WHITE)
+    c.lay(.35 * step(15, 4, r) * step(.35, .6, cloud(c.P, .12, 3, 2)), TYRE); c.lay(.95 * worn_ * np.maximum(band(14.9, 16.1, r, .12), band(-.55, .55, v, .12) * band(16.1, 20.6, u, .12)), YELLOW); c.lay((.25 + .75 * worn_) * step(.1, -.1, np.minimum(np.maximum(u - 12.2, v - 2.6), np.maximum(u - 2.6, v - 12.2))), WHITE)
+    soft_ = cloud(c.P, .085, 15, 3) - .5; strewn(c, (.20 + .46 * step(-12, -3, rim_ + 22 * soft_)) * (1 - .5 * side) * (.55 + .8 * step(.3, .7, cloud(c.P, .3, 29, 3)))); TORN[state] and torn_up(c, TORN[state])
+def slabside(c, pad):
+    """A plate whose own side is pale concrete, and earth where the ground falls away below it: it goes steeply down, so no wedge of another colour lies on the ground"""
+    pad(c); side = step(.9, .82, np.abs(c.N[:, 2])) * (c.z < .7) if np.ptp(c.z) > .5 else c.all * 0; low = step(-.1, -.9, c.z + .5 * (cloud(c.P, .5, 5, 2) - .5)); c.col = mix(c.col, mix(np.broadcast_to(PALE * .95, c.col.shape), EARTH, low), side); c.lies = np.where(side > .5, .55 * low, c.lies)

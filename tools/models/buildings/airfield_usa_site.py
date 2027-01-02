@@ -10,4 +10,5 @@ def make(state='whole'):
     def level(c): c.P = c.P - (0, 0, DEEP[state]); c.z = c.P[:, 2]; tarmac(c)
     b.on('MESH02', lean=low)
     for x, y in (((-77, 20), (-66.9, 4.6)), ((20, 110.6), (-66.9, 4.6)), ((-36.7, 25.9), (4.6, 61.8))): b.floor(box(*x, *y), HIGH, level)
+    if state == 'snow': leaning(b, 0)
     b.on('body'); return b

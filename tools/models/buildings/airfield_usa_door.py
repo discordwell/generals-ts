@@ -2,7 +2,10 @@
 from buildings.airfield_usa import *
 
 REPLACES = {'whole': ['abarfrccmd_a2'], 'left': ['abarfrccmd_a3'], 'shelter': ['abarfrccmd_a7'], 'shelter2': ['abarfrccmd_a8']}
+EVENLY = False                                                            # they stand upright, and are parts of their own
 LEAF, SLAT = rgb(206, 204, 192), 1.22
+OPEN = 7.8                                                                # how high the gate of a shelter lies when it has slid in, level below the roof
+WIDE = np.interp(OPEN + .5, SKIN[len(SKIN) // 2:, 1][::-1], SKIN[len(SKIN) // 2:, 0][::-1]) - .4      # half as wide as the roof is there, so that no corner comes out through it
 
 def leaf(c, much=1.):
     """A plain roller shutter: narrow level slats with a strong dark line below each, a little dirt at its foot"""
@@ -20,5 +23,5 @@ def make(state='whole'):
         b.on(f'DOOR0{n}B'); plate([(-12.7, 6.72), (12.7, 6.72), (12.7, 13.35), (-12.7, 13.35)])
         b.on(f'DOOR0{n}C'); plate([(-12.7, .1), (12.7, .1), (12.7, 6.68), (-12.7, 6.68)])
     else:
-        x, n = (ROOMS[0], 3) if state == 'shelter' else (ROOMS[1], 4); b.on(f'DOOR0{n}', lean=None if n == 3 else put((x, 65, 7.8), about('x', -90)) @ put((-x, -40.6, -7.8))); o = arch(14, 13.4); o[:, 1] = np.maximum(o[:, 1], .35); b.add(solid([[(x + u, y, v) for u, v in o] for y in (40.78, 40.42)], .08), shelterleaf)
+        x, n = (ROOMS[0], 3) if state == 'shelter' else (ROOMS[1], 4); b.on(f'DOOR0{n}', lean=None if n == 3 else put((x, 65, OPEN), about('x', -90)) @ put((-x, -40.6, -7.8))); o = arch(WIDE, 13.35); o[:, 1] = np.maximum(o[:, 1], .35); b.add(solid([[(x + u, y, v) for u, v in o] for y in (40.78, 40.42)], .08), shelterleaf)
     return b
