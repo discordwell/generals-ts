@@ -157,6 +157,8 @@ pub const BOX: u8 = 2;
 
 /// `OPTIMUM_VOLUME_PARTICLE_DEPTH`
 const DEPTH: usize = 6;
+/// What flies up from sand where somebody starts is so large, beside a clod of earth.
+const GRAINS: f32 = 0.45;
 /// Each run costs some calls.
 const MOST_RUNS: usize = 32;
 /// Steps of a whole circle
@@ -613,7 +615,12 @@ impl Effects {
             if (number >> 4 & 255) as f32 > 255.0 * dust.lumps {
                 continue;
             }
-            let [r, g, b] = dust.colour.map(|k| (k * 170.0) as u8);
+            // Sand flies in grains that look as the ground does in this light: as large and pale as clods of earth they were tufts of wool.
+            let (size, colour) = match ground.map(Ground::light) {
+                Some(light) if dust.hangs >= 1.0 => (GRAINS * size, std::array::from_fn(|k| dust.colour[k] * light[k].min(1.0))),
+                _ => (size, dust.colour),
+            };
+            let [r, g, b] = colour.map(|k| (k * 170.0) as u8);
             let puff = Puff {
                 place,
                 size,

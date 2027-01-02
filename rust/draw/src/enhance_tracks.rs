@@ -45,12 +45,12 @@ const LINES: [f32; 2] = [2.0, 7.0];
 const EDGES: u32 = 24;
 /// From so many newer ones in its square on a track loses its edges, with so many more it has the fewest, and that is so much: one or two are fine from near by, and twenty would be the rails of a station. The newest one counts
 /// so much of all that are fresh, or it would be a rail among soft ones.
-const CROWD: [f32; 3] = [16.0, 60.0, 0.3];
-const FRESHLY: f32 = 0.6;
-/// On fresh grass a single one is darker than elsewhere (`trodden_green` in enhance_ground.rs), and in a crowd each has so much less that it is none.
-const GREEN: f32 = 0.5;
+const CROWD: [f32; 3] = [8.0, 28.0, 0.15];
+const FRESHLY: f32 = 0.8;
 /// That is so for a camera as low as the first, and from the height of the second on, from where one plays, all stay as they are: there they are a soft shade already.
 const LOW: [f32; 2] = [180.0, 320.0];
+/// On fresh grass a single one is darker than elsewhere (`trodden_green` in enhance_ground.rs), and in a crowd, which begins later there, each has so much less that it is none.
+const GREEN: [f32; 3] = [20.0, 75.0, 0.5];
 /// How far beside the place where it begins somebody's stretch may still reach
 const REACH: f32 = 45.0;
 /// Milliseconds for which a place stays as trodden as it is, and until it has recovered. That is longer than one sees each track.
@@ -226,9 +226,9 @@ impl Square {
                 _ => (FILLS, Some(SLIDES)),
             };
             let line = if is_loud { 1.0 } else { 1.0 - ((over - LINES[0]) / LINES[1]).clamp(0.0, 1.0) };
-            let crowd = if is_loud { 0.0 } else { ((fresh.max(rank as f32) - CROWD[0]) / CROWD[1]).clamp(0.0, 1.0) };
-            let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line * (1.0 - (1.0 - CROWD[2]) * near * crowd);
-            let left = self::left(age, lasts).min(room) * line * (1.0 - GREEN * green * crowd);
+            let crowd = |[from, more, _]: [f32; 3]| if is_loud { 0.0 } else { ((fresh.max(rank as f32) - from) / more).clamp(0.0, 1.0) };
+            let edges = slides.map_or(1.0, |slides| self::left(age, slides).max(0.3)) * line * (1.0 - (1.0 - CROWD[2]) * near * crowd(CROWD));
+            let left = self::left(age, lasts).min(room) * line * (1.0 - GREEN[2] * green * crowd(GREEN));
             if left <= 0.0 {
                 continue;
             }
@@ -627,7 +627,7 @@ float smearedAt(vec2 p, float soft) {
   float across = p.x / tread.y, end = abs(across);
   float bed = (1. - smoothstep(.95 - soft, 1.08 + soft, end)) * (.25 + .75 * smoothstep(.0, .7, end)), rim = smoothstep(.97, 1.08, end) * (1. - smoothstep(1.1, 1.25, end));
   float streaks = noise(vec2(p.x * 1.9, p.y * 3.)) * .6 + .4 * noise(vec2(p.x * 4.3, p.y * 5.));
-  return -bed * (.45 + .5 * streaks) + rim * .7 * rough;
+  return -bed * (.45 + .5 * streaks) + rim * .4 * rough;
 }
 
 void main() {
