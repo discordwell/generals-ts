@@ -308,6 +308,18 @@ test('a room plays the engine that all its players have, and says before the gam
   assert.ok(!other.room.isSame(), 'a page from before has to be loaded again')
 })
 
+test('a page that leaves rooms to the older engine says so among up to eight, and keeps its own with more', t => {
+  t.after(() => void Object.assign(PlayedBy, { engine: '', leavesRooms: false }))
+  Object.assign(PlayedBy, { engine: 'rust1.AAAAAAAA', leavesRooms: true })
+  const { room } = roomOf(0, player(0, 'A')), said: string[] = []
+  let isMany = false
+  Object.assign(room, { isMany: () => isMany, tellFact: (_: number, name: string, value: string) => void said.push(`${name} ${/rust/.test(value)}`) })
+  room.tellProgram()
+  isMany = true
+  room.tellProgram()
+  assert.deepEqual(said, ['program false', 'program true'])
+})
+
 test('the same map with other rules beside it is another one', () => {
   const alone = sumOfMap('maps\\hill\\hill.map')
   files.set('maps\\hill\\map.ini', new TextEncoder().encode('Object'))

@@ -19,6 +19,8 @@ export const PlayedBy = {
   /** These are left to the engine in TypeScript: MISSIONS in src/browser/page/which.ts. */
   leavesMissions: false,
   leavesChallenge: false,
+  /** In a room for up to eight this page says nothing of its engine in Rust, so all of them play the one in TypeScript. With more there is no other. */
+  leavesRooms: false,
 }
 /** Two builds of it may come to other states. */
 export const isSameEngine = (a: string, b: string): boolean => a.split('.')[0] === b.split('.')[0]

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type CampaignManager, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, type GameLogic, isSameEngine, PlayedBy } from '../src/engine/all.ts'
 import { isOurs } from '../src/rust/line.ts'
-import { aboutMissions, askedFor, chooseEngine, chosenEngine, lackingForRust, leavesOf, USUAL, wordForOthers } from '../src/browser/page/which.ts'
+import { aboutMissions, askedFor, chooseEngine, chosenEngine, isWebKit, lackingForRust, leavesOf, USUAL, usualHere, wordForOthers } from '../src/browser/page/which.ts'
 import { joined, Kept, type Played } from '../src/rust/history.ts'
 import { refusal } from '../tools/fallback.ts'
 import { gameOf } from '../tools/fault-rust.ts'
@@ -98,4 +98,13 @@ test('from the day on a change of the finished rules says why, and one of the cl
   assert.equal(change([rule], 'Whoever hides can be loaded again\n\nfallback: a saved game did not load'), '')
   assert.equal(change(client, 'The radar is round'), '')
   assert.equal(refusal([rule], 'Tanks hide a little faster', 'typescript'), '', 'and before it nobody is asked')
+})
+
+test('a browser with WebKit has the engine in TypeScript as its usual one, and no other browser is taken for it', () => {
+  const chromium = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)'
+  const webkit = ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/150.0.0.0 Mobile/15E148 Safari/604.1']
+  const others = [`${chromium} Chrome/150.0.0.0 Safari/537.36`, `${chromium} Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0`, `${chromium} HeadlessChrome/150.0.0.0 Safari/537.36`, 'Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0']
+  assert.deepEqual([...webkit, ...others].map(agent => isWebKit(agent)), [true, true, false, false, false, false])
+  assert.deepEqual(webkit.map(agent => usualHere(agent)), ['typescript', 'typescript'])
+  assert.deepEqual(others.map(agent => usualHere(agent)), others.map(() => USUAL))
 })

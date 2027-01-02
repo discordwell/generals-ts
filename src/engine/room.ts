@@ -196,7 +196,7 @@ export function timeOfFrame(frame: number): string {
 }
 
 /** What this program says of itself: rooms compare it, and what the files say (roomfiles.ts). For each of the rules the number of this engine, which every page has, and behind it, where it is there, the one in Rust with its build. */
-export const ownProgram = (): string => RULES_NUMBERS.map(number => `${number}.${REPAIRS}.${STAND_IN}${PlayedBy.engine && `+${PlayedBy.engine}`}`).join()
+export const ownProgram = (engine = PlayedBy.engine): string => RULES_NUMBERS.map(number => `${number}.${REPAIRS}.${STAND_IN}${engine && `+${engine}`}`).join()
 /** `rust` is '' where that engine is not there. */
 function programOf({ values }: Pick<Seat, 'values'>, rules: number): { number: string; rust: string } {
   const [number = '', rust = ''] = (values.get('program')?.split(',')[rules] ?? '').split('+')
@@ -1074,7 +1074,7 @@ export class LANRoom {
   /** What this program says of itself. An older one that does not know a rule of the room would play another game, so it is none that can play here. */
   tellProgram(): void {
     const { me, values } = this.m_room!
-    this.tellFact(me, 'program', readProRules(values.get('pro') ?? '') === null ? '?' : ownProgram())
+    this.tellFact(me, 'program', readProRules(values.get('pro') ?? '') === null ? '?' : ownProgram(PlayedBy.leavesRooms && !this.isMany() ? '' : undefined))
   }
 
   // What the room says.

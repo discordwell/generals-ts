@@ -23,6 +23,16 @@ export function aboutMissions(missions = MISSIONS): string {
   return left.length === 0 ? '' : left.length === 3 ? 'Missions play with TypeScript.' : `Missions of ${left.join(' and ')} play with TypeScript.`
 }
 
+/** Safari, and every browser of an iPhone. Those of Chromium's family name themselves after it too. */
+export const isWebKit = (agent = navigator.userAgent): boolean => /AppleWebKit\//.test(agent) && !/Chrom(e|ium)\//.test(agent)
+/** Where it has the engine in Rust all the same, as with more than eight players: of some 140 games on four threads one ended so, of 50 on eight five. On one thread none of 45 did, but a match of so many is too much for one. */
+export const WEBKIT_THREADS = '4'
+/**
+ * The one that plays in this browser when nobody has said anything. With the engine in Rust on eight threads WebKit ended itself some 15 seconds after the start of a game, 5 of 48 times (2 January 2027), and with the other one never: a helper
+ * thread of its own gives up. Until the cause is found it has the one in TypeScript, in rooms also where somebody has chosen Rust (PlayedBy.leavesRooms), since there it would end the match of others.
+ */
+export const usualHere = (agent?: string): Which => (isWebKit(agent) ? 'typescript' : USUAL)
+
 /** A program of one function that does nothing but use SIMD. */
 const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11)
 
@@ -41,11 +51,11 @@ export function askedFor(words: URLSearchParams): Which | null {
 
 const KEY = 'generals-ts engine'
 /** Of the settings. Only what is not the usual one is kept, so whoever has never chosen goes along when that changes. */
-export const chosenEngine = (): Which => (ofBrowser.get(KEY) === 'rust' ? 'rust' : ofBrowser.get(KEY) === 'typescript' ? 'typescript' : USUAL)
+export const chosenEngine = (): Which => (ofBrowser.get(KEY) === 'rust' ? 'rust' : ofBrowser.get(KEY) === 'typescript' ? 'typescript' : usualHere())
 /** What the link of a room says, so that whoever comes by it plays the same as its host: the engine, when that is not the usual one, and the pack of his page. */
 export function wordForOthers(words: URLSearchParams): string {
   const which = askedFor(words) ?? chosenEngine(), pack = packIn(words)
-  const all = [...(which === USUAL ? [] : [`engine=${which === 'rust' ? 'rust' : 'ts'}`]), ...(pack === '' ? [] : [`pack=${pack}`])]
+  const all = [...(which === usualHere() ? [] : [`engine=${which === 'rust' ? 'rust' : 'ts'}`]), ...(pack === '' ? [] : [`pack=${pack}`])]
   return all.length === 0 ? '' : `?${all.join('&')}`
 }
-export const chooseEngine = (which: Which): void => ofBrowser.set(KEY, which === USUAL ? null : which)
+export const chooseEngine = (which: Which): void => ofBrowser.set(KEY, which === usualHere() ? null : which)

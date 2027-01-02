@@ -6,7 +6,7 @@ import { armiesIn } from '../../rust/match/asked.ts'
 import type { Borne, Chosen } from './graphics.ts'
 import { ofBrowser } from './kept.ts'
 import type { Settings } from './settings.ts'
-import { askedFor, chosenEngine, lackingForRust } from './which.ts'
+import { askedFor, chosenEngine, isWebKit, lackingForRust, WEBKIT_THREADS } from './which.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -49,7 +49,7 @@ export function engineWorker(count = armiesIn(words), isForMany = false): Worker
     // Whoever has asked for it in the address, as tools do, would rather hear that it does not start than play with the other one.
     script.searchParams.set('rust', asked === 'rust' ? 'asked' : '')
     // A match of many armies (src/rust/match) is for this engine alone, and takes all that the machine has but for who draws and the page.
-    const armies = count, threads = words.get('threads') ?? (armies === null ? null : String(Math.min(16, Math.max(1, navigator.hardwareConcurrency - 2))))
+    const armies = count, threads = words.get('threads') ?? (isWebKit() ? WEBKIT_THREADS : armies === null ? null : String(Math.min(16, Math.max(1, navigator.hardwareConcurrency - 2))))
     if (armies !== null) script.searchParams.set('armies', armies)
     if (threads !== null) script.searchParams.set('threads', threads)
   }

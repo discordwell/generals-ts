@@ -72,7 +72,7 @@ import { playableSides, sheetOf } from '../../packs/sheet.ts'
 import { canStayAwake, neverIdle } from './neveridle.ts'
 import { watchPutAway } from './putaway.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
-import { lackingForRust, leavesOf } from './which.ts'
+import { isWebKit, lackingForRust, leavesOf } from './which.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
 import { Still } from './still.ts'
@@ -448,7 +448,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     if (logic) {
       starting.m_logicElsewhere = logic
       logic.onUnable = withoutRust
-      if (asked.get('rust') !== 'asked') Object.assign(PlayedBy, leavesOf(isGenerals))
+      if (asked.get('rust') !== 'asked') Object.assign(PlayedBy, leavesOf(isGenerals), { leavesRooms: isWebKit() })
       LANRoomFile.strengths = () => (starting.m_logicElsewhere === logic ? logic.strengths() : [])
       if (hasEyes) Object.assign(self, { rust: logic })
       if (hasEyes || trial) measure(logic, 'UPDATE', times.logic)
