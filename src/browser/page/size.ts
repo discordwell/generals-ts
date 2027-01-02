@@ -1,7 +1,7 @@
 // The window of the browser has another size, or the player wants texts and windows otherwise. The original changes its resolution only in the options, and begins the menus anew for it (OptionsMenu.cpp). Here it may come at any time, so
 // the windows that are there grow or shrink, whatever stands in them, and only the control bar is made again.
 
-import { Comfort, G, type GameWindow, HIWORD, HideControlBar, InGameUIFile, LOWORD, MAKELONG, NAMEKEY, type Win32Mouse, ref } from '../../engine/all.ts'
+import { Comfort, G, type GameFont, type GameWindow, HIWORD, HideControlBar, InGameUIFile, LOWORD, MAKELONG, NAMEKEY, type Win32Mouse, ref } from '../../engine/all.ts'
 import { applyLayout, BARS, type Layout, limitCamera } from './comfort.ts'
 
 /** Says whether it could be done now. The game stays as it is while it loads and while a film runs. */
@@ -84,26 +84,25 @@ function scaleTexts(x: number, y: number, font: number): void {
 
 /** `from` and `to` are the left edges of the part of the screen that windows are laid out for. */
 function scaleWindows(x: number, y: number, font: number, from: number, to: number): void {
-  // A gadget moves its parts when its own size changes, so all places are read before the first is set. Parents come before their children.
-  const places: { window: GameWindow; left: number; top: number; right: number; bottom: number }[] = []
+  // A gadget moves its parts when its own size changes, and gives them its font, so all is read before the first is set. Parents come before their children.
+  const places: { window: GameWindow; old: GameFont | null; left: number; top: number; right: number; bottom: number }[] = []
   const walk = (first: GameWindow | null): void => {
     for (let window = first; window; window = window.winGetNext()) {
       const [left, top, width, height] = [ref(0), ref(0), ref(0), ref(0)]
       window.winGetPosition(left, top)
       window.winGetSize(width, height)
-      places.push({ window, left: left.value, top: top.value, right: left.value + width.value, bottom: top.value + height.value })
+      places.push({ window, old: window.winGetFont(), left: left.value, top: top.value, right: left.value + width.value, bottom: top.value + height.value })
       walk(window.winGetChild())
     }
   }
   walk(G.TheWindowManager!.winGetWindowList())
 
-  for (const { window, left, top, right, bottom } of places) {
+  for (const { window, old, left, top, right, bottom } of places) {
     const isInWindow = window.winGetParent() !== null
     const placeX = (at: number): number => (isInWindow ? Math.round(at * x) : Math.round((at - from) * x) + to)
     window.winSetPosition(placeX(left), Math.round(top * y))
     window.winSetSize(placeX(right) - placeX(left), Math.round(bottom * y) - Math.round(top * y))
     const { m_headerTemplateName } = window.winGetInstanceData()
-    const old = window.winGetFont()
     const template = m_headerTemplateName === '' ? null : G.TheHeaderTemplateManager!.getFontFromTemplate(m_headerTemplateName)
     if (template ?? old) window.winSetFont(template ?? G.TheWindowManager!.winFindFont(old!.nameString, Math.round(old!.pointSize * font), old!.bold))
   }

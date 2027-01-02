@@ -89,3 +89,34 @@ test('the radar draws what the camera sees into the new control bar, and its but
   assert.equal(G.TheRadar!.m_radarWindow, NEW_RADAR)
   assert.equal(G.TheInGameUI!.m_currentIdleWorkerDisplay, -1)
 })
+
+// The names in the menu of a skirmish were cut off when the window became larger: a combo box gives its font to its parts, and these grew a second time.
+test('the letters of a list grow once, as the list does', () => {
+  start(false)
+  class Box {
+    font = fontOf('Arial', 12, false)
+    readonly part: Box | null
+    readonly parent: Box | null = null
+    constructor(part: Box | null) {
+      this.part = part
+      if (part) Object.assign(part, { parent: this })
+    }
+    winGetPosition(): void {}
+    winGetSize(): void {}
+    winSetPosition(): void {}
+    winSetSize(): void {}
+    winGetNext(): null { return null }
+    winGetChild(): Box | null { return this.part }
+    winGetParent(): Box | null { return this.parent }
+    winGetInstanceData(): object { return { m_headerTemplateName: '' } }
+    winGetFont(): GameFont { return this.font }
+    winSetFont(font: GameFont): void {
+      this.font = font
+      this.part?.winSetFont(font)
+    }
+  }
+  const text = new Box(null), list = new Box(text)
+  Object.assign(G.TheWindowManager!, { winGetWindowList: () => list })
+  changeSize(1600, 900, LAYOUT)
+  assert.deepEqual([list.font.pointSize, text.font.pointSize], [24, 24])
+})
