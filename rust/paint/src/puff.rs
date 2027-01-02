@@ -110,6 +110,7 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
     let mut cover = Field::flat(size, 0.0);
     let mut depth = Field::flat(size, -1.0);
     let mut heat = Field::flat(size, 0.0);
+    let mut hides = Field::flat(size, 0.0);
     for at in 0..size * size {
         let (x, y) = ((at % size) as f32, (at / size) as f32);
         let [x, y] = [x, y].map(|k| (k + 0.5) / size as f32 * 2.0 - 1.0);
@@ -140,8 +141,8 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
             clear -= seen;
             middle += seen * z;
             weight += seen;
-            // The lumps are cooler, and where they part one sees how hot it is inside.
-            glow += seen * (0.14 + 0.86 * smooth(-0.75, 0.80, 0.75 - 1.25 * hill - 0.45 * grain - 0.55 * from));
+            // The lumps are cooler, and where they part one sees how hot it is inside. Most of all in the middle: seen from afar a small one with a dark lump there was a ring.
+            glow += seen * (0.14 + 0.86 * smooth(-0.75, 0.80, 0.80 - (0.45 + 0.55 * smooth(0.1, 0.5, far)) * hill - 0.45 * grain - 0.35 * from - 0.75 * far));
             if clear < 0.01 {
                 break;
             }
@@ -150,6 +151,8 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
         let edge = smooth(0.98, 0.80, far);
         cover.points[at] = (1.0 - clear) * edge;
         heat.points[at] = glow * edge;
+        // The rim of a flame is thin. If it hid as much as the folds do, each would have a dark ring around it where it lies over others.
+        hides.points[at] = (1.0 - clear) * smooth(0.80, 0.25, far);
         if weight > 0.0 {
             depth.points[at] = middle / weight;
         }
@@ -166,7 +169,7 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
             let long = (to_side * to_side + up * up + 1.0).sqrt();
             let bright = 0.5 + 1.6 * (soft.points[at] - around.points[at]);
             if is_hot {
-                return [heat.points[at], cover.points[at], 0.0, 0.0].map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8);
+                return [heat.points[at], hides.points[at], 0.0, 0.0].map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8);
             }
             [cover.points[at], 0.5 + 0.5 * to_side / long, 0.5 + 0.5 * up / long, bright].map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8)
         })
@@ -211,4 +214,30 @@ fn earth(seed: u32, size: usize) -> Points {
         }
     }
     points.iter().map(|point| point.map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, VARIANTS, puff};
+
+    #[test]
+    fn a_flame_is_brightest_in_its_middle_and_no_ring() {
+        let size = 96;
+        for variant in 0..VARIANTS {
+            let points = puff(Kind::Fire, variant, size);
+            let sorted = |from: f32, to: f32| {
+                let is_in = |at: &usize| {
+                    let [x, y] = [at % size, at / size].map(|k| (k as f32 + 0.5) / size as f32 * 2.0 - 1.0);
+                    (from..to).contains(&(x * x + y * y).sqrt())
+                };
+                let mut all: Vec<u8> = (0..size * size).filter(is_in).map(|at| points[at][0]).collect();
+                all.sort_unstable();
+                all
+            };
+            let (middle, around) = (sorted(0.0, 0.3), sorted(0.4, 0.6));
+            let [darkest, usual, beside] = [middle[middle.len() / 20], middle[middle.len() / 2], around[around.len() / 2]].map(u32::from);
+            println!("{variant}: {darkest} {usual} {beside}");
+            assert!(usual > 4 * beside / 3 && darkest > beside, "{variant}: {darkest} {usual} {beside}");
+        }
+    }
 }

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::band::{Bands, Point, Strip};
-use crate::enhance_effects::{self, LUMP, Puffs};
+use crate::enhance_effects::{self, Blaze, LUMP, Puffs};
 use crate::enhance_light::{FAR_AT, Light};
 use crate::enhance_powder::Powder;
 use crate::format::{Plain, rows};
@@ -443,6 +443,7 @@ pub struct Effects {
     /// Without puffs of our own and with them
     programs: [Option<[Program; 5]>; 2],
     pub own: Puffs,
+    pub blaze: Blaze,
     array: u32,
     buffer: u32,
     /// The picture without its hot air
@@ -474,6 +475,7 @@ impl Default for Effects {
             turns,
             programs: Default::default(),
             own: Puffs::default(),
+            blaze: Blaze::default(),
             array: 0,
             buffer: 0,
             behind: 0,
@@ -507,6 +509,7 @@ struct Sight<'a> {
     planes: &'a [[f32; 4]; 6],
     levels: &'a [u32],
     own: &'a Puffs,
+    blaze: &'a Blaze,
     /// That of our own, if it is seen
     ground: Option<&'a Ground>,
     quads: &'a mut Vec<(Way, Quad)>,
@@ -577,7 +580,16 @@ impl Effects {
     pub fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], wide: f32, ground: Option<&Ground>, lumps: &[(Vector, f32, u32)], glass: &mut [Item]) {
         self.quads.clear();
         self.order.clear();
-        let mut sight = Sight { view, planes, levels: &self.pictures.levels, own: &self.own, ground, quads: &mut self.quads, order: &mut self.order };
+        let left = view.phase - 1.0;
+        let flames = self.puffs.iter().filter_map(|puff| {
+            let light = self.own.flame(puff, on_its_way(puff.was, puff.colour, left));
+            (light > 0.0).then(|| (on_picture(view, add(puff.place, times(puff.step, left)), 0.5 * (puff.size + puff.growth * left)), light))
+        });
+        self.blaze.lay(flames.filter(|(place, _)| place[2] > 0.0));
+        let lights = self.puffs.iter().filter(|puff| puff.way == ADD && puff.size > enhance_effects::FLASH[0] && self.own.is_on);
+        self.blaze.flash(lights.map(|puff| (on_picture(view, puff.place, 0.0), puff)).map(|([x, y, _], puff)| ([x, y], puff.size, puff.colour)));
+        let mut sight =
+            Sight { view, planes, levels: &self.pictures.levels, own: &self.own, blaze: &self.blaze, ground, quads: &mut self.quads, order: &mut self.order };
         let powder = if self.own.is_on { &self.powder.puffs[..] } else { &[] };
         for puff in self.puffs.iter().chain(powder) {
             if puff.way == HEAT { heat(&mut sight, puff) } else { picture(&mut sight, puff, &self.turns) }
@@ -841,6 +853,26 @@ fn on_its_way(was: [u8; 4], now: [u8; 4], left: f32) -> [u8; 4] {
     std::array::from_fn(|k| (now[k] as f32 + (now[k] as f32 - was[k] as f32) * left + 0.5) as u8)
 }
 
+/// Where something is in the picture, from -1 to 1, and how large half a side of it is, 0 for what is behind the camera
+fn on_picture(view: &View, place: Vector, half: f32) -> [f32; 3] {
+    let [across, up, _, away] = view.camera;
+    let at = |row: [f32; 4]| row[0] * place[0] + row[1] * place[1] + row[2] * place[2] + row[3];
+    let long = |row: [f32; 4]| dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]);
+    let depth = at(away);
+    if depth <= 0.0 { [0.0; 3] } else { [at(across) / depth, at(up) / depth, half * (long(across) * long(up)).sqrt().sqrt() / depth] }
+}
+
+/// The foam of a ship begins a little below the water, which stands at `level` there. In the original one sees it all the same, for its water hides nothing. Ours has a depth, for what it mirrors.
+fn afloat([x, y, z]: Vector, level: Option<f32>) -> Vector {
+    match level {
+        Some(level) if (level - SHALLOW..level + ABOVE).contains(&z) => [x, y, level + ABOVE],
+        _ => [x, y, z],
+    }
+}
+/// So far below the water it still comes up, and lies so far above it then: the crate knows the height of water to a third of a unit.
+const SHALLOW: f32 = 6.0;
+const ABOVE: f32 = 0.5;
+
 /// `PointGroupClass::Update_Arrays`
 fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     let left = sight.view.phase - 1.0;
@@ -856,8 +888,9 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     }
     let puff = &Puff { colour, ..*puff };
     let size = puff.size + puff.growth * left;
-    let place = add(puff.place, times(puff.step, left));
     let is_flat = puff.marks & FLAT != 0;
+    let place = add(puff.place, times(puff.step, left));
+    let place = afloat(place, sight.ground.filter(|_| sight.own.is_chosen).and_then(|ground| ground.water_at([place[0], place[1]])));
     let half = if is_flat { size } else { 0.5 * size };
     if !sight.has(place, half.abs() * std::f32::consts::SQRT_2) {
         return;
@@ -883,7 +916,15 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     let is_sign = puff.marks & SIGN != 0;
     let look = if is_flat || is_sign { look | LIES } else { look };
     let look = if puff.way == ADD && !is_sign { look | BURNS } else { look };
-    let colour = if puff.way == ALPHA && puff.marks & MEANT == 0 { sight.own.dusty(puff, sight.ground) } else { puff.colour };
+    let colour = match puff.way {
+        ALPHA if puff.marks & MEANT == 0 => sight.own.dusty(puff, sight.ground),
+        ADD if sight.own.is_on => {
+            let [x, y, _] = on_picture(sight.view, place, half);
+            let [r, g, b, _] = puff.colour;
+            [r, g, b, sight.blaze.told([x, y])]
+        }
+        _ => puff.colour,
+    };
     let quad =
         |place: Vector| Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along: [0.0, 1.0], colours: [colour; 2], look };
     if is_flat && !sight.own.is_chosen && way != Way::Test {
@@ -1093,14 +1134,24 @@ mod tests {
     }
 
     #[test]
+    fn foam_floats_and_what_is_deep_or_high_stays() {
+        let at = |z: f32, level: Option<f32>| afloat([1.0, 2.0, z], level)[2];
+        assert!(at(18.5, Some(20.0)) > 20.0 && at(20.1, Some(20.0)) > 20.1);
+        assert_eq!([at(5.0, Some(20.0)), at(30.0, Some(20.0)), at(18.5, None)], [5.0, 30.0, 18.5]);
+    }
+
+    #[test]
     fn a_long_picture_is_seen_by_its_own_points() {
         // Its rows were doubled twice to make it square. Counted like that it was seen two levels too coarse, and a stream of drops was a grey line.
         let (skipped, look) = levels_of(128, 32, 8);
         assert_eq!((skipped, look & 15, look >> 4 & 15, look >> 10 & 7, look >> 13), (0, 1, 8, 2, 1));
         let (skipped, look) = levels_of(64, 512, 10);
         assert_eq!((skipped, look & 15, look >> 4 & 15, look >> 10 & 7, look >> 13), (1, 0, 8, 3, 0));
-        // It touches neither of the two bits between.
-        assert_eq!(look << 16 & (COVERS | LIES), 0);
+        // It touches neither of the two bits between, and no length makes it one of ours: a hacker's stream of numbers, 256 by 32, was a cloud of smoke.
+        for length in 0..8 {
+            assert_eq!(levels_of(256 >> length, 256, 9).1 << 16 & (COVERS | LIES | BURNS | enhance_effects::OWN), 0);
+            assert_eq!(levels_of(256, 256 >> length, 9).1 << 16 & (COVERS | LIES | BURNS | enhance_effects::OWN), 0);
+        }
     }
 
     #[test]

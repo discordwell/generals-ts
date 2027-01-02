@@ -1515,6 +1515,7 @@ impl Scene {
         let ground = self.ground.as_ref().filter(|ground| ground.own.is_on(self.enhance));
         let lumps = if ground.is_some() { self.tracks.lumps(view.time) } else { Vec::new() };
         self.effects.choose(view, planes, wide, ground, &lumps, &mut self.items);
+        self.light.blinds = self.effects.blaze.blinds;
         self.items.sort_by_key(|item| (item.run, item.layer, item.turn, item.level, item.triangle));
         self.instances.extend(self.items.iter().map(|item| item.instance));
 

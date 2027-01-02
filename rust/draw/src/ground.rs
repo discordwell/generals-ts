@@ -800,6 +800,17 @@ impl Ground {
         place[2] + follows[0] * (down + (off - down) * follows[1]) * step
     }
 
+    /// How high water stands at this place
+    pub fn water_at(&self, [x, y]: [f32; 2]) -> Option<f32> {
+        let Head { columns, rows, border, cell, step, .. } = self.head;
+        let [column, row] = [x, y].map(|k| (k / cell + border as f32 + 0.5) as i32);
+        if column < 0 || row < 0 || column >= columns as i32 || row >= rows as i32 {
+            return None;
+        }
+        let level = *self.wet.get((row as u32 * columns + column as u32) as usize)?;
+        (level > 0).then_some(level as f32 * step)
+    }
+
     /// Of the ground below this place, if it is ours and lies no deeper than dust rises: `Own::dust`. Water sprays.
     pub fn dust_at(&self, [x, y, z]: Vector) -> Option<Dust> {
         let Head { columns, rows, border, cell, .. } = self.head;

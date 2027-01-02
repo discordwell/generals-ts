@@ -3,17 +3,18 @@
 
 use std::collections::BTreeMap;
 
+use paint::field::smooth;
 use paint::puff::{KINDS, Kind, VARIANTS};
 
-use crate::effects::{ALPHA, ALPHA_TEST, Puff};
+use crate::effects::{ADD, ALPHA, ALPHA_TEST, Puff};
 use crate::enhance_ground::Dust;
 use crate::enhance_powder::PICTURE;
 use crate::gl;
 use crate::ground::Ground;
 
-/// Bits of `Quad::look`: it is one of ours, which of the variants, and by how many quarters it is turned
-pub const OWN: u32 = 1 << 26;
-const VARIANT: u32 = 27;
+/// Bits of `Quad::look`: it is one of ours; then, where a picture of the game says how long it is, which of the variants, and by how many quarters it is turned
+pub const OWN: u32 = 1 << 30;
+const VARIANT: u32 = 26;
 
 /// As many pictures as the shader has room for
 const MOST: usize = 128;
@@ -24,6 +25,11 @@ const UNIT: u32 = 9;
 const HIDES: &str = ".55";
 /// By night: how much of what shines behind it something hides that is as bright as it can be
 const NIGHT: &str = ".6";
+/// Where flames over each other have so much light together in the picture of the game they hide half as much of what is behind them, and ever less the more there is. 1 is as bright as white.
+const THICK: f32 = 3.0;
+/// By night an atom bomb blinds, and nothing else does: there is a flash as wide as this, from where on it counts to where it does all, and beside it so much light of flames over each other.
+pub const FLASH: [f32; 2] = [350.0, 450.0];
+const BLINDS: [f32; 2] = [0.5, 1.5];
 /// How red the dust of the game is, which has the colour of sand everywhere
 const SANDY: f32 = 225.0;
 /// Brightnesses of a point
@@ -140,7 +146,7 @@ impl Puffs {
             return look;
         }
         let chance = (puff.tremble as u32).wrapping_mul(0x9e37_79b1) >> 16;
-        look | OWN | (chance % (4 * VARIANTS as u32)) << VARIANT
+        look & !(15 << VARIANT) | OWN | (chance % (4 * VARIANTS as u32)) << VARIANT
     }
 
     /// Dust has the colour of the ground from which it comes, and there is as much of it as that gives: none of sand flies over grass. What the rules give another colour, such as poison, keeps it, and so do clouds that are larger
@@ -163,6 +169,16 @@ impl Puffs {
         off_ground([r, g, b, alpha], puff.size, std::array::from_fn(|k| colour[k] * light[k] / hue[k].max(0.3)), much)
     }
 
+    /// How bright a flame of ours is over all of its picture, or 0 for all else
+    pub fn flame(&self, puff: &Puff, colour: [u8; 4]) -> f32 {
+        if !self.is_on || puff.way != ADD {
+            return 0.0;
+        }
+        let theirs = self.theirs.get(puff.picture as usize).copied().flatten().filter(|theirs| theirs.cover == 0.0);
+        let Some(theirs) = theirs else { return 0.0 };
+        (0..3).map(|k| theirs.colour[k] * colour[k] as f32).sum::<f32>() / (3.0 * 255.0)
+    }
+
     pub fn is_there(&self) -> bool {
         self.texture != 0 && !self.rows.is_empty()
     }
@@ -176,6 +192,89 @@ impl Puffs {
     }
 }
 
+/// How much light of flames lies over each other in each place of the picture. In the game it adds up, and a large fire or the ball of an atom bomb is white in the middle. Ours hide what is behind them, or none of their
+/// folds would be seen, and a hundred together were a heap of brown lumps: so the more there are, the less they hide. Each flame stands in the grid whose cells are about half as wide as it is.
+#[derive(Default)]
+pub struct Blaze {
+    grids: Vec<f32>,
+    /// A bit for each grid in which there is a flame
+    used: u32,
+    /// How bright the widest flash in the picture is, from 0 to 1
+    flash: f32,
+    /// How much it blinds where it does most
+    pub blinds: f32,
+}
+
+/// Cells on a side of the finest grid, and how many there are. Each of the others has half of the cells of the one before.
+const CELLS: usize = 128;
+const GRIDS: usize = 6;
+/// The edge of the grids, where that of the picture is 1
+const SPAN: f32 = 1.5;
+/// What a flame gives to its own place by `around`, on average
+const OWN_PLACE: f32 = 0.3;
+
+impl Blaze {
+    /// `flames`: where each one is in the picture, from -1 to 1, how large half a side of it is, and how bright it is over all of its picture
+    pub fn lay(&mut self, flames: impl Iterator<Item = ([f32; 3], f32)>) {
+        self.grids.resize(GRIDS * CELLS * CELLS, 0.0);
+        for (_, cells) in self.grids.chunks_exact_mut(CELLS * CELLS).enumerate().filter(|(grid, _)| self.used >> grid & 1 != 0) {
+            cells.fill(0.0);
+        }
+        self.used = 0;
+        for ([x, y, half], light) in flames.filter(|([x, y, _], _)| x.abs().max(y.abs()) < SPAN) {
+            // So many cells of the finest grid it is wide.
+            let wide = half * CELLS as f32 / SPAN;
+            let grid = ((wide.max(2.0) as u32).ilog2() as usize - 1).min(GRIDS - 1);
+            self.used |= 1 << grid;
+            let light = light * wide.min(1.0).powi(2) / OWN_PLACE;
+            around(grid, [x, y], |at, part| self.grids[at] += light * part);
+        }
+    }
+
+    /// Each thing that shines: where it is in the picture, how wide in the world, and its colour
+    pub fn flash(&mut self, lights: impl Iterator<Item = ([f32; 2], f32, [u8; 4])>) {
+        (self.flash, self.blinds) = (0.0, 0.0);
+        for (place, size, [r, g, b, _]) in lights {
+            let flash = smooth(FLASH[0], FLASH[1], size) * (r.max(g).max(b) as f32 / 160.0).min(1.0);
+            self.flash = self.flash.max(flash);
+            self.blinds = self.blinds.max(flash * smooth(BLINDS[0], BLINDS[1], self.at(place)));
+        }
+    }
+
+    fn at(&self, place: [f32; 2]) -> f32 {
+        let mut sum = 0.0;
+        for grid in (0..GRIDS).filter(|grid| self.used >> grid & 1 != 0) {
+            around(grid, place, |at, part| sum += self.grids[at] * part);
+        }
+        sum
+    }
+
+    /// What something that shines is told of this place, as its opacity: from 255 down to 128 a flame hides less and less of what is behind it, the more light lies over each other there, and from there down to 0 it goes from a fire to
+    /// what blinds.
+    pub fn told(&self, place: [f32; 2]) -> u8 {
+        let light = self.at(place);
+        let hides = 1.0 / (1.0 + (light / THICK).powf(1.5));
+        let blinds = self.flash * smooth(BLINDS[0], BLINDS[1], light);
+        (127.0 * hides + 128.0 * (1.0 - blinds)) as u8
+    }
+}
+
+/// The nine cells of a grid around a place, and how near it is to each. Who moves from cell to cell changes nothing suddenly.
+fn around(grid: usize, place: [f32; 2], mut each: impl FnMut(usize, f32)) {
+    let side = (CELLS >> grid) as f32;
+    let [(column, across), (row, up)] = place.map(|k| {
+        let k = ((k / SPAN * 0.5 + 0.5) * side).clamp(1.0, side - 1.001);
+        let part = k.fract();
+        (k as usize - 1, [0.5 * (1.0 - part) * (1.0 - part), 0.5 + part - part * part, 0.5 * part * part])
+    });
+    let first = (grid * CELLS + row) * CELLS + column;
+    for (i, up) in up.into_iter().enumerate() {
+        for (k, across) in across.into_iter().enumerate() {
+            each(first + i * CELLS + k, across * up);
+        }
+    }
+}
+
 /// A colour without its brightness
 fn even(colour: [f32; 3]) -> [f32; 3] {
     let bright = (0.3 * colour[0] + 0.59 * colour[1] + 0.11 * colour[2]).max(0.01);
@@ -185,11 +284,17 @@ fn even(colour: [f32; 3]) -> [f32; 3] {
 /// From this size on a cloud is no longer all of the ground on which it lies, and from that on not at all: a tank is 20 long.
 const DUG_UP: [f32; 2] = [20.0, 50.0];
 
+/// How bright it is at least, beside what the rules say
+const POWDER: f32 = 0.8;
+
 /// The colour of dust and how much it covers, over ground that gives this colour and so `much`. A large cloud was dug up from below or comes out of a house: it stays as the rules have it, for a player has to see that somebody
 /// comes out of the ground there.
 fn off_ground(theirs: [u8; 4], size: f32, colour: [f32; 3], much: f32) -> [u8; 4] {
     let own = ((size - DUG_UP[0]) / (DUG_UP[1] - DUG_UP[0])).clamp(0.0, 1.0);
-    let light = theirs[0] as f32 / SANDY;
+    // Dry powder is no darker than the rules have it, or that of dark ground would be soot.
+    let bright = |[r, g, b]: [f32; 3]| 0.3 * r + 0.59 * g + 0.11 * b;
+    let least = bright(std::array::from_fn(|k| theirs[k] as f32 / 255.0)) * POWDER / bright(colour).max(0.01);
+    let light = least.max(theirs[0] as f32 / SANDY);
     let mix = |ground: f32, theirs: u8| (ground + (theirs as f32 - ground) * own) as u8;
     let [r, g, b] = std::array::from_fn(|k| mix(colour[k] * 255.0 * light, theirs[k]));
     [r, g, b, mix(theirs[3] as f32 * much, theirs[3])]
@@ -221,15 +326,16 @@ pub const VERTEX: &str = "
 #ifdef OWN
   mine = vec4(-1.);
   hue = vec4(0.);
-  if (((look >> 26) & 1u) != 0u) {
+  if (((look >> 30) & 1u) != 0u) {
     int which = int(look & 65535u);
     mine = ours[2 * which];
-    mine.x += float((look >> 27) & 3u);
+    mine.x += float((look >> 26) & 3u);
     hue = ours[2 * which + 1];
   }
+  burns *= min(2. * first.a, 1.); // Blaze::told
   vec3 sun = normalize(sunPlace.xyz);
   sunward = vec3(dot(sun, normalize(fromHalf)), dot(sun, normalize(from - to)), dot(sun, normalize(eye.xyz - from)));
-  quarter = vec2[4](vec2(1., 0.), vec2(0., 1.), vec2(-1., 0.), vec2(0., -1.))[(look >> 29) & 3u];
+  quarter = vec2[4](vec2(1., 0.), vec2(0., 1.), vec2(-1., 0.), vec2(0., -1.))[(look >> 28) & 3u];
   sunward.xy = vec2(dot(sunward.xy, quarter), dot(sunward.xy, vec2(-quarter.y, quarter.x)));
 #endif
 ";
@@ -253,14 +359,16 @@ vec4 ownAt(vec2 at) {
   }
   vec2 side = p.gb * 2. - 1.;
   float lit = .5 + .5 * dot(vec3(side, sqrt(max(0., 1. - dot(side, side)))), sunward);
-  return vec4(hue.rgb * (.35 + .95 * lit) * (.72 + .56 * p.a), pow(p.r, mine.z));
+  // As a whole it is as bright as the rules say, from wherever one looks: with the sun before the camera it lets light through.
+  float through = .36 * (.4 - sunward.z);
+  return vec4(hue.rgb * (.35 + .95 * lit + through) * (.72 + .56 * p.a), pow(p.r, mine.z));
 }
 #endif
 ";
 pub const PIXEL: &str = "
 #ifdef OWN
   if (mine.x >= 0.) c = ownAt(at) * colour;
-  hides *= max(colour.r, max(colour.g, colour.b));
+  hides *= max(colour.r, max(colour.g, colour.b)) * max(2. * colour.a - 1., 0.);
 #endif
 ";
 pub fn pixel_head() -> String {
@@ -278,8 +386,8 @@ const PIXEL_END: &str = "
   // By night fire has little blue, and where it is hot it hides what shines behind it: many flames together go from orange to yellow, where they were a white hole.
   if (burns > 0.) {
     float most = max(pixel.r, max(pixel.g, pixel.b));
-    pixel.rgb *= mix(vec3(1.), vec3(1., .88, .5), smoothstep(-.02, .06, pixel.r - pixel.b));
-    pixel.a = max(pixel.a, NIGHT * most * most);
+    pixel.rgb *= mix(vec3(1.), vec3(1., .88, .5), burns * smoothstep(-.02, .06, pixel.r - pixel.b));
+    pixel.a = max(pixel.a, burns * NIGHT * most * most);
   }
 #endif
 ";
@@ -288,13 +396,33 @@ const _: () = assert!(Kind::Earth as usize == KINDS.len() - 1 && VARIANTS == 4);
 
 #[cfg(test)]
 mod tests {
-    use super::off_ground;
+    use super::{Blaze, off_ground};
+
+    #[test]
+    fn many_flames_over_each_other_shine_through_and_a_single_one_has_folds() {
+        let told = |count: usize, half: f32, x: f32, flash: f32| {
+            let mut blaze = Blaze::default();
+            blaze.lay(vec![([0.0, 0.1, half], 0.3); count].into_iter());
+            blaze.flash([([0.0, 0.1], 40.0, [255; 4]), ([0.0, 0.1], flash, [200; 4])].into_iter());
+            blaze.told([x, 0.1])
+        };
+        // Of whatever size they are, and however near one looks at them
+        for half in [0.01, 0.1, 0.9] {
+            assert!(told(1, half, 0.0, 40.0) > 245 && told(3, half, 0.0, 40.0) > 200);
+            assert!((128..=175).contains(&told(25, half, 0.0, 40.0)) && (128..=130).contains(&told(200, half, 0.0, 40.0)));
+            // By night the fires of a battle stay orange, and the ball of an atom bomb does not.
+            assert!(told(1, half, 0.0, 500.0) > 200 && told(200, half, 0.0, 500.0) < 3);
+        }
+        assert!(told(200, 0.05, 0.8, 500.0) > 250);
+    }
 
     #[test]
     fn dust_of_wheels_is_of_the_ground_and_a_cloud_as_large_as_a_house_is_seen_on_grass_too() {
         let (brown, grass) = ([220, 148, 96, 200], [0.2, 0.25, 0.1]);
         let [r, g, _, cover] = off_ground(brown, 8.0, grass, 0.35);
         assert!(g > r && cover == 70);
+        // Out of dark earth comes no soot: what a motorcycle threw up was black against the sky.
+        assert!(g > 110, "{g}");
         assert_eq!(off_ground(brown, 60.0, grass, 0.35), brown);
     }
 }

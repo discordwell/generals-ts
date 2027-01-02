@@ -245,6 +245,8 @@ pub struct Light {
     /// How far the air trembles over hot ground, in points of a picture that is 1,080 high, and seconds: enhance_desert.rs
     pub heat: [f32; 2],
     pub is_night: bool,
+    /// From 0 to 1: `Blaze::blinds`
+    pub blinds: f32,
     plate: Option<Plate>,
     passes: Option<Passes>,
     array: u32,
@@ -353,7 +355,7 @@ impl Light {
         }
         run(
             if has_glow { &passes.show_glow } else { &passes.show },
-            [self.strength, self.is_night as u32 as f32, 0.0, self.heat[0]],
+            [self.strength, if self.is_night { 1.0 - self.blinds } else { 0.0 }, 0.0, self.heat[0]],
             [self.heat[1], 0.0, 0.0, 0.0],
         );
         end();
@@ -676,17 +678,15 @@ void main() {
   vec3 c = shown();
   vec2 at = gl_FragCoord.xy / vec2(textureSize(first, 0));
   vec3 near = texture(second, at).rgb, wide = texture(third, at).rgb;
-  if (numbers.y > 0.) {
-    // By night the veil over what is dark before a fire is thinner, and nothing gets white that was not.
-    c += c * numbers.x * wide * less(wide, .4) / (.3 + dot(c, vec3(.3, .59, .11)));
-    c += numbers.x * .4 * near * less(near, .5) * max(1. - c, 0.);
-    pixel = vec4(c / max(1., max(c.r, max(c.g, c.b))), 1.);
-    return;
-  }
+  float light = dot(c, vec3(.3, .59, .11));
   // Where much shines at once it adds less, so that nobody is hidden in it.
-  c += c * numbers.x * wide / (1. + 2.5 * wide) / (.3 + dot(c, vec3(.3, .59, .11)));
-  c += numbers.x * .4 * near / (1. + near) * max(1. - c, 0.);
-  pixel = vec4(c, 1.);
+  vec3 day = c + c * numbers.x * wide / (1. + 2.5 * wide) / (.3 + light);
+  day += numbers.x * .4 * near / (1. + near) * max(1. - day, 0.);
+  // By night the veil over what is dark before a fire is thinner, and nothing gets white that was not. But an atom bomb blinds.
+  vec3 night = c + c * numbers.x * wide * less(wide, .4) / (.3 + light);
+  night += numbers.x * .4 * near * less(near, .5) * max(1. - night, 0.);
+  night /= max(1., max(night.r, max(night.g, night.b)));
+  pixel = vec4(mix(day, night, numbers.y), 1.);
 }";
 
 const FACTS: &str = "void main() {
