@@ -146,15 +146,29 @@ function starts(games: Game[]): void {
     [place, it.wins, mean(it.order).toFixed(1), mean(it.earned).toFixed(1), error(it.earned).toFixed(1), mean(it.centers).toFixed(1), mean(it.derricks).toFixed(1), mean(it.hunters).toFixed(1)])])}`)
 }
 
+/** The land of each level: of the squares of 400 by 400 in which somebody has a building, those in which it has more of them than anybody else */
+function landOf(game: Game, at: number): Map<number, number> {
+  const minute = game.minutes.find(({ frame }) => frame === at), squares = new Map<string, Map<number, number>>(), land = new Map<number, number>()
+  for (const { player, things } of minute?.players ?? []) for (let i = 0; i < things.length; i += 3) if (things[i]) {
+    const key = `${Math.floor(things[i + 1]! / 400)} ${Math.floor(things[i + 2]! / 400)}`, square = squares.get(key) ?? new Map<number, number>()
+    squares.set(key, square.set(player, (square.get(player) ?? 0) + 1))
+  }
+  for (const square of squares.values()) {
+    const level = game.who.get([...square].sort((a, b) => b[1] - a[1])[0]![0])!.level
+    land.set(level, (land.get(level) ?? 0) + 1)
+  }
+  return land
+}
 /** How each level stands beside the others in the same wars */
 function levels(games: Game[]): void {
-  const rows: (string | number)[][] = [['min', 'level', 'alive of 100', 'of all buildings', 'of all that is earned', 'soldiers at home', 'away', 'guns', 'buildings', 'before its doors', 'hunted by', 'armies against it']]
+  const rows: (string | number)[][] = [['min', 'level', 'alive of 100', 'of the land', 'of all buildings', 'of all that is earned', 'soldiers at home', 'away', 'guns', 'buildings', 'before its doors', 'hunted by', 'armies against it']]
   for (const minute of [1, 2, 3, 4, 6, 8, 10, 15, 20, 30, 40, 50, 60]) {
     const all = games.flatMap(game => only(game, 'pulse').filter(({ frame }) => frame === minute * 60 * game.steps).map(({ players }) => ({ game, players }))), has = (of: (it: Pulse) => number): number => sum(all.flatMap(({ players }) => players.map(of)))
     for (const level of [3, 2, 1, 0]) {
       const begun = sum(all.map(({ game }) => [...game.who.values()].filter(who => who.level === level).length)), own = all.flatMap(({ game, players }) => players.filter(({ player }) => game.who.get(player)!.level === level))
       const mean = (of: (it: Pulse) => number): string => (sum(own.map(of)) / own.length).toFixed(0)
-      if (begun) rows.push([minute, 'EMHB'[level]!, share(own.length, begun), share(sum(own.map(it => it.buildings)), has(it => it.buildings)), share(sum(own.map(it => it.earned)), has(it => it.earned)), ...own.length ? [mean(it => it.home), mean(it => it.away), mean(it => it.guns),
+      const land = all.map(({ game }) => landOf(game, minute * 60 * game.steps)), squares = (of: (it: Map<number, number>) => number[]): number => sum(land.flatMap(of))
+      if (begun) rows.push([minute, 'EMHB'[level]!, share(own.length, begun), share(squares(it => [it.get(level) ?? 0]), squares(it => [...it.values()])), share(sum(own.map(it => it.buildings)), has(it => it.buildings)), share(sum(own.map(it => it.earned)), has(it => it.earned)), ...own.length ? [mean(it => it.home), mean(it => it.away), mean(it => it.guns),
         mean(it => it.buildings), mean(it => it.danger), (sum(own.map(it => it.hunters.length)) / own.length).toFixed(1), mean(it => sum(it.against.map(([, worth]) => worth)))] : Array<string>(7).fill('-')])
     }
   }
