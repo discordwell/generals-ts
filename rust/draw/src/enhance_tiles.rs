@@ -48,7 +48,8 @@ Soil cliffAt(sampler2D tiles, vec2 at, vec2 dx, vec2 dy, out vec3 around) {
   vec2 size = vec2(textureSize(tiles, 0)), x = dx * size, y = dy * size;
   around = textureLod(tiles, at, max(.5 * log2(max(max(dot(x, x), dot(y, y)), 1.)) + 2.3, log2(size.x) - 9.)).rgb;
   vec3 c = textureGrad(tiles, at, dx, dy).rgb, calm = CALM;
-  float stays = mix(1., mix(calm.x, 1., smoothstep(calm.y, calm.z, abs(dot(c - around, vec3(1.))) / max(dot(around, vec3(1.)), .1))), close);
+  // A cleft is dark. What is light is a sharp edge, or only a speck.
+  float apart = dot(c - around, vec3(1.)) / max(dot(around, vec3(1.)), .1), stays = mix(1., mix(calm.x, 1., smoothstep(calm.y, calm.z, max(-apart, .5 * apart))), close);
   return Soil(mix(around, c, stays), .5 * stays * leanOf(tiles, at, dx, dy), .5, 0.);
 }
 
