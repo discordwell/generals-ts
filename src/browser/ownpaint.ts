@@ -17,6 +17,8 @@ interface Painted { kind: number; bytes: Uint8Array<ArrayBuffer> }
 
 /** Variants of each puff, and points on a side */
 const VARIANTS = 4, PUFF_SIZE = 512
+/** Behind all puffs comes the relief of large clouds. */
+const PUFF_LAYERS = PUFFS.length * VARIANTS + 1
 /** Of each kind: which part of its points has each of 256 brightnesses, and how far they lie from the middle in half sides */
 const SHAPE = 257
 
@@ -66,6 +68,8 @@ export async function paintHere(link: ReturnType<typeof linkTo>, module: WebAsse
       }
       shape[SHAPE - 1] = Math.sqrt(wide / all)
     })
+    drawing.paintPuff(PUFFS.length, 0, PUFF_SIZE)
+    looks.push(drawing.packPuff(PUFF_SIZE, form))
     link.send('puffs', { looks, shapes } satisfies Puffs, [...looks.map(({ buffer }) => buffer), shapes.buffer])
   }
   for (const kind of kinds) {
@@ -171,7 +175,7 @@ export class OwnPuffs {
     this.gl = gl
     gl.canvas.addEventListener('webglcontextlost', () => void (this.texture = null)) // As above
   }
-  get waiting(): number { return this.texture ? PUFFS.length * VARIANTS - this.done : 0 }
+  get waiting(): number { return this.texture ? PUFF_LAYERS - this.done : 0 }
 
   /** Before effects are drawn. */
   look(drawing: Drawing): void {
@@ -221,10 +225,8 @@ export class OwnPuffs {
     this.done = 0
     gl.activeTexture(gl.TEXTURE0 + UNIT)
     gl.bindTexture(target, texture)
-    gl.texStorage3D(target, Math.log2(PUFF_SIZE) + 1, format, PUFF_SIZE, PUFF_SIZE, PUFFS.length * VARIANTS)
+    gl.texStorage3D(target, Math.log2(PUFF_SIZE) + 1, format, PUFF_SIZE, PUFF_SIZE, PUFF_LAYERS)
     gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-    gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     const worker = this.worker = new Worker(self.location.href, { type: 'module' }), link = linkTo(worker)
     link.on<Puffs>('puffs', puffs => {
       this.puffs = puffs

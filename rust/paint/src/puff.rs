@@ -8,6 +8,8 @@ pub enum Kind {
     Dust,
     Fire,
     Earth,
+    /// The relief of a large cloud, whose shape is that of the game's. It is no puff, there is one of it, and its sides fit each other.
+    Billows,
 }
 pub const KINDS: [Kind; 4] = [Kind::Smoke, Kind::Dust, Kind::Fire, Kind::Earth];
 /// So many of each, so that no two beside each other are the same
@@ -21,7 +23,7 @@ struct Space(Vec<f32>);
 const SIDE: usize = 48;
 
 impl Space {
-    /// Layers of noise, each with twice as many hills. With `lumps` the hills are round and have sharp valleys between them.
+    /// Layers of noise, each with twice as many hills. With `lumps` the hills are sharp ridges with round valleys between them, as in cloth.
     fn new(seed: u32, hills: u32, layers: u32, gain: f32, lumps: bool) -> Space {
         let mut all = vec![0.0; SIDE * SIDE * SIDE];
         let (mut height, mut sum) = (1.0, 0.0);
@@ -83,6 +85,7 @@ pub fn puff(kind: Kind, variant: usize, size: usize) -> Points {
         Kind::Dust => body(seed, size, Body { radius: 0.40, lumps: 0.50, fine: 0.30, dense: 3.2, sharp: 2.2, is_hot: false }),
         Kind::Fire => body(seed, size, Body { radius: 0.54, lumps: 0.46, fine: 0.20, dense: 14.0, sharp: 6.0, is_hot: true }),
         Kind::Earth => earth(seed, size),
+        Kind::Billows => billows(seed, size),
     }
 }
 
@@ -176,6 +179,50 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
         .collect()
 }
 
+/// So many round lumps, and how large they are as parts of a side: each lies on those before it.
+const LUMPS: [(u32, f32); 3] = [(24, 0.18), (130, 0.085), (480, 0.042)];
+
+/// Cotton wool all over, in place of how much there is of it how high it stands
+fn billows(seed: u32, size: usize) -> Points {
+    let mut dice = Dice::new(seed);
+    // Nobody can tell that they are balls once their outlines are pushed to and fro.
+    let [aside, along] = [1, 2].map(|k| Field::clouds(size, 6, 4, 0.55, seed + k));
+    let mut high = Field::flat(size, 0.0);
+    for (count, radius) in LUMPS {
+        let before = high.clone();
+        for _ in 0..count {
+            let [x, y] = [dice.part(), dice.part()].map(|k| k * size as f32);
+            let radius = radius * size as f32 * dice.between(0.6, 1.3);
+            let under = before.at(x as i32, y as i32) - 0.35 * radius / size as f32;
+            let reach = (1.3 * radius) as i32 + 1;
+            for down in -reach..=reach {
+                for across in -reach..=reach {
+                    let at = high.place(x as i32 + across, y as i32 + down);
+                    let (dx, dy) =
+                        (across as f32 - x.fract() + 0.02 * size as f32 * aside.points[at], down as f32 - y.fract() + 0.02 * size as f32 * along.points[at]);
+                    let left = radius * radius - dx * dx - dy * dy;
+                    if left > 0.0 {
+                        high.points[at] = high.points[at].max(under + left.sqrt() / size as f32);
+                    }
+                }
+            }
+        }
+    }
+    // What lies deeper than all that is near it has less light.
+    let [soft, near, around] = [128, 50, 16].map(|part| high.blurred(size / part));
+    let level = soft.clone().levelled();
+    let strong = size as f32 * 0.5 * 0.8;
+    (0..size * size)
+        .map(|at| {
+            let (x, y) = ((at % size) as i32, (at / size) as i32);
+            let (to_side, up) = ((soft.at(x - 1, y) - soft.at(x + 1, y)) * strong, (soft.at(x, y - 1) - soft.at(x, y + 1)) * strong);
+            let long = (to_side * to_side + up * up + 1.0).sqrt();
+            let bright = 0.5 + 6.0 * (soft.points[at] - near.points[at]) + 2.5 * (soft.points[at] - around.points[at]);
+            [0.5 + 0.2 * level.points[at], 0.5 + 0.5 * to_side / long, 0.5 + 0.5 * up / long, bright].map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8)
+        })
+        .collect()
+}
+
 /// Clods and crumbs that fly apart, with dust between them
 fn earth(seed: u32, size: usize) -> Points {
     let mut dice = Dice::new(seed);
@@ -219,6 +266,21 @@ fn earth(seed: u32, size: usize) -> Points {
 #[cfg(test)]
 mod tests {
     use super::{Kind, VARIANTS, puff};
+
+    #[test]
+    fn a_large_cloud_has_round_lumps_with_sharp_hollows_between_them_and_its_sides_fit() {
+        // The other way round, ridges between round hollows, it is crumpled cloth: the steam of a locomotive was made of sheets of paper.
+        let size = 128;
+        let points = puff(Kind::Billows, 0, size);
+        let high = |x: usize, y: usize| points[y % size * size + x % size][0] as i32;
+        let step = |x: usize| (0..size).map(|y| (high(x, y) - high(x + 1, y)).abs()).sum::<i32>();
+        let (seam, inside) = (step(size - 1), (0..size - 1).map(step).max().unwrap());
+        let mut bends: Vec<i32> =
+            (0..size * size).map(|at| (at % size + size, at / size + size)).map(|(x, y)| high(x - 1, y) + high(x + 1, y) - 2 * high(x, y)).collect();
+        bends.sort_unstable();
+        let (crest, hollow) = (-bends[bends.len() / 100], bends[bends.len() * 99 / 100]);
+        assert!(5 * hollow > 6 * crest && seam <= inside, "{crest} {hollow} {seam} {inside}");
+    }
 
     #[test]
     fn a_flame_is_brightest_in_its_middle_and_no_ring() {

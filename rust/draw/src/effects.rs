@@ -344,12 +344,13 @@ flat in float depth;
 uniform sampler2DArray skin;
 PIXELS
 FAR_AWAY
+float hollow = 0.; // So much earlier it ends before a wall here, as a part of `depth`
 OWN_HEAD
 void main() {
   // Magnified or not, it is seen in its own levels.
   vec2 across = dFdx(at * points), down = dFdy(at * points);
   float level = .5 * log2(max(max(dot(across, across), dot(down, down)), 1e-6));
-  vec4 c = textureLod(skin, vec3(at, which.x), clamp(level, which.y, which.z)) * colour;
+  vec4 theirs = textureLod(skin, vec3(at, which.x), clamp(level, which.y, which.z)), c = theirs * colour;
 OWN_LINES
   if (TEST && c.a * 255. < 96.) discard;
   pixel = vec4(c.rgb * mix(1., c.a, which.w), c.a * which.w);
@@ -357,7 +358,7 @@ OWN_END
 #ifdef GLOWS
   // Smoke and fire have no edge where they come out of the ground or a wall, and a large cloud does not end there in a straight line. By day fire is as bright down there as higher up.
   if (depth > 0. && !TEST) {
-    float near = clamp((farAt(gl_FragCoord.xy) - 1. / gl_FragCoord.w) / depth, 0., 1.);
+    float near = clamp(((farAt(gl_FragCoord.xy) - 1. / gl_FragCoord.w) / depth - hollow) / (1. - hollow), 0., 1.);
     pixel *= LONG ? near * near * (3. - 2. * near) : near;
   }
   // On snow there is no room for more light: a sign takes away some of what is behind it, so that one sees its colour there too.

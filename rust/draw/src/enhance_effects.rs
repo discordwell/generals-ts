@@ -32,6 +32,8 @@ pub const FLASH: [f32; 2] = [350.0, 450.0];
 const BLINDS: [f32; 2] = [0.5, 1.5];
 /// How red the dust of the game is, which has the colour of sand everywhere
 const SANDY: f32 = 225.0;
+/// So solid is a picture whose cloud was cut out with a hard edge, as if of cotton wool. The soft ones are well below it.
+const CUT_OUT: f32 = 0.9;
 /// Brightnesses of a point
 const STEPS: usize = 256;
 
@@ -60,7 +62,8 @@ pub struct Puffs {
     theirs: Vec<Option<Theirs>>,
     texture: u32,
     shapes: Vec<[f32; SHAPE]>,
-    /// Two for each picture: the first layer or -1, how much smaller it is laid on, the power for what it covers; the powers for three colours and 0, or its colour and how much firmer it is
+    /// Two for each picture: the first layer or -1, how much smaller it is laid on, the power for what it covers, and what makes the game's picture as bright as white if it makes clouds, below 0 if it is `CUT_OUT`; the powers
+    /// for three colours and 0, or its colour and how much firmer it is
     rows: Vec<[f32; 4]>,
     pub is_on: bool,
     /// Our own are to be seen, as soon as they are there.
@@ -130,7 +133,8 @@ impl Puffs {
             let [r, g, b]: [f32; 3] = std::array::from_fn(|k| theirs.colour[k] + ([0.74, 0.78, 0.84][k] - theirs.colour[k]).max(0.0) * much);
             let solid = if theirs.kind == Kind::Earth as u32 { 0.0 } else { theirs.solid };
             let [power, firm] = body_for(theirs.cover / (wide * wide), solid, shape);
-            [[first, 1.0 / wide, power, 0.0], [r, g, b, firm]]
+            let light = if solid > 0.0 { 1.0 / bright(theirs.colour).max(0.05) } else { 0.0 };
+            [[first, 1.0 / wide, power, if solid > CUT_OUT { -light } else { light }], [r, g, b, firm]]
         } else {
             let [r, g, b] = theirs.colour.map(|mean| power_for(mean / (wide * wide), shape));
             [[first, 1.0 / wide, 1.0, 0.0], [r, g, b, 0.0]]
@@ -287,9 +291,12 @@ fn around(grid: usize, place: [f32; 2], mut each: impl FnMut(usize, f32)) {
     }
 }
 
+fn bright([r, g, b]: [f32; 3]) -> f32 {
+    0.3 * r + 0.59 * g + 0.11 * b
+}
 /// A colour without its brightness
 fn even(colour: [f32; 3]) -> [f32; 3] {
-    let bright = (0.3 * colour[0] + 0.59 * colour[1] + 0.11 * colour[2]).max(0.01);
+    let bright = bright(colour).max(0.01);
     colour.map(|k| k / bright)
 }
 
@@ -304,7 +311,6 @@ const POWDER: f32 = 0.8;
 fn off_ground(theirs: [u8; 4], size: f32, colour: [f32; 3], much: f32) -> [u8; 4] {
     let own = ((size - DUG_UP[0]) / (DUG_UP[1] - DUG_UP[0])).clamp(0.0, 1.0);
     // Dry powder is no darker than the rules have it, or that of dark ground would be soot.
-    let bright = |[r, g, b]: [f32; 3]| 0.3 * r + 0.59 * g + 0.11 * b;
     let least = bright(std::array::from_fn(|k| theirs[k] as f32 / 255.0)) * POWDER / bright(colour).max(0.01);
     let light = least.max(theirs[0] as f32 / SANDY);
     let mix = |ground: f32, theirs: u8| (ground + (theirs as f32 - ground) * own) as u8;
@@ -360,33 +366,35 @@ flat out vec4 mine;
 flat out vec4 hue;
 flat out vec3 sunward;
 flat out vec2 quarter;
+flat out float large;
 #endif
 ";
 /// Ours is as wide as the picture of the game lies in its square, and some are wider than that: then the square grows, or it would cut their edges off.
 pub const VERTEX_WIDE: &str = "
 #ifdef OWN
+  mine = vec4(-1.);
+  hue = vec4(0.);
+  large = 0.;
   if (((look >> 30) & 1u) != 0u) {
-    float wide = max(1. / ours[2 * int(look & 65535u)].y, 1.);
-    vec3 middle = .5 * (from + to);
-    place = middle + wide * (place - middle);
-    at = .5 + wide * (at - .5);
+    int which = int(look & 65535u);
+    mine = ours[2 * which];
+    mine.x += float((look >> 26) & 3u);
+    hue = ours[2 * which + 1];
+    large = mine.w == 0. ? 0. : smoothstep(1., 1.5, length(fromHalf) / (mine.w < 0. ? 3. : 12.));
+    if (large < 1.) {
+      float wide = max(1. / mine.y, 1.);
+      vec3 middle = .5 * (from + to);
+      place = middle + wide * (place - middle);
+      at = .5 + wide * (at - .5);
+    }
   }
 #endif
 ";
 pub const VERTEX: &str = "
   burns = (look >> 31) != 0u ? suns[6].w : 0.;
 #ifdef OWN
-  mine = vec4(-1.);
-  hue = vec4(0.);
-  if (((look >> 30) & 1u) != 0u) {
-    int which = int(look & 65535u);
-    mine = ours[2 * which];
-    mine.x += float((look >> 26) & 3u);
-    hue = ours[2 * which + 1];
-  } else if ((look >> 31) != 0u) {
-    // A glow that is no flame, such as the flare on a hull, shows no edge at what stands behind it, and would lose its bright heart to it.
-    depth = min(depth, clamp(.1 * length(fromHalf), 1., 8.));
-  }
+  // A glow that is no flame, such as the flare on a hull, shows no edge at what stands behind it, and would lose its bright heart to it.
+  if (mine.x < 0. && (look >> 31) != 0u) depth = min(depth, clamp(.1 * length(fromHalf), 1., 8.));
   burns *= min(2. * first.a, 1.); // Blaze::told
   vec3 sun = normalize(sunPlace.xyz);
   sunward = vec3(dot(sun, normalize(fromHalf)), dot(sun, normalize(from - to)), dot(sun, normalize(eye.xyz - from)));
@@ -401,12 +409,27 @@ flat in vec4 mine;
 flat in vec4 hue;
 flat in vec3 sunward;
 flat in vec2 quarter;
+flat in float large;
 float hides = 0.;
 uniform sampler2DArray puffs; // how much, where it looks to the side and up, how bright
-vec4 ownAt(vec2 at) {
-  vec2 to = vec2(at.x - .5, .5 - at.y) * mine.y;
-  to = vec2(dot(to, quarter), dot(to, vec2(-quarter.y, quarter.x))) + .5;
-  vec4 p = texture(puffs, vec3(to, mine.x));
+// A large cloud has the shape of the game's, and the light and dark that are painted in it. Ours are the lumps on it, and that the sun shines on them.
+vec3 lumpsAt(vec2 to) { return vec3(.6 * to + .37 * mod(mine.x, 4.), BILLOWS); }
+vec4 cloudAt(vec2 to, vec4 theirs, vec4 p) {
+  vec2 ball = 2. * to, side = .6 * ball + .5 * (2. * p.gb - 1.);
+  side /= max(1., 1.02 * length(side));
+  float lit = .5 + .5 * dot(vec3(side, sqrt(1. - dot(side, side))), sunward), through = .36 * (.4 - sunward.z);
+  float light = (.5 + .7 * lit + through) * (.76 + .48 * p.a);
+  // The lumps tear its rim. Its middle and they reach farther into the ground than the rim and the hollows, so it does not end there along a line.
+  float cover = max(abs(ball.x), abs(ball.y)) < 1. ? clamp(theirs.a + 4. * theirs.a * (1. - theirs.a) * (p.r - .5), 0., 1.) : 0.;
+  hollow = large * clamp(1. - .7 * sqrt(max(1. - dot(ball, ball), 0.)) - .6 * p.r, 0., .7);
+  return vec4(hue.rgb * dot(theirs.rgb, vec3(.3, .59, .11)) * abs(mine.w) * light, cover);
+}
+vec4 ownAt(vec2 at, vec4 theirs) {
+  vec2 to = vec2(at.x - .5, .5 - at.y);
+  to = vec2(dot(to, quarter), dot(to, vec2(-quarter.y, quarter.x)));
+  bool isCloud = large == 1.;
+  vec4 p = texture(puffs, isCloud ? lumpsAt(to) : vec3(clamp(to * mine.y + .5, 0., 1.), mine.x));
+  if (isCloud) return cloudAt(to, theirs, p);
   if (hue.w == 0.) {
     // Its folds hide some of what burns behind it, so that many puffs stay a body. Where it is hot it only shines, and many together go to white.
     hides = HIDES * p.g * (1. - smoothstep(.15, .7, p.r));
@@ -419,18 +442,19 @@ vec4 ownAt(vec2 at) {
   float shade = (.35 + .95 * lit + through) * (.72 + .56 * p.a);
   // White clouds throw the light to and fro in themselves: their hollows are bright too.
   shade = mix(shade, 1.08, .5 * smoothstep(.45, .85, dot(hue.rgb * colour.rgb, vec3(.3, .59, .11))));
-  return vec4(hue.rgb * shade, min(hue.w * pow(p.r, mine.z), 1.));
+  vec4 small = vec4(hue.rgb * shade, min(hue.w * pow(p.r, mine.z), 1.));
+  return large > 0. ? mix(small, cloudAt(to, theirs, texture(puffs, lumpsAt(to))), large) : small;
 }
 #endif
 ";
 pub const PIXEL: &str = "
 #ifdef OWN
-  if (mine.x >= 0.) c = ownAt(at) * colour;
+  if (mine.x >= 0.) c = ownAt(at, theirs) * colour;
   hides *= max(colour.r, max(colour.g, colour.b)) * max(2. * colour.a - 1., 0.);
 #endif
 ";
 pub fn pixel_head() -> String {
-    PIXEL_HEAD.replace("HIDES", HIDES)
+    PIXEL_HEAD.replace("HIDES", HIDES).replace("BILLOWS", &format!("{}.", KINDS.len() * VARIANTS))
 }
 /// Behind the colour of a point
 pub fn pixel_end() -> String {
@@ -456,7 +480,7 @@ const _: () = assert!(Kind::Earth as usize == KINDS.len() - 1 && VARIANTS == 4);
 mod tests {
     use paint::puff::puff;
 
-    use super::{Blaze, KINDS, Kind, Puffs, SHAPE, STEPS, Theirs, body_for, off_ground};
+    use super::{Blaze, KINDS, Kind, LUMP, Puffs, SHAPE, STEPS, Theirs, body_for, off_ground};
 
     #[test]
     fn many_flames_over_each_other_shine_through_and_a_single_one_has_folds() {
@@ -503,6 +527,19 @@ mod tests {
         }
         let solid = |body| all(body, |k| k * k) / all(body, |k| k);
         assert!(thin[1] == 1.0 && solid(thick) > 0.84 && solid(thin) < 0.8);
+    }
+
+    #[test]
+    fn a_large_cloud_has_the_light_of_the_game_s_picture_and_what_has_no_picture_there_has_none() {
+        let mut puffs = Puffs { shapes: vec![[1.0 / SHAPE as f32; SHAPE]; KINDS.len()], ..Puffs::default() };
+        let theirs = |solid: f32| Theirs { kind: Kind::Dust as u32, colour: [0.5; 3], cover: 0.3, radius: 0.5, solid };
+        let light = [0.94, 0.7].map(|solid| {
+            puffs.tell(3, crate::format::words(&[theirs(solid)]));
+            puffs.rows[6][3]
+        });
+        puffs.add(4, Kind::Dust, [0.5; 3], [0.3, 0.5]);
+        assert!((light[0] + 2.0).abs() < 1e-3 && (light[1] - 2.0).abs() < 1e-3, "{light:?}");
+        assert!([4, LUMP as usize].map(|number| puffs.rows[2 * number][3]) == [0.0; 2]);
     }
 
     #[test]

@@ -397,10 +397,10 @@ pub extern "C" fn paint_ground(kind: usize, size: usize, in_blocks: bool) -> usi
     let Picture { look, slope, .. } = paint(KINDS[kind], size);
     hand_over(larger::packed_ground(size, look, &slope, in_blocks))
 }
-/// Draws a puff, by the numbers of its kind and its variant: four bytes for each point
+/// Draws a puff, by the numbers of its kind and its variant, or behind the last kind the relief of large clouds: four bytes for each point
 #[unsafe(no_mangle)]
 pub extern "C" fn paint_puff(kind: usize, variant: usize, size: usize) -> usize {
-    hand_over(puff(puff::KINDS[kind], variant, size).into_iter().map(u32::from_le_bytes).collect())
+    hand_over(puff(puff::KINDS.get(kind).copied().unwrap_or(puff::Kind::Billows), variant, size).into_iter().map(u32::from_le_bytes).collect())
 }
 /// Packs the puff that was painted last: `larger::packed_puff`
 #[unsafe(no_mangle)]
