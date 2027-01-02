@@ -54,6 +54,7 @@ There are two engines, and a browser that cannot take the newer one plays with t
 - When two fingers do nothing your system has that switched off. On Windows: Settings, Bluetooth & devices, Touchpad, Taps. On a Mac: System Settings, Trackpad, Secondary click.
 - Some browsers, such as Vivaldi and Opera, can have mouse gestures, which take the right button for themselves. Switch them off if the browser goes back a page while you scroll.
 - Ctrl with + and − changes the speed of the game, also in the scenes of a mission, and no longer the size of the page. F10 and F12 may need the fn key on a laptop.
+- The letter that is yellow in the name of a button is the one that stands on your key, also on a German or Turkish keyboard. With Russian or Greek letters it is the key where the Latin letter lies. On a French keyboard A chooses all units and Z all aircraft, as in the original, where others have Q and W; its − is also the 6, which makes a group, so without a number pad Ctrl and ) slows the game down.
 - On a Mac ⌘ does what Ctrl does elsewhere, and Control does so too. Make groups with Control and a number: in a window ⌘ and a number lead to another tab.
 - In a window some keys stay the browser's: Ctrl W closes the tab, though it asks first. In full screen Chrome, Edge and Opera leave these to the game too. Safari and Firefox end full screen at Escape, and the click that shuts the game's menu brings it back.
 
