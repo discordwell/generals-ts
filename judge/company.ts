@@ -5,6 +5,8 @@ import { type Room, type UpLetter, USUAL_SLOTS, type Waiting } from '../src/net/
 import { line, type LineKind, type Machine, Robot, Service, World } from './lines.ts'
 
 export interface CompanyOptions {
+  /** Whether one machine plays for more than eight (src/net/runs.ts). Without it as the relay has it. */
+  oneRuns?: boolean
   /** Bytes of the state that each engine can give. 0: none can. */
   size?: number
   watch?: number | null
@@ -25,6 +27,7 @@ export class Company {
     this.options = options
     this.world = new World(seed)
     this.service = new Service(this.world)
+    if (options.oneRuns !== undefined) this.service.relay!.oneRuns = options.oneRuns
     for (let i = 0; i < players; ++i) {
       this.come()
       // Over a bad line the first one may not have heard yet which room he has made, and the next one would make his own.

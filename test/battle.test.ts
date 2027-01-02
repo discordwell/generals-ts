@@ -7,7 +7,7 @@ import type { Machines, Match } from '../src/net/machines.ts'
 import { joined, withLength } from '../src/net/bytes.ts'
 import { anew, Pack } from '../src/net/pack.ts'
 import { ANTI_MAPHACK, GAME, LISTED, PASS, SLOTS, slotsIn } from '../src/net/protocol.ts'
-import { RUNS } from '../src/net/runs.ts'
+import { NOBODY, RUNS } from '../src/net/runs.ts'
 
 /** One evening and the next. */
 class Days extends Company {
@@ -187,9 +187,12 @@ test('a battle from a file that somebody has written himself opens no machine, a
   first.begin(70)
   const saved = fromFile(first.save())
   assert.ok(typeof saved !== 'string')
-  const open = (match: Uint8Array, more: readonly (readonly [string, string])[]): Days => {
+  const open = (match: Uint8Array, more: readonly (readonly [string, string])[], oneRuns = false): Days => {
     const second = new Days(1)
-    for (const [name, value] of more) for (const { room } of second.service.relay!['rooms'].values()) room['values'].set(name, value)
+    for (const { room } of second.service.relay!['rooms'].values()) {
+      Object.assign(room, { oneRuns })
+      for (const [name, value] of more) room['values'].set(name, value)
+    }
     second.open(toFile({ ...saved, match, room: { ...saved.room, values: new Map([...saved.room.values, [PASS, '1'], [RUNS, 'server'], [ANTI_MAPHACK, '1'], [LISTED, 'generals'], ['cash', '12345']]) } }))
     assert.equal(second.room.values.get('cash'), '12345')
     return second
@@ -198,6 +201,7 @@ test('a battle from a file that somebody has written himself opens no machine, a
   assert.deepEqual(of(open(new Uint8Array(0), [])), [undefined, undefined, undefined, undefined])
   assert.deepEqual(of(open(new Uint8Array(0), [[PASS, '1'], [LISTED, 'zerohour']])), ['1', undefined, undefined, 'zerohour'], 'what is so in this room stays')
   assert.deepEqual(of(open(new Uint8Array(9), [])), [undefined, undefined, '1', undefined], 'the match of a machine is played by one')
+  assert.deepEqual(of(open(new Uint8Array(9), [], true)), [undefined, NOBODY, '1', undefined], 'and here is none: the room says that it waits for one')
 })
 
 test('where a machine plays the match that one gives it, and another one goes on with it', () => {

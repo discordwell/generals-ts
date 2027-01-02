@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import type { Machines, Match, Purpose } from '../src/net/machines.ts'
 import { GAME, LISTED, OTHER_GAME, SLOTS } from '../src/net/protocol.ts'
-import { ONE_RUNS, RUNS, runnerOf, STANDS_BY } from '../src/net/runs.ts'
+import { RUNS, runnerOf, STANDS_BY } from '../src/net/runs.ts'
 
 interface Trial {
   free: ReturnType<Machines['freeFor']>
@@ -13,12 +13,12 @@ interface Trial {
 }
 /** A room whose relay has machines, or none, with the switch on. */
 function roomOf(people: number, free: Trial['free'], oneRuns = true): { company: Company; trial: Trial; set(name: string, value: string): void; runs(): string } {
-  const company = new Company(people), trial: Trial = { free, asked: null, begun: [], state: { seconds: 1, isOver: false, back: 0 } }
+  const company = new Company(people, { oneRuns }), trial: Trial = { free, asked: null, begun: [], state: { seconds: 1, isOver: false, back: 0 } }
   const machines = {
     areThere: true, canPlayBeside: false, freeFor: (_: string, purpose: Purpose) => (trial.asked = purpose, trial.free), begin: match => trial.free !== null && trial.begun.push(match) > 0, stateOf: () => trial.state, along: () => false, frames() {}, cameOf: () => null, comeTo: () => 0, leads() {}, order() {}, armiesOf: () => [], recordOf: () => null, runsOn: () => null, sizeOf: () => 0, savedOf: () => null,
     seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {}, save() {},
   } satisfies Machines
-  for (const { room } of company.service.relay!['rooms'].values()) Object.assign(room, { machines, oneRuns })
+  for (const { room } of company.service.relay!['rooms'].values()) Object.assign(room, { machines })
   company.wait(1)
   const set = (name: string, value: string): void => {
     company.tell({ kind: 'set', place: GAME, name, value })
@@ -29,8 +29,7 @@ function roomOf(people: number, free: Trial['free'], oneRuns = true): { company:
 const SERVER = JSON.stringify({ on: 'server', name: '', plays: false, standsBy: '' }), ALL = JSON.stringify({ on: 'all', name: '', plays: false, standsBy: '' })
 
 test('until the lead turns it on the host chooses, also for more than eight, and no room says who runs its match', () => {
-  assert.equal(ONE_RUNS, false)
-  const { company, trial, set, runs } = roomOf(9, 'server', ONE_RUNS)
+  const { company, trial, set, runs } = roomOf(9, 'server', false)
   assert.equal(runs(), 'null')
   company.begin()
   assert.deepEqual([company.room.phase, trial.begun.length], ['playing', 0])
