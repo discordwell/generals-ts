@@ -692,10 +692,11 @@ const reachID = 'Z'
 /**
  * How many slots the settings of a game name. Not in the C++, which has eight: of those behind them only as many as are not closed. So a game of eight is the same on a page that has room for more.
  * In a room for more than eight two may play with colors that no game of eight has: then there is a ninth slot, closed or not, by which both engines know that.
+ * And none of the map's places lies behind the last slot, however few play on it: whoever stood there would be unknown to the engine in Rust, and that would not begin.
  */
 export function slotsOf(game: GameInfo): number {
   const hasMoreColors = Array.from({ length: ROWS }, (_, i) => game.getConstSlot(i)).some(slot => slot?.isOccupied() && slot.getColor() >= ROWS)
-  const least = Math.min(MAX_SLOTS, hasMoreColors ? ROWS + 1 : ROWS)
+  const least = Math.min(MAX_SLOTS, Math.max(hasMoreColors ? ROWS + 1 : ROWS, G.TheMapCache?.findMap(game.getMap())?.m_numStarts ?? 0))
   let count = MAX_SLOTS
   while (count > least && game.getConstSlot(count - 1)?.getState() === SlotState.SLOT_CLOSED) --count
   return count

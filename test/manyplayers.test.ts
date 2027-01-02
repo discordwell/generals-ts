@@ -274,6 +274,21 @@ test('the names of scripts and teams have as many digits for a place as in the R
   }
 })
 
+// Nine computers on a map for sixteen: one of them got the fifteenth place, the settings named nine slots, and the engine in Rust did not understand them.
+test('the settings name a slot for each place of the map, also when fewer play on it', () => {
+  const before = { TheMapCache: G.TheMapCache, TheGameInfo: G.TheGameInfo }, game = new SkirmishGameInfo()
+  const slots = (): number => GameInfoToAsciiString(game).split('S=').at(-1)!.split(':').filter(slot => /^[HCOX]/.test(slot)).length
+  for (let i = 0; i < 9; i++) game.getSlot(i)!.setState(SlotState.SLOT_MED_AI)
+  try {
+    for (const [places, expected, name] of [[16, 16, '02'], [64, 64, '02'], [8, 9, '2'], [2, 9, '2']] as const) {
+      Object.assign(G, { TheMapCache: { findMap: () => ({ m_numStarts: places }) }, TheGameInfo: game })
+      assert.deepEqual([slots(), numberOfPlace(2)], [expected, name], `a map for ${places}`)
+    }
+  } finally {
+    Object.assign(G, before)
+  }
+})
+
 test('the name of whoever has a dark colour can be read on a dark window', () => {
   const light = (color: number): number => 0.299 * (color >> 16 & 255) + 0.587 * (color >> 8 & 255) + 0.114 * (color & 255)
   for (const color of MORE_COLOURS) assert.ok(light(onDark(color | 0xff000000)) > 120, color.toString(16))
