@@ -18,11 +18,14 @@ struct Line {
     minutes: f64,
     /// Seconds of a processor
     took: f64,
+    /// Steps a second, and his words in the file of plans: whoever changes one of them does not get the matches of before.
+    steps: u32,
+    player: String,
 }
 impl Line {
     fn read(text: &str) -> Option<Line> {
-        let words: Vec<&str> = text.split('|').collect();
-        let [case, plan, seed, points, minutes, took] = words[..] else { return None };
+        let words: Vec<&str> = text.splitn(8, '|').collect();
+        let [case, plan, seed, points, minutes, took, steps, player] = words[..] else { return None };
         Some(Line {
             case: case.into(),
             plan: plan.into(),
@@ -30,15 +33,22 @@ impl Line {
             points: points.parse().ok()?,
             minutes: minutes.parse().ok()?,
             took: took.parse().ok()?,
+            steps: steps.parse().ok()?,
+            player: player.into(),
         })
     }
     fn write(&self) -> String {
-        format!("{}|{}|{}|{:.3}|{:.2}|{:.2}", self.case, self.plan, self.seed, self.points, self.minutes, self.took)
+        let Line { case, plan, seed, points, minutes, took, steps, player } = self;
+        format!("{case}|{plan}|{seed}|{points:.3}|{minutes:.2}|{took:.2}|{steps}|{player}")
     }
 }
 fn readAll(path: &str) -> std::result::Result<Vec<Line>, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    Ok(text.lines().filter_map(Line::read).collect())
+    let (read, others): (Vec<_>, Vec<_>) = text.lines().map(Line::read).partition(Option::is_some);
+    if !others.is_empty() {
+        eprintln!("{path}: {} lines cannot be read and do not count", others.len())
+    }
+    Ok(read.into_iter().flatten().collect())
 }
 
 /// `door plans plans=FILE ...`: each plan of the file against one enemy, in each case as often, the places changed with every second match.
@@ -68,6 +78,13 @@ pub fn plans(words: &Words) -> std::result::Result<(), String> {
     let to = words.get("to");
     // What stands there already is not played again.
     let before = to.and_then(|to| readAll(to).ok()).unwrap_or_default();
+    // Before anything is played: matches that nobody can keep are an hour for nothing.
+    let keep = match to {
+        Some(to) => Some(std::fs::OpenOptions::new().append(true).create(true).open(to).map_err(|error| format!("{to}: {error}"))?),
+        None => None,
+    };
+    let steps = words.number("steps", 60);
+    isGoneOnWith(&before, &plans, steps).map_err(|error| format!("{}: {error}", to.unwrap_or("")))?;
     let first = words.number("seed", 1);
     let all: Vec<(usize, u32)> = (0..tables.len()).flat_map(|at| (0..count).map(move |i| (at, first + i))).collect();
     let all: Vec<_> =
@@ -84,10 +101,10 @@ pub fn plans(words: &Words) -> std::result::Result<(), String> {
                     match table.play(*seed, seed % 2 == 0, &mut begun) {
                         Ok(took) => {
                             lost.fetch_add(took.lost, Ordering::Relaxed);
-                            let line = lineOf(case, plan, &took);
-                            if let Some(to) = to {
-                                let file = std::fs::OpenOptions::new().append(true).create(true).open(to);
-                                let _ = file.and_then(|mut file| file.write_all(format!("{}\n", line.write()).as_bytes()));
+                            let line = lineOf(case, plan, &took, steps, &table.who[0]);
+                            // In one go, or two threads write into each other's lines.
+                            if let Some(Err(error)) = keep.as_ref().map(|mut file| file.write_all(format!("{}\n", line.write()).as_bytes())) {
+                                *fault.lock().expect("nobody has panicked") = Some(error.to_string())
                             }
                             done.lock().expect("nobody has panicked").push(line)
                         }
@@ -121,7 +138,16 @@ pub fn plans(words: &Words) -> std::result::Result<(), String> {
     );
     Ok(())
 }
-fn lineOf(case: &str, plan: &str, took: &Took) -> Line {
+/// Whether these matches are some of those that would be played now. Whoever has changed a plan and left it its name would hear how the old one did.
+fn isGoneOnWith(before: &[Line], plans: &[(&str, &str)], steps: u32) -> std::result::Result<(), String> {
+    match before.iter().find(|it| it.steps != steps || plans.iter().any(|(name, player)| *name == it.plan && *player != it.player)) {
+        Some(Line { plan, player, steps, .. }) => {
+            Err(format!("there '{plan}' is {player} with {steps} steps a second. Give the plan another name, or take another file"))
+        }
+        None => Ok(()),
+    }
+}
+fn lineOf(case: &str, plan: &str, took: &Took, steps: u32, player: &str) -> Line {
     Line {
         case: case.into(),
         plan: plan.into(),
@@ -129,6 +155,8 @@ fn lineOf(case: &str, plan: &str, took: &Took) -> Line {
         points: took.points[0],
         minutes: took.outcome.seconds as f64 / 60.0,
         took: took.begin + took.steps + took.players,
+        steps,
+        player: player.into(),
     }
 }
 /// By case and plan: the points in the middle, how far they may be off by chance (a standard error), and out of how many matches
@@ -156,7 +184,7 @@ pub fn agree(words: &Words) -> std::result::Result<(), String> {
     for (case, plans) in &full {
         let Some(others) = quick.get(case) else { continue };
         let both: Vec<_> = plans.iter().filter_map(|(plan, points)| Some((plan, points, others.get(plan)?))).collect();
-        let (mut same, mut count) = (0, 0);
+        let (mut same, mut count) = (0.0, 0);
         for (i, a) in both.iter().enumerate() {
             for b in &both[..i] {
                 let (here, there) = (a.1.0 - b.1.0, a.2.0 - b.2.0);
@@ -170,7 +198,7 @@ pub fn agree(words: &Words) -> std::result::Result<(), String> {
                 if isSure {
                     sure.push((a.0, b.0, right));
                     count += 1;
-                    same += right as i32;
+                    same += right;
                     if right < 1.0 || words.get("long").is_some() {
                         println!(
                             "{case}: {} {:.0}, {} {:.0}; in macro mode {:.0} and {:.0}{}",
@@ -222,4 +250,18 @@ fn spread(pairs: &[(&String, &String, f64)]) -> [f64; 2] {
         .collect();
     shares.sort_by(f64::total_cmp);
     [0.025, 0.975].map(|part| shares.get((part * shares.len() as f64) as usize).copied().unwrap_or(f64::NAN))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plan_that_was_changed_does_not_get_the_matches_of_before() {
+        let line = Line::read("field 2:3 hard|rush|7|0.250|12.50|3.10|5|run:some | more").expect("as it is written");
+        assert_eq!(line.write(), "field 2:3 hard|rush|7|0.250|12.50|3.10|5|run:some | more");
+        let isGoneOnWith = |player, steps| isGoneOnWith(std::slice::from_ref(&line), &[("rush", player), ("new", "hard")], steps).is_ok();
+        assert!(isGoneOnWith("run:some | more", 5));
+        assert!(!isGoneOnWith("run:some | less", 5) && !isGoneOnWith("run:some | more", 60))
+    }
 }

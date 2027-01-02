@@ -582,3 +582,39 @@ fn many_who_search_long_do_not_all_search_in_one_step() {
         assert!(most <= 4 * 30_000, "{game:?}: {most} of {all} cells in one step")
     }
 }
+
+/// In macro mode nobody is in another one's way. But who attacks takes a place of his own: an army that shoots from one single point is hit by each blast as a whole.
+#[test]
+fn in_macro_mode_attackers_do_not_stand_in_one_place() {
+    let mut f = battlefield(2000.0, (FAST, 5, 1));
+    // So they come out of one door.
+    let men: Vec<Obj> = (0..12).map(|i| f.put(b"Rifleman", 1, 400.0 + (i % 4) as Real, 1000.0 + (i / 4) as Real)).collect();
+    let wall = build(&mut f, b"Wall", 2, 1000.0, 1000.0);
+    f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+    (0..3).for_each(|_| logic::update(&mut f.w));
+    order(&mut f, &men, |w, men| {
+        let attack = AICommandParms::new(AICommandType::AICMD_ATTACK_OBJECT, PLAYER);
+        men.iter().for_each(|man| ai::groupDo(w, &[*man], &AICommandParms { m_obj: Some(wall), m_intValue: i32::MAX, ..attack.clone() }))
+    });
+    (0..30 * 5).for_each(|_| logic::update(&mut f.w));
+    for (i, man) in men.iter().enumerate() {
+        for other in &men[..i] {
+            let apart = away(&f.w, *man, *other);
+            assert!(apart > 5.0, "{apart}")
+        }
+    }
+}
+
+/// A tank runs over whom it has beneath it, and not over whom its side touches, also with the long steps of macro mode.
+#[test]
+fn in_macro_mode_a_tank_crushes_nobody_beside_it() {
+    let mut f = battlefield(2000.0, (FAST, 5, 1));
+    let tank = f.put(b"Crusher", 1, 700.0, 1000.0);
+    let size = f.w[tank].m_geometryInfo.m_minorRadius + 7.0;
+    let men: Vec<Obj> = (0..20).map(|i| f.put(b"Squishy", 2, 800.0 + 15.0 * i as Real, 1000.0 + size - 2.0)).collect();
+    f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+    (0..3).for_each(|_| logic::update(&mut f.w));
+    order(&mut f, &[tank], |w, tank| AIGroup_groupMoveToPosition(w, tank, &at(1300.0, 1000.0), false, PLAYER));
+    f.until(20, "it is there", |w| w[tank].getPosition().x > 1250.0);
+    assert!(men.iter().all(|man| f.w.isThere(*man)))
+}

@@ -17,7 +17,7 @@ plays each plan of the file as often, by the same seeds, and says how many point
 FAST=1 rust/x run door agree full.txt quick.txt
 ```
 
-says of how many pairs of plans both have the same one in front. What stands in `to=` is not played again, so more matches are added by a larger `matches=`.
+says of how many pairs of plans both have the same one in front. What stands in `to=` is not played again, so more matches are added by a larger `matches=`. A file is for one number of steps, and a plan that was changed needs another name: otherwise the command says so and plays nothing.
 
 A line of the file is `NAME: PLAYER`. A player is a plan in a few words, or `run:PROGRAM`, or whoever else sits behind the door ([players.md](players.md)); `against=` is one too, or `easy`, `medium`, `hard`. One match, with what each has after every minute: `door play players='plan:center=1 factory=2 wave=12,medium' sides=2,3 steps=5 every=15 long=yes`.
 
@@ -43,30 +43,30 @@ Power, and what something else needs, comes by itself.
 
 Everything lasts as long and is as fast in seconds, rounded to whole steps, one at least. Beside that, where a rule asks `w.isMacro()`:
 
-- **Who drives or walks** is put along his way twice a second. He turns first, and nobody is in his way. Aircraft do so too, and planes take off and land on their runway. Who can run over somebody runs over whom he meets.
+- **Who drives or walks** is put along his way twice a second. He turns first, and nobody is in his way. Aircraft do so too, and planes take off and land on their runway.
 - **A shot** is counted from when it was due: several are fired in one step where a gun is that quick. What flies stays at the muzzle for as long as its way takes, and is then with its victim, or where he stood if it does not follow him. Nothing shoots it down or leads it away.
 - **Computers and scripts** have their turn once a second, and nobody looks around for an enemy more often than that.
-- The ground for ways is made anew once a second, nobody takes a place away from another one, and debris and other things that are only seen are not there.
+- The ground for ways is made anew once a second, and debris and other things that are only seen are not there.
 - There are no recordings.
 
 ## How good it is
 
-Measured on 1 January 2027, with five steps against the sixty of a full match.
+Measured on 1 and 2 January 2027, with five steps against the sixty of a full match.
 
-**Plans.** Fourteen plans, from a rush to side income alone, played 2,688 matches in each mode: eight of each plan in each of 24 cases, which are pairings of the three armies on three maps, half of them against Medium and half against one of the plans. Of 492 pairs of plans that the full matches tell apart (by more than twice what chance makes) macro mode has 445 in the same order: **90 of 100**, where chance alone would give 50. Full matches with other seeds have 91 of 100 in the order of the first ones, in the six cases in which they were played twice; macro mode has 87 there. Of all 1,314 pairs, also those that full matches can hardly tell apart, it is 75 of 100.
+**Plans.** Two lists, fourteen plans and twelve others, from a rush to side income alone: 4,406 matches in full, eight or sixteen of each plan in each of 33 cases, which are pairings of ten armies on six maps, against Medium or against one of the plans; and the same cases in macro mode. Of 929 pairs of plans that the full matches tell apart (by more than twice what chance makes) macro mode has 871.5 in the same order, **94 of 100**, where chance alone would give 50. All of these had been looked at while the mode was made. Six more cases, on two maps that nobody had looked at, have 174 of 188: 93 of 100. Of all 2,744 pairs, also those that full matches can hardly tell apart, it is 79 of 100. Full matches with other seeds have 91 and 99 of 100 in the order of the first ones, in the two sets of cases that were played twice; macro mode has 89 and 95 there.
 
-**Armies.** 468 battles of two Hard computers, half an hour long at most, each of the twelve armies against each of the twelve six times (`judge/seconds/battles.ts`). Macro mode says as much of a full battle as another full battle does: of 198 battles between two different armies that were played again with another seed, 129 had the same winner in full both times, and 127 when one of the two was in macro mode. How often each army wins goes together in the same way (correlation 0.85 between two halves of the full battles, 0.84 between a full half and one in macro mode). Of the 19 pairings that one army won all six times the same one is ahead in 17. The largest differences: one army wins 94 of 100 and not 79, one 43 and not 27, one 36 and not 53; 9 points are what chance makes as a rule.
+**Armies.** 468 battles of two Hard computers, half an hour long at most, each of the twelve armies against each of the twelve six times (`judge/seconds/battles.ts`). Macro mode says as much of a full battle as another full battle does: of 198 battles between two different armies that were played again with another seed, 129 had the same winner in full both times, and 124 and 146 when one of the two was in macro mode. How often each army wins goes together in the same way (correlation 0.85 between two halves of the full battles, 0.83 between a full half and one in macro mode). Of the 19 pairings that one army won all six times the same one is ahead in 17. The largest differences: one army wins 36 of 100 and not 53, one 94 and not 79, one 41 and not 27, one 56 and not 70; 9 points are what chance makes as a rule.
 
-**Fights.** Of 325 fights by chance that one side clearly leads, twenty a side, macro mode names the same side in 295; at 30 steps a second it was 316 of 324 (`door try steps=60 against=5`, and `kinds=yes` says of which units it thinks too well or too little).
+**Fights.** Of 577 fights by chance that one side clearly leads, twenty a side, macro mode names the same side in 537: 93 of 100; at 30 steps a second it was 316 of 324 (`door try steps=60 against=5`, and `kinds=yes` says of which units it thinks too well or too little).
 
-**Two Hard computers,** 72 matches minute by minute: what they earn is 4 to 6 of 100 less than in full matches, what they train 1 to 3 of 100 less, and what they lose in the first thirteen minutes 8 to 15 of 100 less. Over half an hour it is the same.
+**Two Hard computers,** 72 matches minute by minute: what they earn is 4 to 5 of 100 less than in full matches, what they train 3 to 4 of 100 less, and what they lose in the first thirteen minutes 9 to 15 of 100 less. Over half an hour it is the same.
 
-**Speed,** seconds of the game in a second of one processor, on one machine on which nothing else ran, each twice: two Hard computers 77 to 92 in full and 520 to 624 in macro mode, a plan against Medium 103 to 129 and 861 to 945, two plans 185 to 250 and 1,112 to 1,404. So it is five to nine times as fast, seven in the middle. **Twenty times, which was the aim, it is not.** No single thing is left that costs much: a third goes to what units decide, an eighth to who is where and touches whom, a tenth to ways, and the rest is spread over everything else. Most of that comes by the second and not by the step, so longer steps hardly help: three a second are a fifth quicker than five, and have only 60 to 65 of 100 pairs in the right order.
+**Speed,** seconds of the game in a second of one processor, on one machine on which nothing else ran, each twice: two Hard computers 71 to 97 in full and 376 to 467 in macro mode, a plan against Medium 91 to 118 and 623 to 653, two plans 176 to 229 and 810 to 927. So it is four to seven times as fast, five in the middle. On another machine it was five to nine, seven in the middle, when attackers did not yet take a place each, which costs 8 of 100. **Twenty times, which was the aim, it is not.** No single thing is left that costs much: a third goes to what units decide, an eighth to who is where and touches whom, a tenth to ways, and the rest is spread over everything else. Most of that comes by the second and not by the step, so longer steps hardly help: three a second are a fifth quicker than five, and have only 60 to 65 of 100 pairs in the right order. To end a match as soon as one has three times as much as all others (`over=3`) changes the order of plans as little as chance does, and saves no more than a tenth.
 
 ### What it gets right, and what not
 
 - **In the right order:** plans that differ much in what they build, how much they earn and when they attack. Each match by itself goes another way; only many say something.
-- **Not as large as it is:** a plan that attacks a computer wins less often than in full matches (against Medium the plans made 6 points of 100 in macro mode and 12 in full). Read who is in front, and not by how much.
+- **Not as large as it is:** a plan that attacks a computer wins less often than in full matches (against Medium the plans made 8 points of 100 in macro mode and 13 in full). Read who is in front, and not by how much.
 - **Too good in it:** whatever has to hit somebody who drives away, and slow missiles that are shot down in full matches. **Not good enough:** quick guns in their first half second, and the heaviest cannons.
 - **Hands are not in it:** to dodge, to crush with care, to pull back who is hurt. A plan that lives by them looks worse than it is, or better.
 - Ask for differences that are large. With 8 matches a plan 15 points of 100 are chance; with 100 it is 5.

@@ -393,11 +393,6 @@ impl<'a> Mover<'a> {
             }
             first += 1
         }
-        // In macro mode nobody takes a place away from another one.
-        if self.w.isMacro() && onWay.is_some() {
-            search.desk.trace.truncate(first + 1);
-            return Some(Behind::Way(self.makePath(search, from, None)));
-        }
         let place = search.desk.trace.cells[first];
         let turn = first.saturating_sub(BEFORE);
         let (turnCell, placeCost) = (search.desk.trace.cells[turn], search.desk.trace.costs[first] - search.desk.trace.costs[turn]);

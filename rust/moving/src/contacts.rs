@@ -286,8 +286,7 @@ impl PhysicsBehavior {
         }
         // ok, add this to our list-of-overlapped-things.
         w[this].m_currentOverlap = w.getID(other);
-        // In macro mode he may be far past it with his next step.
-        let isPast = w.isMacro() || isPastCrushPoint(w, other);
+        let isPast = isPastCrushPoint(w, other);
         if w[this].m_previousOverlap != w.getID(other) {
             // yes, that's right -- we don't want to do damage, just to trigger the minor DamageFX, if any
             crush(w, other, 0.0)
