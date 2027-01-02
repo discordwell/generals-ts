@@ -33,6 +33,10 @@ class Machine {
   readonly sockets = new Set<Socket>()
   readonly heard: string[] = []
   readonly from = new Set<string>()
+  /** The pages that have said who they are. The relay asks for it over each of the three lines of a page, and only the first answer counts, as in rust/host. */
+  private readonly known = new Set<string>()
+  /** Who has come before it leads waits at its door. */
+  private early: (() => void)[] = []
   match = ''
   letters = 0
   private relay: WebSocketLine | null = null
@@ -58,13 +62,19 @@ class Machine {
       this.from.add(String(request.headers['x-forwarded-for']))
       assert.match(request.url!, /^\/play\/[0-9a-f]{32}[0-2]$/)
       line.onMessage = bytes => {
-        const { hello } = fromBytes(upHosted, bytes)
-        if (this.match === '') return line.send(toBytes(downHosted, { closed: 'later' }))
-        if (hello) line.send(toBytes(downHosted, { letter: { series: hello.series, at: 0, speed: 100, bytes: Uint8Array.of(++this.letters) } }))
+        const { hello } = fromBytes(upHosted, bytes), page = request.url!.slice(0, -1)
+        if (!hello || this.known.has(page)) return
+        this.known.add(page)
+        const lets = (): void => line.send(toBytes(downHosted, { letter: { series: hello.series, at: 0, speed: 100, bytes: Uint8Array.of(++this.letters) } }))
+        if (this.match === '') this.early.push(lets)
+        else lets()
       }
     })
   }
-  say(): void { this.relay?.send(toBytes(fromMachine, { kind: 'state', match: this.match, seconds: 0, here: 0, isOver: false, back: 0 })) }
+  say(): void {
+    if (this.match !== '') for (const lets of this.early.splice(0)) lets()
+    this.relay?.send(toBytes(fromMachine, { kind: 'state', match: this.match, seconds: 0, here: 0, isOver: false, back: 0 }))
+  }
   die(): void {
     this.server.close()
     for (const socket of this.sockets) socket.destroy()
@@ -119,6 +129,7 @@ test('when the machine that plays is gone without a word its guests knock at the
     await sleep(200)
     machines.begin({ name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }, ROOM)
     await until(() => line.letters().length > 0, 'no letter')
+    await until(() => a.sockets.size > 3, 'one of his three lines is missing')
     // Its lines stay open, as when its network is gone, and nothing comes over them.
     isGone = true
     a.match = ''
