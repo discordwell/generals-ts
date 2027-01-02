@@ -7,7 +7,7 @@ DRUM = rgb(122, 124, 120)
 
 def drum(c):
     """Bare steel with two bands of the army's colour, rust in its grooves and low down where the sand eats it"""
-    z = c.a; side = np.abs(c.LN[:, 0]) < .6; n = cloud(c.L, .8, 4, 3); c.lay(c.all, DRUM, .5); c.col = c.col * (1 + .3 * (n - .5))[:, None]; c.lay(.7 * step(.60, .74, n + .2 * step(4, .5, z)), RUSTY * .8); m = side * (band(7.25, 8.75, z, .04) + band(3.35, 4.9, z, .04)); c.lay(m, ARMY, team=True)
+    z = c.a; side = np.abs(c.LN[:, 0]) < .6; n = cloud(c.L, .8, 4, 3); c.lay(c.all, DRUM, .5); c.col = c.col * (1 + .3 * (n - .5))[:, None]; c.lay(.7 * step(.60, .74, n + .2 * step(4, .5, z)), RUSTY * .8); m = side * (band(7.25, 8.75, z, .04) + band(3.35, 4.9, z, .04)); c.lay(m, ARMY * 1.13, team=True)
     c.col = c.col * (1 - .3 * side * (np.exp(-((z - 6.1) / .16) ** 2) + np.exp(-((z - 3) / .16) ** 2)))[:, None]; top = c.LN[:, 0] > .6; q = np.hypot(c.b, c.c); c.col = c.col * (1 - .35 * top * np.exp(-((q - 2.9) / .14) ** 2))[:, None]; c.lay(top * .5 * step(.5, .64, cloud(c.L, 1.1, 8, 3)), rgb(84, 66, 56)); c.col = c.col * (1 + .22 * top)[:, None]; c.lies -= .5
 def stick(c):
     """Red paper, its ends pale, a strap of brown tape about the middle"""
