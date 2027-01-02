@@ -75,8 +75,15 @@ function pressOf(who: Thing, button: CommandButton, theirs: readonly Thing[], no
   }
 }
 
-/** Puts them there, and answers what they shall do, one after the other. `me` gives the orders. */
-export function openZoo(me: Player, foe: Player): (() => void)[] {
+/** Chance in the frame in which it is opened in the first of the two engines: each thing that is made takes some of it, and the second one gets the same. */
+let chance: Uint32Array | null = null
+
+/** Puts them there and answers what they shall do, one after the other, by the orders of the first player. `rust`: when the rules are over there. */
+function openZoo(rust: { again(): void } | null): (() => void)[] {
+  const { theGameLogicSeed } = Engine.RandomValue
+  if (chance) theGameLogicSeed.set(chance)
+  else chance = theGameLogicSeed.slice()
+  const [me, foe] = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!).filter(player => player.isPlayableSide()) as [Player, Player]
   const wanted = kinds(), nobody = G.ThePlayerList!.getNeutralPlayer()!
   for (const player of [me, foe]) {
     player.setRankLevel(G.TheRankInfoStore!.getRankLevelCount())
@@ -115,5 +122,17 @@ export function openZoo(me: Player, foe: Player): (() => void)[] {
   give(guard!, () => order(M.MSG_DO_GUARD_POSITION, beside(guard!, 90, 0), ['Integer', 0]))
   const plant = mine.find(it => it.isKindOf(K.KINDOF_FS_POWER))
   if (plant) give(plant, () => order(M.MSG_SELL))
+  rust?.again()
   return orders
+}
+
+/** Before each frame: opens it in the second one, and gives an order in each sixth one from the fortieth on. */
+export class Zoo {
+  private orders: (() => void)[] | null = null
+  private readonly rust: { again(): void } | null
+  constructor(rust: { again(): void } | null) { this.rust = rust }
+  visit(frame: number): void {
+    if (frame === 2) this.orders ??= openZoo(this.rust)
+    if (frame >= 40 && frame % 6 === 0) this.orders?.shift()?.()
+  }
 }

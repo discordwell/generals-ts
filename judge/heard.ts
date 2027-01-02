@@ -5,6 +5,7 @@
  *   FAST=1 rust/x wasm web && node judge/heard.ts <folder of Zero Hour, with Generals in ZH_Generals> --start "skirmish US=1;M=07maps/...;S=..." [--last 9000] [--all]
  *
  * --all: also what is the same in both.
+ * --zoo: with one of everything that can be built for each player and orders for all of them (judge/zoo.ts). The two battles are no longer the same soon, so only what one engine has often and the other never says something.
  */
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -13,8 +14,9 @@ import { rustLogic } from '../tools/rust/node-logic.ts'
 import { nodeFolder } from './disk.ts'
 import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
+import { Zoo } from './zoo.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, all: { type: 'boolean', default: false } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, all: { type: 'boolean', default: false }, zoo: { type: 'boolean', default: false } } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/heard.ts <folder of Zero Hour> --start "skirmish ..."') })())
 
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
@@ -66,7 +68,9 @@ for (now of [0, 1]) {
   engine.m_logicElsewhere = now === 1 ? rust : null
   start(values.start)
   isOn = true
+  const zoo = values.zoo ? new Zoo(now === 1 ? rust : null) : null
   do {
+    zoo?.visit(logic.getFrame())
     G.TheGameClient!.updateHeadless()
     G.TheMessageStream!.propagateMessages()
     ;(engine.m_logicElsewhere ?? logic).UPDATE()

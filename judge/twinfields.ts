@@ -13,12 +13,12 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { G, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, RandomValue, setStringInRegistry, Version } from '../src/engine/all.ts'
+import { G, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, setStringInRegistry, Version } from '../src/engine/all.ts'
 import { rustLogic } from '../tools/rust/node-logic.ts'
 import { nodeFolder } from './disk.ts'
 import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
-import { openZoo } from './zoo.ts'
+import { Zoo } from './zoo.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   start: { type: 'string', default: '' }, at: { type: 'string', default: '1800,5400,9000' }, facts: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, zoo: { type: 'boolean', default: false },
@@ -123,25 +123,13 @@ const places = (): string => {
   return all
 }
 let traces: string[] = [], parted = 0
-/** Chance in the frame in which the zoo is opened: each thing that is made takes some of it. */
-let chance: Uint32Array | null = null
-function zoo(isRust: boolean): (() => void)[] {
-  const { theGameLogicSeed } = RandomValue
-  if (chance) theGameLogicSeed.set(chance)
-  else chance = theGameLogicSeed.slice()
-  const [me, foe] = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!).filter(player => player.isPlayableSide())
-  const orders = openZoo(me!, foe!)
-  if (isRust) rust.again()
-  return orders
-}
 function play(isRust: boolean): Snapshot[] {
   engine.m_logicElsewhere = isRust ? rust : null
   start(values.start)
   const taken: Snapshot[] = []
-  let orders: (() => void)[] = []
+  const zoo = values.zoo ? new Zoo(isRust ? rust : null) : null
   do {
-    if (values.zoo && orders.length === 0 && logic.getFrame() === 2) orders = zoo(isRust)
-    if (logic.getFrame() >= 40 && logic.getFrame() % 6 === 0) orders.shift()?.()
+    zoo?.visit(logic.getFrame())
     G.TheGameClient!.updateHeadless()
     G.TheMessageStream!.propagateMessages()
     ;(engine.m_logicElsewhere ?? logic).UPDATE()
