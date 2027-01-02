@@ -123,9 +123,11 @@ impl Lain {
                     None => 0.0,
                 },
             };
-            self.now.push(Stood(stood, self.old.get(row as usize).is_none()));
+            let is_guess = self.old.get(row as usize).is_none();
+            self.now.push(Stood(stood, is_guess));
             let most = match unit {
-                _ if unit.marks & CLEAN != 0 => 0.0,
+                // Who comes driving into sight, or out of a factory, would be white for a single picture.
+                _ if unit.marks & CLEAN != 0 || (is_guess && unit.marks & STANDS == 0 && !is_begin) => 0.0,
                 _ if unit.house == 0 && (!is_sand || unit.marks & STANDS != 0) => 1.0,
                 _ => [MOST, MOST_SAND][is_sand as usize][(unit.marks & STANDS != 0) as usize],
             };
@@ -179,11 +181,13 @@ vec3 snowIn(vec3 light) {
 }
 /// `told`: how much stays here by the word of the model itself, below 0 if it says nothing
 float coverAt(vec3 n, float his, float told) {
-  if (dot(n, world - eye.xyz) > .3 * distance(world, eye.xyz)) n = -n; // A thin thing from below
-  float much = abs(lain), edge = smoothstep(.45 - .2 * much, .95 - .25 * much, n.z);
+  float much = abs(lain);
   bool isSand = much > 1.5;
   snow = isSand ? lying.rgb : vec3(.99, 1.02, 1.06);
-  if (much == 0. || n.z < .25) return 0.;
+  if (much == 0.) return 0.;
+  if (dot(n, world - eye.xyz) > .3 * distance(world, eye.xyz)) n = -n; // A thin thing from below
+  if (n.z < .25) return 0.;
+  float edge = smoothstep(.45 - .2 * much, .95 - .25 * much, n.z);
   float wide = wildAt(lainAt * .13), wild = .45 * wide + .35 * wildAt(lainAt * .5) + .2 * wildAt(lainAt * 2.1);
   snow *= .9 + .2 * wide + .08 * wild;
   float shown = mix(1., isSand ? .35 : .3, lain < 0. ? 1. : his) * (told < 0. ? 1. : told);
@@ -221,6 +225,12 @@ mod tests {
             self.before = Some(unit);
             super::much(units[0].controls)
         }
+        /// Somebody else is in sight, and he is not.
+        fn leaves(&mut self, second: f32) -> f32 {
+            self.lain.go_on(10_000 + (1000.0 * second) as u32, (&mut [], &[]), (&[], &[]), &[], Some(|_: &Unit| SNOW));
+            self.before = None;
+            0.0
+        }
         /// So many seconds later, looked at once in each
         fn after(&mut self, from: u32, seconds: u32, unit: Unit, here: Here) -> f32 {
             (from..=from + seconds).map(|second| self.much(second as f32, unit, here)).last().unwrap()
@@ -240,6 +250,18 @@ mod tests {
         assert!((he.after(1, 99, tank(), SNOW) - MOST[0]).abs() < 0.01);
         let last = (1..5).map(|half| he.much(100.0 + 0.5 * half as f32, Unit { place: [5.0 + half as f32, 5.0, 0.0], ..tank() }, SNOW)).last();
         assert_eq!(last, Some(0.0));
+    }
+
+    #[test]
+    fn who_drives_into_sight_has_none_and_who_stood_there_has() {
+        let here = |x: f32| Unit { place: [x, 0.0, 0.0], ..tank() };
+        let (mut drives, mut stands) = (Watched::new(), Watched::new());
+        let all: Vec<f32> =
+            [drives.after(0, 1, tank(), SNOW), drives.leaves(200.0), drives.much(201.0, here(0.0), SNOW), drives.much(201.1, here(3.0), SNOW)].to_vec();
+        assert_eq!(all, [0.0; 4]);
+        stands.leaves(200.0);
+        stands.much(201.0, tank(), SNOW);
+        assert!(stands.much(201.1, tank(), SNOW) > 0.25);
     }
 
     #[test]

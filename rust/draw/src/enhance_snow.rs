@@ -607,8 +607,8 @@ float soft2(vec2 p) {
   return mix(mix(random2(whole).x, random2(whole + vec2(1., 0.)).x, part.x), mix(random2(whole + vec2(0., 1.)).x, random2(whole + 1.).x, part.x), part.y);
 }
 vec4 iceOver(vec4 water, vec3 place, float deep, vec3 glint) {
-  float reach = smoothstep(.5, .9, texture(cold, place.xy * said[12].xy + said[12].zw).r) * (2.2 + 3.4 * soft2(place.xy * .035) + 1.2 * soft2(place.xy * .13));
-  if (deep > reach) return water;
+  float here = smoothstep(.5, .9, texture(cold, place.xy * said[12].xy + said[12].zw).r), reach = here * (2.2 + 3.4 * soft2(place.xy * .035) + 1.2 * soft2(place.xy * .13));
+  if (here == 0. || deep > reach) return water;
   // To which plate it belongs, and how far the next one is
   vec2 at = place.xy * .085 + .5 * vec2(soft2(place.xy * .11), soft2(place.yx * .11 + 7.)), whole = floor(at);
   float near = 9., next = 9., whose = 0.;
